@@ -1,0 +1,197 @@
+<%- include('../partials/page-head.ejs') %>
+<%# 109 (JobNimbus batch 6): Company settings. Tabs: locations, branding, time zone, features (toggles + labs).
+    Owner/admin change company settings, including the workspace time zone. Writes are POSTs with an action. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const base = '/field/settings';
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="tab" value="${x.tab}"><input type="hidden" name="action" value="${a}">`;
+   const off = x.is_admin ? '' : 'disabled'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (!x.is_admin) { %><p class="muted"><%= tr('Only an owner or admin can change company settings.') %></p><% } %>
+
+<% if (x.tab === 'fees' && x.is_admin) { %>
+  <% if (x.invoiceFeePolicy) { %>
+  <%- include('../partials/roofr-2026-controls.ejs', { roofrWidget: 'invoice-fee', invoiceFeePolicy: x.invoiceFeePolicy, projectId: pid }) %>
+  <% } else { %><p><%= tr('Choose a project to set its invoice fees.') %></p><% } %>
+<% } %>
+<% if (x.tab === 'locations') { %>
+<section class="panel">
+  <h3><%= tr('Locations') %></h3>
+  <p class="muted"><%= tr('Offices or branches. A job names its location on its Overview tab; the Job Board filters by location.') %></p>
+  <% if (!x.locations.length) { %><p class="muted"><%= tr('No locations yet.') %></p><% } else { %>
+  <table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Address') %></th><th><%= tr('Phone') %></th><th><%= tr('Time zone') %></th><th class="num"><%= tr('Open jobs') %></th><th><%= tr('Active') %></th><th></th></tr></thead><tbody>
+  <% x.locations.forEach(l => { %><tr>
+    <td><strong><%= l.name %></strong></td><td><%= l.address %></td><td class="mono"><%= l.phone %></td><td class="mono"><%= l.timezone %></td><td class="num"><%= (x.counts && x.counts[l.id]) || 0 %></td><td><%= l.active ? 'yes' : 'no' %></td>
+    <td><% if (x.is_admin) { %><details><summary class="link"><%= tr('Edit') %></summary>
+      <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-location') %><input type="hidden" name="location_id" value="<%= l.id %>"><input type="hidden" name="revision" value="<%= l.revision %>">
+        <label><%= tr('Name') %><input name="name" value="<%= l.name %>" required maxlength="120"></label><label><%= tr('Address') %><input name="address" value="<%= l.address %>" maxlength="255"></label>
+        <label><%= tr('Phone') %><input name="phone" value="<%= l.phone %>" maxlength="40" inputmode="tel"></label>
+        <label><%= tr('Time zone') %><input name="timezone" value="<%= l.timezone %>" list="jn109-tz" maxlength="64"></label>
+        <%- include('../partials/field-location-brand.ejs', { loc: l, off: '' }) %>
+        <label><%= tr('Active') %><select name="active"><option value="1" <%= l.active ? 'selected' : '' %>>yes</option><option value="0" <%= l.active ? '' : 'selected' %>>no</option></select></label>
+        <button class="btn-ghost" type="submit"><%= tr('Save') %></button></form>
+      <form method="post" action="<%= base %>" class="inputs"><%- hidden('delete-location') %><input type="hidden" name="location_id" value="<%= l.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete location') %></button>
+        <small class="muted"><%= tr('Only when no job uses it; otherwise set it inactive.') %></small></form></details><% } %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-location') %>
+    <label><%= tr('Name') %><input name="name" required maxlength="120" placeholder="<%= tr('Richmond office') %>" <%= off %>></label>
+    <label><%= tr('Address') %><input name="address" maxlength="255" <%= off %>></label>
+    <label><%= tr('Phone') %><input name="phone" maxlength="40" inputmode="tel" <%= off %>></label>
+    <label><%= tr('Time zone') %><input name="timezone" value="<%= x.tz.workspace %>" list="jn109-tz" maxlength="64" <%= off %>></label>
+    <%- include('../partials/field-location-brand.ejs', { loc: {}, off }) %>
+    <button class="btn" type="submit" <%= off %>><%= tr('Add location') %></button>
+  </form>
+</section>
+<% } %>
+
+<% if (x.tab === 'branding') { const br = x.branding || {}; %>
+<section class="panel">
+  <h3><%= tr('Branding') %></h3>
+  <p class="muted"><%= tr('Set the company colours and logo for customer documents. Individual offices can override them in Locations. On the Field calendar, choose Job location under Colours by.') %></p>
+  <% if (br.logo) { %><p><img src="<%= br.logo %>" alt="<%= tr('Current logo') %>" style="max-height:56px;max-width:200px"></p><% } %>
+  <p class="muted"><%= tr('One approved kit per project lives in the Brand section:') %> <a href="/settings/brand?project=<%= project ? project.id : '' %>"><%= tr('Open the Brand kit') %></a> — <%= tr('logo variants, colours, fonts and voice, imported from your website as a draft and approved by you.') %></p>
+  <form method="post" action="<%= base %>" class="inputs" data-jn109-branding><%- hidden('save-branding') %>
+    <label><%= tr('Brand colour') %><input name="brand_color" value="<%= br.color %>" placeholder="#0f6b5c" pattern="#[0-9a-fA-F]{6}" maxlength="7" <%= off %>></label>
+    <label><%= tr('Secondary colour') %><input name="secondary_color" value="<%= br.secondary_color || '' %>" placeholder="#184d73" pattern="#[0-9a-fA-F]{6}" maxlength="7" <%= off %>></label>
+    <label><%= tr('Logo link (https)') %><input name="logo_url" type="url" placeholder="https://..." maxlength="500" <%= off %>></label>
+    <label><%= tr('or Logo file (PNG, JPEG, WebP or GIF, up to') %> <%= x.max_logo_kb %> <%= tr('KB)') %><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-logo-file <%= off %>></label>
+    <input type="hidden" name="logo_data" value="">
+    <% if (br.logo) { %><label><input type="checkbox" name="remove_logo" value="1" <%= off %>> <%= tr('Remove the logo') %></label><% } %>
+    <button class="btn" type="submit" <%= off %>><%= tr('Save branding') %></button>
+  </form>
+</section>
+<% } %>
+
+<% if (x.tab === 'branding') { %>
+<% if (project) { const pb = x.project_branding || {}; %>
+<section class="panel">
+  <h3><%= tr('Project branding —') %> <%= project.name %></h3>
+  <p class="muted">This project's own logo and colour on its proposals and proposal PDFs. It overrides the workspace branding for this project only. Upload a PNG or JPEG file and the logo also embeds in offline proposal PDFs; an https:// link shows on web proposals only.</p>
+  <% if (pb.logo) { %><p><img src="<%= pb.logo %>" alt="<%= tr('Current project logo') %>" style="max-height:56px;max-width:200px"> <small class="muted"><%= tr('Source:') %> <%= pb.source %><%= pb.pdf_embeddable ? ' · embeds in PDFs' : '' %></small></p><% } %>
+  <% if (pb.pdf_warning) { %><p class="muted"><%= pb.pdf_warning %></p><% } %>
+  <form method="post" action="<%= base %>" class="inputs" data-jn109-branding-project><%- hidden('save-project-branding') %>
+    <label><%= tr('Brand colour') %><input name="brand_color" value="<%= pb.color || '' %>" placeholder="#0f6b5c" pattern="#[0-9a-fA-F]{6}" maxlength="7" <%= off %>></label>
+    <label><%= tr('Logo link (https)') %><input name="logo_url" type="url" placeholder="https://..." maxlength="500" <%= off %>></label>
+    <label><%= tr('or Logo file (PNG or JPEG for PDF embedding, up to') %> <%= x.max_logo_kb %> <%= tr('KB)') %><input type="file" accept="image/png,image/jpeg" data-logo-file-project <%= off %>></label>
+    <input type="hidden" name="logo_data" value="">
+    <% if (pb.logo && pb.source === 'project') { %><label><input type="checkbox" name="remove_logo" value="1" <%= off %>> <%= tr('Remove the project logo (falls back to the workspace branding)') %></label><% } %>
+    <button class="btn" type="submit" <%= off %>><%= tr('Save project branding') %></button>
+  </form>
+  <script>
+  (function () {
+    var form = document.querySelector('[data-jn109-branding-project]'); if (!form) return;
+    var file = form.querySelector('[data-logo-file-project]'); var data = form.querySelector('input[name="logo_data"]');
+    file && file.addEventListener('change', function () {
+      var f = file.files && file.files[0]; data.value = ''; if (!f) return;
+      if (f.size > <%= x.max_logo_kb * 1024 %>) { alert('The logo must be <%= x.max_logo_kb %> KB or smaller.'); file.value = ''; return; }
+      var r = new FileReader(); r.onload = function () { data.value = String(r.result || ''); }; r.readAsDataURL(f);
+    });
+  })();
+  </script>
+</section>
+<section class="panel">
+  <h3><%= tr('Daily Field Pack') %></h3>
+  <p class="muted"><%= tr('Load the 200-template Daily Field Pack into') %> <strong><%= project.name %></strong><%= tr(': 50 field forms, 50 checklists, 50 proposal/document templates and 50 catalog items, matched to this project\'s brand. Everything lands as a draft with prices left blank. Safe to tap again — anything already loaded is skipped, never duplicated.') %></p>
+  <% if (vm.result && vm.result.project_id) { %><p class="flash"><%= tr('Loaded') %> <%= vm.result.inserted %> <%= tr('new templates (') %><%= vm.result.forms.inserted %> <%= tr('forms,') %> <%= vm.result.checklists.inserted %> <%= tr('checklists,') %> <%= vm.result.pdfs.inserted %> <%= tr('documents,') %> <%= vm.result.catalog_items.inserted %> <%= tr('catalog items);') %> <%= vm.result.existing %> <%= tr('were already there.') %></p><% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('seed-daily-pack') %>
+    <button class="btn" type="submit" <%= off %>><%= tr('Load Daily Field Pack') %></button>
+  </form>
+</section>
+<%- include('../partials/jn-field-settings-quality.ejs', { imageQualityPrefs: x.image_quality_prefs, imageQualityAction: '/field/settings/image-quality?project=' + pid }) %>
+<% } else { %>
+<section class="panel">
+  <h3><%= tr('Project branding') %> &amp; <%= tr('Daily Field Pack') %></h3>
+  <p class="muted"><%= tr('Pick a project first — per-project proposal logos and the Daily Field Pack are set per project.') %></p>
+</section>
+<% } %>
+<% } %>
+
+<% if (x.tab === 'timezone') { %>
+<section class="panel">
+  <h3><%= tr('Time zone') %></h3>
+  <p><%= tr('Workspace time zone:') %> <strong class="mono"><%= x.tz.workspace %></strong><%= tr('. Every date and time in RankHub shows in it.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('set-workspace-tz') %>
+    <label><%= tr('Time zone') %><input name="timezone" value="<%= x.tz.workspace %>" list="jn109-tz" maxlength="48" required <%= off %>></label>
+    <button class="btn" type="submit" <%= off %>><%= tr('Save') %></button>
+  </form>
+</section>
+<% } %>
+
+<% if (x.tab === 'features') { %>
+<% [[false, 'Features'], [true, 'Labs (early access)']].forEach(([lab, title]) => { const list = x.feature_list.filter(f => !!f.lab === lab); if (!list.length) return; %>
+<section class="panel">
+  <h3><%= title %></h3>
+  <% if (lab) { %><p class="muted"><%= tr('Labs are finished enough to use but may change. Tell us what works and what does not.') %></p><% } %>
+  <table class="data"><tbody>
+  <% list.forEach(f => { const on = !!x.features[f.key]; %><tr>
+    <td><strong><%= f.label %></strong><br><small class="muted"><%= f.help %></small> <small class="mono muted"><%= f.key %></small></td>
+    <td><span class="chip <%= on ? 'chip-good' : 'chip-muted' %>"><%= on ? 'on' : 'off' %></span></td>
+    <td><form method="post" action="<%= base %>" class="row"><%- hidden('set-feature') %><input type="hidden" name="key" value="<%= f.key %>"><input type="hidden" name="on" value="<%= on ? 0 : 1 %>"><button class="btn-ghost" type="submit" <%= off %>><%= on ? 'Turn off' : 'Turn on' %></button></form></td>
+  </tr><% }) %>
+  </tbody></table>
+</section>
+<% }) %>
+<% } %>
+
+<% if (x.tab === 'signature') { const sg = x.signature || {}; %>
+<%# Roofr RX-w3-39 "Your signature" and RX-w3-38 "Company representative signatures". The locally hosted script face is also used to render the signed PDF. %>
+<link rel="stylesheet" href="<%= asset('/static/signature-font.css') %>">
+<style>.sig-script { font-family: 'RankHub Signature','Snell Roundhand','Segoe Script','Lucida Handwriting','Brush Script MT','Apple Chancery',cursive; font-size: 30px; line-height: 1.3; margin: 4px 0 0; }</style>
+<section class="panel">
+  <h3><%= tr('Your signature') %></h3>
+  <p class="muted"><%= tr('Your full name, typed. It is drawn in a script font next to your name and the company name. Only you can change it.') %></p>
+  <form method="post" action="<%= base %>" class="inputs" data-sig-form><%- hidden('save-my-signature') %>
+    <label><%= tr('Full name') %><input name="signature_text" value="<%= sg.mine || '' %>" maxlength="<%= sg.max %>" autocomplete="name" data-sig-input></label>
+    <button class="btn" type="submit"><%= tr('Save my signature') %></button>
+    <small class="muted"><%= tr('Leave it empty and save to remove it.') %></small>
+  </form>
+  <p class="muted" style="margin-bottom:0"><%= tr('Preview') %></p>
+  <p class="sig-script" data-sig-script><%= sg.mine || '' %></p>
+  <p class="muted" data-sig-line><%= sg.caption || 'Nothing saved yet.' %></p>
+  <p class="muted"><small><%= tr('This signature and company caption appear on proposals when company representative signatures are enabled.') %></small></p>
+  <script>
+  (function () {
+    var i = document.querySelector('[data-sig-input]'); if (!i) return;
+    var s = document.querySelector('[data-sig-script]'), l = document.querySelector('[data-sig-line]'), co = <%- JSON.stringify(sg.company || '').replace(/</g, '\u003c') %>;
+    i.addEventListener('input', function () { var v = i.value.trim(); s.textContent = v; l.textContent = v ? v + (co ? ', ' + co : '') : 'Nothing saved yet.'; });
+  })();
+  </script>
+</section>
+<section class="panel">
+  <h3><%= tr('Company representative signatures') %></h3>
+  <% if (sg.company_policy != null) { %>
+  <p><%= tr('Signatures on newly sent proposals are') %> <%= sg.company_policy ? 'on' : 'off' %>. <a href="/settings/company"><%= tr('Change the company preference') %></a> <%= tr('or') %> <a href="/account/profile"><%= tr('edit your typed signature') %></a>.</p>
+  <% } else { %>
+  <p class="muted"><%= tr('When on, a proposal created from now on shows the signature of the job\'s sales rep on its authorization page, next to the customer\'s, on the customer page and the signed PDF. A rep who has not saved a signature shows nothing. Turning this off later does not change proposals already created.') %></p>
+  <table class="data"><tbody><tr>
+    <td><strong><%= tr('Enable on future proposals') %></strong></td>
+    <td><span class="chip <%= sg.rep_on ? 'chip-good' : 'chip-muted' %>"><%= sg.rep_on ? 'on' : 'off' %></span></td>
+    <td><form method="post" action="<%= base %>" class="row"><%- hidden('set-rep-signatures') %><input type="hidden" name="on" value="<%= sg.rep_on ? 0 : 1 %>"><button class="btn-ghost" type="submit" <%= off %>><%= sg.rep_on ? 'Turn off' : 'Turn on' %></button></form></td>
+  </tr></tbody></table>
+  <% } %>
+</section>
+<% } %>
+
+<% if (x.tab === 'drive') { const dr = x.drive || {}; %>
+<%# r10 drive (BUG-001): the per-project opt-in for the Jobs Drive copies. Default off. %>
+<section class="panel">
+  <h3><%= tr('Drive copies') %></h3>
+  <p class="muted"><%= tr('When this is on, job photos, job documents and signed proposal PDFs from this project are copied to Google Drive, into the folder named after each Job ID inside "02 Project Bids and Completed Work". When it is off, nothing from this project goes to Drive; files stay in RankHub. Turn it on only for a real business project, never for a test project.') %></p>
+  <p class="muted"><%= tr('Jobs with a missing or generic Job ID (like 26-01-A or 26-14-Job) are never given a Drive folder. Photos waiting from before are copied within a day of turning this on; documents copy on Retry.') %></p>
+  <% if (!dr.project) { %><p class="muted"><%= tr('Pick a project first. Drive copies are set per project.') %></p><% } else { %>
+  <table class="data"><tbody><tr>
+    <td><strong><%= dr.project.name %></strong> <small class="mono muted"><%= dr.project.domain %></small></td>
+    <td><span class="chip <%= dr.on ? 'chip-good' : 'chip-muted' %>"><%= dr.on ? 'on' : 'off' %></span></td>
+    <td><form method="post" action="<%= base %>" class="row"><%- hidden('set-drive-mirror') %><input type="hidden" name="on" value="<%= dr.on ? 0 : 1 %>"><button class="btn-ghost" type="submit" <%= off %>><%= dr.on ? 'Turn off Drive copies' : 'Turn on Drive copies' %></button></form></td>
+  </tr></tbody></table>
+  <% } %>
+</section>
+<% } %>
+
+<datalist id="jn109-tz"><% x.tz.common.forEach(t => { %><option value="<%= t %>"><% }) %></datalist>
+<% if (x.tab === 'branding' || x.tab === 'locations') { %><script defer src="<%= asset('/static/field-brand-logo.js') %>"></script><% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

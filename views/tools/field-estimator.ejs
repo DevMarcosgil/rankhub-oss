@@ -1,0 +1,157 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Field > Instant Estimator (migration 258). Logic: src/field/estimator.js, tool: src/tools/field-estimator.js, public page: views/public/estimate.ejs.
+    Every value is escaped. Prices are typed in dollars per roofing square and stored as integer cents; nothing is pre-filled. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : '';
+   const hidden = a => `<input type="hidden" name="project" value="${Number(pid) || ''}"><input type="hidden" name="action" value="${a}">`;
+   const dollars = c => (c == null ? '' : Math.floor(c / 100) + '.' + String(c % 100).padStart(2, '0'));
+   const priceAt = (m, b) => (x.prices || []).find(p => p.material === m && p.pitch_band === b); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<p class="note"><%= x.note %></p>
+
+<div class="panel"><h3><%= tr('Is the price range on?') %></h3>
+  <ul class="portal-list">
+    <li><%= tr('Accuracy gate:') %> <span class="chip <%= x.gate.passes ? 'chip-accent' : '' %>"><%= x.gate.passes ? 'passes' : 'not passed' %></span> <small class="muted"><%= x.gate.verified %> <%= tr('of') %> <%= x.gate.required %> <%= tr('verified measures.') %> <% if (typeof auth !== 'undefined' && auth && auth.user && auth.user.role === 'owner') { %><a href="/field/measure/gate"><%= tr('Run the accuracy gate') %></a> <%= tr('on the benchmark roofs to pass it.') %><% } else { %><%= tr('The workspace owner runs the accuracy gate on the benchmark roofs to pass it.') %><% } %></small></li>
+    <li><%= tr('Your prices:') %> <span class="chip <%= x.has_prices ? 'chip-accent' : '' %>"><%= x.has_prices ? 'typed' : 'none yet' %></span></li>
+    <li><%= tr('Roof area:') %> <small class="muted"><%= tr('found per address. A drawn, final measure on a job at that address (or a pin within 30 m) is needed.') %></small></li>
+  </ul>
+</div>
+
+<% if (x.one_time) { %>
+<div class="panel"><h3><%= tr('Your new link') %></h3>
+  <p><%= tr('Copy it now. For your safety only a fingerprint is kept, so it cannot be shown again.') %></p>
+  <p><input readonly value="<%= x.one_time.url %>" onclick="this.select()" style="width:100%" aria-label="<%= tr('Estimator link') %>"></p>
+  <h4><%= tr('QR code') %></h4>
+  <div class="qr-box" style="max-width:220px"><%- x.one_time.qr_svg %></div>
+  <p><a class="btn-ghost" download="instant-estimator-qr.png" href="<%= x.one_time.qr_png_uri %>"><%= tr('Download PNG') %></a> <a class="btn-ghost" download="instant-estimator-qr.svg" href="<%= x.one_time.qr_svg_uri %>"><%= tr('Download SVG') %></a></p>
+  <h4><%= tr('Put it on your website') %></h4>
+  <p class="muted"><%= tr('Paste one of these where the form should appear. Both show the form in a sandboxed frame; nothing else on your page is touched.') %></p>
+  <label><%= tr('Script tag') %><textarea readonly rows="2" onclick="this.select()"><%= x.one_time.script %></textarea></label>
+  <label><%= tr('Or an iframe') %><textarea readonly rows="3" onclick="this.select()"><%= x.one_time.iframe %></textarea></label>
+  <h4><%= tr('Ready-to-use wording') %></h4>
+  <p class="muted"><%= tr('Short pieces of text with this link filled in. Copy the one that fits, and print the QR code above next to it.') %></p>
+  <% (x.one_time.kit || []).forEach(k => { %><label><%= k.title %><textarea readonly rows="2" onclick="this.select()"><%= k.text %></textarea></label><% }) %>
+</div>
+<% } %>
+
+<div class="panel"><h3><%= tr('Estimator links') %></h3>
+  <p class="muted"><%= tr('The QR code and embed snippets are made when a link is made or replaced, because only a fingerprint of the address is kept. For an older link, press New link. To put a link on your website, use') %> <a href="/field/estimator-embed?project=<%= pid %>"><%= tr('Add Instant Estimator to your site') %></a>.</p>
+  <% if (!x.links.length) { %><p class="muted"><%= tr('No links yet.') %></p><% } else { %>
+  <ul class="portal-list">
+    <% x.links.forEach(l => { %>
+    <li><strong><%= l.name %></strong> <span class="chip"><%= l.active ? 'on' : 'off' %></span> <small class="muted"><%= tr('ends in') %> <%= l.token_hint %> · <%= l.leads %> <%= tr('lead') %><%= l.leads === 1 ? '' : 's' %>, <%= l.priced %> <%= tr('shown a price') %></small>
+      <% if (l.funnel && l.funnel.opened) { %><br><small class="muted est-funnel"><%= tr('Page opened by') %> <%= l.funnel.opened %> <%= tr('· saw results') %> <%= l.funnel.results %><%= l.funnel.results_pct == null ? '' : ' (' + l.funnel.results_pct + '%)' %> <%= tr('· asked for a proposal') %> <%= l.funnel.proposal %><%= l.funnel.proposal_pct == null ? '' : ' (' + l.funnel.proposal_pct + '% of those who saw results)' %><% if (l.funnel.questions.length) { %> <%= tr('· answered:') %> <%= l.funnel.questions.map(qq => qq.label + ' ' + qq.n).join('; ') %><% } %></small><% } %>
+      <% if (x.can_edit) { %>
+      <form method="post" action="/field/estimator" class="row" style="display:inline"><%- hidden('set-active') %><input type="hidden" name="id" value="<%= l.id %>"><input type="hidden" name="active" value="<%= l.active ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= l.active ? 'Turn off' : 'Turn on' %></button></form>
+      <form method="post" action="/field/estimator" class="row" style="display:inline"><%- hidden('regen-link') %><input type="hidden" name="id" value="<%= l.id %>"><button class="btn-ghost" type="submit"><%= tr('New link') %></button></form>
+      <details><summary><%= tr('Edit') %></summary>
+        <form method="post" action="/field/estimator" class="stack"><%- hidden('update-link') %><input type="hidden" name="id" value="<%= l.id %>">
+          <label><%= tr('Name') %><input name="name" required maxlength="120" value="<%= l.name %>"></label>
+          <label><%= tr('Extra questions, one per line (up to 5)') %><textarea name="questions" rows="3" maxlength="700"><%= l.questions.join('\n') %></textarea></label>
+          <button class="btn" type="submit"><%= tr('Save link') %></button></form>
+      </details>
+      <% const fl = l.flow; %>
+      <details open><summary><%= tr('Financing display, questions and results') %></summary>
+        <form method="post" action="/field/estimator" class="stack"><%- hidden('save-flow') %><input type="hidden" name="id" value="<%= l.id %>">
+          <fieldset><legend><%= tr('Price range shown') %></legend>
+            <label><%= tr('Widen the low end by (percent, 0 to 50)') %><input name="range_lower_pct" inputmode="numeric" maxlength="3" value="<%= fl.range_lower_pct %>"></label>
+            <label><%= tr('Widen the high end by (percent, 0 to 100)') %><input name="range_upper_pct" inputmode="numeric" maxlength="3" value="<%= fl.range_upper_pct %>"></label>
+            <label><%= tr('Rounding') %> <select name="rounding"><option value="exact"<%= fl.rounding === 'exact' ? ' selected' : '' %>>Exact dollars</option><option value="step"<%= fl.rounding === 'step' ? ' selected' : '' %>>Round to the nearest 500 dollars (1,000 dollars from 25,000 up)</option></select></label>
+            <small class="muted"><%= tr('The low end rounds down and the high end rounds up, so the shown range always holds your own arithmetic.') %></small></fieldset>
+          <%- include('../partials/roofr-estimator-financing.ejs', { flow: fl, glaSummary: null }) %>
+          <fieldset><legend><%= tr('Contact step') %></legend>
+            <label><input type="checkbox" name="require_phone" value="1" <%= fl.require_phone ? 'checked' : '' %>> <%= tr('Phone number is required') %></label>
+            <label><input type="checkbox" name="sms_consent_on" value="1" <%= fl.sms_consent_on ? 'checked' : '' %>> <%= tr('Offer an optional "you may text me" box') %></label>
+            <label><%= tr('Terms page (adds a required "I agree" box)') %><input name="terms_url" type="url" maxlength="500" value="<%= fl.terms_url %>" placeholder="https://"></label>
+            <label><%= tr('Notice above the estimate (plain text, optional, 1500 characters)') %><textarea name="notice_text" rows="3" maxlength="1500"><%= fl.notice_text %></textarea></label>
+            <label><input type="checkbox" name="no_print" value="1" <%= fl.no_print ? 'checked' : '' %>> <%= tr('On a printed page, hide the estimate and show only the text below') %></label>
+            <label><%= tr('Text shown when printing (plain text, optional)') %><textarea name="print_text" rows="2" maxlength="1500"><%= fl.print_text %></textarea></label></fieldset>
+          <fieldset><legend><label><input type="checkbox" name="auto_measure" value="1" <%= fl.auto_measure ? 'checked' : '' %>> <%= tr('We measure it for you when this address has no roof area yet') %></label></legend>
+            <p class="muted"><%= tr('Off unless the server switch is also on, and unless the daily cap below is above 0. The measure is a draft for you to check. It does not send a price.') %></p>
+            <label><%= tr('What the homeowner reads when no price is shown (plain text, optional)') %><textarea name="pending_text" rows="2" maxlength="1500"><%= fl.pending_text %></textarea></label>
+            <label><%= tr('How many of these a day (blank or 0 means off)') %><input name="auto_daily_cap" inputmode="numeric" maxlength="4" value="<%= fl.auto_daily_cap ? fl.auto_daily_cap : '' %>"></label></fieldset>
+          <fieldset><legend><label><input type="checkbox" name="typed_footprint" value="1" <%= fl.typed_footprint ? 'checked' : '' %>> <%= tr('Let a homeowner type the ground-floor area when we have not measured their roof') %></label></legend>
+            <small class="muted"><%= tr('The roof area is then the typed floor area times the slope they pick, and the results page says so. Off by default: with it off, no measured roof means no price.') %></small></fieldset>
+          <fieldset><legend><%= tr('System questions (') %><%= x.question_catalogue.length %>)</legend>
+            <p class="muted"><%= tr('Each question can be off, asked, or required. Nothing is asked until you turn it on.') %></p>
+            <% x.question_catalogue.forEach(qq => { const cur = fl.question_set.find(z => z.key === qq.key); %>
+            <label><%= qq.label %> <select name="qs_<%= qq.key %>"><option value="">Do not ask</option><option value="ask"<%= cur && !cur.required ? ' selected' : '' %>>Ask</option><option value="required"<%= cur && cur.required ? ' selected' : '' %>>Required</option></select></label>
+            <% }) %>
+          </fieldset>
+          <button class="btn" type="submit"><%= tr('Save') %></button></form>
+      </details>
+      <%# R5b (261): the optional look and blocks of this link's page. All off until the owner turns them on. %>
+      <% const o = l.options; const pk = x.pickers; %>
+      <details><summary><%= tr('Page look and extras') %></summary>
+        <form method="post" action="/field/estimator" class="stack"><%- hidden('save-brand') %><input type="hidden" name="id" value="<%= l.id %>">
+          <label><%= tr('Brand color (optional, for example #0f6b5c)') %><input name="brand_color" maxlength="7" pattern="#?[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?" value="<%= o.brand_color %>" placeholder="#0f6b5c"></label>
+          <p class="muted"><%= tr('Used for the button and the heading line. The button text turns white or black, whichever reads better; a color neither can be read on is refused.') %></p>
+          <fieldset><legend><label><input type="checkbox" name="show_team" value="1" <%= o.show_team ? 'checked' : '' %>> <%= tr('Show a team block') %></label></legend>
+            <% if (!pk.users.length) { %><p class="muted"><%= tr('No named team members yet.') %></p><% } %>
+            <% pk.users.forEach(u => { %><label><input type="checkbox" name="team_<%= u.id %>" value="1" <%= o.team_user_ids.includes(u.id) ? 'checked' : '' %>> <%= u.name %> <small class="muted"><%= u.role %></small></label><% }) %>
+            <small class="muted"><%= tr('Names and roles only (up to 6). No email or phone is shown.') %></small></fieldset>
+          <fieldset><legend><label><input type="checkbox" name="show_booking" value="1" <%= o.show_booking ? 'checked' : '' %>> <%= tr('Show my public booking link') %></label></legend>
+            <% if (!pk.calendars.length) { %><p class="muted">No active booking calendar yet. Make one in CRM > Calendars.</p><% } else { %>
+            <label><%= tr('Calendar') %><select name="booking_calendar_id"><% pk.calendars.forEach(c => { %><option value="<%= c.id %>" <%= o.booking_calendar_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label><% } %></fieldset>
+          <fieldset><legend><label><input type="checkbox" name="show_reviews" value="1" <%= o.show_reviews ? 'checked' : '' %>> <%= tr('Show my Google reviews') %></label></legend>
+            <small class="muted"><%= pk.reviews ? 'Shows up to 3 of the ' + pk.reviews + ' Google review' + (pk.reviews === 1 ? '' : 's') + ' already saved in your CRM (4 or 5 stars, set to show in the widget).' : 'None are saved in your CRM yet, so nothing would show. Reviews are never fetched or made up here.' %></small></fieldset>
+          <fieldset><legend><label><input type="checkbox" name="show_showcase" value="1" <%= o.show_showcase ? 'checked' : '' %>> <%= tr('Show a photo showcase') %></label></legend>
+            <% if (!pk.showcases.length) { %><p class="muted">No showcase link yet. Make one on Field > Share.</p><% } else { %>
+            <label><%= tr('Showcase') %><select name="showcase_link_id"><% pk.showcases.forEach(s => { %><option value="<%= s.id %>" <%= o.showcase_link_id === s.id ? 'selected' : '' %>><%= s.title %></option><% }) %></select></label><% } %></fieldset>
+          <button class="btn" type="submit"><%= tr('Save page look') %></button></form>
+      </details>
+      <% } %>
+    </li>
+    <% }) %>
+  </ul>
+  <% } %>
+  <% if (x.can_edit) { %>
+  <form method="post" action="/field/estimator" class="stack"><%- hidden('create-link') %>
+    <label><%= tr('Name for the new link *') %><input name="name" required maxlength="120" placeholder="<%= tr('Website estimate') %>"></label>
+    <label><%= tr('Extra questions, one per line (optional, up to 5)') %><textarea name="questions" rows="2" maxlength="700" placeholder="<%= tr('Is there any leaking right now?') %>"></textarea></label>
+    <button class="btn" type="submit"><%= tr('Make link') %></button>
+  </form>
+  <% } else { %><p class="muted"><%= tr('Your role can read this page. Making links and changing prices needs the "money.edit" permission.') %></p><% } %>
+</div>
+
+<div class="panel"><h3><%= tr('Your materials') %></h3>
+  <p class="muted"><%= tr('Optional. Type the roofs you sell and your own low and high price per roofing square for each slope. Once one is saved, homeowners see a card for each material priced for their slope, and the four stock roof types below are not used. Leave a slope blank to not offer it. The extra price per square is added when the home has two or more stories. Nothing here is filled in for you.') %></p>
+  <form method="post" action="/field/estimator" class="stack"><%- hidden('save-materials') %>
+    <% const mrows = Math.min(x.max_materials, x.my_materials.length + 2); for (let i = 0; i < mrows; i++) { const mm = x.my_materials[i] || {}; %>
+    <fieldset><legend><%= tr('Material') %> <%= i + 1 %></legend>
+      <label><%= tr('Name') %><input name="m<%= i %>_name" maxlength="80" value="<%= mm.name || (i === 0 && x.default_material_name) || '' %>" <%= x.can_edit ? '' : 'disabled' %>></label>
+      <label><%= tr('Short description (shown on the card)') %><textarea name="m<%= i %>_description" rows="2" maxlength="600" <%= x.can_edit ? '' : 'disabled' %>><%= mm.description || '' %></textarea></label>
+      <% x.band_keys.forEach(b => { %>
+      <div class="inputs"><span><%= x.band_labels[b] %></span>
+        <label><%= tr('Low $') %><input name="m<%= i %>_<%= b %>_low" inputmode="decimal" maxlength="14" value="<%= mm[b + '_low_cents'] == null ? '' : dollars(mm[b + '_low_cents']) %>" <%= x.can_edit ? '' : 'disabled' %>></label>
+        <label><%= tr('High $') %><input name="m<%= i %>_<%= b %>_high" inputmode="decimal" maxlength="14" value="<%= mm[b + '_high_cents'] == null ? '' : dollars(mm[b + '_high_cents']) %>" <%= x.can_edit ? '' : 'disabled' %>></label>
+      </div>
+      <% }) %>
+      <label><%= tr('Extra $ per square for two or more stories (optional)') %><input name="m<%= i %>_story" inputmode="decimal" maxlength="14" value="<%= mm.story_cents_per_sq == null ? '' : dollars(mm.story_cents_per_sq) %>" <%= x.can_edit ? '' : 'disabled' %>></label>
+      <label><%= tr('On the estimate') %> <select name="m<%= i %>_active" <%= x.can_edit ? '' : 'disabled' %>><option value="1"<%= mm.id === undefined || mm.active ? ' selected' : '' %>>Shown</option><option value="0"<%= mm.id !== undefined && !mm.active ? ' selected' : '' %>>Hidden</option></select></label>
+    </fieldset>
+    <% } %>
+    <% if (x.can_edit) { %><button class="btn" type="submit"><%= tr('Save materials') %></button> <small class="muted"><%= tr('Saving replaces the list above. Clear a name and its prices to remove a material.') %></small><% } %>
+  </form>
+</div>
+
+<div class="panel"><h3><%= tr('Your prices per roofing square') %></h3>
+  <p class="muted"><%= tr('Type your own low and high price per square (100 sq ft of roof) in dollars. Leave a row blank and homeowners get no price for it. Nothing here is filled in for you.') %></p>
+  <form method="post" action="/field/estimator" class="stack"><%- hidden('save-prices') %>
+    <% Object.keys(x.materials).forEach(m => { %>
+    <fieldset><legend><%= x.materials[m] %></legend>
+      <% Object.keys(x.bands).forEach(b => { const p = priceAt(m, b); %>
+      <div class="inputs"><span><%= x.bands[b] %></span>
+        <label><%= tr('Low $') %><input name="low_<%= m %>_<%= b %>" inputmode="decimal" maxlength="14" value="<%= p ? dollars(p.low_cents_per_sq) : '' %>" <%= x.can_edit ? '' : 'disabled' %>></label>
+        <label><%= tr('High $') %><input name="high_<%= m %>_<%= b %>" inputmode="decimal" maxlength="14" value="<%= p ? dollars(p.high_cents_per_sq) : '' %>" <%= x.can_edit ? '' : 'disabled' %>></label>
+      </div>
+      <% }) %>
+    </fieldset>
+    <% }) %>
+    <% if (x.can_edit) { %><button class="btn" type="submit"><%= tr('Save prices') %></button><% } %>
+  </form>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

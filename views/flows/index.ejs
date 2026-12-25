@@ -1,0 +1,318 @@
+<%- include('../partials/page-head.ejs') %>
+<link rel="stylesheet" href="<%= asset('/static/rankhub-flows.css') %>">
+
+<% // i18n-es-complete: client-rendered editor strings ride one dict built by the same catalog; the JS falls back to the English key.
+   const FLOW_I18N_KEYS = ['Untitled Flow', 'Publish', 'Unpublish', 'This flow has no steps yet. Tap "+ Add Step" to begin.', '— End of branch —', 'Step Inspector', '(disabled)', 'Invalid JSON parameters:', 'Import failed:', 'No executions recorded yet for this flow.', 'Replay', 'Revoke', 'New Step', 'Run'];
+   const flowI18n = {}; for (const k of FLOW_I18N_KEYS) flowI18n[k] = tr(k); %>
+<div class="rh-flows-shell" data-brand-key="<%= (project && project.brand_key) || 'default' %>" data-external-live="<%= externalLiveEnabled ? '1' : '0' %>" data-flow-i18n="<%= JSON.stringify(flowI18n) %>">
+  <header class="rh-flows-header">
+    <div class="rh-flows-header-row">
+      <% if (typeof libView !== 'undefined' && libView === 'app') { %><a class="rh-flows-btn rh-flows-btn-ghost" href="/library/app/all-tools"><%= tr('← All Tools') %></a><% } %>
+      <div class="rh-flows-title-wrap">
+        <h2 class="rh-flows-h1"><%= tr('Flows') %></h2>
+        <p class="rh-flows-subtitle"><%= (project && project.name) || 'Active Business' %> <%= tr('· Visual Automation (n8n 3.x Compatible)') %></p>
+      </div>
+      <div class="rh-flows-header-actions">
+        <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="btn-export-bundle"><%= tr('Export .n8np') %></button>
+        <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="btn-open-import"><%= tr('Import n8n JSON') %></button>
+        <button type="button" class="rh-flows-btn rh-flows-btn-primary" id="btn-new-flow"><%= tr('+ New Flow') %></button>
+      </div>
+    </div>
+
+    <div class="rh-flows-status-banner" role="status">
+      <span class="rh-flows-badge"><%= tr('Preview Mode') %></span>
+      <span><%= tr('Outbound email, SMS, HTTP, and live AI steps stay in draft / dry-run mode until approved.') %></span>
+    </div>
+
+    <form class="rh-flows-card rh-flows-toolbar" id="flows-assistant-form" aria-label="<%= tr('Flow Assistant Command Bar') %>">
+      <label class="rh-flows-item-meta" for="flows-assistant-input"><strong><%= tr('Assistant') %></strong></label>
+      <input type="text" id="flows-assistant-input" class="rh-flows-input" placeholder="<%= tr('Describe an automation (e.g. route storm leads to draft estimate)...') %>" autocomplete="off">
+      <button type="submit" class="rh-flows-btn rh-flows-btn-secondary" id="btn-run-assistant"><%= tr('Draft Flow') %></button>
+      <button type="button" class="rh-flows-btn rh-flows-btn-primary" id="btn-save-assistant-draft" hidden><%= tr('Save Draft') %></button>
+    </form>
+  </header>
+
+  <% if (pendingApprovals && pendingApprovals.length > 0) { %>
+  <section class="rh-flows-card rh-flows-approvals" aria-label="<%= tr('Pending Owner Approvals') %>">
+    <h2 class="rh-flows-h2"><%= tr('Needs Your Approval (') %><%= pendingApprovals.length %>)</h2>
+    <div class="rh-flows-approval-list" id="flows-approval-list">
+      <% pendingApprovals.forEach(function(ap) { %>
+      <article class="rh-flows-approval-item" data-approval-id="<%= ap.id %>">
+        <div>
+          <strong class="rh-flows-item-title"><%= ap.title %></strong>
+          <p class="rh-flows-item-meta"><%= ap.summary || ap.action_kind %></p>
+        </div>
+        <div class="rh-flows-approval-actions">
+          <button type="button" class="rh-flows-btn rh-flows-btn-primary js-approve-btn" data-id="<%= ap.id %>" data-decision="approve"><%= tr('Approve') %></button>
+          <button type="button" class="rh-flows-btn rh-flows-btn-ghost js-approve-btn" data-id="<%= ap.id %>" data-decision="reject"><%= tr('Dismiss') %></button>
+        </div>
+      </article>
+      <% }); %>
+    </div>
+  </section>
+  <% } %>
+
+  <section class="rh-flows-workspace">
+    <aside class="rh-flows-sidebar" aria-label="<%= tr('Saved Flows and Starter Blueprints') %>">
+      <div class="rh-flows-card">
+        <h2 class="rh-flows-h2"><%= tr('Your Flows') %></h2>
+        <ul class="rh-flows-list" id="flows-list">
+          <% if (!workflows || workflows.length === 0) { %>
+          <li class="rh-flows-empty"><%= tr('No flows yet. Pick a starter below or import an n8n JSON file.') %></li>
+          <% } else { %>
+          <% workflows.forEach(function(wf) { %>
+          <li>
+            <button type="button" class="rh-flows-list-btn js-select-flow" data-flow-id="<%= wf.id %>">
+              <span class="rh-flows-item-title"><%= wf.name %></span>
+              <span class="rh-flows-pill rh-flows-pill-<%= wf.status %>"><%= wf.status %></span>
+            </button>
+          </li>
+          <% }); %>
+          <% } %>
+        </ul>
+      </div>
+
+      <% if (typeof routines !== 'undefined' && routines) { %>
+      <div class="rh-flows-card">
+        <h2 class="rh-flows-h2">Routines</h2>
+        <p class="rh-flows-template-note"><%= tr('Standing routines run on their own. Every customer-facing step waits for your 1-tap approval — nothing sends by itself.') %></p>
+        <div class="rh-flows-templates" id="flows-routines">
+          <% routines.forEach(function(r) { %>
+          <div class="rh-flows-template-btn rh-flows-routine">
+            <strong><%= r.routine_id %> · <%= r.name %></strong>
+            <span><%= r.description %></span>
+            <% if (r.installed_workflow) { %>
+              <span class="rh-flows-pill rh-flows-pill-<%= r.installed_workflow.status %>">Installed · <%= r.installed_workflow.status %></span>
+            <% } else if (r.kind === 'flow') { %>
+              <button type="button" class="rh-flows-btn rh-flows-btn-secondary js-install-routine" data-routine-key="<%= r.key %>"><%= tr('Install routine') %></button>
+            <% } %>
+            <% if (r.kind === 'scan') { %>
+              <span class="rh-flows-pill"><%= r.open_findings || 0 %> <%= tr('open findings') %></span>
+              <button type="button" class="rh-flows-btn rh-flows-btn-secondary js-run-routine" data-routine-key="<%= r.key %>"><%= tr('Run sweep now') %></button>
+            <% } %>
+          </div>
+          <% }); %>
+        </div>
+      </div>
+      <% } %>
+
+      <div class="rh-flows-card">
+        <h2 class="rh-flows-h2"><%= tr('Starter Blueprints') %></h2>
+        <div class="rh-flows-templates" id="flows-templates">
+          <% (templates || []).forEach(function(tpl) { %>
+          <button type="button" class="rh-flows-template-btn js-clone-template" data-template-key="<%= tpl.template_key %>">
+            <strong><%= tpl.name %></strong>
+            <span><%= tpl.description %></span>
+          </button>
+          <% }); %>
+        </div>
+      </div>
+    </aside>
+
+    <section class="rh-flows-editor-pane" aria-label="<%= tr('RankHub Flows Workspace') %>">
+      <nav class="rh-flows-tabs" role="tablist" aria-label="<%= tr('Workspace Sections') %>">
+        <button type="button" class="rh-flows-tab is-active js-tab-btn" role="tab" data-tab="canvas"><%= tr('Canvas') %></button>
+        <button type="button" class="rh-flows-tab js-tab-btn" role="tab" data-tab="executions"><%= tr('Executions') %></button>
+        <button type="button" class="rh-flows-tab js-tab-btn" role="tab" data-tab="evaluations"><%= tr('Evaluations') %></button>
+        <button type="button" class="rh-flows-tab js-tab-btn" role="tab" data-tab="schedules"><%= tr('Schedules') %></button>
+        <button type="button" class="rh-flows-tab js-tab-btn" role="tab" data-tab="agents"><%= tr('Agents') %></button>
+        <button type="button" class="rh-flows-tab js-tab-btn" role="tab" data-tab="credentials"><%= tr('Credentials') %></button>
+        <button type="button" class="rh-flows-tab js-tab-btn" role="tab" data-tab="tables"><%= tr('Data Tables') %></button>
+        <button type="button" class="rh-flows-tab js-tab-btn" role="tab" data-tab="variables"><%= tr('Variables') %></button>
+        <button type="button" class="rh-flows-tab js-tab-btn" role="tab" data-tab="insights"><%= tr('Insights') %></button>
+      </nav>
+
+      <div class="rh-flows-tab-panel" data-tab-panel="canvas">
+        <div class="rh-flows-card rh-flows-toolbar">
+          <div class="rh-flows-toolbar-left">
+            <strong id="active-flow-name"><%= tr('Select a flow to edit or run') %></strong>
+            <span id="active-flow-status" class="rh-flows-pill"><%= tr('draft') %></span>
+          </div>
+          <div class="rh-flows-toolbar-right">
+            <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="btn-open-builder" disabled><%= tr('Visual Builder') %></button>
+            <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="btn-add-step" disabled><%= tr('+ Add Step') %></button>
+            <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="btn-save-flow" disabled><%= tr('Save Flow') %></button>
+            <button type="button" class="rh-flows-btn rh-flows-btn-ghost" id="btn-versions" disabled><%= tr('Versions') %></button>
+            <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="btn-publish-flow" disabled><%= tr('Publish') %></button>
+            <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="btn-export-n8n" disabled><%= tr('Export n8n') %></button>
+            <button type="button" class="rh-flows-btn rh-flows-btn-primary" id="btn-test-run" disabled><%= tr('Test Run') %></button>
+          </div>
+        </div>
+
+        <div class="rh-flows-canvas-wrap" id="flows-canvas-wrap">
+          <svg class="rh-flows-wires" id="flows-wires" aria-hidden="true"></svg>
+          <div class="rh-flows-nodes" id="flows-nodes">
+            <p class="rh-flows-empty"><%= tr('Choose a flow on the left (or clone a Starter Blueprint) to inspect steps, edit parameters, and run a dry-run test.') %></p>
+          </div>
+        </div>
+
+        <section class="rh-flows-card rh-flows-inspector" id="flows-node-inspector" hidden aria-label="<%= tr('Step Inspector') %>">
+          <div class="rh-flows-toolbar">
+            <h2 class="rh-flows-h2" id="inspector-heading"><%= tr('Step Inspector') %></h2>
+            <button type="button" class="rh-flows-btn rh-flows-btn-ghost" id="btn-delete-node"><%= tr('Remove Step') %></button>
+          </div>
+          <div class="rh-flows-inspector-grid">
+            <label class="rh-flows-label" for="inspector-node-name"><%= tr('Step Name') %></label>
+            <input type="text" id="inspector-node-name" class="rh-flows-input">
+            <label class="rh-flows-label" for="inspector-node-next"><%= tr('Connect Output To Next Step') %></label>
+            <select id="inspector-node-next" class="rh-flows-input"></select>
+            <label class="rh-flows-check-row">
+              <input type="checkbox" id="inspector-node-disabled">
+              <span><%= tr('Disable this step (pass items through unchanged)') %></span>
+            </label>
+            <label class="rh-flows-label" for="inspector-node-params"><%= tr('Parameters (JSON)') %></label>
+            <textarea id="inspector-node-params" class="rh-flows-textarea" rows="6"></textarea>
+            <div class="rh-flows-dialog-actions">
+              <button type="button" class="rh-flows-btn rh-flows-btn-primary" id="btn-apply-node"><%= tr('Apply Step Changes') %></button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="rh-flows-tab-panel" data-tab-panel="executions" hidden>
+        <div class="rh-flows-card">
+          <div class="rh-flows-toolbar">
+            <h2 class="rh-flows-h2"><%= tr('Execution History') %></h2>
+            <div class="rh-flows-toolbar-right">
+              <label class="rh-flows-check-row">
+                <input type="checkbox" id="chk-auto-refresh">
+                <span><%= tr('Auto-Refresh (10s)') %></span>
+              </label>
+              <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="btn-refresh-execs"><%= tr('Refresh') %></button>
+            </div>
+          </div>
+          <div id="flows-executions-list" class="rh-flows-list"><p class="rh-flows-empty"><%= tr('Select a flow to view execution runs.') %></p></div>
+        </div>
+      </div>
+
+      <div class="rh-flows-tab-panel" data-tab-panel="evaluations" hidden>
+        <div class="rh-flows-card">
+          <h2 class="rh-flows-h2"><%= tr('Workflow Evaluations (Dataset Runner)') %></h2>
+          <label class="rh-flows-label" for="eval-dataset-input"><%= tr('Test Cases JSON Array') %></label>
+          <textarea id="eval-dataset-input" class="rh-flows-textarea" rows="6">[{"id":"case_1","input":{"sample":true},"expected_status":"succeeded"}]</textarea>
+          <div class="rh-flows-dialog-actions">
+            <button type="button" class="rh-flows-btn rh-flows-btn-primary" id="btn-run-eval"><%= tr('Run Evaluation') %></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="rh-flows-tab-panel" data-tab-panel="schedules" hidden>
+        <div class="rh-flows-card">
+          <h2 class="rh-flows-h2"><%= tr('Durable Cron Schedule') %></h2>
+          <form class="rh-flows-toolbar" id="flows-schedule-form">
+            <select id="schedule-cron-input" class="rh-flows-input">
+              <option value="@hourly">@hourly (every hour)</option>
+              <option value="@daily" selected>@daily (9:00 AM)</option>
+              <option value="@weekly">@weekly (Mondays 9:00 AM)</option>
+              <option value="*/15 * * * *">Every 15 minutes (*/15 * * * *)</option>
+            </select>
+            <button type="submit" class="rh-flows-btn rh-flows-btn-primary"><%= tr('Save Schedule') %></button>
+            <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="btn-tick-schedules"><%= tr('Tick Due Now') %></button>
+          </form>
+        </div>
+      </div>
+
+      <div class="rh-flows-tab-panel" data-tab-panel="agents" hidden>
+        <div class="rh-flows-card">
+          <h2 class="rh-flows-h2"><%= tr('Reusable AI Agents') %></h2>
+          <form class="rh-flows-inspector-grid" id="flows-agent-form">
+            <input type="text" id="agent-name-input" class="rh-flows-input" placeholder="<%= tr('Agent name (e.g. Storm Lead Triage)') %>">
+            <textarea id="agent-prompt-input" class="rh-flows-textarea" rows="3" placeholder="<%= tr('System prompt instructions...') %>"></textarea>
+            <div class="rh-flows-dialog-actions">
+              <button type="submit" class="rh-flows-btn rh-flows-btn-primary"><%= tr('+ Create Agent') %></button>
+            </div>
+          </form>
+          <ul class="rh-flows-list" id="flows-agents-list"></ul>
+        </div>
+      </div>
+
+      <div class="rh-flows-tab-panel" data-tab-panel="credentials" hidden>
+        <div class="rh-flows-card">
+          <h2 class="rh-flows-h2"><%= tr('Sealed Credentials Vault (AES-256-GCM)') %></h2>
+          <form class="rh-flows-inspector-grid" id="flows-cred-form">
+            <input type="text" id="cred-name-input" class="rh-flows-input" placeholder="<%= tr('Credential name (e.g. Twilio Production)') %>">
+            <input type="password" id="cred-secret-input" class="rh-flows-input" placeholder="<%= tr('API Key or Token (sealed immediately, never displayed again)') %>">
+            <div class="rh-flows-dialog-actions">
+              <button type="submit" class="rh-flows-btn rh-flows-btn-primary"><%= tr('Seal Credential') %></button>
+            </div>
+          </form>
+          <ul class="rh-flows-list" id="flows-creds-list"></ul>
+        </div>
+      </div>
+
+      
+      <div class="rh-flows-tab-panel" data-tab-panel="tables" hidden>
+        <div class="rh-flows-card">
+          <h2 class="rh-flows-h2"><%= tr('Data Tables (Scoped Storage)') %></h2>
+          <form class="rh-flows-toolbar" id="flows-table-form">
+            <input type="text" id="table-key-input" class="rh-flows-input" placeholder="<%= tr('Table key (e.g. service_zones)') %>">
+            <button type="submit" class="rh-flows-btn rh-flows-btn-primary"><%= tr('+ Create Table') %></button>
+            <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="btn-refresh-tables"><%= tr('Refresh') %></button>
+          </form>
+          <ul class="rh-flows-list" id="flows-tables-list"></ul>
+        </div>
+      </div>
+
+      <div class="rh-flows-tab-panel" data-tab-panel="variables" hidden>
+        <div class="rh-flows-card">
+          <h2 class="rh-flows-h2"><%= tr('Project Variables ($vars)') %></h2>
+          <form class="rh-flows-toolbar" id="flows-var-form">
+            <input type="text" id="var-key-input" class="rh-flows-input" placeholder="<%= tr('Key (e.g. sla_hours)') %>">
+            <input type="text" id="var-val-input" class="rh-flows-input" placeholder="<%= tr('Value (e.g. 4)') %>">
+            <button type="submit" class="rh-flows-btn rh-flows-btn-primary"><%= tr('Save Variable') %></button>
+          </form>
+          <ul class="rh-flows-list" id="flows-vars-list"></ul>
+        </div>
+      </div>
+
+      <div class="rh-flows-tab-panel" data-tab-panel="insights" hidden>
+        <div class="rh-flows-card">
+          <div class="rh-flows-toolbar">
+            <h2 class="rh-flows-h2"><%= tr('Execution Insights') %></h2>
+            <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="btn-refresh-insights"><%= tr('Refresh Metrics') %></button>
+          </div>
+          <pre class="rh-flows-json" id="flows-insights-output"><%= tr('Click Refresh Metrics to load workspace insights.') %></pre>
+        </div>
+      </div>
+
+      <div class="rh-flows-card rh-flows-trace" id="flows-trace-panel" hidden>
+        <h2 class="rh-flows-h2"><%= tr('Output') %> &amp; <%= tr('Inspector') %></h2>
+        <pre class="rh-flows-json" id="flows-trace-output"></pre>
+      </div>
+    </section>
+  </section>
+
+  <dialog class="rh-flows-dialog" id="add-step-dialog" aria-label="<%= tr('Add Workflow Step') %>">
+    <form method="dialog" class="rh-flows-dialog-body" id="add-step-form">
+      <h2 class="rh-flows-h2"><%= tr('Add Step to Flow') %></h2>
+      <label class="rh-flows-label" for="add-step-type"><%= tr('Node Type') %></label>
+      <select id="add-step-type" class="rh-flows-input">
+        <% (nodeCatalog || []).forEach(function(nc) { %>
+        <option value="<%= nc.type %>">[<%= nc.category %>] <%= nc.label %> (<%= nc.type %>)</option>
+        <% }); %>
+      </select>
+      <label class="rh-flows-label" for="add-step-name"><%= tr('Step Label') %></label>
+      <input type="text" id="add-step-name" class="rh-flows-input" placeholder="<%= tr('e.g. Check Safety Priority') %>">
+      <div class="rh-flows-dialog-actions">
+        <button type="button" class="rh-flows-btn rh-flows-btn-ghost" id="btn-cancel-add-step"><%= tr('Cancel') %></button>
+        <button type="submit" class="rh-flows-btn rh-flows-btn-primary" id="btn-confirm-add-step"><%= tr('Add Step') %></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="rh-flows-dialog" id="import-n8n-dialog" aria-label="<%= tr('Import n8n Workflow JSON') %>">
+    <form method="dialog" class="rh-flows-dialog-body" id="import-n8n-form">
+      <h2 class="rh-flows-h2"><%= tr('Import n8n Workflow JSON') %></h2>
+      <p class="rh-flows-item-meta"><%= tr('Paste exported n8n JSON (v1/v2/v3 or LangChain). Imported flows always start in Draft mode with outbound sends dark.') %></p>
+      <label class="rh-flows-label" for="import-n8n-textarea"><%= tr('Workflow JSON') %></label>
+      <textarea id="import-n8n-textarea" class="rh-flows-textarea" rows="10" placeholder='{"name":"My n8n Flow","nodes":[],"connections":{}}'></textarea>
+      <div class="rh-flows-dialog-actions">
+        <button type="button" class="rh-flows-btn rh-flows-btn-ghost" id="btn-cancel-import"><%= tr('Cancel') %></button>
+        <button type="submit" class="rh-flows-btn rh-flows-btn-primary" id="btn-confirm-import"><%= tr('Import as Draft') %></button>
+      </div>
+    </form>
+  </dialog>
+</div>
+
+<script src="<%= asset('/static/rankhub-flows.js') %>" defer></script>
+<%- include('../partials/tool-foot.ejs') %>

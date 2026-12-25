@@ -1,0 +1,63 @@
+<%# Crew lead's work order page (/share/work-order/<token>, migration 324). Public, no login. Shows what the office chose to
+    share: the customer only when "show customer" is on, costs only when "show costs" is on, the photos and reports attached
+    to this work order. Logic: src/field/work-orders.js (publicView), route: src/routes/field-work-order-share.js. %>
+<link rel="stylesheet" href="<%= asset('/static/skin-field.css') %>">
+<% if (missing) { %>
+<section class="gp"><header class="gp-head"><h1>This link is not available</h1>
+<p class="gp-sub">It may have been replaced by a newer one or the work order was canceled. Ask the office for a new link.</p></header></section>
+<% } else { const es = w.lang === 'es'; const money = c => (c == null ? '' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+   const when = (a, b) => a ? `${a.replace('T', ' ')}${b ? ' – ' + (b.slice(0, 10) === a.slice(0, 10) ? b.slice(11) : b.replace('T', ' ')) : ''} ET` : (es ? 'Sin fecha todavía' : 'Not scheduled yet');
+   const base = `/share/work-order/${token}`; %>
+<section class="gp">
+  <header class="gp-head">
+    <% if (w.business) { %><p class="gp-brand"><%= w.business %></p><% } %>
+    <h1 <%- es ? 'lang="es"' : '' %>><%= es ? 'Orden de trabajo' : 'Work order' %> #<%= w.id %> · <%= w.title %></h1>
+    <p class="gp-sub"><span class="chip"><%= w.status_label %></span> · <%= es ? 'Trabajo' : 'Job' %> <%= w.job_code %><% if (w.address) { %> · <%= w.address %><% } %></p>
+    <% if (w.has_spanish) { %><p class="muted" role="group" aria-label="Language"><% if (es) { %><a href="<%= base %>?lang=en">English</a> · <strong aria-current="true">Español</strong><% } else { %><strong aria-current="true">English</strong> · <a href="<%= base %>?lang=es">Español</a><% } %></p><% } %>
+  </header>
+  <% if (notice) { %><p class="flash"><%= notice %></p><% } %>
+  <% if (error) { %><p class="flash flash-error" role="alert"><%= error %></p><% } %>
+  <% if (w.machine) { %><p class="note" role="note"><%= es ? 'Traducido automáticamente (IA). Puede tener errores: confirme los detalles importantes con la oficina.' : 'Machine-translated (AI). It can contain mistakes: confirm anything important with the office.' %></p><% } %>
+
+  <div class="panel">
+    <h2><%= es ? 'Cuándo y dónde' : 'When and where' %></h2>
+    <dl class="kv">
+      <dt><%= es ? 'Cuándo' : 'When' %></dt><dd><%= when(w.start_local, w.end_local) %></dd>
+      <dt><%= es ? 'Dirección' : 'Address' %></dt><dd><%= w.address || (es ? 'La oficina la confirma' : 'The office will confirm') %></dd>
+      <% if (w.customer) { %><dt><%= es ? 'Cliente' : 'Customer' %></dt><dd><%= w.customer.name %><% if (w.customer.phone) { %> · <a href="tel:<%= w.customer.phone %>"><%= w.customer.phone %></a><% } %></dd><% } %>
+      <% if (w.crew_lead) { %><dt><%= es ? 'Jefe de cuadrilla' : 'Crew lead' %></dt><dd><%= w.crew_lead.name %></dd><% } %>
+      <% if (w.crew_name) { %><dt><%= es ? 'Cuadrilla' : 'Crew' %></dt><dd><%= w.crew_name %></dd><% } %>
+      <% if (w.business_phone) { %><dt><%= es ? 'Oficina' : 'Office' %></dt><dd><a href="tel:<%= w.business_phone %>"><%= w.business_phone %></a></dd><% } %>
+    </dl>
+  </div>
+
+  <% if (w.approval.asked) { %><div class="panel">
+    <h2><%= es ? 'Su respuesta' : 'Your answer' %></h2>
+    <% if (w.approval.response) { %><p><strong><%= w.approval.response === 'accepted' ? (es ? 'Aceptada' : 'Accepted') : (es ? 'Rechazada' : 'Declined') %></strong><% if (w.approval.note) { %> · <%= w.approval.note %><% } %></p><% } %>
+    <% if (w.approval.open) { %>
+    <form method="post" action="<%= base %>/respond" class="inputs">
+      <label><%= es ? 'Nota (necesaria para rechazar)' : 'Note (needed to decline)' %><input name="note" maxlength="255"></label>
+      <div class="row"><button class="btn" type="submit" name="response" value="accepted"><%= es ? 'Aceptar' : 'Accept' %></button> <button class="btn-ghost" type="submit" name="response" value="declined"><%= es ? 'Rechazar' : 'Decline' %></button></div>
+    </form>
+    <% } else { %><p class="muted"><%= es ? 'Esta orden ya no admite respuesta.' : 'This work order no longer takes an answer.' %></p><% } %>
+  </div><% } %>
+
+  <% if (w.instructions) { %><div class="panel"><h2><%= es ? 'Instrucciones' : 'Instructions' %></h2><p style="white-space:pre-wrap" <%- es ? 'lang="es"' : '' %>><%= w.instructions %></p></div><% } %>
+  <% if (w.materials_note) { %><div class="panel"><h2><%= es ? 'Materiales' : 'Materials' %></h2><p style="white-space:pre-wrap" <%- es ? 'lang="es"' : '' %>><%= w.materials_note %></p></div><% } %>
+
+  <% if (w.items.length) { %><div class="panel">
+    <h2><%= es ? 'Partidas' : 'Items' %></h2>
+    <div class="m-scroll"><table class="data"><thead><tr><th><%= es ? 'Tipo' : 'Type' %></th><th><%= es ? 'Partida' : 'Item' %></th><th class="num"><%= es ? 'Cant.' : 'Qty' %></th><th><%= es ? 'Unidad' : 'Unit' %></th><% if (w.show_costs) { %><th class="num"><%= es ? 'Costo unitario' : 'Unit cost' %></th><th class="num">Total</th><% } %></tr></thead><tbody>
+    <% w.items.forEach(i => { %><tr><td><%= i.type_label %></td><td><%= i.name %><% if (i.details) { %><br><small class="muted"><%= i.details %></small><% } %></td><td class="num"><%= i.qty %></td><td><%= i.unit %></td><% if (w.show_costs) { %><td class="num"><%= i.unit_cost_cents == null ? '' : money(i.unit_cost_cents) %></td><td class="num"><%= money(i.total_cents) %></td><% } %></tr><% }) %>
+    </tbody><% if (w.show_costs) { %><tfoot><tr><th colspan="5" class="num">Total</th><th class="num"><%= money(w.total_cents) %></th></tr></tfoot><% } %></table></div>
+  </div><% } %>
+
+  <% if (w.photo_ids.length || w.report_ids.length) { %><div class="panel">
+    <h2><%= es ? 'Fotos e informes' : 'Photos and reports' %></h2>
+    <% if (w.photo_ids.length) { %><div class="row" style="flex-wrap:wrap;gap:8px"><% w.photo_ids.forEach(id => { %><a href="<%= base %>/photo/<%= id %>" target="_blank" rel="noopener"><img src="<%= base %>/photo/<%= id %>" alt="Photo <%= id %>" loading="lazy" style="width:140px;height:140px;object-fit:cover;border-radius:8px"></a><% }) %></div><% } %>
+    <% if (w.report_ids.length) { %><ul><% w.report_ids.forEach(id => { %><li><a href="<%= base %>/report/<%= id %>.pdf" target="_blank" rel="noopener"><%= es ? 'Informe de medición' : 'Measurement report' %> <%= id %> (PDF)</a></li><% }) %></ul><% } %>
+  </div><% } %>
+
+  <p><a class="btn-ghost" href="<%= base %>/work-order.pdf<%= es ? '?lang=es' : '' %>"><%= es ? 'Descargar PDF' : 'Download PDF' %></a></p>
+</section>
+<% } %>

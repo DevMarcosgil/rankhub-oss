@@ -1,0 +1,44 @@
+<%
+  const {queue}=work;
+  const board=queue==='community',folder=queue==='documents';
+  const reviewLink=board?'/pm/association?project='+projectId+'&property='+row.property+'&item='+row.id:
+    folder?'/pm/lease-folders?project='+projectId+'&lease='+row.id:
+    '/pm/approvals?project='+projectId+'&status=pending';
+  const calendar='/pm/organizer?project='+projectId+'&property='+row.property;
+  const due=folder&&row.detail!=='unscheduled'?row.date:row.due;
+  const schedule=board?row.status==='pending':folder?row.detail==='unscheduled':!row.task;
+  const actions=schedule?[board?'association-reminder':folder?'document-review':'approval-followup']:[];
+  if(board&&row.status!=='prepared') actions.push('association-prepared');
+%>
+<p><a data-open-review href="<%= reviewLink %>" data-allow-classic="true"><%= board?'Check case materials':folder?'Review the lease folder':'Check pending prices' %></a></p>
+<% if(board){ %>
+  <p><%= tr('Preparation leaves all votes and decisions open. Marking the materials ready does not complete a calendar task.') %></p>
+<% }else if(folder){ %>
+  <p><%= tr('The queue shows the most urgent folder status. Scheduling a review keeps document access unchanged.') %></p>
+<% }else{ %>
+  <p><%= tr('A reminder leaves this request pending. Check the current price again before making a decision.') %></p>
+<% } %>
+<% if(row.task){ %><p><%= tr('Task #') %><%= row.task %> · <%= row.completed?'Completed':'Open' %> <%= tr('· Due') %> <%= row.due %></p><% } %>
+<% if(due){ %>
+  <a href="<%= calendar+'&from='+due+'&to='+due+'&completed=yes' %>"><%= tr('Open property calendar') %></a>
+<% } %>
+<% if(work.edit) for(const plan of actions){ const prepare=plan==='association-prepared'; %>
+  <details>
+    <summary><%= prepare?'Mark materials ready':'Schedule an internal reminder' %></summary>
+    <form class="pmo-stack" data-plan="<%= plan %>" method="post" action="<%= base %>">
+      <% for(const [key,value] of Object.entries({project:projectId,action:'review-plan',plan,id:row.id,
+        revision:row.revision,property:row.property,building:work.building||'',after:work.after||''})){ %>
+        <input type="hidden" name="<%= key %>" value="<%= value %>">
+      <% } %>
+      <% if(folder){ %><input type="hidden" name="snapshot" value="<%= row.snapshot %>"><% } %>
+      <% if(!prepare){ %>
+        <label><%= tr('Calendar date (Eastern)') %><input type="date" name="due" min="<%= work.today %>" required></label>
+        <small><%= tr('Only staff will see the task. No message will be sent. Keep the calendar up to date if the request changes.') %></small>
+      <% } %>
+      <label class="pmo-check"><input type="checkbox" name="confirm" value="yes" required>
+        <%= prepare?'I checked the review materials for this case.':'I checked this record and want a reminder.' %>
+      </label>
+      <button type="submit" class="pmo-button pmo-primary"><%= prepare?'Record preparation':'Add reminder' %></button>
+    </form>
+  </details>
+<% } %>

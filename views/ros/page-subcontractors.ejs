@@ -1,0 +1,102 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Subcontractors & 1099s') }) %>
+<div class="ros-page" data-ros-page="subcontractors" data-brand-key="<%= brandKey || 'default' %>">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'subcontractors', active: 'payouts', projectId }) %>
+  <header class="ros-page-head ros-screen-header">
+    <div>
+      <h1><%= tr('Subcontractors') %> &amp; <%= tr('1099 Payouts') %></h1>
+      <p class="ros-sub"><%= tr('Track checks paid to crews, W-9 forms on file, and the $600 federal 1099 threshold.') %></p>
+    </div>
+    <div class="ros-head-actions">
+      <button type="button" class="ros-btn ros-btn-secondary ros-no-print" data-ros-print="1"><%= tr('Print Roster') %></button>
+      <a class="ros-btn ros-btn-secondary" href="/ros/money<%= qs %>"><%= tr('Back to Money') %></a>
+    </div>
+  </header>
+
+  <% if (view.flash) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= view.flash %></div>
+  <% } %>
+  <% if (view.error) { %>
+    <div class="ros-alert-banner" role="alert"><%= view.error %></div>
+  <% } %>
+
+  <section class="ros-kpi-grid" aria-label="<%= tr('Subcontractor summary') %>">
+    <div class="ros-card">
+      <span class="ros-sub"><%= tr('Active Subcontractors') %></span>
+      <strong><%= view.total_contractors %></strong>
+    </div>
+    <div class="ros-card">
+      <span class="ros-sub"><%= tr('Missing W-9 (Over $600)') %></span>
+      <strong><%= view.missing_w9_count %></strong>
+    </div>
+  </section>
+
+  <section class="ros-card" aria-label="<%= tr('Record subcontractor payout') %>">
+    <h2><%= tr('Record a Subcontractor Payout') %></h2>
+    <form class="ros-form-grid" method="post" action="/ros/money/subcontractors/payout<%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>">
+      <label class="ros-field">
+        <span><%= tr('Subcontractor') %></span>
+        <select class="ros-input" name="vendor_id" required>
+          <option value="">Pick subcontractor...</option>
+          <% (view.cards || []).forEach((v) => { %>
+            <option value="<%= v.id %>"><%= v.name %> (<%= v.w9_label %>)</option>
+          <% }) %>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= tr('Payout Amount ($)') %></span>
+        <input class="ros-input" type="number" name="amount_dollars" step="0.01" min="0.01" required placeholder="e.g., 850.00">
+      </label>
+      <label class="ros-field">
+        <span><%= tr('Payment Method') %></span>
+        <select class="ros-input" name="method">
+          <option value="check">Check</option>
+          <option value="ach">Bank Transfer (ACH)</option>
+          <option value="cash">Cash</option>
+          <option value="card">Card</option>
+          <option value="other">Other</option>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= tr('Job ID (Optional)') %></span>
+        <input class="ros-input" type="number" name="job_id" min="1" step="1" placeholder="<%= tr('Optional job #') %>">
+      </label>
+      <label class="ros-field">
+        <span><%= tr('Check # or Note') %></span>
+        <input class="ros-input" type="text" name="note" maxlength="300" placeholder="<%= tr('e.g., Check #2104 — tear-off crew') %>">
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= tr('Save Payout') %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="ros-section" aria-label="<%= tr('Subcontractor roster') %>">
+    <h2><%= tr('Year-to-Date Totals') %> &amp; <%= tr('W-9 Status') %></h2>
+    <% if (!view.cards || view.cards.length === 0) { %>
+      <div class="ros-card ros-empty">
+        <p><%= tr('No subcontractors recorded for this business yet.') %></p>
+      </div>
+    <% } else { %>
+      <div class="ros-list">
+        <% view.cards.forEach((c) => { %>
+          <article class="ros-card">
+            <div class="ros-row-between">
+              <div>
+                <strong><%= c.name %></strong>
+                <% if (c.phone) { %><p class="ros-meta"><%= c.phone %></p><% } %>
+                <p class="ros-sub"><%= c.w9_label %></p>
+              </div>
+              <div>
+                <strong><%= c.ytd_paid_display %></strong>
+                <div><span class="ros-pill"><%= c.status_badge %></span></div>
+              </div>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

@@ -1,0 +1,81 @@
+<%# Totals tab (W21): the full totals table, the per-coverage table, then the Totals page layout form. Params: E { est, x, usd, canEdit }. %>
+<% const { est, x, usd, canEdit, hid } = E; const t = x.totals || {}; const lay = est.layout || {};
+   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+   const n0 = (n) => Number(n) || 0; // numbers from the layout are coerced before they reach a label
+   const v = (o) => (o == null ? '' : o);
+   const row = (label, cents, cls = '') => `<tr class="${esc(cls)}"><td>${esc(tr(label))}</td><td class="num mono">${esc(usd(cents))}</td></tr>`; %>
+<div class="panel est-totals" id="totals">
+  <h3><%= tr('Totals') %></h3>
+  <div class="table-wrap"><table class="data"><tbody>
+    <%- row('Materials', t.materials_cents) %><%- row('Labor', t.labor_cents) %><%- row('Equipment', t.equipment_cents) %><%- row('Market conditions', t.market_cents) %>
+    <%- row('Subtotal (with minimum charge adjustments)', t.subtotal_cents, 'sub') %>
+    <% if (canEdit) { %>
+    <tr><td><details class="est-op-edit"><summary><%= tr('Overhead') %> <%= n0(lay.overhead_pct) %> %</summary>
+      <form method="post" action="/field/estimate" class="inputs">
+        <%- hid('totals-edit', '<input type="hidden" name="totals_part" value="op">') %>
+        <label><%= tr('Overhead %') %><input name="l_overhead" value="<%= v(lay.overhead_pct) %>" inputmode="decimal" aria-label="<%= tr('Overhead percent') %>"></label>
+        <label><%= tr('Profit %') %><input name="l_profit" value="<%= v(lay.profit_pct) %>" inputmode="decimal" aria-label="<%= tr('Profit percent') %>"></label>
+        <button class="btn" type="submit"><%= tr('Save overhead and profit') %></button>
+      </form>
+    </details></td><td class="num mono"><%= esc(usd(t.overhead_cents)) %></td></tr>
+    <tr><td><details class="est-op-edit"><summary><%= tr('Profit') %> <%= n0(lay.profit_pct) %> %</summary>
+      <p class="muted"><%= tr('The same save as Overhead. A blank percent stays as it is. A typed 0 is 0.') %></p>
+    </details></td><td class="num mono"><%= esc(usd(t.profit_cents)) %></td></tr>
+    <% } else { %><%- row(`${tr('Overhead')} ${n0(lay.overhead_pct)} %`, t.overhead_cents) %><%- row(`${tr('Profit')} ${n0(lay.profit_pct)} %`, t.profit_cents) %><% } %>
+    <% (t.taxes || []).forEach((tx) => { %><%- row(`${tx.name} ${n0(tx.rate_pct)} %`, tx.amount_cents) %><% }) %>
+    <%- row('Discounts before tax', -Number(t.discount_before_tax_cents || 0)) %><%- row('Discounts after tax', -Number(t.discount_after_tax_cents || 0)) %>
+    <%- row('Replacement cost value (RCV)', t.rcv_cents, 'sub') %>
+    <%- row('Depreciation', -Number(t.depreciation_cents || 0)) %>
+    <% if (!(lay.depreciation && lay.depreciation.hide_recoverable_when_unused && !Number(t.recoverable_depreciation_cents))) { %><%- row('of which recoverable', t.recoverable_depreciation_cents) %><% } %>
+    <% if (Number(t.non_recoverable_depreciation_cents) > 0) { %><%- row('of which non-recoverable', t.non_recoverable_depreciation_cents) %><% } %>
+    <%- row('Actual cash value (ACV)', t.acv_cents, 'sub') %>
+    <%- row('Deductible', -Number(t.deductible_cents || 0)) %><%- row('Net claim', t.net_claim_cents, 'sub') %>
+    <% if (Number(t.recoverable_depreciation_cents) > 0) { %><%- row('Net claim if depreciation is recovered', t.net_claim_if_recovered_cents ?? (Number(t.net_claim_cents || 0) + Number(t.recoverable_depreciation_cents || 0)), 'sub') %><% } %>
+  </tbody></table></div>
+  <% if ((x.adjustments || []).length) { %><p class="muted"><%= tr('Minimum charge adjustments in the subtotal:') %> <%= x.adjustments.map((a) => (a.description || a.group || 'Minimum charge') + ' ' + usd(a.total_cents)).join(', ') %>.</p><% } %>
+</div>
+<% if ((t.coverages || []).length) { %>
+<div class="panel est-coverage-totals"><h3><%= tr('By coverage') %></h3>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Coverage') %></th><th class="num"><%= tr('RCV') %></th><th class="num"><%= tr('Depreciation') %></th><th class="num"><%= tr('Recoverable') %></th><th class="num"><%= tr('ACV') %></th><th class="num"><%= tr('Deductible') %></th><th class="num"><%= tr('Over limit') %></th><th class="num"><%= tr('Net') %></th><th class="num"><%= tr('Net if recovered') %></th></tr></thead><tbody>
+    <% const covs = t.coverages || []; const kids = covs.filter((c) => c.parent_key); const roots = covs.filter((c) => !c.parent_key);
+       const ordered = []; roots.forEach((r) => { ordered.push(r); kids.filter((k) => k.parent_key === r.coverage_key).forEach((k) => ordered.push(k)); });
+       kids.filter((k) => !ordered.includes(k)).forEach((k) => ordered.push(k));
+       ordered.forEach((c) => { %><tr><td><% if (c.parent_key) { %><span class="muted"><%= tr('Under') %> <%= c.parent_key %>: </span><% } %><%= c.name %> <span class="muted">(<%= c.coverage_key %>)</span></td><td class="num mono"><%= usd(c.rcv_cents) %></td><td class="num mono"><%= usd(c.depreciation_cents) %></td><td class="num mono"><%= usd(c.recoverable_cents || 0) %></td><td class="num mono"><%= usd(c.acv_cents) %></td><td class="num mono"><%= usd(c.deductible_cents) %></td><td class="num mono"><%= usd(c.over_limit_cents) %></td><td class="num mono"><%= usd(c.net_cents) %></td><td class="num mono"><%= usd(c.net_if_recovered_cents ?? (Number(c.net_cents || 0) + Number(c.recoverable_cents || 0))) %></td></tr><% }) %>
+  </tbody></table></div>
+  <% if (Number(t.unassigned_rcv_cents) > 0) { %><p class="muted"><%= tr('Lines with no coverage:') %> <%= usd(t.unassigned_rcv_cents) %> <%= tr('RCV.') %></p><% } %>
+</div>
+<% } %>
+<div class="panel est-comments<%= lay.print_comments ? ' est-comments-print' : '' %>" id="totals-comments">
+  <h3><%= tr('Comments') %></h3>
+  <% if (canEdit) { %>
+  <form method="post" action="/field/estimate" class="inputs">
+    <%- hid('totals-edit', '<input type="hidden" name="totals_part" value="comments">') %>
+    <label><%= tr('Comments') %><textarea name="l_comments" rows="4" maxlength="4000" aria-label="<%= tr('Totals comments') %>"><%= lay.comments || '' %></textarea></label>
+    <input type="hidden" name="l_print_comments" value="0">
+    <label class="est-print-comments"><input type="checkbox" role="switch" name="l_print_comments" value="1"<%- lay.print_comments ? ' checked' : '' %>> <%= tr('Print comments') %></label>
+    <button class="btn" type="submit"><%= tr('Save comments') %></button>
+  </form>
+  <% } else if (lay.comments) { %><p class="est-comment-body"><%= lay.comments %></p><p class="muted"><%= tr('Print comments:') %> <%= lay.print_comments ? 'on' : 'off' %>.</p><% } else { %><p class="muted"><%= tr('No comments.') %></p><% } %>
+</div>
+<div class="panel" id="estimate-payments">
+  <h3><%= tr('Payments') %></h3>
+  <p class="muted"><%= tr('A payment on this estimate. It is not posted to the books. Leave a date, method or note blank and it stays blank.') %></p>
+  <% const pays = x.payments || []; %>
+  <% if (pays.length) { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Amount') %></th><th><%= tr('Date') %></th><th><%= tr('Method') %></th><th><%= tr('Note') %></th></tr></thead><tbody>
+    <% pays.forEach((p) => { %><tr><td class="num mono"><%= usd(p.amount_cents) %></td><td><%= p.paid_on || '' %></td><td><%= p.method || '' %></td><td><%= p.note || '' %></td></tr><% }) %>
+  </tbody></table></div>
+  <% } else { %><p class="muted"><%= tr('No payments yet.') %></p><% } %>
+  <% if (x.payment_balance_cents == null) { %><p class="muted"><%= tr('Balance:') %> </p><% } else { %><p><%= tr('Balance:') %> <span class="mono"><%= usd(x.payment_balance_cents) %></span></p><% } %>
+  <% if (canEdit) { %>
+  <form method="post" action="/field/estimate" class="inputs">
+    <%- hid('payment') %>
+    <label><%= tr('Amount ($)') %><input name="pay_amount" inputmode="decimal" aria-label="<%= tr('Payment amount') %>" required></label>
+    <label><%= tr('Date') %><input type="date" name="pay_date" aria-label="<%= tr('Payment date') %>"></label>
+    <label><%= tr('Method') %><input name="pay_method" maxlength="40" aria-label="<%= tr('Payment method') %>"></label>
+    <label><%= tr('Note') %><input name="pay_note" maxlength="500" aria-label="<%= tr('Payment note') %>"></label>
+    <button class="btn" type="submit"><%= tr('Record payment') %></button>
+  </form>
+  <% } %>
+</div>
+<% if (canEdit) { %><%- include('est-layout-form.ejs', { E }) %><% } else { %><p class="muted"><%= tr('The totals page can be changed by a role with money.edit while the estimate is unlocked.') %></p><% } %>

@@ -1,0 +1,98 @@
+<%# Two-console admin layer, Phase 4 (B11–B14): one person in this workspace —
+    state, keys/seats, sign-in history, and the lifecycle actions. The rank
+    rule and R1 are enforced in src/business-admin.js; every action asks for
+    YOUR password again. Every value is escaped. %>
+<div class="page-head"><div><p class="crumbs"><%= tr('Settings') %> · <a href="/settings/admin"><%= tr('Admin home') %></a></p><h1><%= person.name || person.email %></h1><p class="blurb"><%= person.email %> · <%= person.role %> in this workspace.</p></div></div>
+<% if (message) { %><p class="flash"><%= message %></p><% } %>
+<% if (error) { %><p class="error"><%= error %></p><% } %>
+<% if (typeof notice !== 'undefined' && notice) { %><p class="flash"><%= notice %></p><% } %>
+<% const stamp = (v) => v ? new Date(v).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '—'; %>
+
+<% if (typeof credential !== 'undefined' && credential) { %>
+<section class="panel" style="border:2px solid #b45309">
+  <h3><%= tr('One-time password — shown once') %></h3>
+  <p><code style="font-size:18px"><%= credential %></code></p>
+  <p><%= tr('Expires') %> <%= stamp(expires_at) %>. <%= tr('Hand it over personally. It is not stored anywhere readable and it is never emailed. They must choose their own password when they sign in.') %></p>
+</section>
+<% } %>
+
+<section class="panel" id="state">
+  <h3><%= tr('Sign-in state') %></h3>
+  <p>Verified <%= person.email_verified ? 'yes' : 'no' %> · MFA <%= person.mfa ? 'on' : 'off' %> · last login <%= stamp(person.last_login_at) %>
+    <% if (person.deactivated) { %> · <strong>suspended</strong><% } %>
+    <% if (person.deleted) { %> · <strong>deleted — restorable until <%= stamp(person.delete_purge_after) %></strong><% } %>
+    <% if (person.must_change) { %> · <strong>must change password at next sign-in</strong><% } %></p>
+  <p><%= tr('Memberships:') %> <% for (const m of memberships || []) { %><%= m.workspace_name %> (<%= m.role %>) · <% } %></p>
+  <% if ((resets || []).length) { %><p><%= tr('Recent resets:') %> <% for (const r of resets) { %><%= stamp(r.created_at) %> via <%= r.created_via %><%= r.consumed_at ? ' (used)' : ' (not used)' %> · <% } %></p><% } %>
+</section>
+
+<section class="panel" id="keys">
+  <h3><%= tr('API keys and seats') %></h3>
+  <% if (!(keys || []).length) { %><p class="muted"><%= tr('No keys.') %></p><% } %>
+  <% for (const k of keys || []) { %>
+    <p><%= k.name || 'key' %> · <code><%= k.prefix %></code> · <%= k.live ? 'live' : 'revoked/expired' %><% if (k.seat_user_id) { %> · seat for user <%= k.seat_user_id %><% } %>
+      <% if (k.live) { %>
+        <form method="post" action="/settings/admin/people/<%= person.id %>/revoke-key" style="display:inline" onsubmit="return window.confirm('Revoke this key? Anything using it stops working immediately.')">
+          <input type="hidden" name="key_id" value="<%= k.id %>">
+          <label><%= tr('Your password') %> <input type="password" name="password" autocomplete="current-password" required></label>
+          <button type="submit"><%= tr('Revoke') %></button>
+        </form>
+      <% } %></p>
+  <% } %>
+  <% if ((keys || []).some((k) => k.live)) { %>
+    <form method="post" action="/settings/admin/people/<%= person.id %>/revoke-keys" onsubmit="return window.confirm('Revoke ALL of this person\'s keys and seat keys?')">
+      <label><%= tr('Your password') %> <input type="password" name="password" autocomplete="current-password" required></label>
+      <button type="submit"><%= tr('Revoke all keys and seats') %></button>
+    </form>
+  <% } %>
+</section>
+
+<section class="panel" id="signins">
+  <h3><%= tr('Recent sign-in events') %></h3>
+  <% if (!(sign_in_events || []).length) { %><p class="muted"><%= tr('None recorded.') %></p><% } %>
+  <% for (const e of sign_in_events || []) { %><p><%= stamp(e.created_at) %> · <%= e.outcome %><% if (e.reason) { %> · <%= e.reason %><% } %></p><% } %>
+</section>
+
+<section class="panel" id="actions">
+  <h3><%= tr('Actions — each one asks for your password again') %></h3>
+  <form method="post" action="/settings/admin/people/<%= person.id %>/reset" class="stack">
+    <h4><%= tr('Reset password') %></h4>
+    <p class="muted"><%= tr('Issues a one-time password, shown once. Their sessions end and they must choose their own password at sign-in. The workspace owner\'s password can never be reset here — the owner manages it themself.') %></p>
+    <label><%= tr('Type their email to confirm') %> <input name="confirm_email" autocomplete="off" required></label>
+    <label><%= tr('Your password') %> <input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn" type="submit"><%= tr('Reset password') %></button>
+  </form>
+  <form method="post" action="/settings/admin/people/<%= person.id %>/force-change" class="stack">
+    <h4><%= tr('Require a password change (no reset)') %></h4>
+    <label><%= tr('Your password') %> <input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn" type="submit"><%= tr('Require change') %></button>
+  </form>
+  <% if (!person.deactivated && !person.deleted) { %>
+  <form method="post" action="/settings/admin/people/<%= person.id %>/suspend" class="stack">
+    <h4><%= tr('Suspend') %></h4>
+    <label><%= tr('Your password') %> <input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn" type="submit"><%= tr('Suspend') %></button>
+  </form>
+  <% } %>
+  <% if (person.deactivated && !person.deleted) { %>
+  <form method="post" action="/settings/admin/people/<%= person.id %>/restore" class="stack">
+    <h4><%= tr('Restore') %></h4>
+    <label><%= tr('Your password') %> <input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn" type="submit"><%= tr('Restore') %></button>
+  </form>
+  <% } %>
+  <% if (person.deleted) { %>
+  <form method="post" action="/settings/admin/people/<%= person.id %>/restore-deleted" class="stack">
+    <h4><%= tr('Restore deleted person (owner only, inside the 20-day window)') %></h4>
+    <label><%= tr('Your password') %> <input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn" type="submit"><%= tr('Restore') %></button>
+  </form>
+  <% } else { %>
+  <form method="post" action="/settings/admin/people/<%= person.id %>/offboard" class="stack" onsubmit="return window.confirm('Offboard this person? They are suspended, their keys are revoked, and the owner can restore them for 20 days.')">
+    <h4><%= tr('Offboard (owner only)') %></h4>
+    <label><%= tr('Type their email to confirm') %> <input name="confirm_email" autocomplete="off" required></label>
+    <label><%= tr('Your password') %> <input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn" type="submit"><%= tr('Offboard') %></button>
+  </form>
+  <% } %>
+</section>

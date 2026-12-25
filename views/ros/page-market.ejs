@@ -1,0 +1,216 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Competitor changes') }) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-market.css') %>">
+<%
+  const root='/ros/grow/market';
+  const base=root+'?project='+projectId;
+  const selected=preview ? (report.month===current ? 'current' : 'preview') : report.month;
+  const csv=base+'&month='+selected+'&format=csv';
+  const delta=(n,unit)=>n==null?'No comparison':(n>0?'+':'')+n+unit;
+  const date=stamp=>String(stamp || '').slice(0,10);
+  const rows=report.rows;
+  const sample=rows[0]?.keywords || 0;
+  const active=rows.filter(r=>r.topTenKeywords>0);
+  const ranked=[...rows].sort((a,b)=>(b.coveragePct??-1)-(a.coveragePct??-1) || a.domain.localeCompare(b.domain));
+  const changes=rows.filter(r=>r.deltaPct!==null && r.deltaPct!==0).sort((a,b)=>Math.abs(b.deltaPct)-Math.abs(a.deltaPct));
+  const watch='/traffic/competitor-monitoring?project='+projectId;
+  const track='/seo/position-tracking?project='+projectId;
+%>
+<section class="ros-screen market-report">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'grow-reports', active: 'market', projectId }) %>
+  <% if (formError) { %>
+    <div class="ros-card" role="alert"><strong><%= tr('Settings were unchanged') %></strong><p><%= formError %></p><a href="#schedule"><%= tr('Review monthly settings') %></a></div>
+  <% } %>
+  <header class="market-head">
+    <p class="ros-eyebrow"><%= project.name %> <%= tr('· Owner only') %></p>
+    <h1><%= tr('Competitor changes') %></h1>
+    <p><%= report.month %> · <%= preview ? 'Preview from saved data' : 'Report saved '+date(report.generatedAt) %></p>
+    <div class="market-totals">
+      <span><strong><%= rows.length %></strong><%= tr('Sites tracked') %></span>
+      <span><strong><%= sample %></strong><%= tr('Searches checked') %></span>
+      <span><strong><%= sample ? active.length : '—' %></strong><%= tr('Sites in top 10') %></span>
+    </div>
+  </header>
+  <div class="market-actions">
+    <form class="market-actions" method="get" action="<%= root %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label for="market-month"><%= tr('Period') %></label>
+      <select name="month" id="market-month">
+        <option value="current" <%= selected==='current'?'selected':'' %>><%= current %> so far</option>
+        <option value="preview" <%= selected==='preview'?'selected':'' %>><%= closed %> preview</option>
+        <% for (const m of saved) { %>
+          <option value="<%= m %>" <%= selected===m?'selected':'' %>><%= m %> saved</option>
+        <% } %>
+      </select>
+      <button class="ros-btn" type="submit"><%= tr('View period') %></button>
+    </form>
+    <% if (rows.length) { %><a class="ros-btn" href="<%= csv %>" download><%= tr('Download CSV') %></a><% } %>
+    <a class="ros-btn" href="/ros/grow/territories?project=<%= projectId %>"><%= tr('Territory board') %></a>
+    <a class="ros-btn" href="/ros/grow/report?project=<%= projectId %>"><%= tr('Search performance report') %></a>
+    <a class="ros-btn" href="#schedule"><%= tr('Monthly reports') %> <%= enabled?'on':'off' %></a>
+  </div>
+  <% if (sample) { %>
+    <section class="ros-card">
+      <h2><%= tr('Visibility in tracked searches') %></h2>
+      <p><%= tr('Coverage shows how often a site appeared in the top 10. Changes use searches checked in both months for the same keyword, location and device.') %></p>
+      <% if (changes.length) { %>
+        <div class="market-callout"><strong><%= changes[0].domain %></strong> <%= tr('had the largest shift at') %> <%= delta(changes[0].deltaPct,' percentage points') %> <%= tr('across') %> <%= changes[0].matched %> <%= tr('matched searches.') %></div>
+      <% } %>
+      <% for (const [index,row] of ranked.entries()) { %>
+        <a class="market-bar" href="#site-<%= index %>">
+          <span><%= row.domain %></span>
+          <meter aria-label="<%= row.domain %> coverage" min="0" max="100" value="<%= row.coveragePct %>"><%= row.coveragePct %>%</meter>
+          <strong><%= row.coveragePct %>%</strong>
+        </a>
+      <% } %>
+    </section>
+  <% } else { %>
+    <section class="ros-card">
+      <h2><%= rows.length?'No measured searches this month':'Start a watchlist' %></h2>
+      <p><%= rows.length?'Choose keywords by service, city or ZIP code and check your rankings. You can compare matching searches once two months have data.':'Add the public websites of businesses that compete with yours. Then track local keywords so you can compare how often each site appears.' %></p>
+      <div class="market-actions">
+        <a class="ros-btn ros-btn-primary" href="<%= watch %>"><%= tr('Manage competitors') %></a>
+        <a class="ros-btn" href="<%= track %>"><%= tr('Track local searches') %></a>
+      </div>
+    </section>
+  <% } %>
+
+  <section id="schedule" class="ros-card">
+    <h2><%= tr('Monthly reports') %> <%= enabled?'on':'off' %></h2>
+    <% if (enabled) { %><div class="market-callout"><%= pulse.message %></div><% } %>
+    <p><%= tr('Save the last complete month on the next worker run, then a new report after each month ends in UTC. Each month is saved once. Previews and saved reports use existing SEO results.') %></p>
+    <% if (enabled && renderDomains.length) { %>
+      <p><%= tr('Authorized public checks for') %> <%= renderDomains.join(', ') %>. <%= renderReady?'':'Rendering is currently unavailable.' %></p>
+    <% } %>
+    <% if (domains.length) { %>
+      <form method="post" action="<%= root %>" class="market-form">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="revision" value="<%= revision %>">
+        <input type="hidden" name="action" value="schedule">
+        <% if (renderReady) { %>
+          <fieldset>
+            <legend><%= tr('Optional homepage checks') %></legend>
+            <p><%= tr('Pick up to') %> <%= renderCap %> <%= tr('public sites. RankHub checks their page titles, headings and links once a month.') %></p>
+            <div class="market-sites">
+              <% for (const domain of domains) { %>
+                <label><input type="checkbox" name="domains" value="<%= domain %>" <%= renderDomains.includes(domain)?'checked':'' %>><%= domain %></label>
+              <% } %>
+            </div>
+            <label><input type="checkbox" name="render" value="1"> <%= tr('Include homepage changes') %></label>
+            <label><input type="checkbox" name="confirm" value="yes"> <%= tr('I authorize one paid Firecrawl request per selected site each month, up to') %> <%= renderCap %> <%= tr('total.') %></label>
+            <p><%= tr('Check both boxes to include public pages. Saving without rendering ends future page checks.') %></p>
+          </fieldset>
+        <% } else { %>
+          <p><%= tr('Paid homepage checks require Firecrawl setup and approval for this business. Saved search data and sitemap changes work independently.') %></p>
+        <% } %>
+        <div><button class="ros-btn ros-btn-primary" type="submit"><%= enabled?'Update monthly settings':'Enable monthly reports' %></button></div>
+      </form>
+    <% } else { %>
+      <a href="<%= watch %>"><%= tr('Add a site before enabling reports') %></a>
+    <% } %>
+    <% if (enabled) { %>
+      <form method="post" action="<%= root %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="revision" value="<%= revision %>">
+        <button class="ros-btn" type="submit" name="action" value="pause"><%= tr('Pause future reports') %></button>
+      </form>
+    <% } %>
+  </section>
+
+  <% for (const [index,row] of ranked.entries()) { %>
+    <article class="ros-card" id="site-<%= index %>">
+      <h2><%= row.domain %></h2>
+      <a class="ros-btn" href="/ros/grow/companies?project=<%= projectId %>&amp;domain=<%= encodeURIComponent(row.domain) %>"><%= tr('Company profile') %></a>
+      <div class="market-metrics">
+        <span><strong><%= row.coveragePct==null?'—':row.coveragePct+'%' %></strong><%= tr('Coverage') %></span>
+        <span><strong><%= row.deltaPct==null?'—':delta(row.deltaPct,' pts') %></strong><%= tr('Monthly change') %></span>
+        <span><strong><%= row.locations.length || '—' %></strong><%= tr('Named locations') %></span>
+      </div>
+      <% if (row.keywords) { %>
+        <p><%= tr('In the top 10 for') %> <%= row.topTenKeywords %> <%= tr('of') %> <%= row.keywords %> <%= tr('searches.') %> <%= row.matched ? row.gains+' gains and '+row.losses+' losses across '+row.matched+' matched searches.' : 'No comparable searches from the prior month.' %></p>
+      <% } %>
+      <% if (row.etv!=null || row.rankingKeywords!=null) { %>
+        <p><%= tr('DataForSEO Labs estimated') %> <%= row.etv??'unknown' %> <%= tr('monthly organic visits (') %><%= delta(row.etvChangePct,'%') %><%= tr(') and') %> <%= row.rankingKeywords??'unknown' %> <%= tr('ranking keywords. Estimate saved') %> <%= row.estimateDate %>.</p>
+      <% } %>
+      <div class="market-callout"><strong><%= tr('Next step') %></strong><p><%= row.recommendation %></p></div>
+      <% for (const [label,results] of [['Entered the top 10',row.added],['Left the top 10 · prior rankings',row.lost],['Search evidence',row.observations]]) { %>
+        <% if (results.length) { %>
+          <details>
+            <summary><%= label %> · <%= results.length %> <%= tr('shown') %></summary>
+            <ul>
+              <% for (const item of results) { %>
+                <li>
+                  <strong><%= item.keyword %></strong> · <%= item.location || 'No named location' %> · <%= item.device %>
+                  <p><%= item.date %> <%= tr('· Competitor #') %><%= item.position %> · <%= item.ours?'Yours #'+item.ours:'Your rank unavailable' %></p>
+                  <% if (item.url) { %><a href="<%= item.url %>" target="_blank" rel="noopener noreferrer"><%= item.url %></a><% } %>
+                </li>
+              <% } %>
+            </ul>
+          </details>
+        <% } %>
+      <% } %>
+      <% if (row.fresh.length) { %>
+        <details>
+          <summary><%= tr('First seen in sitemaps ·') %> <%= row.fresh.length %> <%= tr('shown') %></summary>
+          <ul><% for (const page of row.fresh) { %>
+            <li><%= page.date %> · <a href="<%= page.url %>" target="_blank" rel="noopener noreferrer"><%= page.url %></a></li>
+          <% } %></ul>
+        </details>
+      <% } %>
+      <% if (row.page?.status==='observed') { %>
+        <div>
+          <h3><%= tr('Homepage captured') %> <%= date(row.page.observedAt) %></h3>
+          <% if (row.page.title || row.page.heading) { %>
+            <p><%= [row.page.title, row.page.heading].filter(Boolean).join(' · ') %></p>
+          <% } %>
+          <a href="<%= row.page.url %>" target="_blank" rel="noopener noreferrer"><%= tr('View homepage') %></a>
+        </div>
+        <% if (row.siteSignals?.length) { %>
+          <details class="market-signals">
+            <summary><%= tr('Website evidence ·') %> <%= row.siteSignals.length %> <%= tr('observations') %></summary>
+            <p><%= tr('Firecrawl captured these public statements and links on') %> <%= date(row.page.observedAt) %><%= tr('. Check the source before relying on a rating, team size or license. An agency link alone proves no license.') %></p>
+            <ul>
+              <% for (const fact of row.siteSignals) { %>
+                <li>
+                  <strong><%= fact.label %></strong>
+                  <% if (fact.url === row.page.url) { %>
+                    <span><%= fact.value %></span>
+                  <% } else { %>
+                    <a href="<%= fact.url %>" target="_blank" rel="noopener noreferrer"><%= fact.value %></a>
+                  <% } %>
+                </li>
+              <% } %>
+            </ul>
+          </details>
+        <% } %>
+        <% if (row.changes) { %>
+          <p><%= tr('Compared with') %> <%= date(row.changes.previousDate) %><%= tr('. The link sample covers up to 24 homepage links. A missing link may still have a live page.') %></p>
+          <% if (row.changes.previousTitle!==null) { %><p><%= tr('Previous title ·') %> <%= row.changes.previousTitle || 'None' %></p><% } %>
+          <% if (row.changes.previousHeading!==null) { %><p><%= tr('Previous heading ·') %> <%= row.changes.previousHeading || 'None' %></p><% } %>
+          <% for (const [label,links] of [['New links',row.changes.added],['Missing links',row.changes.missing]]) { %>
+            <details>
+              <summary><%= label %> · <%= links.length %></summary>
+              <ul><% for (const link of links) { %>
+                <li><a href="<%= link.url %>" target="_blank" rel="noopener noreferrer"><%= link.label %></a></li>
+              <% } %></ul>
+            </details>
+          <% } %>
+        <% } else { %>
+          <p><%= tr('This capture starts the comparison. Check again after next month’s report.') %></p>
+        <% } %>
+      <% } else if (row.page) { %>
+        <p><%= row.page.status==='restricted'?'The site could not be checked publicly.':'No homepage evidence was saved for this check.' %></p>
+      <% } %>
+    </article>
+  <% } %>
+  <section class="ros-card">
+    <h2><%= tr('Sources and limits') %></h2>
+    <p><%= tr('Coverage reflects tracked searches only. Each search uses its latest usable top 10 for the month. A location is where a search ran. Confirm a business’s actual service area separately.') %></p>
+    <p><%= tr('Traffic estimates can differ from real visits. First-seen dates reflect sitemap discovery. Firecrawl checks show when the page was read, even when that falls after the report month.') %></p>
+    <p><%= tr('Reports cover up to 100 watched domains and 2,000 searches. Each site shows up to 200 ranking examples, eight entries or exits and ten pages from the latest 300 sitemap discoveries.') %></p>
+    <div class="market-actions">
+      <a class="ros-btn" href="<%= watch %>"><%= tr('Manage competitors') %></a>
+      <a class="ros-btn" href="<%= track %>"><%= tr('Track local searches') %></a>
+    </div>
+  </section>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

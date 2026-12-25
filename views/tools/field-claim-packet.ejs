@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Insurance packet · RankHub Field</title>
+  <link rel="stylesheet" href="<%= asset('/static/field-claim-packet.css') %>">
+  <script defer src="<%= asset('/static/field-claim-packet.js') %>"></script>
+</head>
+<body>
+<main>
+  <a class="back" href="/field/estimate?project=<%= pid %>&amp;id=<%= row.id %>"><%= tr('← Back to estimate') %></a>
+  <header>
+    <p class="eyebrow"><%= tr('RANKHUB FIELD') %> &nbsp; / &nbsp; <%= tr('CLAIM DOCUMENTATION') %></p>
+    <h1><%= tr('Build an insurance packet') %></h1>
+    <p><strong><%= row.name %></strong> · <%= choices.job.job_code %><% if (choices.job.address) { %> · <%= choices.job.address %><% } %></p>
+    <p><%= tr('Combine the itemized estimate, selected job photos, and supporting PDFs. Preview exactly what you’ll download. Nothing is sent or published.') %></p>
+  </header>
+  <noscript><p role="alert"><%= tr('Enable JavaScript to build and preview the packet. Your estimate and job files are unchanged.') %></p></noscript>
+  <form id="claim-packet" method="post" enctype="multipart/form-data" action="/field/estimate/<%= row.id %>/claim-packet.pdf?project=<%= pid %>&amp;revision=<%= row.revision %>" data-filename="Claim-packet-<%= row.id %>.pdf">
+    <div class="sections">
+      <fieldset>
+        <legend><%= tr('1. Job photos') %></legend>
+        <p class="help"><%= tr('Pick only the images that support this claim. Up to 24.') %></p>
+        <% if (!choices.photos.length) { %><p><%= tr('No photos on this job yet.') %></p><% } %>
+        <div class="photos pick-list">
+          <% for (const p of choices.photos) { %>
+            <label class="photo"><input type="checkbox" name="photo" value="<%= p.id %>">
+              <img src="/api/v1/field/photos/<%= p.id %>/thumb?project=<%= pid %>&amp;annotated=1" alt="" loading="lazy" width="144" height="96">
+              <span><%= p.caption || (p.stage ? p.stage + ' photo' : 'Job photo') %> <span class="help">#<%= p.id %></span></span>
+            </label>
+          <% } %>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend><%= tr('2. Supporting documents') %></legend>
+        <% if (canAddDocuments) { %>
+          <p class="help"><%= tr('Choose PDFs already on this job, or add them from your device. Up to 8 PDFs and 24 pages total; 8 MB per PDF and 24 MB combined.') %></p>
+          <% if (!choices.documents.length) { %><p><%= tr('No eligible PDFs on this job.') %></p><% } %>
+          <% if (choices.unsupported) { %><p class="help"><%= tr('Some job files cannot be selected here. Convert other formats to PDF, or use a smaller PDF.') %></p><% } %>
+          <div class="pick-list documents">
+            <% for (const d of choices.documents) { %>
+              <label><input type="checkbox" name="document" value="<%= d.id %>"> <span><%= d.name %></span></label>
+            <% } %>
+          </div>
+          <label class="upload"><%= tr('Add PDFs from this device') %>
+            <input type="file" name="attachment" accept=".pdf,application/pdf" multiple aria-describedby="upload-help">
+          </label>
+          <p class="help" id="upload-help"><%= tr('Up to 4 local PDFs. They are included in this packet only, not saved to the job. Keep signed originals separately.') %></p>
+          <ul id="selected-uploads"></ul>
+        <% } else { %><p><%= tr('Your role does not allow access to job documents.') %></p><% } %>
+      </fieldset>
+    </div>
+    <div class="footer">
+      <button type="submit" disabled><%= tr('Generate PDF preview') %></button>
+      <p id="packet-status" role="status" aria-live="polite"></p>
+    </div>
+  </form>
+  <section id="packet-result" hidden aria-labelledby="packet-result-title" tabindex="-1">
+    <div class="result-header">
+      <h2 id="packet-result-title"><%= tr('Packet preview') %></h2>
+      <a id="packet-open" target="_blank" rel="noopener"><%= tr('Open PDF in a new tab') %></a>
+      <a id="packet-download" class="primary"><%= tr('Download PDF') %></a>
+    </div>
+    <iframe id="packet-frame" title="<%= tr('Insurance claim packet PDF') %>"></iframe>
+    <p class="help"><%= tr('If your device does not display PDFs here, use “Open PDF in a new tab” or download the same file.') %></p>
+  </section>
+</main>
+</body>
+</html>

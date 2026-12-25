@@ -1,0 +1,121 @@
+<% const wf=workforce, cost=estimate.options.hire, inputs=estimate.inputs;
+   const postUrl=wf.skill ? planUrl+'&group='+wf.group+'&roster='+wf.page : planUrl;
+   const recruiting=!!wf.skill && !wf.stopped && !plan.outcome;
+%>
+<section class="hp-panel hp-work" id="workforce">
+  <div>
+    <p class="hp-kicker"><%= tr('Hiring and training ·') %> <%= plan.role_name %></p>
+    <h2><%= !wf.skill ? 'Approve the opening' : recruiting ? 'Hiring in progress' : 'Employee development' %></h2>
+  </div>
+  <dl class="hp-metrics">
+    <div><dt><%= tr('Planned start') %></dt><dd><%= month(wf.start.slice(0,7)) %></dd></div>
+    <div><dt><%= tr('Positions') %></dt><dd><%= inputs.count %></dd></div>
+    <div><dt><%= tr('Monthly cost for all roles') %></dt><dd><%= money(cost.monthlyLabor) %></dd></div>
+    <div><dt><%= tr('One-time setup') %></dt><dd><%= money(cost.total.setup) %></dd></div>
+  </dl>
+  <% if (wf.gap) { %>
+    <p class="hp-alert"><%= tr('The forecast falls as much as') %> <strong><%= money(wf.gap) %></strong> <%= tr('below your cash reserve.') %> <a href="#comparison"><%= tr('Review both scenarios') %></a> <%= tr('before committing.') %></p>
+  <% } %>
+  <% if (wf.expired) { %>
+    <p class="hp-alert"><%= tr('This forecast period has ended.') %> <a href="<%= planUrl %>&amp;edit=1"><%= tr('Run a new comparison') %></a> <%= tr('before opening new roles or recording offers.') %></p>
+  <% } %>
+  <% if (!wf.skill && !plan.outcome && !wf.expired) { %>
+    <p><%= tr('Choose a practical task that fits the job. Everyone for this opening gets the same task and scorecard. You decide who progresses.') %></p>
+    <form class="hp-form" action="<%= postUrl %>" method="post">
+      <%- include('./hiring-action.ejs',{op:'open'}) %>
+      <fieldset class="hp-skills">
+        <legend><%= tr('What should the new employee be able to do?') %></legend>
+        <% for (const [id,[label,sample]] of Object.entries(skills)) { %>
+          <label class="hp-check"><input type="radio" name="skill" value="<%= id %>" required>
+            <span><%= label %><small><%= sample %></small></span></label>
+        <% } %>
+      </fieldset>
+      <label class="hp-check"><input type="checkbox" name="budget" value="1" required>
+        <%= tr('I approve the positions and costs above, including') %> <%= money(inputs.wage) %> <%= tr('per hour for') %> <%= inputs.weekly %> <%= tr('hours a week per person.') %></label>
+      <% if (wf.gap) { %><label class="hp-check"><input type="checkbox" name="risk" value="1" required><%= tr('I have reviewed how to fund the cash shortfall.') %></label><% } %>
+      <div class="hp-actions"><button class="hp-button"><%= tr('Approve and open positions') %></button>
+        <small><%= tr('No job is posted. Payroll and the books stay unchanged.') %></small></div>
+    </form>
+  <% } else if (wf.skill) { %>
+    <div class="hp-advice">
+      <p class="hp-kicker"><%= tr('Work sample ·') %> <%= skills[wf.skill][0] %></p>
+      <h3><%= skills[wf.skill][1] %></h3>
+      <p><%= tr('Use fictional information and give each person the same instructions and time. Offer reasonable accommodations. Keep the exercise separate from billable work.') %></p>
+    </div>
+    <dl class="hp-metrics">
+      <div><dt><%= wf.stopped?'Unfilled':'Positions available' %></dt><dd><%= wf.available %></dd></div>
+      <div><dt><%= tr('Outstanding offers') %></dt><dd><%= wf.counts.offered %></dd></div>
+      <div><dt><%= tr('Awaiting assignment') %></dt><dd><%= wf.counts.accepted %></dd></div>
+      <div><dt><%= tr('Linked workers') %></dt><dd><%= wf.counts.active %></dd></div>
+    </dl>
+    <% if (recruiting) { %>
+      <p><%= tr('Use a generated reference for each applicant. Keep the reference key, names, contact details, employment documents and private information in your secure HR system. Recording a decision here never sends a message.') %></p>
+      <% if (!wf.expired && wf.available) { %>
+        <form action="<%= postUrl %>" method="post" class="hp-actions">
+          <%- include('./hiring-action.ejs',{op:'admit'}) %>
+          <button class="hp-button"><%= tr('Create applicant reference') %></button>
+          <small><%= tr('Use one reference per person throughout the interviews.') %></small>
+        </form>
+      <% } else if (!wf.available) { %><p><%= tr('Every position has an offer or a hire. Resolve pending applications before closing recruiting.') %></p><% } %>
+    <% } else { %><p><%= tr('Recruiting has closed. You can keep training and reviewing the people already assigned.') %></p><% } %>
+    <nav class="hp-actions hp-filters" aria-label="<%= tr('People') %>">
+      <% for (const [group,label] of Object.entries({all:'Everyone',recruit:'Interviews and offers',team:'New employees',archive:'Closed'})) { %>
+        <a href="<%= planUrl %>&amp;group=<%= group %>#workforce" <%= group===wf.group?'aria-current=page':'' %>><%= label %></a>
+      <% } %>
+    </nav>
+    <% if (!wf.count) { %><p><%= tr('No records in this group yet.') %></p><% } %>
+    <% for (const person of wf.people) { %>
+      <article class="hp-person" id="person-<%= person.id %>">
+        <header class="hp-history">
+          <div><p class="hp-kicker"><%= tr('Reference #') %><%= person.id %></p>
+            <h3><%= person.name || (person.stage==='active'?'Worker unavailable':stages[person.stage]) %></h3>
+          </div>
+          <% if (person.stage==='active') { %>
+            <strong class="<%= person.ready?'hp-ready':'hp-warning' %>"><%= person.ready?'Onboarding handoff verified':!person.covered?'Check worker and backup links':person.start>live.date?'Upcoming start':'Training in progress' %></strong>
+          <% } %>
+        </header>
+        <% if (person.stage==='active') { %>
+          <p><%= tr('Onboarding records reflect past checks.') %> <a href="#training"><%= tr('Review current qualifications and backup coverage') %></a> <%= tr('before assigning work.') %></p>
+          <%- include('./hiring-training.ejs',{person,wf,postUrl}) %>
+        <% } else { %>
+          <%- include('./hiring-interview.ejs',{person,wf,postUrl}) %>
+        <% } %>
+      </article>
+    <% } %>
+    <% if (wf.pages>1) { %>
+      <nav class="hp-actions" aria-label="<%= tr('People pages') %>">
+        <% if (wf.page>1) { %><a href="<%= planUrl %>&amp;group=<%= wf.group %>&amp;roster=<%= wf.page-1 %>#workforce"><%= tr('Previous') %></a><% } %>
+        <span><%= tr('Page') %> <%= wf.page %> <%= tr('of') %> <%= wf.pages %></span>
+        <% if (wf.page<wf.pages) { %><a href="<%= planUrl %>&amp;group=<%= wf.group %>&amp;roster=<%= wf.page+1 %>#workforce"><%= tr('Next') %></a><% } %>
+      </nav>
+    <% } %>
+    <div class="hp-timing">
+      <h3><%= tr('First week on the job') %></h3>
+      <p><%= tr('Print the training guide for your crew. It contains only the task and check-ins. Keep the owner page private.') %></p>
+      <div class="hp-actions">
+        <a href="<%= planUrl %>&amp;format=guide&amp;lang=en" target="_blank" rel="noopener"><%= tr('English guide') %></a>
+        <a href="<%= planUrl %>&amp;format=guide&amp;lang=es" lang="es" target="_blank" rel="noopener"><%= tr('Guía en español') %></a>
+      </div>
+    </div>
+    <nav class="hp-actions" aria-label="<%= tr('Team and training') %>">
+      <a data-allow-classic="true" href="/field/timesheets?project=<%= projectId %>"><%= tr('Manage workers') %></a>
+      <a href="/field/team?project=<%= projectId %>"><%= tr('Team access') %></a>
+      <a href="/ros/timecards?project=<%= projectId %>"><%= tr('Review time') %></a>
+      <a href="/ros/grow/journey?project=<%= projectId %>#procedures"><%= tr('Write a procedure') %></a>
+    </nav>
+    <% if (recruiting) { %>
+      <details>
+        <summary><%= tr('Finish recruiting for this forecast') %></summary>
+        <% if (wf.pending) { %>
+          <p><%= tr('Resolve') %> <%= wf.pending %> <%= tr('remaining application, offer or assignment records before closing recruiting.') %></p>
+        <% } else { %>
+          <form class="hp-form" action="<%= postUrl %>" method="post">
+            <%- include('./hiring-action.ejs',{op:'stop'}) %>
+            <p><%= tr('This permanently closes the opening, including any unfilled positions. Training and periodic reviews continue.') %></p>
+            <button class="hp-outline"><%= tr('Close recruiting') %></button>
+          </form>
+        <% } %>
+      </details>
+    <% } %>
+  <% } else { %><p><%= tr('This forecast was reviewed without opening positions. Start a new forecast to recruit.') %></p><% } %>
+</section>

@@ -1,0 +1,79 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const d = x.data; const sf = x.sheet_form || {}; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<form method="get" action="/pm/offers" class="inputs" data-form="filter">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Property') %> <select name="property_id"><option value="">Choose a listing</option><% x.properties.forEach(pr => { %><option value="<%= pr.id %>" <%= String(pr.id) === String(x.property_id) ? 'selected' : '' %>><%= pr.name %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+</form>
+<% if (!x.money) { %><p class="muted"><%= tr('Amounts are hidden for your role (money.view). Terms, dates and status still show.') %></p><% } %>
+<%- include('../partials/tables.ejs') %>
+<% if (d && d.offers.length) { %>
+<h2><%= tr('Side by side') %></h2>
+<div style="overflow-x:auto"><table class="tbl" data-table="offer-matrix">
+  <thead><tr><th></th><% d.offers.forEach(o => { %><th><%= o.buyer_name %><% if (o.id === d.best_net_id) { %> <span class="chip"><%= tr('Highest estimated net') %></span><% } %></th><% }) %></tr></thead>
+  <tbody>
+  <% x.matrix.terms.forEach(r => { %><tr><th scope="row"><%= r.label %></th><% r.cells.forEach(c => { %><td><%= c %></td><% }) %></tr><% }) %>
+  </tbody>
+</table></div>
+<% if (x.matrix.net) { %>
+<h2><%= tr('Estimated seller net sheet') %></h2>
+<p class="muted"><%= tr('An estimate, not a closing statement. Each line is a number you entered for this listing or a figure from the offer; a line marked Not entered is left out.') %></p>
+<div style="overflow-x:auto"><table class="tbl" data-table="net-sheet">
+  <thead><tr><th></th><% d.offers.forEach(o => { %><th><%= o.buyer_name %></th><% }) %></tr></thead>
+  <tbody>
+  <% x.matrix.net.forEach(r => { %><tr><th scope="row"><%= r.label %></th><% r.cells.forEach(c => { %><td><% if (r.total) { %><strong><%= c %></strong><% } else { %><%= c %><% } %></td><% }) %></tr><% }) %>
+  </tbody>
+</table></div>
+<% } %>
+<% } %>
+<% if (d && x.money && d.sheet && d.sheet.default_applied) { %><p class="muted"><%= tr('Kentucky transfer tax is on by default for this listing. Save the inputs below to keep or change it.') %></p><% } %>
+<% if (d && p.properties_edit && x.money) { %>
+<h2><%= tr('Net sheet inputs for this listing') %></h2>
+<form method="post" action="/pm/offers" class="inputs" data-form="sheet">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="sheet"><input type="hidden" name="property_id" value="<%= x.property_id %>">
+  <label><%= tr('Total commission %') %> <input name="commission_pct" inputmode="decimal" value="<%= sf.commission_pct || '' %>" placeholder="<%= tr('enter yours') %>"></label>
+  <label><%= tr('Seller closing costs ($)') %> <input name="closing_costs" inputmode="decimal" value="<%= sf.closing_costs || '' %>"></label>
+  <label><%= tr('Mortgage and lien payoff ($)') %> <input name="payoff" inputmode="decimal" value="<%= sf.payoff || '' %>"></label>
+  <label><%= tr('Other cost ($)') %> <input name="other" inputmode="decimal" value="<%= sf.other || '' %>"></label>
+  <label><%= tr('Other cost label') %> <input name="other_label" maxlength="80" value="<%= sf.other_label || '' %>"></label>
+  <label><%= tr('Transfer tax') %> <select name="transfer_tax_mode"><% x.transfer_modes.forEach(m => { %><option value="<%= m %>" <%= (sf.transfer_tax_mode || 'none') === m ? 'selected' : '' %>><%= x.transfer_labels[m] %></option><% }) %></select></label>
+  <label><%= tr('Transfer tax rate % (only for "a rate I type")') %> <input name="transfer_tax_pct" inputmode="decimal" value="<%= sf.transfer_tax_pct || '' %>"></label>
+  <button class="btn" type="submit"><%= tr('Save inputs') %></button>
+</form>
+<p class="muted"><%= tr('No rate is filled in for you. The Kentucky option follows') %> <a href="<%= x.krs.url %>"><%= x.krs.cite %></a> <%= tr('(read') %> <%= x.krs.fetched %><%= tr('): it taxes the seller and does not check the exemptions in subsection (7). Confirm every figure with your closing attorney.') %></p>
+<% } %>
+<% if (d && p.properties_edit && x.money) { %>
+<h2><%= tr('Add an offer') %></h2>
+<form method="post" action="/pm/offers" class="inputs" data-form="add">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="add"><input type="hidden" name="property_id" value="<%= x.property_id %>">
+  <label><%= tr('Buyer') %> <input name="buyer_name" required maxlength="120"></label>
+  <label><%= tr('Buyer\'s agent') %> <input name="agent_name" maxlength="120"></label>
+  <label><%= tr('Price ($)') %> <input name="price" required inputmode="decimal"></label>
+  <label><%= tr('Earnest money ($)') %> <input name="earnest" inputmode="decimal"></label>
+  <label><%= tr('Financing') %> <select name="financing"><% x.financing.forEach(f => { %><option value="<%= f %>"><%= x.financing_labels[f] %></option><% }) %></select></label>
+  <label><%= tr('Down payment ($)') %> <input name="down_payment" inputmode="decimal"></label>
+  <label><%= tr('Seller concessions ($)') %> <input name="concessions" inputmode="decimal"></label>
+  <label><%= tr('Home warranty, seller pays ($)') %> <input name="warranty" inputmode="decimal"></label>
+  <label><%= tr('Appraisal gap coverage ($)') %> <input name="appraisal_gap" inputmode="decimal"></label>
+  <label><%= tr('Inspection days') %> <input name="inspection_days" inputmode="numeric" maxlength="3"></label>
+  <label><%= tr('Closing date') %> <input type="date" name="closing_on"></label>
+  <label><%= tr('Possession') %> <input name="possession" maxlength="160"></label>
+  <label><%= tr('Contingencies') %> <input name="contingencies" maxlength="2000"></label>
+  <label><%= tr('Notes') %> <input name="notes" maxlength="2000"></label>
+  <label><%= tr('CRM deal') %> <select name="opportunity_id"><option value="">None</option><% x.deals.forEach(dl => { %><option value="<%= dl.id %>"><%= dl.title %> (<%= dl.contact_name %>)</option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Add offer') %></button>
+</form>
+<% } %>
+<% if (d && p.properties_edit) { d.offers.filter(o => o.status === 'received' || o.status === 'countered').forEach(o => { const st = (x.stages || {})[o.id] || []; %>
+<form method="post" action="/pm/offers" class="inputs" data-form="accept-<%= o.id %>">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="status"><input type="hidden" name="offer_id" value="<%= o.id %>"><input type="hidden" name="status" value="accepted"><input type="hidden" name="property_id" value="<%= x.property_id %>">
+  <% if (st.length) { %><label><%= tr('Move the CRM deal to') %> <select name="stage_id"><option value="">Leave the deal where it is</option><% st.forEach(s => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %></select></label><% } %>
+  <button class="btn" type="submit"><%= tr('Accept') %> <%= o.buyer_name %><%= tr('\'s offer') %></button>
+</form>
+<% }) } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

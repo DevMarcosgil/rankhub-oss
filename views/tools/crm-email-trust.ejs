@@ -1,0 +1,104 @@
+<%# GHL parity W2.3: Sender and compliance. Handler src/tools/crm-email-w23.js, stores src/crm/email-w23.js. The only email sent from here is the confirmation link, to the address typed. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/email-trust'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const stamp = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 16).replace('T', ' ') : ''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+
+<% if (x.tab === 'blocked') { %>
+  <section class="panel" data-blocked><h3><%= tr('Blocked recipient domains') %></h3>
+    <p class="note"><%= tr('Email to an address at one of these domains (or any name under it) is never sent. The message stays unsent with a clear reason. Use it for throwaway, competitor or known-bad domains.') %></p>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>?action=add-blocked" class="row"><%- hidden %><label><%= tr('Domain') %> <input name="domain" required maxlength="253" placeholder="<%= tr('spam-example.com') %>"></label><label><%= tr('Why (optional)') %> <input name="reason" maxlength="160"></label><button class="btn" type="submit"><%= tr('Block') %></button></form><% } %>
+    <% if (!x.blocked.length) { %><p class="note"><%= tr('No blocked domains.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Domain') %></th><th><%= tr('Why') %></th><th><%= tr('Added') %></th><th></th></tr></thead><tbody>
+      <% x.blocked.forEach(b => { %><tr data-blocked="<%= b.domain %>"><td class="mono"><%= b.domain %></td><td><%= b.reason %></td><td class="mono"><%= stamp(b.created_at) %></td>
+        <td><% if (x.canManage) { %><form method="post" action="<%= base %>?action=remove-blocked"><%- hidden %><input type="hidden" name="domain" value="<%= b.domain %>"><button class="btn-ghost" type="submit"><%= tr('Unblock') %></button></form><% } %></td></tr><% }) %></tbody></table></div>
+    <% } %>
+  </section>
+<% } %>
+
+<% if (x.tab === 'sender') { %>
+  <section class="panel" data-sender-order><h3><%= tr('Who the email comes from') %></h3>
+    <p class="note"><%= tr('When more than one From name or address exists, the first one set from this list wins:') %></p>
+    <ol><% x.precedence.forEach(p => { %><li><%= p[1] %></li><% }) %></ol>
+    <p class="note"><%= tr('Workspace sender now:') %> <strong><%= x.workspaceSender.name || 'no name' %></strong> &lt;<%= x.workspaceSender.email || 'not set' %>&gt;<%= tr('. Change it on') %> <a href="/crm/email-settings?project=<%= pid %>"><%= tr('Email settings') %></a>.</p>
+  </section>
+  <section class="panel" data-my-sender><h3><%= tr('My sender') %></h3>
+    <form method="post" action="<%= base %>?action=save-my-from" class="stack"><%- hidden %>
+      <label><%= tr('My From name') %><input name="from_name" maxlength="120" value="<%= x.mine.from_name %>" placeholder="<%= tr('Marcos at Central Roof') %>"></label>
+      <label><%= tr('My From address (optional)') %><input name="from_email" type="email" maxlength="254" value="<%= x.mine.from_email %>" placeholder="marcos@example.com"></label>
+      <button class="btn" type="submit"><%= tr('Save my sender') %></button></form>
+    <p class="note"><%= tr('Used for the one-to-one email you send. Leave both empty to use the workspace sender.') %></p>
+  </section>
+  <section class="panel" data-campaign-sender><h3><%= tr('Sender for one campaign') %></h3>
+    <% if (!x.canManage) { %><p class="note"><%= tr('An owner or admin sets a campaign\'s own sender.') %></p><% } else if (!x.campaigns.length) { %><p class="note"><%= tr('No email campaigns yet.') %></p><% } else { %>
+    <form method="post" action="<%= base %>?action=save-campaign-from" class="stack"><%- hidden %>
+      <label><%= tr('Campaign') %><select name="campaign_id"><% x.campaigns.forEach(k => { %><option value="<%= k.id %>"><%= k.name %></option><% }) %></select></label>
+      <label><%= tr('From name') %><input name="sender_name" maxlength="120"></label><label><%= tr('From address') %><input name="sender_email" type="email" maxlength="254"></label>
+      <button class="btn" type="submit"><%= tr('Save') %></button></form>
+    <p class="note"><%= tr('Leave both empty to clear it and fall back to the next one in the list above.') %></p>
+    <% } %>
+  </section>
+  <section class="panel" data-verification><h3><%= tr('Confirm a From address') %></h3>
+    <p class="note"><%= tr('We send one email to the address with a link. When its owner opens the link and presses the button, the address counts as confirmed.') %></p>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>?action=request-verification" class="row"><%- hidden %><label><%= tr('Address') %> <input name="address" type="email" required maxlength="254" placeholder="office@example.com"></label><button class="btn" type="submit"><%= tr('Send confirmation') %></button></form><% } %>
+    <% if (x.verifications.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Address') %></th><th><%= tr('Status') %></th><th><%= tr('Asked') %></th></tr></thead><tbody>
+      <% x.verifications.forEach(v => { %><tr data-verification-row="<%= v.address %>"><td class="mono"><%= v.address %></td><td><span class="chip <%= v.verified ? 'chip-good' : 'chip-muted' %>"><%= v.verified ? 'confirmed' : 'waiting' %></span></td><td class="mono"><%= stamp(v.requested_at) %></td></tr><% }) %></tbody></table></div><% } %>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>?action=set-require-verified" class="row"><%- hidden %><label><input type="checkbox" name="on" value="1" <%= x.requireVerified ? 'checked' : '' %>> <%= tr('Only send from confirmed addresses') %></label><button class="btn" type="submit"><%= tr('Save') %></button></form>
+    <p class="note"><%= tr('When on, an email whose From address is not confirmed is held with a clear reason instead of going out. Turn it on after you have confirmed the address you send from.') %></p><% } %>
+  </section>
+<% } %>
+
+<% if (x.tab === 'types') { %>
+  <section class="panel" data-types><h3><%= tr('Sending domain by kind of email') %></h3>
+    <p class="note">Keep marketing mail on its own domain so a problem there never touches your invoices and replies. The person part of the From address stays; only the domain after the @ changes. The domain must be added and verified under <a href="/crm/email-health?project=<%= pid %>&tab=domains"><%= tr('Sending domains') %></a>.</p>
+    <% x.types.forEach(t => { %>
+    <form method="post" action="<%= base %>?action=save-type-domain" class="row" data-type="<%= t.type %>"><%- hidden %><input type="hidden" name="email_type" value="<%= t.type %>">
+      <label><%= t.label %> <select name="domain" <%= x.canManage ? '' : 'disabled' %>><option value="">Use the sender's own domain</option><% x.domains.forEach(d => { %><option value="<%= d.domain %>" <%= d.domain === t.domain ? 'selected' : '' %> <%= d.verified || d.domain === t.domain ? '' : 'disabled' %>><%= d.domain %><%= d.verified ? '' : ' (not verified)' %></option><% }) %></select></label>
+      <% if (x.canManage) { %><button class="btn" type="submit"><%= tr('Save') %></button><% } %></form>
+    <% }) %>
+  </section>
+<% } %>
+
+<% if (x.tab === 'topics') { %>
+  <section class="panel" data-topics><h3><%= tr('Email topics') %></h3>
+    <p class="note"><%= tr('A contact can switch off one topic and keep getting the others. Give a campaign a topic below; its email then carries a link to the contact\'s preference page and is not sent to anyone who left that topic.') %></p>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>?action=save-topic" class="row"><%- hidden %><label><%= tr('Topic') %> <input name="name" required maxlength="80" placeholder="<%= tr('Seasonal offers') %>"></label><label><%= tr('Short description') %> <input name="description" maxlength="240"></label><button class="btn" type="submit"><%= tr('Add topic') %></button></form><% } %>
+    <% if (!x.topics.length) { %><p class="note"><%= tr('No topics yet.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Topic') %></th><th class="num"><%= tr('Campaigns') %></th><th class="num"><%= tr('Opted out') %></th><th></th></tr></thead><tbody>
+      <% x.topics.forEach(t => { %><tr data-topic="<%= t.id %>"><td><strong><%= t.name %></strong><br><span class="muted"><%= t.description %></span></td><td class="num mono"><%= t.campaigns %></td><td class="num mono"><%= t.opted_out %></td>
+        <td><% if (x.canManage) { %><form method="post" action="<%= base %>?action=delete-topic"><%- hidden %><input type="hidden" name="topic_id" value="<%= t.id %>"><input type="hidden" name="confirm" value="1"><button class="btn-ghost" type="submit" onclick="return window.confirm('Delete this topic? Opt-outs for it are forgotten.')"><%= tr('Delete') %></button></form><% } %></td></tr><% }) %></tbody></table></div>
+    <% if (x.canManage && x.campaigns.length) { %>
+    <h4><%= tr('Topic of a campaign') %></h4>
+    <form method="post" action="<%= base %>?action=set-campaign-topic" class="row" data-campaign-topic><%- hidden %><label><%= tr('Campaign') %> <select name="campaign_id"><% x.campaigns.forEach(k => { %><option value="<%= k.id %>"><%= k.name %><%= k.topic_id ? ' (has a topic)' : '' %></option><% }) %></select></label>
+      <label><%= tr('Topic') %> <select name="topic_id"><option value="">No topic</option><% x.topics.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label><button class="btn" type="submit"><%= tr('Save') %></button></form>
+    <% } %>
+    <% } %>
+  </section>
+<% } %>
+
+<% if (x.tab === 'webhooks') { %>
+  <section class="panel" data-webhooks><h3><%= tr('Provider webhooks') %></h3>
+    <p class="note"><%= tr('Mailgun can tell RankHub when a message is opened, clicked, bounced, reported as spam or unsubscribed. Paste the address below into Mailgun (Webhooks, add a webhook for each event), and paste Mailgun\'s HTTP webhook signing key here. Every call is checked against that key and refused when it does not match or is more than five minutes old.') %></p>
+    <% if (!x.mailgunOn) { %><p class="note"><%= tr('Mailgun is switched off on this server (CRM_MAILGUN), so no Mailgun provider can be added yet.') %></p><% } %>
+    <% if (!x.providers.length) { %><p class="note"><%= tr('Add a Mailgun provider under') %> <a href="/crm/email-delivery?project=<%= pid %>"><%= tr('Email delivery') %></a> <%= tr('first.') %></p><% } %>
+    <% x.providers.forEach(p => { %>
+    <div class="stack" data-webhook="<%= p.id %>"><strong><%= p.label %></strong> <span class="chip <%= p.has_key ? 'chip-good' : 'chip-muted' %>"><%= p.has_key ? 'key saved' : 'no key yet' %></span>
+      <% if (p.url) { %><p class="mono" style="overflow-wrap:anywhere" data-webhook-url><%= p.url %></p><% } %>
+      <% if (x.canManage) { %><form method="post" action="<%= base %>?action=save-webhook" class="stack"><%- hidden %><input type="hidden" name="provider_id" value="<%= p.id %>">
+        <label><%= tr('HTTP webhook signing key (blank keeps the saved one)') %><input name="signing_key" type="password" maxlength="200" autocomplete="new-password"></label>
+        <label><input type="checkbox" name="rotate" value="1"> <%= tr('Make a new address (the old one stops working)') %></label>
+        <button class="btn" type="submit"><%= tr('Save') %></button></form><% } %>
+    </div>
+    <% }) %>
+    <h4><%= tr('Recent events') %></h4>
+    <% if (!x.events.length) { %><p class="note"><%= tr('No events yet.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When') %></th><th><%= tr('Event') %></th><th><%= tr('Address') %></th><th><%= tr('Result') %></th></tr></thead><tbody>
+      <% x.events.forEach(e => { %><tr><td class="mono"><%= stamp(e.created_at) %></td><td><%= e.kind %></td><td class="mono"><%= e.address %></td><td><%= e.outcome %></td></tr><% }) %></tbody></table></div>
+    <% } %>
+  </section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

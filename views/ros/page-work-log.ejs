@@ -1,0 +1,107 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Work log') }) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-work.css') %>">
+<%
+  const u = view.usage;
+  const cents = v => '$' + (v/100).toFixed(2);
+  const cost = v => v>0 && v<100 ? '< $0.0001' : '$' + (v/1000000).toFixed(4);
+  const date = value => value.replace('T',' ').slice(0,16) + ' UTC';
+%>
+<section class="rw">
+  <header>
+    <div class="rw-row">
+      <h1 class="ros-h1"><%= tr('Work log') %></h1>
+      <a class="ros-btn ros-btn-secondary" href="#usage"><%= tr('AI usage ↓') %></a>
+    </div>
+    <p class="ros-muted"><%= tr('See what your team, automations and AI did across your business. Status comes from each source record.') %></p>
+  </header>
+  <details class="ros-card rw-filter-box">
+    <summary><%= tr('Filters ·') %> <%= [view.business === 'all' ? 'All businesses' : 'This business',view.kinds[view.kind],view.states[view.state],view.day].filter(Boolean).join(' · ') %></summary>
+    <form method="get" action="/ros/work-log" class="rw-filters">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <label class="ros-label"><%= tr('Show') %>
+      <select class="ros-input" name="business">
+        <option value="active">This business</option>
+        <option value="all" <%= view.business==='all' ? 'selected' : '' %>>All businesses</option>
+      </select>
+    </label>
+    <label class="ros-label"><%= tr('Activity') %>
+      <select class="ros-input" name="kind">
+        <option value="">All activity</option>
+        <% for (const [key, label] of Object.entries(view.kinds)) { %>
+          <option value="<%= key %>" <%= view.kind===key ? 'selected' : '' %>><%= label %></option>
+        <% } %>
+      </select>
+    </label>
+    <label class="ros-label"><%= tr('Outcome') %>
+      <select class="ros-input" name="state">
+        <option value="">All outcomes</option>
+        <% for (const [key, label] of Object.entries(view.states)) { %>
+          <option value="<%= key %>" <%= view.state===key ? 'selected' : '' %>><%= label %></option>
+        <% } %>
+      </select>
+    </label>
+    <label class="ros-label"><%= tr('Day (UTC)') %>
+      <input class="ros-input" type="date" name="day" value="<%= view.day %>">
+    </label>
+    <div class="rw-row">
+      <button class="ros-btn ros-btn-primary" type="submit"><%= tr('Filter') %></button>
+      <a class="ros-btn ros-btn-secondary" href="/ros/work-log?project=<%= projectId %>"><%= tr('Reset') %></a>
+    </div>
+    </form>
+  </details>
+  <% if (view.rows.length) { %>
+    <div class="rw-row">
+      <strong><%= view.rows.length %> <%= view.rows.length === 1 ? 'entry' : 'entries' %> <%= tr('on this page') %></strong>
+      <a class="rw-link" href="<%= view.csv %>" download><%= tr('Save page as CSV') %></a>
+    </div>
+    <ol class="rw-feed">
+      <% for (const row of view.rows) { %>
+        <li class="ros-card" data-state="<%= row.state %>">
+          <div class="rw-row">
+            <h2 class="ros-h2"><%= row.label %></h2>
+            <span class="rw-status"><%= view.states[row.state] %></span>
+          </div>
+          <p class="rw-lines"><%= row.result %></p>
+          <% if (row.evidence) { %><details class="rw-evidence">
+            <summary><%= tr('Why this status') %></summary>
+            <p><%= row.evidence %></p>
+          </details><% } %>
+          <div class="rw-row">
+            <small><% if (row.business) { %><%= row.business %> · <% } %><%= row.actor %> · <time datetime="<%= row.at %>"><%= date(row.at) %></time> · <%= row.key %></small>
+            <% if (row.href) { %><a class="rw-link" href="<%= row.href %>"><%= tr('Open source →') %></a><% } %>
+          </div>
+        </li>
+      <% } %>
+    </ol>
+    <% if (view.next) { %><a class="ros-btn ros-btn-secondary" href="<%= view.next %>"><%= tr('Older entries →') %></a><% } %>
+  <% } else { %>
+    <div class="ros-card">
+      <h2 class="ros-h2"><%= tr('No matching activity') %></h2>
+      <p><%= tr('Change the filters or add a brief to a job to start a record.') %></p>
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs?project=<%= projectId %>"><%= tr('Open jobs') %></a>
+    </div>
+  <% } %>
+  <section class="ros-card rw-stack" id="usage">
+    <h2 class="ros-h2"><%= tr('Workspace AI usage ·') %> <%= u.month %> <%= tr('UTC') %></h2>
+    <p><%= u.plan %> <%= tr('plan · AI Employee is') %> <%= u.enabled ? 'on' : 'off' %><%= tr('. All businesses in this workspace share these limits.') %></p>
+    <div class="rw-metrics">
+      <div><strong><%= u.calls %></strong><%= tr('completed model calls') %></div>
+      <div><strong><%= u.failed %></strong><%= tr('unsuccessful attempts') %></div>
+      <div><strong><%= u.pendingCalls %></strong><%= tr('pending or uncertain') %></div>
+    </div>
+    <dl class="rw-stack">
+      <div><dt><%= tr('AI this month, including pending') %></dt><dd><%= cost(u.usedMicro) %> <%= tr('of') %> <%= cents(u.aiCapCents) %></dd></div>
+      <div><dt><%= tr('AI today') %></dt><dd><%= cost(u.todayMicro) %> <%= tr('of') %> <%= cents(u.dailyCapCents) %></dd></div>
+      <div><dt><%= tr('Maximum AI request') %></dt><dd><%= cents(u.requestCapCents) %></dd></div>
+      <div><dt><%= tr('All provider spending this month, including AI') %></dt><dd><%= cost(u.sharedMicro) %> <%= tr('of') %> <%= cents(u.dataCapCents) %></dd></div>
+    </dl>
+    <% if (u.pendingCalls) { %><p><%= tr('We are holding') %> <%= cost(u.pendingMicro) %> <%= tr('for unresolved AI calls. Check provider records before retrying.') %></p><% } %>
+    <% if (u.features.length) { %>
+      <h3 class="ros-eyebrow"><%= tr('Completed calls by feature') %></h3>
+      <% for (const f of u.features) { %><div class="rw-row"><span><%= f.feature %> · <%= f.calls %></span><strong><%= cost(f.micro) %></strong></div><% } %>
+    <% } %>
+    <p class="ros-muted"><%= tr('Provider costs help you manage spending limits. This page does not issue an invoice.') %></p>
+    <a class="ros-btn ros-btn-secondary" href="/crm/ai-employee?project=<%= projectId %>&amp;tab=plan"><%= tr('Manage AI Employee') %></a>
+  </section>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

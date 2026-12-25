@@ -1,0 +1,31 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/url-redirects'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<p class="blurb"><%= tr('The redirect list for') %> <strong><%= x.domain || 'this project' %></strong><%= tr('. Paste the exported rules into the site\'s server config (or a redirect plugin), then press Check: RankHub requests each old address and confirms the site really answers with the right redirect.') %></p>
+<% if (x.canManage) { %>
+<details class="panel" <%= x.adding || !x.rows.length ? 'open' : '' %>><summary><%= tr('Add a redirect') %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-redirect">
+    <label><%= tr('Old path') %><input name="source_path" required maxlength="300" placeholder="<%= tr('/old-roofing-page') %>"></label>
+    <label><%= tr('New address') %><input name="target_url" required maxlength="1000" placeholder="/roof-repair or https://..."></label>
+    <label><%= tr('Type') %><select name="status_code"><option value="301">301 permanent</option><option value="302">302 temporary</option></select></label>
+    <button class="btn" type="submit"><%= tr('Save') %></button></form>
+</details>
+<% } %>
+<% if (x.exported) { %><section class="panel"><h3><%= tr('Export (') %><%= x.exported.format %>)</h3><textarea readonly rows="8" class="mono" aria-label="<%= tr('Exported rules') %>"><%= x.exported.text %></textarea>
+  <p class="note"><a href="<%= base %>?project=<%= pid %>&export=apache"><%= tr('Apache .htaccess') %></a> · <a href="<%= base %>?project=<%= pid %>&export=nginx"><%= tr('Nginx') %></a> · <a href="<%= base %>?project=<%= pid %>&export=csv"><%= tr('CSV') %></a></p></section><% } %>
+<% if (!x.rows.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No redirects yet', hint: 'List old addresses that moved, so visitors and Google land on the right page.', primary: x.canManage ? { label: '+ Add redirect', href: base + '?project=' + pid + '&add=1' } : null, secondary: { label: 'Run a site audit', href: '/seo/site-audit?project=' + pid } } }) %>
+<% } else { %>
+<% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="check"><button class="btn-ghost" type="submit"><%= tr('Check live (GET requests to') %> <%= x.domain %>)</button></form><% } %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Old path') %></th><th><%= tr('New address') %></th><th><%= tr('Type') %></th><th><%= tr('Live check') %></th><th></th></tr></thead>
+  <tbody><% x.rows.forEach(r => { %><tr><td class="mono"><%= r.source_path %></td><td class="mono"><%= r.target_url %></td><td><%= r.status_code %></td>
+    <td><% if (r.last_check_status) { %><span class="chip <%= r.last_check_status === 'ok' ? 'chip-good' : 'chip-bad' %>"><%= r.last_check_status %></span> <span class="note"><%= r.last_check_detail %></span><% } else { %><span class="note"><%= tr('not checked') %></span><% } %></td>
+    <td><% if (x.canManage) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="delete-redirect"><input type="hidden" name="redirect_id" value="<%= r.id %>"><button class="link" type="submit"><%= tr('delete') %></button></form><% } %></td></tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

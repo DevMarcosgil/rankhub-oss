@@ -1,0 +1,92 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Connect email') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/email-wizard.css') %>">
+<%
+ const base='/ros/settings/email-wizard?project='+projectId;
+ const cards=[
+  { kind:'google', title:'My Gmail / Google Workspace', blurb:'Sign in with Google once. RankHub sends from your own Gmail address — no passwords to type, nothing to maintain.' },
+  { kind:'microsoft', title:'My Outlook / Microsoft 365', blurb:'Sign in with Microsoft once. RankHub sends from your own Outlook address the same way.' },
+ ];
+ const dnsWord = (v) => v === 'pass' ? 'OK' : (v === 'softfail' ? 'needs a look' : 'missing');
+%>
+<div class="rs-board ew">
+  <% if(error){ %><p class="rs-warn" role="alert"><%=error%></p><% } %>
+  <% if(notice){ %><p class="ew-ok" role="status"><%=notice%></p><% } %>
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Settings') %> · <%= tr('Email') %></span>
+    <h1><%= tr('Connect email') %></h1>
+    <p><%= tr('Pick how this business sends email, prove it works, then turn sending on. Nothing goes out to customers until you turn it on at the last step.') %></p>
+    <p class="rs-caption"><%= tr('Outbound email is {state} right now.', { state: tr(view.outboundOn ? 'on' : 'off') }) %><% if(!view.outboundOn){ %> <%= tr('Connecting an account does not send anything by itself.') %><% } %></p>
+  </header>
+
+  <section class="ros-card" id="step1">
+    <h2><%= tr('Step 1 — How do you want to send?') %></h2>
+    <% for(const card of cards){ const o=view.oauth[card.kind]; %>
+    <article class="ew-card">
+      <h3><%= tr(card.title) %></h3>
+      <p><%= tr(card.blurb) %></p>
+      <% if(o.connected){ %>
+        <p class="ew-state"><%= tr('Connected as') %> <%=o.connected.account%></p>
+        <form method="post" action="<%=base%>"><input type="hidden" name="action" value="disconnect"><input type="hidden" name="provider_id" value="<%=o.connected.id%>"><button type="submit" class="ew-quiet"><%= tr('Disconnect') %></button></form>
+      <% } else if(!o.ready){ %>
+        <p class="ew-state"><%= tr('This path isn\'t set up on this server yet — the app keys are missing, so there is nothing to click. Ask the server owner to add them, or use Advanced below.') %></p>
+      <% } else { %>
+        <p><a class="ew-connect" href="/ros/settings/email-wizard/connect/<%=card.kind%>?project=<%=projectId%>"><%= tr('Connect {name}', { name: card.kind==='google'?'Google':'Microsoft' }) %></a></p>
+      <% } %>
+    </article>
+    <% } %>
+    <article class="ew-card">
+      <h3><%= tr('RankHub sends for me') %></h3>
+      <p><%= tr('RankHub\'s own mailbox sends for you. You only set the name customers see and where replies should land.') %></p>
+      <% if(!view.managed.configured){ %><p class="ew-state"><%= tr('Managed sending isn\'t enabled on this server yet — the server mailbox is not set up. Connect Google or Microsoft above instead.') %></p><% } %>
+      <% if(view.managed.configured && view.managed.from){ %><p class="ew-state"><%= tr('Managed sending is on for this server (from {from}).', { from: view.managed.from }) %></p><% } %>
+      <form method="post" action="<%=base%>" class="rs-grid">
+        <input type="hidden" name="action" value="managed">
+        <label><%= tr('Business name customers see') %><input name="display_name" maxlength="120" value="<%=view.settings.sender_name||''%>" placeholder="<%= tr('Acme Roofing') %>"></label>
+        <label><%= tr('Replies go to') %><input name="reply_to" type="email" maxlength="190" value="<%=view.settings.reply_to||''%>" placeholder="office@example.com"></label>
+        <button type="submit"><%= tr('Save') %></button>
+      </form>
+    </article>
+    <p class="ew-advanced"><%= tr('Already have your own mail service?') %> <a href="/crm/email-delivery?project=<%=projectId%>"><%= tr('Advanced (SMTP / Mailgun)') %></a></p>
+  </section>
+
+  <section class="ros-card" id="step2">
+    <h2><%= tr('Step 2 — Prove it works') %></h2>
+    <p><%= tr('Send a test to yourself. It goes to {email} — your own address only, never to a customer.', { email: ownerEmail }) %></p>
+    <form method="post" action="<%=base%>"><input type="hidden" name="action" value="test"><button type="submit"><%= tr('Send a test email to me') %></button></form>
+    <% if(view.senderDomain){ %>
+    <h3><%= tr('Your domain check ({domain})', { domain: view.senderDomain }) %></h3>
+    <p><%= tr('These three records tell inboxes the mail really comes from you. Without them, more of your mail lands in spam.') %></p>
+    <% if(view.dns){ %>
+    <ul class="ew-dns">
+      <li><%= tr('SPF:') %> <%= tr(dnsWord(view.dns.spf)) %><% if(view.dns.spf!=='pass' && view.dns.advice?.spf){ %> — <%=view.dns.advice.spf%><% } %></li>
+      <li><%= tr('DKIM:') %> <%= tr(dnsWord(view.dns.dkim)) %><% if(view.dns.dkim!=='pass' && view.dns.advice?.dkim){ %> — <%=view.dns.advice.dkim%><% } %></li>
+      <li><%= tr('DMARC:') %> <%= tr(dnsWord(view.dns.dmarc)) %><% if(view.dns.dmarc!=='pass' && view.dns.advice?.dmarc){ %> — <%=view.dns.advice.dmarc%><% } %></li>
+    </ul>
+    <% } else { %><p class="ew-state"><%= tr('Not checked yet.') %></p><% } %>
+    <form method="post" action="<%=base%>"><input type="hidden" name="action" value="dns"><button type="submit" class="ew-quiet"><%= tr('Check DNS') %></button></form>
+    <% } %>
+  </section>
+
+  <section class="ros-card" id="step3">
+    <h2><%= tr('Step 3 — Turn on email sending') %></h2>
+    <% if(view.outboundOn){ %>
+    <p class="ew-state"><%= tr('Email sending is on for this workspace. Invoices, estimates, follow-ups, campaigns and review requests can go out (each send still follows your consent, quiet-hours and daily-cap rules).') %></p>
+    <% } else { %>
+    <p><%= tr('Turning this on lets this workspace send:') %></p>
+    <ul>
+      <li><%= tr('Invoice and estimate sends to your customers') %></li>
+      <li><%= tr('Follow-ups and reminders') %></li>
+      <li><%= tr('Campaigns you build and approve') %></li>
+      <li><%= tr('Review requests after a job') %></li>
+    </ul>
+    <p><%= tr('Every send still follows the same rules as always: customer consent, quiet hours, daily caps and unsubscribe links. Connecting an account above did not turn any of this on — only this button does.') %></p>
+    <form method="post" action="<%=base%>">
+      <input type="hidden" name="action" value="arm">
+      <label class="ew-confirm"><input type="checkbox" name="confirm" value="1"> <%= tr('I understand — turn on email sending for this workspace') %></label>
+      <button type="submit"><%= tr('Turn on email sending') %></button>
+    </form>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

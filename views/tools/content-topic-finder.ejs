@@ -1,0 +1,63 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.extra && vm.extra.nationalNote) { %><p class="note national-note"><span class="chip chip-muted"><%= tr('national volumes') %></span> <%= vm.extra.nationalNote %></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.extra && vm.extra.cards && vm.extra.cards.length) { const isPrint = typeof printMode !== 'undefined' && printMode; %>
+<section class="panel">
+  <h3><%= tr('Topic cards') %></h3>
+  <% const hp = vm.extra.headlinePrice; if (hp && !isPrint) { %>
+  <div class="row" style="margin-bottom:8px">
+    <% if (vm.extra.headlinesRan) { %>
+      <span class="note"><%= tr('Headlines and questions loaded:') %> <%= hp.calls %> <%= tr('SERP calls,') %> <%= showPrices(auth) ? 'cost $' + Number(vm.extra.headlineCost || 0).toFixed(3) : '' %><% if (vm.extra.headlineErrors) { %> · <%= vm.extra.headlineErrors %> <%= tr('failed') %><% } %>.</span>
+    <% } else { %>
+      <a class="btn-ghost" href="<%= vm.extra.headlineHref %>"><%= tr('Show top-3 headlines and questions per card') %></a>
+      <span class="note"><%= tr('Price before you run:') %> <%= hp.calls %> <%= tr('SERP calls (one per card),') %> <%= hp.uncached %> <%= tr('not cached') %><%- include('../partials/price-hint.ejs', { usd: hp.usd }) %><%= showPrices(auth) ? '; cached ones cost $0.' : '; cached ones are free.' %></span>
+    <% } %>
+  </div>
+  <% } %>
+  <% if (!isPrint) { %>
+  <% if (tool.slug === 'topic-finder') { %>
+  <div class="row" style="margin-bottom:8px">
+    <% if (vm.extra.claude) { %><a class="btn-ghost" href="<%= vm.extra.titlesHref %>"><%= tr('Write title ideas with Claude') %></a><span class="note"><%= tr('One Claude call for all cards') %><%- include('../partials/price-hint.ejs', { usd: 0.02 }) %><%= tr('; saved and re-shown free.') %></span><% } else { %><span class="note"><%= tr('Title ideas below are templates built from each card\'s keywords. Claude-written titles need') %> <code><%= tr('ANTHROPIC_API_KEY') %></code>.</span><% } %>
+    <% if (vm.extra.titleNote) { %><span class="note"><%= vm.extra.titleNote %></span><% } %>
+  </div>
+  <% } %>
+  <p class="note"><%= vm.extra.labelRules %></p>
+  <% } %>
+  <div class="topic-cards">
+    <% vm.extra.cards.forEach(c => { %>
+    <article class="topic-card">
+      <header><strong><%= c.head %></strong><span class="mono"><%= fmt(c.volume, 'int') %><%= tr('/mo') %></span></header>
+      <p class="small muted"><%= c.count %> <%= tr('ideas') %><% if (c.questions) { %> · <%= c.questions %> <%= tr('questions') %><% } %> <%= tr('· avg KD') %> <span class="mono"><%= c.avgKd == null ? '—' : c.avgKd %></span></p>
+      <% if (c.label) { %><p><span class="chip <%= c.label === 'low-hanging fruit' ? 'chip-good' : c.label === 'competitive' ? 'chip-bad' : c.label === 'niche domination' ? 'chip-accent' : 'chip-warn' %>"><%= c.label %></span></p><% } %>
+      <% if (c.intentMix) { %><p class="small muted"><%= tr('Intent:') %> <%= c.intentMix %></p><% } %>
+      <ul>
+        <% c.keywords.forEach(k => { %><li><span><%= k.keyword %></span><span class="mono muted"><%= k.volume == null ? '—' : fmt(k.volume, 'int') %></span></li><% }) %>
+      </ul>
+      <% if (c.headlines && c.headlines.length) { %>
+      <p class="small muted"><%= c.headlineSource ? 'Headlines (' + c.headlineSource + '):' : 'Ranking now for "' + c.top + '":' %></p>
+      <ol class="small"><% c.headlines.forEach(h => { %><li><% if (h.url) { %><a href="<%= h.url %>" target="_blank" rel="noopener nofollow"><%= h.title %></a><% } else { %><%= h.title %><% } %> <span class="muted mono"><%= h.domain %></span></li><% }) %></ol>
+      <% } %>
+      <% const qs = [].concat(c.paa || [], c.questionIdeas || []).slice(0, 4); if (qs.length) { %>
+      <p class="small muted"><%= tr('Questions:') %></p>
+      <ul class="small"><% qs.forEach(qq => { %><li><%= qq %></li><% }) %></ul>
+      <% } %>
+      <% if (c.titles && c.titles.length) { %>
+      <p class="small muted"><%= tr('Title ideas (') %><%= c.titleSource %>):</p>
+      <ol class="small"><% c.titles.forEach(t => { %><li><%= t %></li><% }) %></ol>
+      <% } %>
+      <% if (c.headlineError) { %><p class="small muted"><%= tr('Headlines unavailable:') %> <%= c.headlineError %></p><% } %>
+      <% if (!isPrint) { %><a class="btn-ghost" href="<%= c.brief %>"><%= tr('Generate brief') %></a><% } %>
+    </article>
+    <% }) %>
+  </div>
+</section>
+<section class="panel">
+  <h3><%= tr('Mind-map') %></h3>
+  <div class="mindmap-wrap"><%- vm.extra.svg %></div>
+  <p class="note"><%= tr('Seed in the centre, the 8 largest clusters around it, each cluster\'s 3 largest ideas as leaves. Volumes are monthly US searches from DataForSEO Labs.') %></p>
+</section>
+<% } %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

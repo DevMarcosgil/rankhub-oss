@@ -1,0 +1,12 @@
+CREATE TABLE IF NOT EXISTS va_role_app_permissions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  workspace_id BIGINT UNSIGNED NOT NULL,
+  project_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  role_key VARCHAR(48) NOT NULL,
+  app_key VARCHAR(48) NOT NULL,
+  access_level VARCHAR(16) NOT NULL DEFAULT 'hidden',
+  can_approve TINYINT(1) NOT NULL DEFAULT 0,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_va_role_perm (workspace_id, role_key, app_key)
+) ENGINE=InnoDB;

@@ -1,0 +1,44 @@
+<section class="panel stack">
+  <h3><%= tr('Export and handoff') %></h3>
+  <% if (publish.wp) { %>
+    <%- include('../partials/wordpress-receipt.ejs',{receipt:publish.wp,endpoint:'/content/docs/'+doc.id+'/wordpress-draft',version:publish.version}) %>
+  <% } %>
+  <div class="row">
+    <a class="btn-ghost" href="/content/docs/<%= doc.id %>/export.docx"><%= tr('Download .docx') %></a>
+    <a class="btn-ghost" href="/content/docs/<%= doc.id %>/export.html"><%= tr('Download HTML') %></a>
+    <span class="note"><%= tr('The Google Docs action creates a formatted copy of this saved version.') %></span>
+  </div>
+  <% if (publish.google.url) { %>
+  <p class="note"><a class="btn-ghost" href="<%= publish.google.url %>" target="_blank" rel="noopener"><%= tr('Open in Google Docs') %></a> <% if (publish.google.uncertain) { %><%= tr('Google created the file, but RankHub could not confirm the content update. Review it before sending again.') %><% } else { %><%= tr('Created from this saved version. Editing it in RankHub creates a separate Google Doc copy.') %><% } %></p>
+  <% } else if (publish.google.state === 'pending') { %>
+  <p class="note"><%= tr('A Google Docs request for this version is in progress. Reload this page to check its status.') %></p>
+  <% } else if (publish.google.uncertain) { %>
+  <p class="flash"><%= tr('Google did not confirm the create request. Check My Drive before retrying; RankHub will not repeat an uncertain request automatically.') %></p>
+  <form method="post" action="/content/docs/<%= doc.id %>/google-doc/retry" class="row">
+    <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="confirm" value="no_document" required> <%= tr('I checked My Drive and no document was created') %></label>
+    <button class="btn-ghost" type="submit"><%= tr('Allow one retry') %></button>
+  </form>
+  <% } else if (publish.google.canCreate && publish.google.connected) { %>
+  <% if (publish.google.state === 'failed') { %><p class="note"><%= tr('The previous Google request was rejected. After fixing the connection or Docs API access, you can retry.') %></p><% } %>
+  <form method="post" action="/content/docs/<%= doc.id %>/google-doc" class="row">
+    <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="confirm" value="yes" required> <%= tr('Create one Google Doc copy of the current saved version (not a live sync)') %></label>
+    <button class="btn" type="submit"><%= tr('Create in Google Docs') %></button>
+  </form>
+  <% } else if (publish.google.canCreate) { %>
+  <p class="note"><a href="<%= publish.google.connectHref %>"><%= tr('Connect Google') %></a> <%= tr('to create a Google Doc in this workspace\'s Drive.') %></p>
+  <% } else if (!publish.google.allowedKind) { %>
+  <p class="note"><%= tr('A Google Doc copy is available for saved drafts, briefs, writing assistant drafts and repurposed content.') %></p>
+  <% } else if (!publish.google.canManage && !publish.google.state) { %>
+  <p class="note"><%= tr('A workspace owner or admin can create a Google Doc from this saved version.') %></p>
+  <% } %>
+  <% if (publish.canDraft) { %>
+  <form method="post" action="/content/docs/<%= doc.id %>/wordpress-draft" class="row">
+    <input type="hidden" name="version" value="<%= publish.version %>">
+    <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="confirm" value="yes" required> <%= tr('Create a WordPress draft for') %> <%= publish.project || 'this project' %> <%= tr('(never published; the pre-publish check runs first)') %></label>
+    <button class="btn" type="submit"><%= tr('Send as WordPress draft') %></button>
+  </form>
+  <% } else if(publish.wp?.canCheck) { %>
+    <button class="btn-ghost" type="button" disabled><%= tr('Send as WordPress draft') %></button>
+    <p class="note"><%= tr('Sending is paused to avoid a duplicate. Use the check above to confirm the existing request.') %></p>
+  <% } else if(publish.why) { %><p class="note"><%= publish.why %></p><% } %>
+</section>

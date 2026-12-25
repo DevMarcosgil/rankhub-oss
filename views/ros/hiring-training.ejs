@@ -1,0 +1,80 @@
+<% const next=person.steps.find(s=>!s.signed); %>
+<p><%= person.start > live.date ? "Starts" : "Started" %> <%= person.start %> <%= tr('· Backup') %> <strong><%= person.backup || 'Unavailable' %></strong></p>
+<% if (!person.name) { %><p class="hp-alert"><%= tr('This worker is inactive or missing. Review their Field record before continuing.') %></p><% } %>
+<% if (person.name) { %>
+  <details <%= !person.covered?'open':'' %>>
+    <summary><%= tr('Change backup') %></summary>
+    <form class="hp-form" action="<%= postUrl %>" method="post">
+      <%- include('./hiring-action.ejs',{op:'backup'}) %>
+      <p><%= tr('Changing the backup requires a new handoff test.') %></p>
+      <%- include('./hiring-backup.ejs') %>
+      <button class="hp-outline"><%= tr('Assign new backup') %></button>
+    </form>
+  </details>
+<% } %>
+<div class="hp-timing">
+  <p class="hp-kicker"><%= tr('First 90 days ·') %> <%= skills[wf.skill][0] %></p>
+  <% if (next) { %><h3><%= tr('Next ·') %> <%= next.title %></h3>
+    <p class="<%= next.overdue?'hp-warning':'' %>"><%= next.overdue?'Overdue':'Due' %> · <%= next.due %></p>
+  <% } else { %><h3><%= tr('First 90 days reviewed') %></h3><% } %>
+  <p><%= person.steps.filter(s=>s.signed).length %> <%= tr('of') %> <%= person.steps.length %> <%= tr('sign-offs ·') %> <%= person.minutes ? hours(person.minutes)+' tracked' : 'No closed job time yet' %></p>
+</div>
+<details>
+  <summary><%= tr('Compare tracked hours with the forecast') %></summary>
+  <p><%= tr('Each 30-day period shows completed job time alongside the forecast’s monthly productive hours per person. The first period uses the training ramp. Missing time and office work may be unrecorded.') %></p>
+  <div class="hp-scroll" tabindex="0" role="region" aria-label="<%= tr('Tracked hours by period') %>">
+    <table>
+      <thead><tr><th scope="col"><%= tr('30 days from') %></th><th scope="col"><%= tr('Logged') %></th><th scope="col"><%= tr('Monthly plan') %></th></tr></thead>
+      <tbody>
+        <% for (const period of person.periods) { %>
+          <tr><th scope="row"><%= period.from %></th><td><%= period.minutes?hours(period.minutes):'—' %><%= live.date>=period.from && live.date<=period.to?' so far':'' %></td>
+            <td><%= hours(period.target) %></td></tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</details>
+<details open>
+  <summary><%= tr('Owner sign-offs') %></summary>
+  <p><%= tr('Sign after observing the task or completing the review. The first four checks establish handoff readiness. Review dates follow the agreed start.') %></p>
+  <ol class="hp-checks">
+    <% for (const s of person.steps) { %>
+      <li>
+        <div><strong><%= s.title %></strong>
+          <% if (s.signed) { %><p><%= tr('Verified') %> <%= s.signed.date %> <%= tr('· Owner #') %><%= s.signed.by %></p>
+          <% } else { %><p class="<%= s.overdue?'hp-warning':'' %>"><%= s.overdue?'Overdue':'Due' %> · <%= s.due %></p><% } %>
+        </div>
+        <% if (s.canSign && person.covered) { %>
+          <form action="<%= postUrl %>" method="post">
+            <%- include('./hiring-action.ejs',{op:'signoff'}) %>
+            <input type="hidden" name="step" value="<%= s.key %>">
+            <button class="hp-button" aria-label="Sign off · <%= s.title %>"><%= tr('Sign off') %></button>
+          </form>
+        <% } %>
+      </li>
+    <% } %>
+  </ol>
+</details>
+<%- include('./hiring-growth.ejs') %>
+<% if (person.steps.some(s=>s.signed)) { %>
+  <details>
+    <summary><%= tr('Reopen training') %></summary>
+    <form class="hp-form" action="<%= postUrl %>" method="post">
+      <%- include('./hiring-action.ejs',{op:'retrain'}) %>
+      <label><%= tr('Repeat this step and all later checks') %><select name="step" required>
+        <option value="">Choose a completed step</option>
+        <% for (const s of person.steps.filter(s=>s.signed)) { %><option value="<%= s.key %>"><%= s.title %></option><% } %>
+      </select></label>
+      <button class="hp-outline"><%= tr('Reopen and clear later sign-offs') %></button>
+    </form>
+  </details>
+<% } %>
+<details>
+  <summary><%= tr('End this assignment') %></summary>
+  <form class="hp-form" action="<%= postUrl %>" method="post">
+    <%- include('./hiring-action.ejs',{op:'exit'}) %>
+    <p><%= tr('Remove this onboarding link and its training checklist. The decision history remains. Handle equipment, final payroll, account permissions and team access separately.') %></p>
+    <label class="hp-check"><input type="checkbox" name="confirmed" value="1" required><%= tr('This assignment has ended. I understand Field access stays unchanged.') %></label>
+    <button class="hp-outline"><%= tr('End assignment') %></button>
+  </form>
+</details>

@@ -1,0 +1,253 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Licenses and permits') }) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-licenses.css') %>">
+<%
+  const root = '/ros/grow/licenses';
+  const base = root + '?project=' + projectId;
+  const selectedState = region ? '&state=' + region.code : '';
+  const priority = ['expired','overdue','today','soon'];
+  const alerts = { expired:'Expired', overdue:'Overdue', today:'Due today', soon:'Due soon', upcoming:'Upcoming', undated:'No date', archived:'Archived',closed:'Recorded' };
+  const actions = { add:'Added', start:'Checklist added', edit:'Updated', renew:'Renewed', archive:'Archived', restore:'Restored',plan:'Research added',submit:'Submission logged',complete:'Completion logged' };
+  const visible = items.filter(r => {
+    if(region&&r.state!==region.code) return false;
+    if(filter==='archived') return r.archived;
+    if(r.archived) return false;
+    if(filter==='due') return priority.includes(r.alert);
+    if(filter==='undated') return r.alert==='undated';
+    if(filter==='closed') return r.status==='closed';
+    if(filter==='recurring') return r.cadence!=='none';
+    if(filter==='filings') return r.type==='filing';
+    return true;
+  });
+  const active = items.filter(r => !r.archived);
+  const upcoming = active.filter(r => r.expires);
+  const current = selected || { state:region?.code, level:'state', days:30, status:'research' };
+%>
+<section class="ros-screen license-center">
+  <header class="license-head">
+    <p class="ros-eyebrow"><%= project.name %> <%= tr('· Owner only') %></p>
+    <h1><%= tr('Licenses, permits and filings') %></h1>
+    <p><%= tr('Research requirements, verify due dates and keep receipts for each cycle. RankHub does not submit forms, pay fees or certify compliance.') %></p>
+    <div class="license-totals">
+      <a href="<%= base %>&amp;filter=due#register"><strong><%= summary.attention %></strong><%= tr('Due or overdue') %></a>
+      <a href="<%= base %>&amp;filter=due#register"><strong><%= summary.soon %></strong><%= tr('Due soon') %></a>
+      <a href="<%= base %>&amp;filter=undated#register"><strong><%= summary.undated %></strong><%= tr('No date') %></a>
+    </div>
+  </header>
+  <div class="license-actions">
+    <a class="ros-btn ros-btn-primary" href="<%= base + selectedState %>&amp;new=1#entry"><%= tr('Add record') %></a>
+    <a class="ros-btn ros-btn-secondary" href="#register"><%= tr('Register (') %><%= active.length %>)</a>
+    <a class="ros-btn ros-btn-secondary" href="#calendar"><%= tr('Calendar') %></a>
+    <a class="ros-btn ros-btn-secondary" href="<%= base %>&amp;filter=filings#register"><%= tr('Filing tracker') %></a>
+  </div>
+  <section class="ros-card" id="directory">
+    <h2><%= tr('Research your business requirements') %></h2>
+    <form class="license-actions" action="<%= root %>#directory" method="get">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label><%= tr('State or district') %>
+        <select name="state" required>
+          <option value="">Choose a location</option>
+          <% for (const s of states) { %>
+            <option value="<%= s.code %>" <%= region?.code === s.code ? 'selected' : '' %>><%= s.name %></option>
+          <% } %>
+        </select>
+      </label>
+      <label><%= tr('Industry') %><select name="industry">
+        <% for(const [key,name] of Object.entries(industries)){ %><option value="<%= key %>" <%= key===industry?'selected':'' %>><%= name %></option><% } %>
+      </select></label>
+      <label><%= tr('Business stage') %><select name="phase">
+        <% for(const [key,name] of Object.entries(phases)){ %><option value="<%= key %>" <%= key===phase?'selected':'' %>><%= name %></option><% } %>
+      </select></label>
+      <label><%= tr('City or county') %><input name="city" maxlength="100" value="<%= city %>" placeholder="<%= tr('e.g. Lexington') %>"></label>
+      <button class="ros-btn ros-btn-primary" type="submit"><%= tr('Review checklist') %></button>
+    </form>
+    <% if (region) { %>
+      <div class="license-preview">
+        <p class="ros-eyebrow"><%= region.name %><%= city.trim()?' · '+city.trim():'' %> · <%= phases[phase] %></p>
+        <h3><%= industries[industry] %> · <%= preview.length %> <%= tr('checks') %></h3>
+        <p><%= tr('These questions help you research your situation. Each task starts unverified. Confirm the current rule, filing period, deadline and fee with the appropriate office. Ask about weekend and holiday adjustments.') %></p>
+        <ol>
+          <% for(const task of preview){ %>
+            <li><strong><%= task.title %></strong>
+              <p><%= task.notes %></p>
+              <a target="_blank" rel="noreferrer noopener" href="<%= task.source %>"><%= task.authority %> ↗</a>
+            </li>
+          <% } %>
+        </ol>
+        <form class="license-actions" method="post" action="<%= root %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="state" value="<%= region.code %>">
+          <input type="hidden" name="phase" value="<%= phase %>">
+          <input type="hidden" name="industry" value="<%= industry %>">
+          <label><%= tr('City or county for these checks') %><input name="city" required maxlength="100" value="<%= city %>"></label>
+          <button class="ros-btn ros-btn-primary" type="submit" name="action" value="plan"><%= tr('Add missing checks') %></button>
+        </form>
+        <small><%= tr('Previously added tasks keep their progress. Archive irrelevant work or record why it does not apply.') %></small>
+      </div>
+      <h3><%= region.name %> <%= tr('offices') %></h3>
+      <a class="license-link" rel="noreferrer noopener" target="_blank" href="<%= region.realty.url %>"><%= region.realty.agency %> ↗</a>
+      <% for(const link of localLinks){ %><a class="license-link" rel="noreferrer noopener" target="_blank" href="<%= link.url %>"><%= link.agency %> ↗</a><% } %>
+      <a class="license-link" rel="noreferrer noopener" target="_blank" href="<%= region.url %>"><%= region.agency %> ↗</a>
+      <a class="license-link" rel="noreferrer noopener" target="_blank" href="<%= region.portal %>"><%= tr('Business registration, tax and employer offices via IRS ↗') %></a>
+    <% } %>
+    <% for (const link of references) { %>
+      <a class="license-link" rel="noreferrer noopener" target="_blank" href="<%= link.url %>"><%= link.label %> ↗</a>
+    <% } %>
+    <p class="license-note"><%= tr('These are starting points. Confirm the rules, scope, fees and dates with the issuing office. Only the authority can confirm approval.') %></p>
+    <% if (region) { %>
+      <details><summary><%= tr('Other trades and services in') %> <%= region.name %></summary>
+      <p><%= tr('Add eight research tasks for registration, trade licensing, taxes, insurance, local permits, federal rules and hiring. Existing tasks keep their progress.') %></p>
+      <form class="license-grid" method="post" action="<%= root %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="state" value="<%= region.code %>">
+        <label><%= tr('Trade or service') %><input name="trade" maxlength="60" placeholder="<%= tr('e.g. Roofing') %>" required></label>
+        <label><%= tr('City or county') %><input name="city" maxlength="100" required></label>
+        <button class="ros-btn ros-btn-primary" name="action" value="start" type="submit"><%= tr('Add research tasks') %></button>
+      </form></details>
+    <% } %>
+  </section>
+
+  <% if (selected || showNew) { %>
+  <section id="entry" class="ros-card">
+    <h2><%= selected ? 'Edit record' : 'Add a record' %></h2>
+    <% if(selected?.status==='closed'){ %><p class="license-note"><%= tr('Saving this form reopens the completed record. Its earlier completion remains in the history.') %></p><% } %>
+    <form class="license-grid" method="post" action="<%= root %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <% if (selected) { %>
+        <input type="hidden" name="id" value="<%= selected.id %>">
+        <input type="hidden" name="revision" value="<%= selected.revision %>">
+      <% } %>
+      <label><%= tr('State or district') %><select name="state" required>
+        <option value="">Choose a location</option>
+        <% for (const s of states) { %>
+          <option value="<%= s.code %>" <%= current.state === s.code ? 'selected' : '' %>><%= s.name %></option>
+        <% } %>
+      </select></label>
+      <label><%= tr('Jurisdiction') %><select name="level" required>
+        <% for (const [key, label] of Object.entries(levels)) { %>
+          <option value="<%= key %>" <%= current.level === key ? 'selected' : '' %>><%= label %></option>
+        <% } %>
+      </select></label>
+      <label><%= tr('Record type') %><select name="type">
+        <% for(const [key,label] of Object.entries(types)){ %>
+          <option value="<%= key %>" <%= key===(current.type||'license')?'selected':'' %>><%= label %></option>
+        <% } %>
+      </select></label>
+      <label><%= tr('Responsible role') %><input name="responsible" maxlength="80" value="<%= current.responsible||'' %>" placeholder="<%= tr('Office manager') %>"></label>
+      <label><%= tr('License, filing or task') %><input required name="title" maxlength="140" value="<%= current.title || '' %>"></label>
+      <label><%= tr('Issuing office') %><input required name="authority" maxlength="160" value="<%= current.authority || '' %>"></label>
+      <label class="wide"><%= tr('Your determination') %><select name="status" required>
+        <% for (const [key, label] of Object.entries(statuses).filter(([k])=>k!=='closed')) { %>
+          <option value="<%= key %>" <%= current.status === key ? 'selected' : '' %>><%= label %></option>
+        <% } %>
+      </select></label>
+      <label><%= tr('Public agency page') %><input type="url" maxlength="500" name="source" value="<%= current.source||'' %>" placeholder="https://">
+        <small><%= tr('Omit query parameters and private links.') %></small></label>
+      <label><%= tr('Source checked on') %><input name="checked" type="date" max="<%= today %>" value="<%= current.checked||'' %>"></label>
+      <label><%= tr('Schedule') %><select name="cadence">
+        <% for(const [key,label] of Object.entries(cycles)){ %>
+          <option value="<%= key %>" <%= key===(current.cadence||'none')?'selected':'' %>><%= label %></option>
+        <% } %>
+      </select></label>
+      <label><%= tr('Expiration, filing or review deadline') %><input type="date" name="expires" value="<%= current.expires || '' %>"></label>
+      <label><%= tr('Days of advance notice') %><input required type="number" min="1" max="365" name="days" value="<%= current.days %>"></label>
+      <label class="wide"><%= tr('Evidence or secure file reference') %>
+        <input name="evidence" maxlength="300" value="<%= current.evidence || '' %>">
+        <small><%= tr('Required for “On file”, “Deadline confirmed” and “Does not apply”. Include where and when you checked. Keep tax IDs, passwords and access tokens out of this register.') %></small>
+      </label>
+      <label class="wide"><%= tr('Private notes') %><textarea name="notes" maxlength="2000" rows="3"><%= current.notes || '' %></textarea></label>
+      <button type="submit" class="ros-btn ros-btn-primary" name="action" value="<%= selected ? 'edit' : 'add' %>"><%= tr('Save record') %></button>
+      <a class="ros-btn ros-btn-secondary" href="<%= base + selectedState %>#register"><%= tr('Cancel') %></a>
+    </form>
+  </section>
+  <% } %>
+
+  <section id="register">
+    <% if(added!==null){ %><p class="license-note" role="status"><%= added===0?'These checks are already in your register.':added+' new checks added. Verify each one with its issuing office.' %></p><% } %>
+    <h2><%= region ? region.name : 'All states' %> <%= tr('· Register') %></h2>
+    <nav class="license-tabs" aria-label="<%= tr('Filter licenses') %>">
+      <% for (const [key, label] of [['open','All current'],['due','Needs attention'],['filings','Filings'],['recurring','Recurring'],['closed','Completed'],['undated','No date'],['archived','Archived']]) { %>
+        <a href="<%= base + selectedState %>&amp;filter=<%= key %>#register" aria-current="<%= filter === key ? 'page' : 'false' %>"><%= label %></a>
+      <% } %>
+      <% if (region) { %><a href="<%= base %>#register"><%= tr('All states') %></a><% } %>
+    </nav>
+    <% if (!visible.length) { %>
+      <p class="ros-card"><%= items.length ? 'No records match this filter.' : 'Select a state to start a checklist or add an existing license.' %></p>
+    <% } %>
+    <% for (const item of visible) { %>
+      <article id="license-<%= item.id %>" class="ros-card">
+        <div class="license-row">
+          <span class="ros-eyebrow"><%= item.state %> · <%= levels[item.level] %></span>
+          <span class="license-alert" data-alert="<%= item.alert %>"><%= alerts[item.alert] %><%= item.expires ? ' · ' + item.expires : '' %></span>
+        </div>
+        <h3><%= item.title %></h3>
+        <p><%= item.authority %> · <%= statuses[item.status] %></p>
+        <p><%= types[item.type] %> · <%= cycles[item.cadence] %><%= item.responsible?' · '+item.responsible:'' %></p>
+        <% if(item.source){ %>
+          <a class="license-link" target="_blank" rel="noreferrer noopener" href="<%= item.source %>"><%= tr('Agency source ↗ ·') %> <%= item.checked?'Checked '+item.checked:'Verify with the office' %></a>
+        <% } %>
+        <% if(item.recordedOn){ %><p><%= tr('Last recorded event ·') %> <%= item.recordedOn %></p><% } %>
+        <% if (!item.archived && item.remindOn) { %><p><%= tr('Reminder starts') %> <%= item.remindOn %></p><% } %>
+        <% if (item.notes) { %><p class="license-note"><%= item.notes %></p><% } %>
+        <% if (item.evidence) { %><p><strong><%= tr('Evidence') %></strong> · <%= item.evidence %></p><% } %>
+        <div class="license-actions">
+          <% if (!item.archived) { %>
+            <a class="ros-btn ros-btn-secondary" href="<%= base %>&amp;state=<%= item.state %>&amp;edit=<%= item.id %>#entry"><%= tr('Edit') %></a>
+          <% } %>
+          <form method="post" action="<%= root %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="id" value="<%= item.id %>">
+            <input type="hidden" name="revision" value="<%= item.revision %>">
+            <button type="submit" class="ros-btn ros-btn-secondary" name="action" value="<%= item.archived ? 'restore' : 'archive' %>"><%= item.archived ? 'Restore' : 'Archive' %></button>
+          </form>
+        </div>
+        <% const credential=['license','insurance'].includes(item.type);
+           if(!item.archived&&item.expires&&['scheduled','active','pending'].includes(item.status)&&(!credential||item.cadence!=='none')){ %>
+          <%- include('./license-cycle.ejs',{root,projectId,item,today}) %>
+        <% } %>
+        <% if (!item.archived && item.status === 'active' && item.expires && credential && item.cadence==='none') { %>
+          <details>
+            <summary><%= tr('Record a renewal') %></summary>
+            <form class="license-grid" method="post" action="<%= root %>">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="id" value="<%= item.id %>">
+              <input type="hidden" name="revision" value="<%= item.revision %>">
+              <label><%= tr('New expiration') %><input type="date" name="expires" required></label>
+              <label><%= tr('New evidence reference') %><input name="evidence" maxlength="300" required></label>
+              <button class="ros-btn ros-btn-primary" name="action" value="renew" type="submit"><%= tr('Record renewal') %></button>
+            </form>
+          </details>
+        <% } %>
+      </article>
+    <% } %>
+  </section>
+
+  <section id="calendar" class="ros-card">
+    <h2><%= tr('Renewal calendar · All states') %></h2>
+    <p><%= tr('Only the deadlines you enter appear here. Recurring dates are suggestions until you record a completion and confirm the next deadline. An overdue cycle stays visible.') %></p>
+    <p><%= tr('Grow shows reminders when you reach your notice period. To receive alerts on your device, import this snapshot into a calendar that supports alarms. Replace the import when dates change.') %></p>
+    <% if (upcoming.length) { %>
+      <ul><% for (const row of upcoming) { %>
+        <li><a href="<%= base %>#license-<%= row.id %>"><%= row.expires %> · <%= row.state %> · <%= row.title %></a></li>
+      <% } %></ul>
+    <% } else { %><p><%= tr('Add a date to see it here.') %></p><% } %>
+    <div class="license-actions">
+      <% if (upcoming.length) { %><a class="ros-btn ros-btn-primary" href="<%= root %>/calendar.ics?project=<%= projectId %>" download><%= tr('Download calendar') %></a><% } %>
+      <% if (active.length) { %><a class="ros-btn ros-btn-secondary" href="<%= root %>/register.csv?project=<%= projectId %>" download><%= tr('Download register') %></a><% } %>
+    </div>
+    <p class="license-note"><%= tr('Both files include all current states and omit private notes and evidence.') %></p>
+  </section>
+  <details class="ros-card">
+    <summary><%= tr('Recent changes · All states') %></summary>
+    <ol><% for (const event of history) { %>
+      <li><strong><%= actions[event.action] %> · <%= event.state %> · <%= event.title %></strong>
+        <p><%= event.created_at.toISOString().slice(0,16).replace('T',' ') %> <%= tr('UTC · User #') %><%= event.actor_id %></p>
+        <p><%= statuses[event.status] %> · <%= event.old_expires || 'No date' %> → <%= event.new_expires || 'No date' %></p>
+        <p><%= types[event.record_type] %> · <%= cycles[event.cadence] %><%= event.recorded_on?' · Event '+event.recorded_on:'' %></p>
+        <% if(event.source_url){ %><a target="_blank" rel="noreferrer noopener" href="<%= event.source_url %>"><%= tr('Source at change') %><%= event.checked_on?' · '+event.checked_on:'' %> ↗</a><% } %>
+        <% if (event.evidence) { %><p><%= event.evidence %></p><% } %>
+      </li>
+    <% } %></ol>
+    <% if (!history.length) { %><p><%= tr('Changes to your records will appear here.') %></p><% } %>
+  </details>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

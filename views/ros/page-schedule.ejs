@@ -1,0 +1,94 @@
+<%#
+  ROS native Schedule — buildScheduleViewModel (same model as
+  /api/ros/v2/schedule) rendered with the suite ros-schedule-day-list
+  fragment, mode tabs, and the unscheduled-jobs drawer with the suite
+  quick-assign modal (ros-ops-client handles the dialog + form).
+%>
+<%
+  const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  // Keep the existing schedule translations available when the crew switch is off.
+  const scheduleText = text => {
+    const copy = ct(text);
+    return copy === text && typeof tr === 'function' ? tr(text) : copy;
+  };
+%><%- include('../partials/ros-native-head.ejs', { pageTitle: scheduleText('Schedule') }) %>
+<section class="ros-screen">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'schedule', active: 'calendar', projectId }) %>
+  <header class="ros-screen-header">
+    <div>
+      <h1 class="ros-h1"><%= scheduleText('Schedule') %></h1>
+      <p class="ros-muted"><%= vm.selected_date %> · <%= appointments.length %> <%= scheduleText(appointments.length === 1 ? 'stop' : 'stops') %> · <%= scheduleText('Schedule times are Eastern.') %></p>
+    </div>
+    <div class="ros-action-row">
+      <% if (projectId) { %>
+        <a class="ros-btn ros-btn-secondary" href="/ros/timecards?project=<%= projectId %>"><%= scheduleText('Crew timecards') %></a>
+        <% if (typeof canUseServicePlans === 'undefined' || canUseServicePlans !== false) { %>
+          <a class="ros-btn ros-btn-secondary" href="/ros/service-plans?project=<%= projectId %>"><%= typeof lang !== 'undefined' && lang === 'es' ? 'Planes de servicio' : ct('Service plans') %></a>
+        <% } %>
+      <% } %>
+    </div>
+  </header>
+
+  <nav class="ros-tab-strip" aria-label="<%= scheduleText('Schedule views') %>">
+    <% vm.modes.forEach(function (m) { %>
+      <a class="ros-tab-pill <%= m.active ? 'is-active' : '' %>" href="/ros/schedule?project=<%= projectId || '' %>&view=<%= m.key %>&date=<%= vm.selected_date %>">
+        <span><%= scheduleText(m.label) %></span> <span class="ros-badge"><%= m.badge_count || 0 %></span>
+      </a>
+    <% }); %>
+  </nav>
+
+  <% if (vm.view_mode !== 'unscheduled') { %>
+    <form method="get" action="/ros/schedule" class="ros-header-actions">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="view" value="<%= vm.view_mode %>">
+      <label class="ros-label"><%= scheduleText('Date') %>
+        <input type="date" name="date" class="ros-input" value="<%= vm.selected_date %>" required>
+      </label>
+      <button class="ros-btn ros-btn-secondary" type="submit"><%= scheduleText('Show schedule') %></button>
+    </form>
+  <% } %>
+  <% let period = vm.view_mode === 'unscheduled' ? '' : vm.selected_date;
+     if (vm.view_mode === 'week') {
+       const monday = new Date(vm.selected_date + 'T00:00:00Z');
+       monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+       period = monday.toISOString().slice(0, 10);
+       monday.setUTCDate(monday.getUTCDate() + 6);
+       period += ' – ' + monday.toISOString().slice(0, 10);
+     } %>
+  <div class="calendar-window">
+    <%- include('../partials/calendar-window.ejs', { calendarProject: projectId, calendarMode: vm.view_mode, calendarPeriod: period, hours: { start: 0, end: 24 } }) %>
+  <% if (vm.view_mode !== 'unscheduled') { %>
+    <%- include('../partials/ros-schedule-day-list.ejs', { appointments: appointments, tr: scheduleText }) %>
+  <% } %>
+
+  <% if (vm.unscheduled_jobs.length) { %>
+    <section class="ros-card" aria-label="<%= scheduleText('Jobs that need a date') %>">
+      <h2 class="ros-h2"><%= scheduleText('Needs a Date') %> (<%= vm.unscheduled_jobs.length %>)</h2>
+      <div class="ros-card-stack">
+        <% vm.unscheduled_jobs.forEach(function (j) { %>
+          <article class="ros-card" id="schedule-job-<%= j.id %>">
+            <div class="ros-row-between">
+              <div>
+                <h3 class="ros-card-title"><%= j.title %></h3>
+                <p class="ros-muted"><%= j.customer_name %><% if (j.address) { %> · <%= j.address %><% } %></p>
+              </div>
+            </div>
+            <% if (typeof canSchedule === 'undefined' || canSchedule) { %>
+            <details<%= typeof selectedJob !== 'undefined' && selectedJob === j.id ? ' open' : '' %>>
+              <summary class="ros-btn ros-btn-primary"><%= scheduleText('Pick a Day') %></summary>
+              <%- include('../partials/ros-schedule-assign-form.ejs', { jobId: j.id, projectId: projectId, tr: scheduleText }) %>
+            </details>
+            <% } %>
+          </article>
+        <% }); %>
+      </div>
+    </section>
+  <% } else if (vm.view_mode === 'unscheduled') { %>
+    <div class="ros-empty-card">
+      <p class="ros-card-title"><%= scheduleText('Every approved job has a date.') %></p>
+      <p class="ros-muted"><%= scheduleText('Sold jobs that still need scheduling will show up here.') %></p>
+    </div>
+  <% } %>
+  </div>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

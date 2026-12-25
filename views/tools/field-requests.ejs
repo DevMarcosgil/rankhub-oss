@@ -1,0 +1,110 @@
+<%- include('../partials/page-head.ejs') %>
+<%# GHL parity lane B (D-A2-135, D-A2-048): Jobs > Requests. Logic in src/field/requests.js, tool in src/tools/field-requests.js.
+    Phone first: each request is a card. Every value typed by a visitor is escaped. Making a job runs the same contact and deal automations as New job. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const base = '/field/requests';
+   const hidden = (a) => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}"><input type="hidden" name="status" value="${x.status}">`;
+   const day = (iso) => (iso ? iso.slice(0, 10) : ''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<nav class="tabs" aria-label="<%= tr('Request status') %>"><% x.statuses.forEach(st => { %><a href="<%= base %>?project=<%= pid %>&amp;status=<%= st.key %>" class="<%= st.key === x.status ? 'active' : '' %>"<%- st.key === x.status ? ' aria-current="page"' : '' %>><%= st.label %> (<%= st.count %>)</a><% }) %></nav>
+
+<form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="status" value="<%= x.status %>">
+  <label><%= tr('Search') %><input name="search" value="<%= x.search %>" maxlength="80" placeholder="<%= tr('Name, email, phone, address or service') %>"></label>
+  <button class="btn-ghost" type="submit"><%= tr('Search') %></button>
+</form>
+
+<% if (!x.rows.length) { %><p class="muted"><%= x.status === 'open' ? 'No open requests.' : x.status === 'converted' ? 'No request has become a job yet.' : 'No archived requests.' %></p>
+<% } else { %>
+<div class="stack">
+<% x.rows.forEach(r => { %>
+  <article class="panel" data-request="<%= r.id %>">
+    <h3><%= r.name %> <span class="chip chip-muted"><%= r.source === 'page' ? 'Request page' : 'Typed by staff' %></span></h3>
+    <p class="small muted"><%= tr('Received') %> <%= day(r.created_at) %><% if (r.handled_at) { %> <%= tr('· handled') %> <%= day(r.handled_at) %><%= r.handled_by ? ' by ' + r.handled_by : '' %><% } %></p>
+    <ul class="inline-list">
+      <% if (r.phone) { %><li><%= tr('Phone:') %> <a href="tel:<%= r.phone.replace(/[^0-9+]/g, '') %>"><%= r.phone %></a></li><% } %>
+      <% if (r.email) { %><li><%= tr('Email:') %> <%= r.email %></li><% } %>
+      <% if (r.address) { %><li><%= tr('Address:') %> <%= r.address %></li><% } %>
+      <% if (r.service) { %><li><%= tr('Service:') %> <%= r.service %></li><% } %>
+      <% if (r.preferred_times) { %><li><%= tr('Suits them:') %> <%= r.preferred_times %></li><% } %>
+    </ul>
+    <% if (r.details) { %><p class="saas-notes"><%= r.details %></p><% } %>
+    <% if (r.status === 'open') { %>
+    <div class="row">
+      <form method="post" action="<%= base %>" class="inputs"><%- hidden('convert') %><input type="hidden" name="request_id" value="<%= r.id %>">
+        <% const ms = r.matches || []; const best = ms.find(m => m.why !== 'same name') || null; %>
+        <label><%= tr('Customer') %><select name="contact_id" data-customer>
+          <option value=""><%= best && !best.archived ? 'Same ' + best.why.replace('same ', '') + ': ' + best.name + ' (default)' : 'A new contact (no email or phone match)' %></option>
+          <% ms.forEach(m => { %><option value="<%= m.id %>" <%= m.archived ? 'disabled' : '' %>><%= m.name %> · <%= m.why %><%= m.email ? ' · ' + m.email : '' %><%= m.phone ? ' · ' + m.phone : '' %><%= m.archived ? ' (archived: restore on Contacts first)' : '' %></option><% }) %>
+        </select></label>
+        <button class="btn" type="submit"><%= tr('Make a job') %></button>
+      </form>
+      <details><summary class="btn-ghost"><%= tr('Archive') %></summary>
+        <form method="post" action="<%= base %>" class="inputs"><%- hidden('archive') %><input type="hidden" name="request_id" value="<%= r.id %>">
+          <label><%= tr('Reason') %><select name="reason" required><option value="">Choose</option><% x.reasons.forEach(rs => { %><option value="<%= rs %>"><%= rs %></option><% }) %></select></label>
+          <label><%= tr('Note (optional)') %><input name="note" maxlength="500"></label>
+          <button class="btn-ghost" type="submit"><%= tr('Archive request') %></button>
+        </form>
+      </details>
+    </div>
+    <% } else if (r.status === 'converted') { %>
+    <p><%= tr('Became job') %> <% if (r.job_id) { %><a href="/field/job?project=<%= pid %>&amp;job=<%= r.job_id %>"><%= r.job_code || ('#' + r.job_id) %></a><% } %></p>
+    <% } else { %>
+    <p><%= tr('Archived:') %> <strong><%= r.archive_reason %></strong><%= r.archive_note ? ' · ' + r.archive_note : '' %></p>
+    <form method="post" action="<%= base %>"><%- hidden('reopen') %><input type="hidden" name="request_id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Open again') %></button></form>
+    <% } %>
+  </article>
+<% }) %>
+</div>
+<% } %>
+
+<details class="panel"><summary><%= tr('Add a request') %></summary>
+  <p class="note"><%= tr('For a request you took by phone or in person. It waits in Open until you make it a job or archive it.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('add-request') %><input type="hidden" name="request_key" value="<%= x.request_key %>">
+    <label><%= tr('Name') %><input name="name" required maxlength="160"></label>
+    <label><%= tr('Phone') %><input name="phone" maxlength="40" autocomplete="off"></label>
+    <label><%= tr('Email') %><input type="email" name="email" maxlength="254" autocomplete="off"></label>
+    <label class="wide"><%= tr('Address') %><input name="address" maxlength="300"></label>
+    <label><%= tr('Service') %><input name="service" maxlength="120"></label>
+    <label><%= tr('Days and times that suit them') %><input name="preferred_times" maxlength="300"></label>
+    <label class="wide"><%= tr('Details') %><textarea name="details" rows="3" maxlength="4000"></textarea></label>
+    <button class="btn" type="submit"><%= tr('Add request') %></button>
+  </form>
+</details>
+
+<% if (x.can_admin) { %>
+<details class="panel"><summary><%= tr('Archive reasons (') %><%= x.reasons.length %>)</summary>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden('save-reasons') %>
+    <label><%= tr('One reason per line (up to 20)') %><textarea name="archive_reasons" rows="5" maxlength="3000" required><%= x.reasons_text %></textarea></label>
+    <p class="note"><%= tr('Requests already archived keep the reason they were given.') %></p>
+    <button class="btn" type="submit"><%= tr('Save reasons') %></button>
+  </form>
+</details>
+<% } %>
+
+<% if (x.page_on && x.page) { const P = x.page; %>
+<details class="panel" <%= x.can_admin && !P.path ? 'open' : '' %>><summary><%= tr('Request page') %></summary>
+  <% if (P.path) { %><p><%= tr('Public address:') %> <a href="<%= P.path %>"><%= P.path %></a> <span class="chip chip-muted"><%= P.page_on ? 'Taking requests' : 'Off' %></span></p><% } else { %><p class="note"><%= tr('Save the page once to get its public address.') %></p><% } %>
+  <% if (x.can_admin) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-page') %>
+    <label><%= tr('Status') %><select name="page_on"><option value="1" <%= P.page_on ? 'selected' : '' %>>Taking requests</option><option value="0" <%= P.page_on ? '' : 'selected' %>>Off (the address answers "not available")</option></select></label>
+    <label class="wide"><%= tr('Heading') %><input name="heading" required maxlength="160" value="<%= P.heading %>"></label>
+    <label class="wide"><%= tr('Intro (optional)') %><textarea name="intro" rows="2" maxlength="1000"><%= P.intro %></textarea></label>
+    <label><%= tr('Accent colour') %><input type="color" name="accent" value="<%= P.accent || '#1f6feb' %>"></label>
+    <label><input type="hidden" name="no_accent" value="0"><input type="checkbox" name="no_accent" value="1" <%= P.accent ? '' : 'checked' %>> <%= tr('No accent colour (use the page\'s own colours)') %></label>
+    <label><%= tr('Button text') %><input name="button_text" required maxlength="40" value="<%= P.button_text %>"></label>
+    <label class="wide"><%= tr('Thank-you text') %><input name="thanks_text" required maxlength="500" value="<%= P.thanks_text %>"></label>
+    <label class="wide"><%= tr('Services to choose from (one per line; empty = the visitor types it)') %><textarea name="services" rows="3" maxlength="4000"><%= P.services_text %></textarea></label>
+    <fieldset class="wide"><legend><%= tr('Sections after name, phone and email (tick to show; the number sets the order)') %></legend>
+      <% P.section_keys.forEach((k, i) => { const pos = P.sections.indexOf(k); %>
+      <span class="row"><input type="hidden" name="section_<%= k %>" value="0"><label><input type="checkbox" name="section_<%= k %>" value="1" <%= pos >= 0 ? 'checked' : '' %>> <%= P.section_label[k] %></label>
+        <label><%= tr('Order') %><input type="number" name="order_<%= k %>" min="1" max="9" value="<%= pos >= 0 ? pos + 1 : i + 1 %>" style="width:4em"></label></span>
+      <% }) %>
+    </fieldset>
+    <p class="note"><%= tr('The page shows only your own words and the fields above. A request lands here as Open; nothing is sent to the visitor beyond the thank-you text on the page.') %></p>
+    <button class="btn" type="submit"><%= tr('Save request page') %></button>
+  </form>
+  <% } %>
+</details>
+<% } %>
+<% } %>

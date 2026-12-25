@@ -1,0 +1,47 @@
+<div data-payment-check>
+  <h3><%= check.status %></h3>
+  <% if(check.paid!==null){ %>
+    <p><%= tr('Recorded in Books') %> <b><%= money(check.paid) %></b><%= check.date?' on '+check.date:'' %> ·
+      <%= check.due<0?'Overpaid':'Remaining' %> <b><%= money(Math.abs(check.due)) %></b></p>
+  <% } %>
+  <% if(check.journal){ %>
+    <p><%= tr('Payment journal #') %><%= check.journal %><%= check.bankMatch?' · Bank match found':'' %>
+      <%= check.statement?' · Statement #'+check.statement:'' %></p>
+  <% } %>
+  <% if(check.partial){ %>
+    <p class="pmo-alert"><%= tr('The invoice remains open. Keep the original receipt and ask your bookkeeper how to record the balance before making another payment.') %></p>
+  <% } %>
+  <% if(!check.confirmed&&!check.canVerify&&!batch.archived_at){ %>
+    <% if(check.paid===0){ %>
+      <p><%= tr('Check earlier payments before issuing any funds. Record the actual payment in Books and return here.') %></p>
+    <% } else if(check.due<0){ %>
+      <p><%= tr('Resolve the balance in Books. Do not reuse the original payment instructions.') %></p>
+    <% } else if(check.bank){ %>
+      <p><a data-allow-classic="true" href="/books/bank-review?project=<%= projectId %>&amp;bank_account_id=<%= check.bank %>"><%= tr('Review bank transactions') %></a> ·
+        <a data-allow-classic="true" href="/books/bank-reconcile?project=<%= projectId %>&amp;bank_account_id=<%= check.bank %>"><%= tr('Reconcile statement') %></a></p>
+    <% } else { %>
+      <p><a data-allow-classic="true" href="/books/bank?project=<%= projectId %>"><%= tr('Check bank accounts') %></a></p>
+    <% } %>
+  <% } %>
+  <% if(check.evidence.length&&!check.confirmed){ %><p class="pmo-alert" role="alert"><%= tr('Evidence changed. The prior verification no longer applies.') %></p><% } %>
+  <% for(const item of check.evidence){ %>
+    <p><b><%= item.current?'Receipt verified':'Previous check' %> · <%= item.reference %></b> · <%= money(item.amount) %> <%= tr('on') %> <%= item.paidOn %> <%= tr('· Staff #') %><%= item.by %> · <%= item.at %> <%= tr('UTC · Journal #') %><%= item.journal %> <%= tr('· Statement #') %><%= item.statement %></p>
+  <% } %>
+  <% if(check.canVerify){ %>
+    <form action="<%= base %>" method="post" aria-label="<%= tr('Verify receipt for') %> <%= bill.vendor %><%= tr(', invoice') %> <%= bill.number %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="batches" value="1">
+      <input type="hidden" name="batch" value="<%= batch.id %>">
+      <input type="hidden" name="bill" value="<%= bill.id %>">
+      <input type="hidden" name="stamp" value="<%= check.stamp %>">
+      <p><%= tr('Use the receipt from your bank or payment service. Enter the amount sent to this vendor and the payment date as recorded in Books.') %></p>
+      <div class="pmo-grid">
+        <label><%= tr('External payment amount in USD') %><input name="amount" inputmode="decimal" maxlength="18" required></label>
+        <label><%= tr('Payment date') %><input name="date" type="date" max="<%= today %>" required></label>
+      </div>
+      <label><%= tr('Private receipt label (up to eight digits, no account numbers)') %><input name="reference" minlength="2" maxlength="64" placeholder="<%= tr('Example · Receipt-482') %>" required></label>
+      <label class="pmv-check"><input type="checkbox" name="confirm" value="yes" required><%= tr('I checked this vendor and invoice against the external receipt and reconciled statement.') %></label>
+      <button name="action" value="verify" class="pmo-button pmo-primary"><%= check.partial?'Verify partial receipt':'Save verification' %></button>
+    </form>
+  <% } %>
+</div>

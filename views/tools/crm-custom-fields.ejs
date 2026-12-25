@@ -1,0 +1,158 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/custom-fields'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const labels = { contact: 'Contact fields', opportunity: 'Opportunity fields', company: 'Company fields', labels: 'Names', values: 'Custom values', 'merge-fields': 'Merge fields', tags: 'Tags', 'lost-reasons': 'Lost reasons', dispositions: 'Call outcomes' }; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<link rel="stylesheet" href="<%= asset('/static/crm-w14.css') %>">
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<nav class="list-chips" aria-label="<%= tr('Field groups') %>"><% x.tabs.forEach(t => { %><a class="<%= x.tab === t ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&tab=<%= t %>"><%= labels[t] %></a><% }) %></nav>
+<% if (!x.canManage) { %><p class="note"><%= tr('Only an owner or admin can add or change these. You can fill in field values on each record.') %></p><% } %>
+
+<% if (x.fields) { %>
+<% if (x.canManage) { %>
+<details class="panel" <%= x.fields.length ? '' : 'open' %>><summary><%= tr('Add a') %> <%= x.tab %> <%= tr('field') %></summary>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="create-field"><input type="hidden" name="object_type" value="<%= x.tab %>">
+    <label><%= tr('Label') %><input name="label" required maxlength="120" placeholder="<%= tr('Roof type') %>"></label>
+    <label><%= tr('Type') %><select name="field_type"><% x.types.forEach(t => { %><option value="<%= t %>"><%= { text: 'Single line', textarea: 'Multi line', number: 'Number', date: 'Date', select: 'Dropdown', checkbox: 'Checkbox', url: 'Website', email: 'Email', currency: 'Currency', datetime: 'Date and time', richtext: 'Rich text', user: 'Team member', file: 'File upload', signature: 'Signature' }[t] %></option><% }) %></select></label>
+    <label><input type="checkbox" name="required" value="1"> <%= tr('Required') %></label>
+    <label><%= tr('Dropdown choices (comma separated)') %><input name="options" maxlength="2000" placeholder="<%= tr('Shingle, Metal, TPO') %>"></label>
+    <%- include('../partials/field-config-w15.ejs', { unique: false }) %>
+    <% if (x.fields.some(g => !g.archived_at)) { %><label><%= tr('Show only when field') %><select name="show_if_field"><option value="">Always show</option><% x.fields.filter(g => !g.archived_at).forEach(g => { %><option value="<%= g.field_key %>"><%= g.label %></option><% }) %></select></label>
+    <label><%= tr('is') %><input name="show_if_value" maxlength="500" placeholder="<%= tr('Roofing (checkbox: 1 or 0)') %>"></label><% } %>
+    <button class="btn" type="submit"><%= tr('Add field') %></button>
+  </form>
+</details>
+<% } %>
+<% if (!x.fields.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No ' + x.tab + ' fields yet', hint: 'Add the details you track that the standard fields do not cover, such as roof type or move-in date.', primary: x.canManage ? { label: '+ Add field', href: base + '?project=' + pid + '&tab=' + x.tab } : null, secondary: { label: 'Open contacts', href: '/crm/contacts?project=' + pid } } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><% if (x.canManage) { %><th><input type="checkbox" data-tick-all="[data-field-tick]" aria-label="<%= tr('Tick all fields') %>"></th><% } %><th><%= tr('Label') %></th><th><%= tr('Folder') %></th><th><%= tr('Key (merge field)') %></th><th><%= tr('Type') %></th><th><%= tr('Choices') %></th><th><%= tr('Shown when') %></th><th><%= tr('Status') %></th><% if (x.canManage) { %><th></th><% } %></tr></thead>
+  <tbody><% x.fields.forEach(f => { %><tr>
+    <% if (x.canManage) { %><td><input type="checkbox" form="fields-bulk" name="ids" value="<%= f.id %>" data-field-tick aria-label="Tick <%= f.label %>"></td><% } %><td><%= f.label %></td><td><%= f.folder_name || '' %></td><td class="mono">{{<%= x.tab === 'contact' ? 'contact.' : x.tab + '.' %><%= f.field_key %>}}</td><td><%= f.field_type %><%= Number(f.required) ? ' (required)' : '' %></td><td><%= (f.options || []).join(', ') %></td><td><%- include('../partials/field-rule-text-w14.ejs', { f, fields: x.fields }) %></td><td><%= f.archived_at ? 'Archived' : 'Active' %></td>
+    <% if (x.canManage) { %><td><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="update-field"><input type="hidden" name="object_type" value="<%= x.tab %>"><input type="hidden" name="field_id" value="<%= f.id %>"><input name="label" value="<%= f.label %>" maxlength="120" aria-label="<%= tr('Label') %>"><% if (f.field_type === 'select') { %><input name="options" value="<%= (f.options || []).join(', ') %>" aria-label="<%= tr('Choices') %>"><% } %><% if ((Array.isArray(f.show_rules) ? f.show_rules : (typeof f.show_rules === 'string' ? JSON.parse(f.show_rules || '[]') : [])).length <= 1) { %><select name="show_if_field" aria-label="<%= tr('Show only when field') %>"><option value="">Always show</option><% x.fields.filter(g => !g.archived_at && g.id !== f.id).forEach(g => { %><option value="<%= g.field_key %>" <%= f.show_if_field === g.field_key ? 'selected' : '' %>><%= g.label %></option><% }) %></select><input name="show_if_value" value="<%= f.show_if_value || '' %>" maxlength="500" aria-label="<%= tr('Shown when value is') %>" placeholder="<%= tr('is value') %>"><% } %><input type="hidden" name="required" value="0"><label><input type="checkbox" name="required" value="1" <%= Number(f.required) ? 'checked' : '' %>> <%= tr('Required') %></label><label><input type="checkbox" name="archived" value="1" <%= f.archived_at ? 'checked' : '' %>> <%= tr('Archived') %></label><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form></td><% } %>
+  </tr><% }) %></tbody>
+</table></div></section>
+<%- include('../partials/field-tools-w14.ejs', { x, base, pid, hidden }) %>
+<% } %>
+
+<% } %>
+
+<% if (x.labels) { %>
+<section class="panel" data-labels>
+  <h3><%= tr('Rename Contacts, Companies and Opportunities') %></h3>
+  <p class="note"><%= tr('Pick the words your team uses, for example Clients for Contacts. They show in the page titles, tabs and buttons of the CRM. Leave a box empty for the standard word. Only the display changes; the API and the MCP tools keep their names.') %></p>
+  <% if (x.canManage) { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="tab" value="labels"><input type="hidden" name="action" value="save-labels">
+    <% ['contacts', 'companies', 'opportunities'].forEach(k => { %>
+    <label><%= x.defaults[k].plural %><%= tr(': one') %><input name="<%= k %>_singular" maxlength="30" value="<%= x.labels[k].custom ? x.labels[k].singular : '' %>" placeholder="<%= x.defaults[k].singular %>"></label>
+    <label><%= x.defaults[k].plural %><%= tr(': many') %><input name="<%= k %>_plural" maxlength="30" value="<%= x.labels[k].custom ? x.labels[k].plural : '' %>" placeholder="<%= x.defaults[k].plural %>"></label>
+    <% }) %>
+    <button class="btn" type="submit"><%= tr('Save names') %></button>
+  </form>
+  <% } else { %><ul><% ['contacts', 'companies', 'opportunities'].forEach(k => { %><li><%= x.defaults[k].plural %>: <%= x.labels[k].plural %></li><% }) %></ul><% } %>
+</section>
+<% } %>
+
+<% if (x.mergeList) { %>
+<section class="panel" data-merge-fields>
+  <p class="blurb"><%= tr('Type a merge field into an email, text, template or workflow note and it is filled with that contact\'s own details. Add a fallback for a blank value:') %> <span class="mono">{{contact.first_name | default: "there"}}</span> <%= tr('prints') %> <em><%= tr('there') %></em> <%= tr('when the contact has no first name. The fallback is text only, and a value that comes from a record is never read as a merge field itself.') %></p>
+  <% x.mergeList.forEach(g => { if (!g.items.length) return; %>
+  <details <%= g.group === 'Contact' ? 'open' : '' %>><summary><%= g.group %> <span class="count mono"><%= g.items.length %></span></summary>
+    <p class="note"><%= g.note %></p>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Field') %></th><th><%= tr('Merge field') %></th></tr></thead><tbody><% g.items.forEach(i => { %><tr><td><%= i.name %></td><td class="mono"><%= i.token %></td></tr><% }) %></tbody></table></div>
+  </details>
+  <% }) %>
+</section>
+<% } %>
+<% if (x.values) { %>
+<p class="blurb"><%= tr('Custom values are project-wide merge fields. Write') %> <span class="mono">{{custom.key}}</span> <%= tr('in a template or workflow and it is replaced with the value below.') %></p>
+<% if (x.canManage) { %>
+<form method="post" action="<%= base %>" class="inputs">
+  <%- hidden %><input type="hidden" name="action" value="save-custom-value">
+  <label><%= tr('Name') %><input name="label" required maxlength="120" placeholder="<%= tr('Office phone') %>"></label>
+  <label><%= tr('Key') %><input name="value_key" maxlength="40" placeholder="<%= tr('office_phone (optional)') %>"></label>
+  <label><%= tr('Value') %><input name="value_text" maxlength="5000"></label>
+  <button class="btn" type="submit"><%= tr('Save') %></button>
+</form>
+<% } %>
+<% if (!x.values.length) { %><%- include('../partials/crm-empty.ejs', { empty: { message: 'No custom values yet', hint: 'Store things you repeat in messages, such as the office phone or the booking link.', primary: null, secondary: null } }) %><% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Name') %></th><th><%= tr('Merge field') %></th><th><%= tr('Value') %></th><% if (x.canManage) { %><th></th><% } %></tr></thead>
+  <tbody><% x.values.forEach(v => { %><tr><td><%= v.label %></td><td class="mono">{{custom.<%= v.value_key %>}}</td><td><%= v.value_text %></td><% if (x.canManage) { %><td><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="tab" value="values"><input type="hidden" name="action" value="delete-custom-value"><input type="hidden" name="value_id" value="<%= v.id %>"><button class="link" type="submit"><%= tr('delete') %></button></form></td><% } %></tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+<% if (x.valueTexts !== undefined && x.canManage) { %><section class="panel"><h4><%= tr('Value text in another language') %></h4>
+<p class="note"><%= tr('When the workspace\'s outbound language matches, outbound messages print this text for the value instead of the base value. An empty text removes the language row.') %></p>
+<% (x.valueTexts || []).forEach(t => { %><p class="mono"><%= t.value_key %> · <%= t.lang %>: <%= t.value_text %></p><% }) %>
+<form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="values"><input type="hidden" name="action" value="save-value-text">
+  <label><%= tr('Value') %><select name="value_key"><% x.values.forEach(v => { %><option value="<%= v.value_key %>"><%= v.label %></option><% }) %></select></label>
+  <label><%= tr('Language') %><select name="lang"><% (x.valueLangs || []).forEach(l => { %><option value="<%= l.code %>"><%= l.name %></option><% }) %></select></label>
+  <label><%= tr('Text') %><input name="value_text" maxlength="5000"></label>
+  <button class="btn" type="submit"><%= tr('Save language text') %></button></form></section>
+<% } %>
+<% } %>
+
+<% if (x.tags) { %>
+<link rel="stylesheet" href="<%= asset('/static/crm-contacts.css') %>">
+<% if (x.canManage) { %>
+<section class="panel" data-tag-create>
+  <h3><%= tr('New tag') %></h3>
+  <p class="note"><%= tr('Make a tag before any contact has it. Give it a category to group tags and a description so the team knows what it is for.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="tags"><input type="hidden" name="action" value="create-tag">
+    <label><%= tr('Tag') %><input name="tag" required maxlength="50" placeholder="<%= tr('roof-leak') %>"></label>
+    <label><%= tr('Category') %><input name="category" maxlength="<%= x.tagMax.category %>" list="tag-categories" placeholder="<%= tr('Service, Source, Stage') %>"></label>
+    <label><%= tr('Description') %><input name="description" maxlength="<%= x.tagMax.description %>" placeholder="<%= tr('What this tag means') %>"></label>
+    <label><%= tr('Color') %><select name="color"><option value="">No color</option><% x.palette.forEach(c => { %><option value="<%= c %>"><%= c %></option><% }) %></select></label>
+    <datalist id="tag-categories"><% (x.categories || []).forEach(c => { %><option value="<%= c %>"><% }) %></datalist>
+    <button class="btn" type="submit">Create tag</button>
+  </form>
+</section>
+<% } %>
+<% if ((x.categories || []).length || x.category) { %><nav class="list-chips" aria-label="<%= tr('Tag categories') %>">
+  <a class="<%= x.category ? '' : 'active' %>" href="<%= base %>?project=<%= pid %>&tab=tags">All</a>
+  <% x.categories.forEach(c => { %><a class="<%= x.category === c ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&tab=tags&category=<%= encodeURIComponent(c) %>"><%= c %></a><% }) %>
+</nav><% } %>
+<% if (!x.tags.length) { %><%- include('../partials/crm-empty.ejs', { empty: { message: 'No tags yet', hint: 'Make a tag above, or add tags to contacts and they appear here.', primary: { label: 'Open contacts', href: '/crm/contacts?project=' + pid }, secondary: null } }) %><% } else { %>
+<% if (x.canManage) { %><form id="tag-bulk" method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="tags"><input type="hidden" name="action" value="bulk-tags"><input type="hidden" name="confirm" value="">
+  <label>With ticked tags<select name="op"><option value="color">Set color</option><option value="merge">Merge into</option><option value="delete">Delete</option></select></label>
+  <label>Color<input name="color" maxlength="12" list="tag-colors" placeholder="<%= tr('teal or #1a73e8') %>"><datalist id="tag-colors"><% x.palette.forEach(c => { %><option value="<%= c %>"><% }) %></datalist></label>
+  <label>Merge into<input name="into" maxlength="50" placeholder="<%= tr('tag name') %>"></label>
+  <button class="btn" type="submit" onclick="var f=this.form;if(f.elements.op.value==='delete'){if(!window.confirm('Delete the ticked tags from every contact?'))return false;f.elements.confirm.value='1';}else{f.elements.confirm.value='';}">Apply to ticked</button>
+</form><% } %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><% if (x.canManage) { %><th><span class="sr-only">Tick</span></th><% } %><th>Tag</th><th>Category and description</th><th>Color</th><th class="num">Contacts</th><% if (x.canManage) { %><th></th><% } %></tr></thead>
+  <tbody><% x.tags.forEach(t => { %><tr><% if (x.canManage) { %><td><input type="checkbox" name="tags" value="<%= t.tag %>" form="tag-bulk" aria-label="Tick <%= t.tag %>"></td><% } %><td><a href="/crm/contacts?project=<%= pid %>&tag=<%= encodeURIComponent(t.tag) %>"><%- include('../partials/tag-chips.ejs', { tags: [t.tag], colors: { [t.tag]: t.color } }) %></td><td><% if (x.canManage) { %><form method="post" action="<%= base %>" class="row" style="display:inline-flex"><%- hidden %><input type="hidden" name="tab" value="tags"><input type="hidden" name="action" value="update-tag"><input type="hidden" name="tag" value="<%= t.tag %>"><input name="category" value="<%= t.category %>" maxlength="<%= x.tagMax.category %>" list="tag-categories" aria-label="Category for <%= t.tag %>" placeholder="<%= tr('Category') %>" style="max-width:9em"><input name="description" value="<%= t.description %>" maxlength="<%= x.tagMax.description %>" aria-label="Description for <%= t.tag %>" placeholder="<%= tr('Description') %>"><button class="link" type="submit">save</button></form><% } else { %><span class="tag-meta"><%= t.category %><%= t.category && t.description ? ': ' : '' %><%= t.description %></span><% } %></td><td><% if (x.canManage) { %><form method="post" action="<%= base %>" class="row" style="display:inline-flex"><%- hidden %><input type="hidden" name="tab" value="tags"><input type="hidden" name="action" value="set-tag-color"><input type="hidden" name="tag" value="<%= t.tag %>"><select name="color" aria-label="Color for <%= t.tag %>"><option value="">No color</option><% x.palette.forEach(c => { %><option value="<%= c %>" <%= t.color === c ? 'selected' : '' %>><%= c %></option><% }) %></select><button class="link" type="submit">save</button></form><% } else { %><%= t.color || '' %><% } %></td><td class="num mono"><%= t.contacts %></td>
+    <% if (x.canManage) { %><td><form method="post" action="<%= base %>" class="row" style="display:inline-flex"><%- hidden %><input type="hidden" name="tab" value="tags"><input type="hidden" name="action" value="rename-tag"><input type="hidden" name="tag" value="<%= t.tag %>"><input name="new_tag" maxlength="50" placeholder="<%= tr('new name') %>" aria-label="New name for <%= t.tag %>" required><button class="btn-ghost" type="submit">Rename</button></form>
+      <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="tab" value="tags"><input type="hidden" name="action" value="delete-tag"><input type="hidden" name="tag" value="<%= t.tag %>"><button class="link" type="submit">delete</button></form></td><% } %></tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+<% } %>
+
+<% if (x.dispositions) { %>
+<p class="blurb">Outcome labels for logged calls. Pick one when you log a call from a contact; the Call Log report counts and filters by them. Nothing is dialled.</p>
+<% if (x.canManage) { %>
+<form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="dispositions"><input type="hidden" name="action" value="create-disposition">
+  <label>New outcome<input name="label" required maxlength="60" placeholder="<%= tr('Needs a second visit') %>"></label>
+  <label>Color<select name="color"><% x.palette.forEach(c => { %><option><%= c %></option><% }) %></select></label>
+  <button class="btn" type="submit">Add</button></form>
+<% } %>
+<ul class="inline-list"><% x.dispositions.forEach(d => { %><li><span class="chip tag-c-<%= d.color %>"><%= d.label %></span> <span class="mono"><%= d.calls %> call<%= Number(d.calls) === 1 ? '' : 's' %></span><%= d.archived_at ? ' (archived)' : '' %>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>" class="row" style="display:inline-flex"><%- hidden %><input type="hidden" name="tab" value="dispositions"><input type="hidden" name="action" value="update-disposition"><input type="hidden" name="disposition_id" value="<%= d.id %>"><input name="label" value="<%= d.label %>" maxlength="60" aria-label="<%= tr('Name') %>"><select name="color" aria-label="<%= tr('Color') %>"><% x.palette.forEach(c => { %><option <%= d.color === c ? 'selected' : '' %>><%= c %></option><% }) %></select><input type="hidden" name="archived" value="0"><label><input type="checkbox" name="archived" value="1" <%= d.archived_at ? 'checked' : '' %>> Archived</label><button class="link" type="submit">save</button></form><% } %></li><% }) %></ul>
+<% } %>
+
+<% if (x.reasons) { %>
+<% if (x.canManage) { %>
+<form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="lost-reasons"><input type="hidden" name="action" value="create-lost-reason"><label>New lost reason<input name="name" required maxlength="80" placeholder="<%= tr('Went with another contractor') %>"></label><button class="btn" type="submit">Add</button></form>
+<% } %>
+<% if (!x.reasons.length) { %><p>No lost reasons yet. Add the reasons you lose deals for; marking an opportunity lost asks for one.</p><% } else { %>
+<ul class="inline-list"><% x.reasons.forEach(r => { %><li><%= r.name %><% if (x.canManage) { %>
+  <form method="post" action="<%= base %>" style="display:inline" onsubmit="return window.confirm('Delete this lost reason?')"><%- hidden %><input type="hidden" name="tab" value="lost-reasons"><input type="hidden" name="action" value="delete-lost-reason"><input type="hidden" name="lost_reason_id" value="<%= r.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit">delete</button></form>
+  <% if (x.reasons.length > 1) { %><form method="post" action="<%= base %>" class="row" style="display:inline-flex" onsubmit="return window.confirm('Move every deal on this reason to the one you chose, then delete this reason?')"><%- hidden %><input type="hidden" name="tab" value="lost-reasons"><input type="hidden" name="action" value="merge-lost-reason"><input type="hidden" name="lost_reason_id" value="<%= r.id %>"><input type="hidden" name="confirm" value="1"><select name="into_id" aria-label="<%= tr('Merge into') %>"><% x.reasons.filter(o => o.id !== r.id).forEach(o => { %><option value="<%= o.id %>"><%= o.name %></option><% }) %></select><button class="link" type="submit">merge into</button></form><% } %>
+<% } %></li><% }) %></ul><%# r12-crm BUG-057 %>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

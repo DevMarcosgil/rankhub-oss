@@ -1,0 +1,62 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && vm.message) { %><p class="note"><%= vm.message %></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<% const x = vm.extra || {}; const docs = x.docs || []; %>
+<% const projectQuery = project ? 'project=' + encodeURIComponent(project.id) : ''; %>
+<nav aria-label="<%= tr('Repurpose modes') %>" class="tabs">
+  <a href="/content/repurpose<%= projectQuery ? '?' + projectQuery : '' %>" <%= !x.packetMode ? 'aria-current=page' : '' %>><%= tr('AI repurpose') %></a>
+  <a href="/content/repurpose?mode=format-packet<%= projectQuery ? '&' + projectQuery : '' %>" <%= x.packetMode ? 'aria-current=page' : '' %>><%= tr('Five-format draft packet') %></a>
+</nav>
+<% if (x.packetMode) { %>
+  <% if (project) { %>
+    <section class="panel stack">
+      <h3><%= tr('Plan five drafts from one source') %></h3>
+      <p><%= tr('Paste approved public-facing copy or facts for this project. You’ll get five copyable draft outlines. Nothing is fetched, saved, or published.') %></p>
+      <form method="post" action="/content/repurpose?mode=format-packet&amp;<%= projectQuery %>" class="stack">
+        <label><%= tr('Asset title') %> <input name="title" required maxlength="<%= x.limits.title %>"></label>
+        <label><%= tr('Source copy') %> <textarea name="sourceText" required maxlength="<%= x.limits.sourceText %>" rows="6"></textarea></label>
+        <label><%= tr('Public reference URL (optional; not fetched)') %> <input name="canonicalUrl" type="url" maxlength="<%= x.limits.canonicalUrl %>"></label>
+        <label><%= tr('Approved next step for readers (optional)') %> <input name="readerAction" maxlength="<%= x.limits.readerAction %>"></label>
+        <button type="submit" class="btn primary"><%= tr('Build draft packet') %></button>
+      </form>
+    </section>
+    <% if (x.packet?.errors?.length) { %>
+      <ul role="alert"><% for (const e of x.packet.errors) { %><li><%= e.message %></li><% } %></ul>
+    <% } %>
+    <% if (x.packet?.status === 'ready') { %>
+      <section class="panel stack" aria-label="<%= tr('Five-format packet') %>">
+        <h3><%= tr('Review and copy your drafts') %></h3>
+        <% x.packet.sections.forEach((s, i) => { %>
+          <label for="packet-section-<%= i %>"><%= s.name %></label>
+          <textarea id="packet-section-<%= i %>" readonly rows="8"><%= s.text %></textarea>
+        <% }); %>
+      </section>
+    <% } %>
+  <% } %>
+<% } else { %>
+<section class="panel">
+  <h3><%= tr('Repurpose') %></h3>
+  <form method="get" action="/content/repurpose" class="stack">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <input type="hidden" name="run" value="1">
+    <div class="row">
+      <label><%= tr('Saved document') %><select name="doc"><option value="">— pick one —</option><% docs.forEach(d => { %><option value="<%= d.id %>" <%= query && String(query.doc) === String(d.id) ? 'selected' : '' %>><%= d.kind %>: <%= d.title %></option><% }) %></select></label>
+      <label><%= tr('or a URL') %><input type="url" name="url" value="<%= (query && query.url) || '' %>" placeholder="https://acmeroofing.example/roof-repair"></label>
+      <label><%= tr('Format') %><select name="format"><% (x.formats || ['social','email','summary','faq']).forEach(f => { %><option value="<%= f %>" <%= x.format === f ? 'selected' : '' %>><%= f %></option><% }) %></select></label>
+      <button class="btn" type="submit" <%= x.claude ? '' : 'disabled' %>><%= tr('Repurpose') %></button>
+    </div>
+    <p class="note"><%= tr('One Claude call. Facts are carried over from the source, never added.') %></p>
+  </form>
+</section>
+<% if (x.doc) { const d = x.doc; %>
+<section class="panel stack">
+  <h3><span class="badge muted"><%= d.kind %></span> <%= d.title %></h3>
+  <textarea rows="20" readonly style="font-family: var(--mono); font-size: 12px;"><%= d.body %></textarea>
+  <p class="note"><%= tr('Saved as doc #') %><%= d.id %> · <a href="/content/my-content?doc=<%= d.id %>"><%= tr('open in My Content') %></a></p>
+</section>
+<% } %>
+<% } %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,36 @@
+<% const isPermit=!!preview.batches; %>
+<section class="cp-comparison cp-preview" id="cp-preview">
+  <small><%= tr('Review before import ·') %> <%= domain %></small>
+  <h2><%= isPermit?'Permit totals':'Company measurements' %></h2>
+  <p><%= tr('Nothing has been written. Verify the source, period and values. Return to the original form to correct a mistake.') %></p>
+  <% if(isPermit){ %>
+    <p><%= review.company %> · <%= review.basis==='active'?'active at month end':'issued' %> · <%= review.source %> <%= tr('· version') %> <%= review.version %> <%= tr('· observed') %> <%= review.observedOn %></p>
+    <div class="cp-scroll">
+      <table><thead><tr><th><%= tr('Month') %></th><th><%= tr('Market') %></th><th><%= tr('Included trades') %></th><th><%= tr('Total') %></th></tr></thead>
+      <tbody><% for(const b of preview.batches){ %>
+        <tr><td><%= b.month %><%= b.rows[0].partial?' · partial':'' %></td><td><%= b.rows[0].zone %></td>
+          <td><%= b.rows.map(r=>r.trade+' ('+r.count+')').join(', ') %></td>
+          <td><%= b.rows.reduce((sum,r)=>sum+r.count,0) %></td></tr>
+      <% } %></tbody></table>
+    </div>
+  <% } else { %>
+    <div class="cp-scroll">
+      <table><thead><tr><th><%= tr('Date') %></th><th><%= tr('Market') %></th><th><%= tr('Channel') %></th><th><%= tr('Measure') %></th><th><%= tr('Value') %></th><th><%= tr('Source') %></th></tr></thead>
+        <tbody><% for(const f of preview.observations){ %>
+          <tr><td><%= f.observedOn %></td><td><%= f.market %></td><td><%= f.channel %></td>
+          <td><%= f.label %></td><td><%= f.value %></td><td><a href="<%= f.url %>" rel="noreferrer" target="_blank"><%= f.source %></a></td></tr>
+        <% } %></tbody>
+      </table>
+    </div>
+  <% } %>
+  <form class="cp-preview-actions" method="post" action="<%= base %>">
+    <input type="hidden" name="domain" value="<%= domain %>">
+    <input type="hidden" name="action" value="<%= isPermit?'permitFile':'measureFile' %>">
+    <% for(const k of ['csv','company','basis','source','version','observedOn','url','confirm','permission','rights']){ if(review[k]){ %>
+      <input type="hidden" name="<%= k %>" value="<%= review[k] %>">
+    <% }} %>
+    <% if(isPermit){ %><label class="cp-check"><input type="checkbox" name="replace" value="yes"><%= tr('Replace prior counts for the same city, month and domain. Leave unchecked to reject the entire file if a period already exists.') %></label><% } %>
+    <button class="tr-primary"><%= tr('Save') %> <%= isPermit?preview.batches.length+' city months':preview.observations.length+' readings' %></button>
+    <a href="<%= base %>&amp;domain=<%= domain %>"><%= tr('Cancel import') %></a>
+  </form>
+</section>

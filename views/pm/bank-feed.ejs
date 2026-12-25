@@ -1,0 +1,159 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-bank-feed.css') %>">
+<main class="pmo pm-bank" data-bank-feed>
+  <nav class="pmo-top" aria-label="<%= tr('Bank navigation') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <a href="/pm/year-end?project=<%= projectId %>#banks"><%= tr('Year-end bank review') %></a>
+    <% if(books){ %><a href="/books/bank?project=<%= projectId %>"><%= tr('Manage accounts in Books') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Whole business') %></p>
+  <h1><%= tr('Bank feeds and reconciliation') %></h1>
+  <% if(!books){ %>
+    <p><%= tr('Enable Books in this workspace to import bank activity and reconcile it to the ledger.') %></p>
+  <% }else if(!bank){ %>
+    <p><%= tr('Start by choosing which ledger account represents your bank account.') %></p>
+    <a class="pmo-button pmo-primary" href="/books/bank?project=<%= projectId %>"><%= tr('Set up an account') %></a>
+  <% }else{
+    const detail=base+'&bank='+bank.id;
+    const booksTab=tab=>'/books/bank-'+tab+'?project='+projectId+'&bank_account_id='+bank.id;
+  %>
+    <p><%= tr('Review deposits and withdrawals against posted entries, then compare cleared items to your statement. Matching here moves no money.') %></p>
+    <% if(done){ %><p class="pmo-good" role="status"><%= done %></p><% } %>
+    <form action="/pm/bank-feed" method="get" class="pmo-controls">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label><%= tr('Bank or card account') %><select name="bank">
+        <% for(const a of accounts){ %>
+          <option value="<%= a.id %>" <%= bank.id===a.id?'selected':'' %>><%= a.name %><%= a.last4?' · '+a.last4:'' %> · <%= a.active?a.new_count+' to review':'Inactive' %></option>
+        <% } %>
+      </select></label>
+      <button class="pmo-button"><%= tr('View account') %></button>
+    </form>
+    <% if(!bank.active){ %><p class="pmo-alert"><%= tr('This account is inactive. Check the account in Books before adding activity.') %></p><% } %>
+    <% if(missing){ %><p class="pmo-alert"><%= missing %> <%= tr('feed line(s) were removed from Books. Review past imports and compare the original statement before closing. A replay cannot restore removed lines.') %></p><% } %>
+    <nav class="pmo-metrics" aria-label="<%= tr('Account summary') %>">
+      <a href="#review"><%= tr('To review') %><strong><%= bank.new_count %></strong></a>
+      <a href="#statement"><%= tr('Ledger balance') %><strong><%= money(bank.ledger_balance_cents) %></strong></a>
+      <a href="#statement"><%= tr('Reconciled through') %><strong><%= bank.reconciled_through||'No close yet' %></strong></a>
+      <a href="#adapter"><%= tr('Signed feed') %><strong><%= enabled&&connection&&bank.active?'Enabled':connection?'Paused':'Off' %></strong></a>
+    </nav>
+    <div class="pmo-actions">
+      <% if(bank.active){ %><a class="pmo-button" href="<%= booksTab('import') %>"><%= tr('Import CSV or OFX') %></a><% } %>
+      <a class="pmo-button" href="<%= booksTab('review') %>"><%= tr('Full Books review') %></a>
+      <% if(simplefin){ %><a class="pmo-button" href="#simplefin"><%= tr('SimpleFIN Bridge') %></a><% } %>
+      <a class="pmo-button" href="#adapter"><%= tr('Signed feed settings') %></a>
+    </div>
+    <section id="review">
+      <h2><%= tr('Match imported transactions') %></h2>
+      <p><%= tr('Suggestions use the same amount and a date within five days. Check the payee and entry before linking. For a split, duplicate or missing entry, open the full Books review.') %></p>
+      <% if(!rows.length){ %><p class="pmo-good"><%= tr('No more transactions to review on this page.') %></p><% } %>
+      <% for(const r of rows){ %>
+        <article class="pmo-panel pmo-grid">
+          <div>
+            <p class="pmo-kicker"><%= r.posted_on %> · <%= r.amount_cents>0?'Money in':'Money out' %> <%= tr('· Line #') %><%= r.id %></p>
+            <b><%= money(r.amount_cents) %> · <%= r.payee||'No payee supplied' %></b>
+            <% if(r.memo){ %><p><%= r.memo %></p><% } %>
+            <% if(r.rule){ %><small><%= tr('Suggested rule ·') %> <%= r.rule.name %></small><% } %>
+          </div>
+          <% if(bank.active&&r.candidates.length){ %>
+            <form method="post" action="<%= detail %>">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="bank" value="<%= bank.id %>">
+              <input type="hidden" name="line" value="<%= r.id %>">
+              <label><%= tr('Posted entry for line #') %><%= r.id %>
+                <select name="candidate" required>
+                  <% for(const option of r.candidates){ %>
+                    <option value="<%= option.key %>"><%= option.date %> · #<%= option.journal_id %> · <%= option.label %></option>
+                  <% } %>
+                </select>
+              </label>
+              <button name="action" value="match" class="pmo-button pmo-primary"><%= tr('Confirm match') %></button>
+            </form>
+          <% }else{ %><p><%= tr('No eligible match here.') %> <a href="<%= booksTab('review') %>"><%= tr('Investigate in Books') %></a></p><% } %>
+        </article>
+      <% } %>
+      <nav class="pmo-actions" aria-label="<%= tr('Transaction pages') %>">
+        <% if(page>1){ %><a href="<%= detail+'&page='+(page-1)+'#review' %>"><%= tr('Previous') %></a><% } %>
+        <% if(hasMore){ %><a href="<%= detail+'&page='+(page+1)+'#review' %>"><%= tr('Next') %></a><% } %>
+      </nav>
+    </section>
+    <section id="statement" class="pmo-panel">
+      <h2><%= tr('Reconcile a statement') %></h2>
+      <% if(open){ %>
+        <p><%= tr('Open through') %> <%= open.statement_end_on %> · <%= open.ticked %> <%= tr('cleared ·') %> <%= unreviewed %> <%= tr('unreviewed through this date') %></p>
+        <dl class="pmo-totals">
+          <div><dt><%= tr('Statement balance') %></dt><dd><%= money(open.ending_balance_cents) %></dd></div>
+          <div><dt><%= tr('Cleared balance') %></dt><dd><%= money(open.cleared_cents) %></dd></div>
+          <div><dt><%= tr('Statement difference') %></dt><dd><%= money(open.difference_cents) %></dd></div>
+        </dl>
+        <p><%= tr('Check each cleared item in Books. Resolve differences before finishing the statement.') %></p>
+      <% }else if(bank.active){ %>
+        <p><%= tr('Copy the ending date and balance from your bank or card statement. For a credit card, enter the amount owed as a positive number.') %></p>
+        <form method="post" action="<%= detail %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="bank" value="<%= bank.id %>">
+          <div class="pmo-grid">
+            <label><%= tr('Statement ending date') %><input type="date" required name="statement_end_on" max="<%= today %>"></label>
+            <label><%= tr('Ending balance in dollars') %><input type="text" required name="ending_balance" placeholder="0.00" maxlength="16"></label>
+          </div>
+          <button name="action" value="begin" class="pmo-button"><%= tr('Start reconciliation') %></button>
+        </form>
+      <% } %>
+      <p><a href="<%= booksTab('reconcile') %>"><%= open?'Continue reconciliation in Books':'View reconciliation history in Books' %></a></p>
+    </section>
+    <% if(simplefin){ %><%- include('bank-feed-simplefin.ejs',{detail}) %><% } %>
+    <section id="adapter" class="pmo-panel">
+      <h2><%= tr('Signed bank feed') %></h2>
+      <p><%= tr('An authorized adapter can deliver settled USD transactions directly to this account’s review queue. Feed rules suggest categories. Staff decide what to post.') %></p>
+      <% if(!enabled){ %><p class="pmo-alert"><%= tr('Signed feeds are off. You can still import statements and reconcile. Your server administrator controls delivery with PM_BANK_PUSH.') %></p><% } %>
+      <% if(connection){ %>
+        <p><%= tr('Registered') %> <%= connection.since %> <%= tr('ET · Public key fingerprint') %> <code><%= connection.fingerprint %></code></p>
+        <p><%= tr('Feed ID ·') %> <code><%= connection.id %></code></p>
+        <% if(manage){ %>
+          <details>
+            <summary><%= tr('Disconnect or replace this key') %></summary>
+            <form method="post" action="<%= detail %>">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="bank" value="<%= bank.id %>">
+              <input type="hidden" name="feed" value="<%= connection.id %>">
+              <label class="pbf-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('Stop deliveries to this account. Keep all existing imports.') %></label>
+              <button name="action" value="disconnect" class="pmo-button"><%= tr('Disconnect feed') %></button>
+            </form>
+          </details>
+        <% } %>
+      <% }else if(simplefin?.summary){ %><p><%= tr('This bank account already uses SimpleFIN Bridge.') %></p>
+      <% }else if(enabled&&manage&&bank.active&&bank.kind!=='cash'){ %>
+        <form method="post" action="<%= detail %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="bank" value="<%= bank.id %>">
+          <label><%= tr('Adapter’s Ed25519 public key (SPKI, base64)') %>
+            <input type="text" name="public_key" required minlength="60" maxlength="60" autocomplete="off" spellcheck="false">
+          </label>
+          <p><%= tr('Ask the adapter operator for the public key. Keep private keys, bank logins, routing numbers and access tokens out of this form.') %></p>
+          <label class="pbf-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('I verified the adapter, the public key and the mapping to') %> <%= bank.name %>.</label>
+          <button name="action" value="connect" class="pmo-button"><%= tr('Register adapter') %></button>
+        </form>
+      <% } %>
+      <% if(manage){ %>
+        <details>
+          <summary><%= tr('Adapter setup and delivery format') %></summary>
+          <p><%= tr('POST UTF-8 JSON over HTTPS to') %> <code><%= tr('/hooks/pm-bank') %></code><%= tr('. Send a Unix timestamp in seconds as') %> <code>X-RankHub-Timestamp</code><%= tr('. Sign') %> <code>rankhub-bank-v1</code><%= tr(', a newline, that timestamp, a newline and the exact request bytes with Ed25519. Put the base64 signature in') %> <code>X-RankHub-Signature</code><%= tr('. Sign each request within five minutes of delivery. Send no cookies.') %></p>
+          <p><%= tr('Use these account IDs. Replace the example delivery and transaction IDs, date, amount and description. Use stable, opaque IDs without account or personal information.') %></p>
+          <pre><%= JSON.stringify({workspace:workspaceId,project:projectId,bank:bank.id,feed:connection?.id||'REGISTER_FIRST',currency:'USD',delivery:'batch-1',transactions:[{id:'entry-1',posted_on:today,amount_cents:12500,payee:'Sample deposit'}]},null,2) %></pre>
+          <p><%= tr('Send up to 100 settled lines and 128 KiB per request. Positive cents mean money in. Use negative cents for expenses. IDs accept letters, digits and') %> <code>_.:/-</code> <%= tr('up to 80 characters. Supply the bank’s stable transaction ID when available for overlap with OFX.') %></p>
+          <p><%= tr('Retry an interrupted delivery with the same batch ID, contents and a fresh signature. A conflict (409) requires review. For a correction, send a distinct reversal and replacement. Never change a previously delivered transaction.') %></p>
+        </details>
+      <% } %>
+    </section>
+    <section class="pmo-panel">
+      <h2><%= tr('Recent bank feed deliveries') %></h2>
+      <% if(!audit.length){ %><p><%= tr('No bank feed deliveries yet.') %></p><% } %>
+      <% for(const a of audit){ %>
+        <p><b><%= a.date %> <%= tr('ET') %></b> · <%= a.simplefin?'SimpleFIN':'Signed feed' %> · <%= a.added %> <%= tr('new ·') %> <%= a.duplicates %> <%= tr('duplicates') %>
+          <% if(a.import_id){ %> <%= tr('· Import #') %><%= a.import_id %><%= a.present?'':' removed from Books' %><% } %>
+        </p>
+      <% } %>
+    </section>
+  <% } %>
+</main>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

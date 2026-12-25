@@ -1,0 +1,80 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  const docStatus = value => [
+    'draft','locked','sent','approved','declined','void','canceled','cancelled','paid','partial','partially_paid',
+    'accepted','rejected','expired','signed','viewed','pending','overdue','open'
+  ].includes(value) ? ct(value) : value; %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Estimates & Proposals') }) %>
+<div class="ros-page" data-ros-page="estimates">
+  <header class="ros-page-head">
+    <div>
+      <h1><%= ct('Estimates & Proposals') %></h1>
+      <p class="ros-sub"><%= ct('CRM estimates, proposals, and field proposal drafts in one list.') %></p>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-primary" data-allow-classic="true" href="/field/estimates?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('Insurance Estimates') %></a>
+      <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/crm/estimates?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('Classic Estimates') %></a>
+      <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/field/proposals?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('Field Proposals') %></a>
+    </div>
+  </header>
+
+  <section class="ros-kpi-strip" aria-label="<%= ct('Estimates summary') %>">
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= ct('Shown') %></span>
+      <strong class="ros-kpi-value"><%= view.count %></strong>
+    </div>
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= ct('Combined Value') %></span>
+      <strong class="ros-kpi-value"><%= view.total_display %></strong>
+    </div>
+  </section>
+
+  <nav class="ros-tabs" aria-label="<%= ct('Document type filter') %>">
+    <% (view.tabs || []).forEach((tab) => { %>
+      <a class="ros-tab <%= tab.active ? 'is-active' : '' %>" href="<%= tab.href %>">
+        <span><%= ct(tab.label) %></span>
+        <span class="ros-pill"><%= tab.count %></span>
+      </a>
+    <% }) %>
+  </nav>
+
+  <section class="ros-section" aria-label="<%= ct('Estimates and proposals list') %>">
+    <% if (!view.items || view.items.length === 0) { %>
+      <div class="ros-empty">
+        <p><%= ct('No estimates or proposals found for this filter.') %></p>
+      </div>
+    <% } else { %>
+      <div class="ros-list">
+        <% view.items.forEach((item) => { %>
+          <article class="ros-card" data-doc-kind="<%= item.kind %>" data-doc-id="<%= item.id %>">
+            <div class="ros-card-head">
+              <div>
+                <h2><%= item.title %></h2>
+                <p class="ros-meta">
+                  <span class="ros-pill"><%= ct(item.kind_label) %></span>
+                  <span><%= item.number %></span>
+                  <span>&middot;</span>
+                  <span><%= item.customer_name %></span>
+                  <% if (item.created_at) { %>
+                    <span>&middot;</span>
+                    <span><%= String(item.created_at).slice(0, 10) %></span>
+                  <% } %>
+                </p>
+              </div>
+              <div class="ros-card-right">
+                <span class="ros-amount"><%= item.amount_display === 'Not priced' ? ct('Not priced') : item.amount_display %></span>
+                <span class="ros-pill"><%= docStatus(item.status) %></span>
+              </div>
+            </div>
+            <p class="ros-links">
+              <% if (item.job_href) { %>
+                <a href="<%= item.job_href %>"><%= ct('Open job') %> &rarr;</a>
+                <span>&middot;</span>
+              <% } %>
+              <a data-allow-classic="true" href="<%= item.classic_href %>"><%= ct('Edit line items') %> &rarr;</a>
+            </p>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

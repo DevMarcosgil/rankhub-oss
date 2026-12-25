@@ -1,0 +1,164 @@
+<%- include('../partials/field-work-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = c => c == null ? '' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const day = v => v ? new Date(v).toISOString().slice(0, 10) : ''; const jobLink = (id, code, tab) => id ? `<a class="mono" href="/field/job?project=${pid}&job=${id}${tab ? '&tab=' + tab : ''}">${String(code || '').replace(/[<>&"]/g, '')}</a>` : '';
+   const feedFilters = x.feed_selected || [];
+   const homeLink = ({ task = x.task_query, feed = feedFilters, as = x.as_user?.switched ? x.as_user.id : '', section } = {}) => {
+     const params = new URLSearchParams({ project: pid, view: x.home_view });
+     if (task) params.set('tq', task);
+     if (as) params.set('as', as);
+     if (section) params.set('section', section);
+     feed.forEach(group => params.append('feed', group));
+     return '/field/home?' + params;
+   }; %>
+<% if (vm.flash) { %><p class="flash" role="<%= vm.error ? 'alert' : 'status' %>"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'error') { %><p><a class="btn field-home-retry" href="/field/home?project=<%= pid %>"><%= tr('Try again') %></a></p><% } %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/jn-scout-voice-bar.ejs', { scoutPreview: x.scout_preview, scoutActionUrl: '/field/scout/parse?project=' + pid, scoutConfirmUrl: '/field/scout/confirm?project=' + pid }) %>
+<%# BQ-32 (r11-jobs): one page for the start of the day. Lists, not wide tables, so it holds at 390px. %>
+<div class="field-workspace">
+<% if (x.as_user && x.as_user.switched) { %><p class="flash" role="status"><%= tr('Showing') %> <%= x.as_user.name %><%= tr('\'s tasks and calendar.') %> <a href="<%= homeLink({ as: '' }) %>"><%= tr('Back to mine') %></a></p><% } %>
+<form class="field-work-search" method="get" action="/field/board" role="search">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label for="field-find-job"><%= tr('Find a job or customer') %></label>
+  <div><input id="field-find-job" type="search" name="search" placeholder="<%= tr('Name, address or job number') %>"><button class="btn-ghost" type="submit"><%= tr('Find job') %></button></div>
+</form>
+<nav class="panel field-home-links" aria-label="<%= x.home_view === 'tech' ? 'Field tools' : 'Field management tools' %>">
+  <a class="btn-ghost" href="/field/feed?project=<%= pid %>"><%= tr('Photo feed') %></a>
+  <% if (x.perms.jobs_edit) { %><a class="btn-ghost" href="/field/camera?project=<%= pid %>#walkthrough-notes"><%= tr('Walkthrough') %></a><% } %>
+  <% if (x.home_view === 'tech') { %>
+    <a class="btn" href="/field/board?project=<%= pid %>&amp;mine=1"><%= tr('My jobs') %></a>
+    <a class="btn-ghost" href="/field/calendar?project=<%= pid %>&amp;view=agenda"><%= tr('My day') %></a>
+    <a class="btn-ghost" href="/field/checklists?project=<%= pid %>"><%= tr('Checklists') %></a>
+    <a class="btn-ghost" href="/field/camera?project=<%= pid %>"><%= tr('Take photos') %></a>
+    <a class="btn-ghost" href="/field/timesheets?project=<%= pid %>"><%= tr('My time') %></a>
+  <% } else if (x.home_view === 'production') { %>
+    <a class="btn" href="/field/board?project=<%= pid %>&amp;preset=production"><%= tr('Work board') %></a>
+    <a class="btn-ghost" href="/field/dispatch?project=<%= pid %>"><%= tr('Dispatch') %></a>
+    <a class="btn-ghost" href="/field/calendar?project=<%= pid %>&amp;view=agenda"><%= tr('Schedule') %></a>
+    <a class="btn-ghost" href="/field/work-orders?project=<%= pid %>"><%= tr('Work orders') %></a>
+    <a class="btn-ghost" href="/field/checklists?project=<%= pid %>"><%= tr('Checklists') %></a>
+    <a class="btn-ghost" href="/field/dashboard?project=<%= pid %>"><%= tr('Field activity') %></a>
+  <% } else { %>
+    <a class="btn" href="/field/board?project=<%= pid %>"><%= tr('Job board') %></a>
+    <a class="btn-ghost" href="/field/performance?project=<%= pid %>"><%= tr('Performance') %></a>
+    <% if (x.perms.admin) { %><a class="btn-ghost" href="/field/team?project=<%= pid %>"><%= tr('Team') %></a><% } %>
+    <a class="btn-ghost" href="/field/reports?project=<%= pid %>"><%= tr('Reports') %></a>
+    <a class="btn-ghost" href="/field/calendar?project=<%= pid %>"><%= tr('Calendar') %></a>
+  <% } %>
+</nav>
+<div class="field-home-overview">
+<div class="panel" data-home="events">
+  <h3><%= tr('Today') %> <span class="count mono"><%= x.events.length %></span> <a class="btn-ghost" href="/field/calendar?project=<%= pid %>&view=agenda"><%= tr('Calendar') %></a></h3>
+  <p class="muted"><time datetime="<%= x.today %>"><%= x.today %></time> <%= tr('· Eastern time') %></p>
+  <% if (!x.events.length) { %><p class="muted"><%= tr('No appointments, job dates or dispatch today.') %></p><% } else { %><ul class="home-list">
+  <% x.events.forEach(e => { %><li><span class="mono"><%= e.time || 'all day' %></span> <strong><%= e.title %></strong><% if (e.sub) { %><br><small class="muted"><%= e.sub %></small><% } %></li><% }) %>
+  </ul><% } %>
+</div>
+
+<% if (x.home_view === 'tech') { %>
+<section class="panel field-home-jobs" aria-labelledby="field-jobs-title">
+  <div class="field-home-section-head"><h3 id="field-jobs-title"><%= tr('My assigned open jobs') %> <span class="count mono"><%= x.jobs.length %></span></h3><a class="btn-ghost" href="/field/board?project=<%= pid %>&amp;mine=1"><%= tr('All my jobs') %></a></div>
+  <% if (!x.jobs.length) { %><p class="muted"><%= tr('No open jobs are assigned to you yet. Your dispatch and schedule will appear here.') %></p><% } else { %>
+  <div class="field-home-job-list">
+    <% x.jobs.forEach(j => { const addressQuery = encodeURIComponent([j.address, j.customer_name].filter(Boolean).join(' ')); %>
+    <article class="field-home-job">
+      <div class="field-home-job-title"><%- jobLink(j.id, j.job_code, 'overview') %><span class="chip"><%= j.status || 'Open' %></span></div>
+      <strong><%= j.customer_name || 'Customer not set' %></strong>
+      <% if (j.customer_phone) { %><a class="field-home-call" href="tel:<%= String(j.customer_phone).replace(/[^+\d]/g, '') %>"><%= tr('Call') %> <%= j.customer_phone %></a><% } %>
+      <p class="field-home-address"><%= j.address || 'Address not set' %></p>
+      <p class="field-home-scope"><%= j.description || 'No scope or field notes have been added.' %></p>
+      <div class="field-home-job-actions">
+        <% if (j.address) { %><a class="btn-ghost" href="https://maps.google.com/?q=<%= addressQuery %>" target="_blank" rel="noopener"><%= tr('Directions') %></a><% } %>
+        <%- jobLink(j.id, 'Open checklist', 'checklists') %>
+        <%- jobLink(j.id, 'Log time', 'time') %>
+        <%- jobLink(j.id, 'Job notes', 'thread') %>
+        <%- jobLink(j.id, 'Add photos', 'photos') %>
+      </div>
+    </article>
+    <% }) %>
+  </div>
+  <% } %>
+</section>
+<% } else { %>
+<section class="panel field-home-jobs" aria-labelledby="field-jobs-title">
+  <div class="field-home-section-head"><h3 id="field-jobs-title"><%= x.home_view === 'production' ? 'Open work' : 'Open jobs' %> <span class="count mono"><%= x.jobs.length %></span></h3><a class="btn-ghost" href="/field/board?project=<%= pid %>"><%= tr('Job board') %></a></div>
+  <% if (!x.jobs.length) { %><p class="muted"><%= tr('No open jobs in this project.') %></p><% } else { %><ul class="home-list">
+  <% x.jobs.slice(0, 8).forEach(j => { %><li><%- jobLink(j.id, j.job_code, 'overview') %> <span class="chip"><%= j.status || 'Open' %></span> <strong><%= j.customer_name || 'No customer' %></strong><br><small class="muted"><%= j.address || 'No address' %><%= j.date_build_start ? ' · build ' + day(j.date_build_start) : '' %></small><br><%- jobLink(j.id, 'Checklists', 'checklists') %> · <%- jobLink(j.id, 'Photos', 'photos') %> · <%- jobLink(j.id, 'Schedule', 'schedule') %></li><% }) %>
+  </ul><% } %>
+</section>
+<% } %>
+<div class="panel" data-home="tasks">
+  <h3><%= x.home_view === 'tech' ? 'My tasks due' : 'Tasks due' %> <span class="count mono"><%= x.tasks.length %></span></h3>
+  <% if (!x.tasks.length) { %><p class="muted"><%= tr('Nothing due today.') %></p><% } else { %><ul class="home-list">
+  <% x.tasks.forEach(t => { %><li><strong><%= t.title %></strong><% if (t.overdue) { %> <span class="chip chip-bad"><%= tr('overdue') %></span><% } %><br><small class="muted"><%= t.contact_name %><%= t.job_code ? ' · ' : '' %></small><%- jobLink(t.job_id, t.job_code, 'tasks') %> <small class="muted mono"><%= t.due_day %></small></li><% }) %>
+  </ul><% } %>
+</div>
+</div>
+<details class="panel" data-home="tasks-buckets" id="home-tasks" <%= x.task_query || query?.section === 'tasks' ? 'open' : '' %>><summary><%= tr('Search tasks') %> &amp; <%= tr('upcoming work') %></summary>
+  <form method="get" action="/field/home#home-tasks" class="inputs"><input type="hidden" name="section" value="tasks"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="view" value="<%= x.home_view %>"><% if (x.as_user && x.as_user.switched) { %><input type="hidden" name="as" value="<%= x.as_user.id %>"><% } %>
+    <% feedFilters.forEach(group => { %><input type="hidden" name="feed" value="<%= group %>"><% }) %>
+    <label><%= tr('Search tasks') %><input type="search" name="tq" value="<%= x.task_query || '' %>" placeholder="<%= tr('Title, job or contact') %>"></label><button class="btn-ghost" type="submit"><%= tr('Search') %></button><% if (x.task_query) { %><a class="btn-ghost" href="<%= homeLink({ task: '', section: 'tasks' }) %>#home-tasks"><%= tr('Clear search') %></a><% } %></form>
+  <% const tb = x.task_buckets || { due: [], upcoming: [] }; %>
+  <h4><%= tr('Overdue and due today') %> <span class="count mono"><%= tb.due.length %></span></h4>
+  <% if (!tb.due.length) { %><p class="muted"><%= tr('Nothing due.') %></p><% } else { %><ul class="home-list"><% tb.due.slice(0, 12).forEach(t => { %><li><strong><%= t.title %></strong><% if (t.overdue) { %> <span class="chip chip-bad"><%= tr('overdue') %></span><% } %> <small class="muted"><%= t.job_code || t.contact_name || '' %></small></li><% }) %></ul><% } %>
+  <h4><%= tr('Upcoming') %> <span class="count mono"><%= tb.upcoming.length %></span></h4>
+  <% if (!tb.upcoming.length) { %><p class="muted"><%= tr('Nothing coming up.') %></p><% } else { %><ul class="home-list"><% tb.upcoming.slice(0, 12).forEach(t => { %><li><strong><%= t.title %></strong> <small class="muted mono"><%= t.due_day %></small> <small class="muted"><%= t.job_code || t.contact_name || '' %></small></li><% }) %></ul><% } %>
+</details>
+<div class="field-home-secondary"><section class="panel home-extras" aria-label="<%= tr('Follow-ups and this week') %>">
+  <div class="row field-home-utility">
+    <% if ((x.new_menu || []).length) { %><details class="home-new-menu"><summary class="btn-ghost"><%= tr('Create new') %></summary><ul class="inline-list"><% x.new_menu.forEach(mi => { %><li><a href="<%= mi.href %>"><%= mi.label %></a></li><% }) %></ul></details><% } %>
+    <% if ((x.members || []).length) { %><form method="get" action="/field/home" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="view" value="<%= x.home_view %>">
+      <% if (x.task_query) { %><input type="hidden" name="tq" value="<%= x.task_query %>"><% } %><% feedFilters.forEach(group => { %><input type="hidden" name="feed" value="<%= group %>"><% }) %>
+      <label><%= tr('Show tasks and calendar for') %><select name="as"><option value="">Me</option><% x.members.forEach(u => { %><option value="<%= u.id %>" <%= x.as_user && x.as_user.switched && x.as_user.id === u.id ? 'selected' : '' %>><%= u.name %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Show') %></button></form><% } %>
+  </div>
+  <% if ((x.follow_ups || []).length) { %><ul class="home-cards"><% x.follow_ups.forEach(c => { %><li><a class="panel" href="<%= c.href %>" data-followup="<%= c.key %>"><strong class="mono"><%= c.count %></strong><% if (c.amount) { %> <span class="mono"><%= c.amount %></span><% } %><br><small class="muted"><%= c.label %></small></a></li><% }) %></ul><% } %>
+  <details class="field-week"><summary><%= tr('This week') %></summary>
+  <div class="cal-week" aria-label="<%= tr('This week') %>"><% (x.week || []).forEach(d => { %><section class="cal-day<%= d.today ? ' cal-today' : '' %>"><h4><%= d.dow %> <span class="mono"><%= d.date.slice(5) %></span></h4><% if (!d.count) { %><p class="note"><%= tr('No events') %></p><% } %><% d.events.forEach(e => { %><% if (e.href) { %><a class="cal-ev cal-<%= e.kind %>" href="<%= e.href %>"><%= e.time || '' %> <%= e.title %></a><% } else { %><span class="cal-ev cal-<%= e.kind %>"><%= e.time || '' %> <%= e.title %></span><% } %><% }) %><% if (d.more) { %><a class="muted" href="/field/calendar?project=<%= pid %>&amp;view=day&amp;date=<%= d.date %>&amp;month=<%= d.date.slice(0, 7) %>"><%= d.more %> <%= tr('more') %></a><% } %></section><% }) %></div>
+  <p><a class="btn-ghost" href="/field/calendar?project=<%= pid %>&amp;view=week"><%= tr('View calendar') %></a></p>
+</details></section>
+<%- include('../partials/kpis.ejs') %><details class="panel" data-home="feed" id="home-feed" <%= feedFilters.length || query?.section === 'feed' ? 'open' : '' %>><summary><%= tr('Recent job updates') %></summary>
+
+  <form method="get" action="/field/home#home-feed" class="inputs"><input type="hidden" name="section" value="feed"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="view" value="<%= x.home_view %>">
+    <% if (x.task_query) { %><input type="hidden" name="tq" value="<%= x.task_query %>"><% } %><% if (x.as_user?.switched) { %><input type="hidden" name="as" value="<%= x.as_user.id %>"><% } %>
+    <fieldset><legend><%= tr('Show') %></legend><% Object.entries(x.feed_groups || {}).forEach(([k, l]) => { %><label><input type="checkbox" name="feed" value="<%= k %>" <%= feedFilters.includes(k) ? 'checked' : '' %>> <%= l %></label> <% }) %></fieldset><button class="btn-ghost" type="submit"><%= tr('Filter') %></button><% if (feedFilters.length) { %><a class="btn-ghost" href="<%= homeLink({ feed: [], section: 'feed' }) %>#home-feed"><%= tr('Show all') %></a><% } %></form>
+  <% if (!(x.feed || []).length) { %><p class="muted"><%= tr('No updates match.') %></p><% } else { %><ul class="home-list"><% x.feed.forEach(e => { %><li><a class="mono" href="/field/job?project=<%= pid %>&job=<%= e.job_id %>&tab=log"><%= e.job_code %></a> <span class="chip chip-muted"><%= (x.feed_groups || {})[e.group] || e.kind %></span> <%= String(e.said || '').slice(0, 140) %></li><% }) %></ul><% } %>
+</details>
+<div class="panel" data-home="photos">
+  <h3><%= tr('Latest photos') %> <a class="btn-ghost" href="/field/feed?project=<%= pid %>"><%= tr('Photo Feed') %></a></h3>
+  <% if (!x.photos.length) { %><p class="muted"><%= tr('No photos yet. Take them from') %> <a href="/field/camera?project=<%= pid %>"><%= tr('Camera') %></a>.</p><% } else { %><ul class="home-list">
+  <% x.photos.forEach(p => { %><li><a href="/field/photo?project=<%= pid %>&id=<%= p.id %>"><img src="/api/v1/field/photos/<%= p.id %>/thumb?project=<%= pid %>" alt="<%= p.caption || ('Photo ' + p.id) %>" width="64" height="64" loading="lazy" style="object-fit:cover;vertical-align:middle;max-width:64px"></a>
+    <%= p.caption || p.stage %> <% if (p.job_id) { %><%- jobLink(p.job_id, p.job_code, 'photos') %><% } else { %><small class="muted"><%= tr('Needs job') %></small><% } %></li><% }) %>
+  </ul><% } %>
+</div>
+<% if (!x.leads_hidden && x.home_view === 'manager') { %>
+<div class="panel" data-home="leads">
+  <h3><%= tr('New leads') %> <span class="count mono"><%= x.leads.length %></span> <small class="muted"><%= tr('last 7 days, no job yet') %></small></h3>
+  <% if (!x.leads.length) { %><p class="muted"><%= tr('No new leads this week.') %></p><% } else { %><ul class="home-list">
+  <% x.leads.forEach(c => { %><li><a href="/crm/contacts?project=<%= pid %>&contact=<%= c.id %>"><%= c.name %></a> <small class="muted"><%= c.source || '' %> · <%= day(c.created_at) %></small></li><% }) %>
+  </ul><% } %>
+</div>
+<% } %>
+<% if (x.home_view === 'manager' || x.money_hidden) { %><div class="panel" data-home="invoices">
+  <h3><%= tr('Unpaid invoices') %><% if (x.invoices) { %> <span class="count mono"><%= x.invoices.length %></span><% } %></h3>
+  <% if (x.money_hidden) { %><p class="muted"><%= tr('Invoices are hidden for your role (money.view).') %></p>
+  <% } else if (!x.invoices.length) { %><p class="muted"><%= tr('Every sent invoice is paid.') %></p><% } else { %><ul class="home-list">
+  <% x.invoices.forEach(i => { %><li><% if (i.kind === 'ar') { %><a class="mono" href="/field/receivables?project=<%= pid %>&job=<%= encodeURIComponent(i.job_code || '') %>"><%= i.number || 'A/R line' %></a><% } else { %><a class="mono" href="/field/payments?project=<%= pid %>&tab=invoices&doc=<%= i.id %>"><%= i.number || ('#' + i.id) %></a><% } %> <strong class="mono"><%= money(i.balance_cents) %></strong> <%= tr('due') %><% if (i.overdue) { %> <span class="chip chip-bad"><%= tr('overdue') %></span><% } %>
+    <br><small class="muted"><%= i.contact_name || '' %> <%= i.due_date ? '· due ' + day(i.due_date) : '' %></small> <%- jobLink(i.job_id, i.job_code) %></li><% }) %>
+  </ul><% } %>
+</div><% } %>
+</div><details class="panel field-view-switch"><summary><%= tr('Home view:') %> <strong><%= (x.home_views || []).find(v => v.key === x.home_view)?.label || x.home_view %></strong></summary>
+  <div class="field-view-head"><div><h3 id="field-view-title"><%= tr('Field home view') %></h3><p class="muted"><%= tr('Choose your home view. Permissions still control access.') %></p></div></div>
+  <div class="field-view-options" role="group" aria-label="<%= tr('Choose a Field home view') %>">
+    <% (x.home_views || []).forEach(v => { const compactLabel = v.key === 'production' ? 'Production' : v.key === 'tech' ? 'Field Tech' : v.label; %>
+    <form method="post" action="/field/home?project=<%= pid %>&amp;action=set-view&amp;view=<%= v.key %>">
+      <button class="field-view-choice" type="submit" aria-label="<%= v.label %> home view" aria-pressed="<%= x.home_view === v.key ? 'true' : 'false' %>">
+        <strong class="field-view-choice-full"><%= v.label %></strong><strong class="field-view-choice-compact" aria-hidden="true"><%= compactLabel %></strong><span><%= v.description %></span>
+      </button>
+    </form>
+    <% }) %>
+  </div>
+</details>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

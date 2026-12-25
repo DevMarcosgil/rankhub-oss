@@ -1,0 +1,62 @@
+<%# Automation > Connections (JobNimbus batch 4): the outbound email switch, outbound webhook endpoints, their delivery log and inbound hooks. locals: x, base, pid, hidden %>
+<section class="panel"><h3><%= tr('Settings: Outbound email') %></h3>
+  <p class="note"><%= tr('The "Send Invoice", "Send Estimate" and "Send Receipt" workflow steps email the customer a link to the document. While this is off (the default) those steps are logged as blocked and nothing is sent. Turning it off also stops emails that are still queued.') %></p>
+  <p><%= tr('Outbound email is') %> <span class="chip <%= x.outboundEmail ? 'chip-good' : 'chip-muted' %>"><%= x.outboundEmail ? 'on' : 'off' %></span><% if (!x.smtpReady) { %> · <span class="chip chip-bad"><%= tr('SMTP not configured') %></span> <span class="note"><%= tr('Emails end as failed until SMTP_HOST, SMTP_USER, SMTP_PASS and SMTP_FROM are set on the server.') %></span><% } %></p>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-outbound-email"><input type="hidden" name="outbound_email" value="<%= x.outboundEmail ? '0' : '1' %>"><button class="<%= x.outboundEmail ? 'btn-ghost' : 'btn' %>" type="submit"><%= x.outboundEmail ? 'Turn outbound email off' : 'Turn outbound email on' %></button></form><% } %>
+</section>
+<section class="panel"><h3><%= tr('Outbound webhooks') %></h3>
+  <p class="note"><%= tr('A "Webhook / Custom Webhook" step POSTs') %> <span class="mono">{ event, contact, job, run_id }</span> <%= tr('as JSON to an endpoint below. Each request carries') %> <span class="mono"><%= tr('X-RankHub-Signature: sha256=') %>&lt;<%= tr('HMAC-SHA256 of the raw body with the endpoint secret') %>&gt;</span><%= tr('. 10 second timeout; a failed delivery is retried 3 times (1, 5 and 25 minutes). Private, loopback and link-local addresses are refused. This is how Zapier, Make or your own server hears about RankHub.') %></p>
+  <% if (!x.endpoints.length) { %><p class="note"><%= tr('No endpoints yet.') %></p><% } else { %>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th><%= tr('Name') %></th><th><%= tr('URL') %></th><th><%= tr('Secret') %></th><th><%= tr('Status') %></th><th></th></tr></thead>
+    <tbody><% x.endpoints.forEach(e => { %><tr><td><%= e.name %></td><td class="mono"><%= e.url %></td>
+      <td><% if (x.canManage) { %><details><summary><%= tr('show') %></summary><span class="mono"><%= e.secret %></span></details><% } else { %><span class="note"><%= tr('owner/admin only') %></span><% } %></td>
+      <td><span class="chip <%= e.active ? 'chip-good' : 'chip-muted' %>"><%= e.active ? 'on' : 'off' %></span></td>
+      <td><% if (x.canManage) { %>
+        <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="set-endpoint"><input type="hidden" name="endpoint_id" value="<%= e.id %>"><input type="hidden" name="active" value="<%= e.active ? '0' : '1' %>"><button class="link" type="submit"><%= e.active ? 'turn off' : 'turn on' %></button></form>
+        <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="set-endpoint"><input type="hidden" name="endpoint_id" value="<%= e.id %>"><input type="hidden" name="rotate" value="1"><button class="link" type="submit"><%= tr('new secret') %></button></form>
+      <% } %></td></tr><% }) %></tbody>
+  </table></div>
+  <% } %>
+  <% if (x.canManage) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="add-endpoint">
+    <label><%= tr('Name') %><input name="name" maxlength="80" placeholder="<%= tr('Zapier') %>"></label>
+    <label><%= tr('URL') %><input name="url" required maxlength="500" placeholder="https://hooks.zapier.com/hooks/catch/..."></label>
+    <button class="btn" type="submit"><%= tr('Add endpoint') %></button></form>
+  <% } %>
+</section>
+<% if (x.deliveryFilter) { const df = x.deliveryFilter; %><section class="panel" data-delivery-filter><h3><%= tr('Find a delivery') %></h3>
+  <p class="note"><%= df.counts.failed %> <%= tr('failed,') %> <%= df.counts.retrying %> <%= tr('retrying,') %> <%= df.counts.ok %> <%= tr('delivered') %><% if (df.counts.failed) { %>. <a href="<%= base %>?project=<%= pid %>&amp;tab=connections&amp;dstatus=failed"><%= tr('Show failed only') %></a><% } %></p>
+  <form method="get" action="<%= base %>" class="row"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="connections">
+    <label><%= tr('Result') %><select name="dstatus"><option value="">Any</option><% df.statuses.forEach(st => { %><option value="<%= st %>" <%= df.status === st ? 'selected' : '' %>><%= st %></option><% }) %></select></label>
+    <label><%= tr('Endpoint') %><select name="dendpoint"><option value="">Any</option><% x.endpoints.forEach(e => { %><option value="<%= e.id %>" <%= df.endpoint === String(e.id) ? 'selected' : '' %>><%= e.name %></option><% }) %></select></label>
+    <label><%= tr('Event contains') %><input name="devent" maxlength="80" value="<%= df.event %>"></label>
+    <button class="btn" type="submit"><%= tr('Filter') %></button><% if (df.on) { %> <a href="<%= base %>?project=<%= pid %>&amp;tab=connections"><%= tr('Clear') %></a><% } %></form>
+  <% if (df.on) { %><p class="note"><%= tr('Showing') %> <%= x.deliveries.length %> <%= tr('of') %> <%= df.total %> <%= tr('matching. A failed delivery is not resent from here; fix the endpoint and the next event goes out normally.') %></p><% } %>
+</section><% } %>
+<section class="table-block"><div class="table-head"><h3><%= tr('Recent deliveries') %> <span class="count mono"><%= x.deliveries.length %></span></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('When') %></th><th><%= tr('Endpoint') %></th><th><%= tr('Event') %></th><th class="num"><%= tr('Attempt') %></th><th><%= tr('Result') %></th><th class="num"><%= tr('HTTP') %></th><th class="num"><%= tr('ms') %></th><th><%= tr('Error') %></th></tr></thead>
+  <tbody><% if (!x.deliveries.length) { %><tr><td colspan="8" class="empty-row"><%= tr('Nothing sent yet.') %></td></tr><% } %><% x.deliveries.forEach(d => { %><tr><td class="mono"><%= fmt(d.created_at, 'datetime') %></td><td><%= d.endpoint || d.endpoint_id %></td><td class="mono"><%= d.event %></td><td class="num mono"><%= d.attempt %></td>
+    <td><span class="chip <%= d.status === 'ok' ? 'chip-good' : d.status === 'retrying' || d.status === 'skipped' ? 'chip-muted' : 'chip-bad' %>"><%= d.status %></span></td><td class="num mono"><%= d.status_code ?? '' %></td><td class="num mono"><%= d.ms ?? '' %></td><td><%= d.error %></td></tr><% }) %></tbody>
+</table></div></section>
+<section class="panel"><h3><%= tr('Inbound hooks') %></h3>
+  <p class="note"><%= tr('The way in for Zapier, Make, a lead site or any system that can POST. Send a JSON object (64 KB at most) to the hook URL. An') %> <span class="mono"><%= tr('email') %></span> <%= tr('or') %> <span class="mono"><%= tr('phone') %></span> <%= tr('field is matched to a contact of this project; a new contact is created only when the hook allows it. Each post starts workflows whose trigger is "Inbound Webhook" (all of them, or only the one the hook is tied to), with the posted fields as the event data. Keep the URL private: it is the password.') %></p>
+  <% if (!x.hooks.length) { %><p class="note"><%= tr('No inbound hooks yet.') %></p><% } else { %>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th><%= tr('Name') %></th><th><%= tr('URL') %></th><th><%= tr('Workflow') %></th><th><%= tr('Creates contacts') %></th><th class="num"><%= tr('Received') %></th><th><%= tr('Last') %></th><th><%= tr('Status') %></th><th></th></tr></thead>
+    <tbody><% x.hooks.forEach(h => { %><tr><td><%= h.name %></td>
+      <td><% if (x.canManage) { %><details><summary><%= tr('show') %></summary><span class="mono"><%= x.appUrl %><%= tr('/hooks/in/') %><%= h.token %></span></details><% } else { %><span class="note"><%= tr('owner/admin only') %></span><% } %></td>
+      <td><%= h.workflow_name || 'Any Inbound Webhook workflow' %></td><td><%= h.create_contact ? 'yes' : 'no (match only)' %><%= h.append_message ? ' · adds messages to threads' : '' %></td><td class="num mono"><%= h.received_count %></td><td class="mono"><%= h.last_received_at ? fmt(h.last_received_at, 'datetime') : '' %></td>
+      <td><span class="chip <%= h.active ? 'chip-good' : 'chip-muted' %>"><%= h.active ? 'on' : 'off' %></span></td>
+      <td><% if (x.canManage) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="set-hook"><input type="hidden" name="hook_id" value="<%= h.id %>"><input type="hidden" name="active" value="<%= h.active ? '0' : '1' %>"><button class="link" type="submit"><%= h.active ? 'turn off' : 'turn on' %></button></form><% } %></td></tr><% }) %></tbody>
+  </table></div>
+  <% } %>
+  <% if (x.canManage) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="add-hook">
+    <label><%= tr('Name') %><input name="name" required maxlength="80" placeholder="<%= tr('Website leads via Zapier') %>"></label>
+    <label><%= tr('Only for workflow') %><select name="workflow_id"><option value="">Any Inbound Webhook workflow</option><% (x.workflows || []).forEach(w => { %><option value="<%= w.id %>"><%= w.name %></option><% }) %></select></label>
+    <label><input type="checkbox" name="create_contact" value="1"> <%= tr('Create a contact when no email or phone matches') %></label>
+    <label><input type="checkbox" name="append_message" value="1"> <%= tr('Add a posted "message" to the contact\'s conversation (nothing is sent)') %></label>
+    <button class="btn" type="submit"><%= tr('Create hook') %></button></form>
+  <% } %>
+</section>

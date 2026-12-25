@@ -1,0 +1,101 @@
+<%- include('../partials/page-head.ejs') %>
+<% const ex = vm.extra || {}; const base = toolPath(toolkit.key, tool.slug); %>
+<% /* ---- r13-links ---- second tab row: TLDs, Countries, Calendar */ %>
+<% if (vm.moreTabs && vm.moreTabs.length) { %>
+<nav class="subtabs" aria-label="<%= tr('More backlink views') %>">
+  <% vm.moreTabs.forEach(t => { const qs = new URLSearchParams(Object.assign({}, query || {})); ['format', 'run', 'action', 'table', 'src', 'qf', 'attr'].forEach(k => qs.delete(k)); qs.set('tab', t.key); %>
+  <a class="<%= input.tab === t.key ? 'active' : '' %>" href="<%= base %>?<%= qs.toString() %>"><%= t.label %></a>
+  <% }) %>
+</nav>
+<% } %>
+<% /* ---- end r13-links ---- */ %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<% if (ex.bulk) { %>
+<section class="panel">
+  <h3><%= tr('Domains') %></h3>
+  <form method="get" action="<%= base %>" class="stack">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <input type="hidden" name="tab" value="bulk">
+    <label><%= tr('Up to 100 domains, one per line') %><textarea name="domains" rows="6" placeholder="<%= tr('example.com&#10;another.com') %>"><%= ex.bulk.raw %></textarea></label>
+    <div class="row">
+      <input type="hidden" name="run" value="1">
+      <button class="btn" type="submit"><%= tr('Run (metered') %><%= priceHint(ex.bulk.estimate, auth, { bare: true, sep: ',', prefix: 'about' }) %>)</button>
+      <span class="note"><%= ex.bulk.count %> <%= tr('domain(s) parsed. Three bulk Backlinks calls whatever the list length.') %></span>
+    </div>
+  </form>
+</section>
+<% } %>
+<%- include('../partials/state.ejs') %>
+<% if (ex.live) { %>
+<p class="flash live-update">
+  <strong><%= tr('Live update') %></strong>
+  <% if (ex.live.none) { %> <%= ex.live.note %>
+  <% } else { %> <span class="mono"><%= fmt(ex.live.week, 'int') %></span> <%= tr('backlink(s) found in the last 7 days,') %> <span class="mono"><%= fmt(ex.live.today, 'int') %></span> <%= tr('today.') %><% } %>
+</p>
+<% } %>
+<% if (ex.gauges) { %>
+<section class="panel">
+  <h3><%= tr('RankHub Authority: three parts') %></h3>
+  <div class="gauge-row">
+    <% ex.gauges.forEach(g => { %>
+    <div class="kpi">
+      <span class="label"><%= g.label %></span>
+      <span class="value mono"><%= g.value == null ? '—' : g.value %></span>
+      <div class="bar" aria-hidden="true"><span style="width: <%= g.value == null ? 0 : g.value %>%"></span></div>
+      <span class="sub"><%= g.note %></span>
+    </div>
+    <% }) %>
+  </div>
+</section>
+<% } %>
+<% if (ex.chips) { %>
+<nav class="subtabs" aria-label="<%= tr('Quick filters') %>">
+  <% ex.chips.forEach(c => { const qs = new URLSearchParams(Object.assign({}, query || {})); qs.delete('format'); qs.set('tab', 'backlinks'); qs.set('qf', c.key); qs.set('run', '1'); %>
+  <a class="<%= c.active ? 'active' : '' %>" href="<%= base %>?<%= qs.toString() %>"><%= c.label %></a>
+  <% }) %>
+  <span class="note" style="margin-left:auto;align-self:center"><%= tr('Attribute:') %>
+    <% ['all','follow','nofollow','sponsored','ugc'].forEach(a => { const qs = new URLSearchParams(Object.assign({}, query || {})); qs.delete('format'); qs.set('tab', 'backlinks'); qs.set('attr', a); qs.set('run', '1'); %>
+    <a href="<%= base %>?<%= qs.toString() %>" class="<%= ex.attr === a ? 'chip chip-accent' : '' %>"><%= a %></a>
+    <% }) %>
+  </span>
+</nav>
+<% if (ex.chipNote) { %><p class="note"><%= ex.chipNote %></p><% } %>
+<% } %>
+<% /* ---- r13-links ---- source filter (first-party imports) and the calendar heat map */ %>
+<% if (ex.sourceChips) { %>
+<nav class="subtabs" aria-label="<%= tr('Source filter') %>">
+  <% ex.sourceChips.forEach(c => { const qs = new URLSearchParams(Object.assign({}, query || {})); ['format', 'action', 'run', 'table'].forEach(k => qs.delete(k)); qs.set('src', c.key); %>
+  <a class="<%= c.active ? 'active' : '' %>" href="<%= base %>?<%= qs.toString() %>"><%= c.label %></a>
+  <% }) %>
+  <a class="r13-fp-link" href="/seo/backlink-audit?<%= new URLSearchParams({ domain: (query && query.domain) || '' }).toString() %>#first-party"><%= tr('Import first-party links') %></a>
+</nav>
+<% } %>
+<% if (ex.calendar) { const cal = ex.calendar; %>
+<section class="panel r13-cal">
+  <h3><%= tr('Activity calendar') %><% if (ex.project) { %>: <%= ex.project.domain %><% } %></h3>
+  <div class="r13-cal-scroll" role="img" aria-label="<%= tr('Day grid of rank checks, backlink snapshots, lost-link alerts and imports over the last 26 weeks') %>">
+    <div class="r13-cal-grid">
+      <% cal.weeks.forEach(w => { %><div class="r13-cal-week"><% w.forEach(d => { %><span class="r13-cell l<%= d ? d.level : 'x' %>"<% if (d) { %> title="<%= d.date %>: <%= d.rankChecks %> rank check(s), <%= d.snapshots %> snapshot(s), <%= d.lost %> lost alert(s), <%= d.imports %> import(s)"<% } %>></span><% }) %></div><% }) %>
+    </div>
+  </div>
+  <p class="note r13-cal-legend"><%= tr('Less') %> <span class="r13-cell l0"></span><span class="r13-cell l1"></span><span class="r13-cell l2"></span><span class="r13-cell l3"></span><span class="r13-cell l4"></span> <%= tr('More · each column is one week, Monday at the top.') %></p>
+</section>
+<style>
+.r13-cal-scroll { overflow-x: auto; max-width: 100%; }
+.r13-cal-grid { display: flex; gap: 3px; width: max-content; }
+.r13-cal-week { display: flex; flex-direction: column; gap: 3px; }
+.r13-cell { display: inline-block; width: 11px; height: 11px; border-radius: 2px; background: var(--line); vertical-align: middle; }
+.r13-cell.lx { background: transparent; }
+.r13-cell.l1 { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.r13-cell.l2 { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.r13-cell.l3 { background: color-mix(in srgb, var(--accent) 78%, transparent); }
+.r13-cell.l4 { background: var(--accent); }
+.r13-cal-legend .r13-cell { margin: 0 1px; }
+.r13-fp-link { margin-left: auto; }
+</style>
+<% } %>
+<% /* ---- end r13-links ---- */ %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,133 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const jobs = x.jobs || []; %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="cam" data-cam-root data-project="<%= project ? project.id : '' %>" data-aspect="4:3" data-mode="photo" data-preselect-job="<%= x.preselect_job || '' %>" data-checklist-item="<%= x.checklist_item_id || '' %>" data-geofence-m="<%= (x.geofence && x.geofence.default_m) || 150 %>" data-geofence-accuracy="<%= (x.geofence && x.geofence.max_accuracy_m) || 100 %>" data-scan-max="<%= (x.scan && x.scan.max_pages) || 10 %>" data-scan-file="<%= x.scan && x.scan.can_file ? 1 : 0 %>">
+  <div class="cam-context">
+    <label class="cam-job"><%= tr('Job') %>
+      <select data-cam="job" aria-label="<%= tr('Job') %>"><option value=""><%= tr('Needs job') %></option></select>
+    </label>
+    <%# r11 photos (BQ-13): inside two overlapping job circles the camera asks which job (public/camera.js geofence) %>
+    <div class="cam-for" data-cam="geo" role="group" aria-label="<%= tr('You are at more than one job') %>" hidden>
+      <p class="small"><%= tr('You are at more than one job. File photos to:') %></p>
+      <div class="cam-stages" data-cam="geo-choices"></div>
+      <button class="btn-ghost" type="button" data-cam="geo-dismiss"><%= tr('Pick myself') %></button>
+    </div>
+    <p class="cam-for" data-cam="for-item" hidden><span class="chip"><%= tr('For checklist item') %> <button type="button" class="cam-for-x" data-cam="for-item-clear" aria-label="<%= tr('Clear checklist item') %>">&times;</button></span></p>
+  </div>
+  <div class="cam-capture">
+    <div class="cam-view">
+      <video class="cam-video" data-cam="video" autoplay playsinline muted></video>
+      <p class="cam-status" data-cam="status" role="status"></p>
+      <button class="btn cam-start" type="button" data-cam="start" hidden><%= tr('Open camera') %></button>
+      <% if (typeof native !== 'undefined' && native) { %><button class="btn" type="button" data-native-capture hidden><%= tr('Take photo') %></button><p class="muted small" data-native-queue role="status"></p><% } %>
+      <p class="cam-timer mono" data-cam="timer" hidden>0:00</p>
+      <p class="cam-toast" data-cam="toast" role="status" hidden></p>
+      <span class="cam-gps muted small" data-cam="gps"><%= tr('GPS off') %></span>
+    </div>
+    <div class="cam-controls">
+      <div class="cam-mode" role="group" aria-label="<%= tr('Capture mode') %>">
+        <button class="chip cam-chip" type="button" data-cam="mode" value="photo" aria-pressed="true"><%= tr('Photo') %></button>
+        <button class="chip cam-chip" type="button" data-cam="mode" value="video" aria-pressed="false"><%= tr('Video') %></button>
+        <button class="chip cam-chip" type="button" data-cam="mode" value="scan" aria-pressed="false"><%= tr('Scan') %></button><%# r13-photos: document scan %>
+      </div>
+      <button class="cam-shutter" type="button" data-cam="shutter" aria-label="<%= tr('Take photo') %>"><span></span></button>
+      <div class="cam-side">
+        <button class="btn-ghost" type="button" data-cam="torch" aria-pressed="false" hidden><%= tr('Flash') %></button>
+        <button class="btn-ghost" type="button" data-cam="settings-toggle" aria-expanded="false"><%= tr('Settings') %></button>
+      </div>
+    </div>
+  </div>
+  <%# fix-photos-camera (2026-10-06): any camera failure stays here in words until dismissed %>
+  <div class="cam-error" data-cam="error" role="alert" hidden><span data-cam="error-text"></span> <button class="btn-ghost" type="button" data-cam="error-dismiss"><%= tr('Dismiss') %></button></div>
+
+  <div class="cam-bar">
+    <div class="cam-stages" role="group" aria-label="<%= tr('Stage') %>">
+      <% ['before', 'during', 'after', 'damage', 'materials', 'other'].forEach(s => { %><button class="chip cam-chip" type="button" data-cam="stage" value="<%= s %>" aria-pressed="false"><%= tr(s.charAt(0).toUpperCase() + s.slice(1)) %></button><% }) %>
+    </div>
+    <div class="cam-caption">
+      <input type="text" data-cam="caption" maxlength="500" placeholder="<%= tr('Caption (optional)') %>" aria-label="<%= tr('Caption') %>">
+      <button class="btn-ghost" type="button" data-cam="quick-caption" aria-pressed="false"><%= tr('Quick Caption') %></button>
+    </div>
+    <div class="cam-extra">
+      <% if (x.perms?.jobs_edit) { %><a class="btn-ghost" href="#walkthrough-notes" data-open-walkthrough><%= tr('Walkthrough notes') %></a><% } %>
+      <label class="btn-ghost cam-upload"><%= tr('Upload existing') %>
+        <input type="file" data-cam="file" multiple accept="image/*,video/*" hidden>
+      </label>
+      <button class="btn-ghost" type="button" data-cam="queue-toggle" aria-expanded="false"><%= tr('Queue') %> <span class="count-pill" data-cam="queue-count">0</span></button>
+    </div>
+  </div>
+
+  <section class="panel cam-sheet" data-cam="settings" hidden aria-label="<%= tr('Camera settings') %>">
+    <div data-cam="offline-voice-setup" hidden>
+      <button type="button" class="btn-ghost" data-cam="offline-voice-install"><%= tr('Set up offline dictation') %></button>
+      <span data-cam="offline-voice-status" role="status"></span>
+    </div>
+    <h3><%= tr('Settings') %></h3>
+    <div class="cam-set"><span><%= tr('Quality') %></span>
+      <div role="group" aria-label="<%= tr('Quality') %>">
+        <button class="chip cam-chip" type="button" data-cam="quality" value="normal" aria-pressed="false"><%= tr('Normal') %></button>
+        <button class="chip cam-chip" type="button" data-cam="quality" value="high" aria-pressed="false"><%= tr('High') %></button>
+        <button class="chip cam-chip" type="button" data-cam="quality" value="superfine" aria-pressed="false"><%= tr('Super Fine') %></button>
+        <button class="chip cam-chip" type="button" data-cam="quality" value="ultra" aria-pressed="false"><%= tr('Ultra') %></button>
+      </div>
+      <small class="muted"><%= tr('Normal 1280 px, High 1920 px, Super Fine 2560 px, Ultra keeps the full camera size.') %></small>
+    </div>
+    <div class="cam-set"><span><%= tr('Aspect') %></span>
+      <div role="group" aria-label="<%= tr('Aspect ratio') %>">
+        <button class="chip cam-chip" type="button" data-cam="aspect" value="4:3" aria-pressed="false">4:3</button>
+        <button class="chip cam-chip" type="button" data-cam="aspect" value="16:9" aria-pressed="false">16:9</button>
+      </div>
+    </div>
+    <label class="cam-toggle"><input type="checkbox" data-cam="opt-stamp"> <%= tr('Stamp date, time and GPS on the photo') %></label>
+    <label class="cam-toggle"><input type="checkbox" data-cam="opt-edit"> <%= tr('Review after capture') %></label>
+    <label class="cam-toggle"><input type="checkbox" data-cam="opt-open"> <%= tr('Open straight to the camera') %></label>
+    <label class="cam-toggle"><input type="checkbox" data-cam="opt-save"> <%= tr('Also save a copy to this device') %></label>
+  </section>
+
+  <%# r13-photos (JN #44): document scan. Edges found and the page flattened on the phone; pages become one PDF on the job. %>
+  <section class="panel cam-sheet" data-cam="scan" hidden aria-label="<%= tr('Document scan') %>">
+    <h3><%= tr('Document scan') %></h3>
+    <p class="small muted"><%= tr('Lay the page on a darker surface and press the shutter for each page. The edges are found and the page is straightened. Up to') %> <%= (x.scan && x.scan.max_pages) || 10 %> <%= tr("pages become one PDF on the job's Documents tab.") %></p>
+    <ol class="cam-scan-pages" data-cam="scan-pages" style="display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:0"></ol>
+    <label class="small"><%= tr('Title') %><input type="text" data-cam="scan-title" maxlength="80" placeholder="<%= tr('e.g. Permit card') %>"></label>
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      <button class="btn" type="button" data-cam="scan-finish" disabled><%= tr('Save PDF (') %><span data-cam="scan-count">0</span>)</button>
+      <button class="btn-ghost" type="button" data-cam="scan-undo"><%= tr('Remove last') %></button>
+      <button class="btn-ghost" type="button" data-cam="scan-clear"><%= tr('Discard') %></button>
+    </div>
+    <% if (!(x.scan && x.scan.can_file)) { %><p class="small muted"><%= tr('Saving a scan to a job needs the documents.edit permission.') %></p><% } %>
+  </section>
+
+  <section class="panel cam-sheet" data-cam="queue" hidden aria-label="<%= tr('Upload queue') %>">
+    <h3><%= tr('Upload queue') %></h3>
+    <ul class="cam-queue" data-cam="queue-list"></ul>
+    <button class="btn" type="button" data-cam="queue-retry" hidden><%= tr('Retry All') %></button>
+  </section>
+
+  <div class="cam-review" data-cam="review" hidden role="dialog" aria-modal="true" aria-label="<%= tr('Review photo') %>">
+    <img data-cam="review-img" alt="<%= tr('Photo just taken') %>">
+    <p class="cam-review-msg" data-cam="review-msg" role="status" hidden></p>
+    <input type="text" data-cam="review-caption" maxlength="500" placeholder="<%= tr('Caption (optional)') %>" aria-label="<%= tr('Caption') %>">
+    <div class="cam-review-actions">
+      <button class="btn" type="button" data-cam="review-keep"><%= tr('Keep') %></button>
+      <button class="btn-ghost" type="button" data-cam="review-discard"><%= tr('Discard') %></button>
+    </div>
+  </div>
+</div>
+<% if (x.perms?.jobs_edit) { %>
+<details id="walkthrough-notes" class="panel" data-walkthrough data-scope="<%= typeof auth !== 'undefined' && auth?.workspace?.id && auth?.user?.id ? [auth.workspace.id, auth.user.id, project.id].join('.') : '' %>" data-project="<%= project.id %>">
+  <summary><%= tr('Walkthrough notes') %></summary>
+  <label><%= tr('Job notes') %><textarea name="transcript" rows="4" maxlength="20000"></textarea></label>
+  <button type="button" data-walkthrough-dictate class="btn-ghost" aria-pressed="false" hidden><%= tr('Dictate walkthrough') %></button>
+  <p data-walkthrough-status class="muted" role="status"></p>
+  <a class="btn-ghost" data-review-walkthrough hidden><%= tr('Review notes and select photos') %></a>
+</details>
+<script defer src="<%= asset('/static/field-walkthrough.js') %>"></script>
+<% } %>
+<script type="application/json" id="rh-camera-jobs"><%- JSON.stringify(jobs).replace(/</g, '\\u003c') %></script>
+<script src="<%= asset('/static/camera-core.js') %>"></script>
+<% if (vm.extra && vm.extra.image_quality) { %><script>window.RH_IMAGE_QUALITY = { max_dimension_px: <%= Number(vm.extra.image_quality.max_dimension_px || 2560) %>, jpeg_quality: <%= Number(vm.extra.image_quality.jpeg_quality || 85) %> };</script><% } %>
+<script src="<%= asset('/static/camera.js') %>"></script>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

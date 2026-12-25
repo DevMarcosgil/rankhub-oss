@@ -1,0 +1,162 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-vendors.css') %>">
+<div class="pmo pmv" data-vendors>
+  <div class="pmo-top">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <% if(invoice||typeof captureMode!=='undefined'||typeof batchMode!=='undefined'){ %><a href="<%= base %>"><%= tr('All vendor invoices') %></a><% } %>
+    <a href="/books/payables?project=<%= projectId %>" data-allow-classic="true"><%= tr('Accounts payable') %></a>
+  </div>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Owner only') %></p>
+  <h1><%= tr('Vendor invoices') %></h1>
+  <% if(typeof captureMode!=='undefined'){ %>
+    <%- include('vendors-capture.ejs') %>
+  <% } else if(typeof batchMode!=='undefined'){ %>
+    <%- include('vendors-batch.ejs') %>
+  <% } else if(invoice){ const r=invoice; %>
+    <section class="pmo-panel">
+      <h2><%= r.name %> · <%= r.invoice_no %> · <%= money(r.amount_cents) %></h2>
+      <p><%= r.property %> · <a data-allow-classic="true" href="/field/work-orders?project=<%= projectId %>&amp;wo=<%= r.work_order_id %>"><%= tr('Work order #') %><%= r.work_order_id %></a> <%= tr('· Invoiced') %> <%= fmtDate(r.invoice_date) %></p>
+      <p><%= vendorStatus(r) %></p>
+      <% if(proof.capture){ const c=proof.capture; %>
+        <b><%= tr('Office submission ·') %> <%= c.method %> <%= tr('· Staff #') %><%= c.staffId %></b>
+        <p><%= tr('Source reference ·') %> <%= c.reference %> <% if(c.due){ %> <%= tr('· Due') %> <%= c.due %><% } %></p>
+        <details><summary><%= tr('Processed source fingerprint (SHA-256)') %></summary><code><%= c.hash %></code></details>
+      <% } else { %><b><%= tr('Vendor report') %></b><% } %><p><%= proof.summary %></p>
+      <% for(const [key,label] of [['photo','Work photo'],['image','Invoice image']]){ if(proof[key]){ %>
+        <details><summary><%= label %></summary><img src="data:image/png;base64,<%= proof[key] %>" alt="<%= label %> <%= tr('submitted by vendor') %>"></details>
+      <% } } %>
+      <% if(r.reviewed_by){ %><p><%= tr('Reviewed by staff #') %><%= r.reviewed_by %> · <%= r.review_note %></p><% } %>
+      <% if(r.bill_id){ %>
+        <a class="pmo-button" data-allow-classic="true" href="/books/bills/ap-<%= r.bill_id %>?project=<%= projectId %>"><%= tr('Open bill #') %><%= r.bill_id %></a>
+      <% } %>
+    </section>
+    <% if(r.check){ %><%- include('vendors-checks.ejs',{r}) %><% } %>
+    <% if(r.check?.current){ %>
+      <section class="pmo-panel">
+        <h2><%= tr('Review supporting evidence') %></h2>
+        <p><%= tr('Check the vendor, work order, spending limit and invoice. Mark the work order done in Field before accepting. Returning an invoice shares your note with the vendor and allows a corrected submission.') %></p>
+        <form method="post" action="<%= base %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="invoice" value="<%= r.invoice_id %>">
+          <label><%= tr('Review note') %><input name="note" required maxlength="500"></label>
+          <% if(r.queue==='ready'){ %><button class="pmo-button pmo-primary" name="action" value="approve"><%= tr('Accept for billing') %></button><% } %>
+          <button class="pmo-button" name="action" value="return"><%= tr('Return for changes') %></button>
+        </form>
+      </section>
+    <% } %>
+    <% if(r.queue==='accepted'){ %>
+      <section class="pmo-panel">
+        <h2><%= tr('Create unpaid bill') %></h2>
+        <p><%= tr('This posts the job bill to Books and starts the normal approval and sync process. Payment stays in Accounts payable.') %></p>
+        <form method="post" action="<%= base %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="invoice" value="<%= r.invoice_id %>">
+          <p data-coding><%= coding.reason %> <%= tr('Check the suggested date and coding against the invoice before posting.') %></p>
+          <% if(coding.accounts.length){ %>
+            <label><%= tr('Expense account') %><select name="account" required>
+              <option value=""><%= tr('Choose an account') %></option>
+              <% for(const a of coding.accounts){ %>
+                <option value="<%= a.id %>" <%= coding.suggestion?.id===a.id?'selected':'' %>><%= a.number %> · <%= a.name %></option>
+              <% } %>
+            </select></label>
+          <% } %>
+          <label><%= tr('Due date') %><input name="due" type="date" min="<%= fmtDate(r.invoice_date) %>" value="<%= coding.due %>" required></label>
+          <label class="pmv-check"><input type="checkbox" name="confirm" value="1" required><%= tr('I checked the vendor, account, invoice number and amount against existing bills.') %></label>
+          <button class="pmo-button pmo-primary" name="action" value="post"><%= tr('Create unpaid bill for') %> <%= money(r.amount_cents) %></button>
+        </form>
+      </section>
+    <% } %>
+  <% } else { %>
+    <p><a class="pmo-button pmo-primary" href="<%= base+'&capture=1' %>"><%= tr('Read an invoice') %></a> <a class="pmo-button" href="<%= base+'&batches=1' %>"><%= tr('Prepare a payment batch') %></a></p>
+    <% const recipient=issued&&portals.find(p=>p.id===issued.portal);
+       if(recipient&&recipient.active&&recipient.visible.length){ %>
+      <section class="pmo-panel">
+        <h2><%= tr('Private portal link') %></h2>
+        <p><strong><%= recipient.name %> · <%= recipient.property %></strong> <%= tr('· Orders') %> <%= recipient.visible.join(', ') %></p>
+        <p><%= tr('Copy this link now. It expires in 30 days. Share privately with the selected vendor only. Previous links for this vendor at this property stopped working. No message was sent.') %></p>
+        <label><%= tr('Link for portal #') %><%= issued.portal %><input data-vendor-link readonly value="<%= issued.url %>"></label>
+        <input type="hidden" data-vendor-id value="<%= issued.portal %>">
+      </section>
+    <% } %>
+    <section class="pmo-panel pmo-list" id="invoice-review">
+      <h2><%= tr('Invoice review') %></h2>
+      <% if(counts.all){ %>
+        <nav class="pmv-queues" aria-label="<%= tr('Filter vendor invoices') %>">
+          <% for(const [value,label] of Object.entries(queues)){ %>
+            <a class="pmo-button" href="<%= base+'&queue='+value+'#invoice-review' %>" <%- queue===value?'aria-current="page"':'' %>><%= label %> (<%= counts[value] %>)</a>
+          <% } %>
+        </nav>
+        <% if(!invoices.length){ %><p><%= tr('No invoices in this view.') %> <a href="<%= base+'#invoice-review' %>"><%= tr('Show all invoices') %></a></p><% } %>
+      <% }else{ %><p><%= tr('Assigned vendors can submit proof and invoices through a private portal.') %></p><% } %>
+      <% for(const r of invoices){ %>
+        <a class="pmo-row" data-invoice-review href="<%= base+'&invoice='+r.invoice_id %>">
+          <span><b><%= r.name %> · <%= r.invoice_no %></b><small><%= r.property %> <%= tr('· Order #') %><%= r.work_order_id %></small></span>
+          <span><%= money(r.amount_cents) %><small><%= r.check?queues[r.queue]:vendorStatus(r) %></small></span>
+        </a>
+      <% } %>
+    </section>
+    <section class="pmo-panel">
+      <h2 id="assign-order"><%= tr('Assign a work order') %></h2>
+      <p><%= tr('Choose a') %> <a href="/books/vendors?project=<%= projectId %>" data-allow-classic="true"><%= tr('Books vendor') %></a> <%= tr('and a') %> <a href="/field/work-orders?project=<%= projectId %>" data-allow-classic="true"><%= tr('dispatched or completed order') %></a> <%= tr('with a crew. Verify the order title contains no private details.') %></p>
+      <% if(vendors.length&&work.length){ %>
+        <form method="post" action="<%= base %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <div class="pmo-grid">
+            <label><%= tr('Vendor') %><select name="vendor" required><option value=""><%= tr('Choose a vendor') %></option>
+              <% for(const v of vendors){ %><option value="<%= v.id %>"><%= v.name %></option><% } %>
+            </select></label>
+            <label><%= tr('Order') %><select name="work" required><option value=""><%= tr('Choose an order') %></option>
+              <% for(const w of work){ %><option value="<%= w.id %>"><%= w.property %> · #<%= w.id %> · <%= w.title %></option><% } %>
+            </select></label>
+          </div>
+          <label class="pmv-check"><input type="checkbox" name="confirm" value="1" required><%= tr('I verified this vendor and crew. The link includes their previously assigned orders at this property and replaces the prior link.') %></label>
+          <button class="pmo-button pmo-primary" name="action" value="assign"><%= tr('Assign and create private link') %></button>
+        </form>
+      <% } else { %><p class="pmo-good"><%= vendors.length?'No eligible unassigned work orders.':'Add a vendor in Books first.' %></p><% } %>
+    </section>
+    <% for(const p of portals){ %>
+      <section class="pmo-panel" id="vendor-<%= p.id %>" tabindex="-1">
+        <h2><%= p.name %> · <%= p.property %></h2>
+        <p><%= tr('Portal #') %><%= p.id %> · <%= p.active?'Expires '+fmtDate(p.expires_at)+' UTC':p.revoked_at?'Revoked':'Expired' %></p>
+        <% if(!p.visible.length){ %>
+          <p><%= tr('No orders available to this vendor. Check the crew in Field or') %> <a href="#assign-order"><%= tr('assign an order') %></a>.</p>
+        <% } else { %>
+          <p><%= p.active?'Shared now':'A new link will share' %> · <%= p.visible.join(', ') %></p>
+        <% } %>
+        <% if(p.visible.length||p.active){ %>
+        <form method="post" action="<%= base %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="portal" value="<%= p.id %>">
+          <input type="hidden" name="confirm" value="1">
+          <% if(p.visible.length){ %><button class="pmo-button" name="action" value="issue"><%= p.active?'Replace link':'Create new link' %></button><% } %>
+          <% if(p.active){ %><button class="pmo-button" name="action" value="revoke"><%= tr('Revoke access') %></button><% } %>
+        </form>
+        <% } %>
+        <% for(const order of p.orders){ const work=order.work_order_id; %>
+          <p><a data-allow-classic="true" href="/field/work-orders?project=<%= projectId %>&amp;wo=<%= work %>"><%= tr('Order #') %><%= work %></a> · <%= order.visible?order.title:'Hidden from the portal. Check the property, crew and work status.' %></p>
+          <% if(order.latest_id){ %>
+            <p><a href="<%= base+'&invoice='+order.latest_id %>"><%= tr('View invoice') %></a> <%= tr('· Kept for invoice history. Revoke portal access to stop all sharing.') %></p>
+          <% } else { %>
+            <details>
+              <summary><%= tr('Remove order #') %><%= work %> <%= tr('from this portal') %></summary>
+              <p><%= tr('The work remains in Field and can be assigned again if eligible. Removing the last visible order revokes this link. Copies already downloaded cannot be recalled.') %></p>
+              <form method="post" action="<%= base %>" data-withdraw="<%= work %>">
+                <input type="hidden" name="project" value="<%= projectId %>">
+                <input type="hidden" name="portal" value="<%= p.id %>">
+                <input type="hidden" name="assignment" value="<%= order.id %>">
+                <input type="hidden" name="work" value="<%= work %>">
+                <label><%= tr('Reason') %><select name="reason" required><option value=""><%= tr('Choose a reason') %></option>
+                  <% for(const [value,label] of reasons){ %><option value="<%= value %>"><%= label %></option><% } %>
+                </select></label>
+                <label class="pmv-check"><input type="checkbox" name="confirm" value="1" required><%= tr('Remove #') %><%= work %> <%= tr('from') %> <%= p.name %><%= tr('’s portal at') %> <%= p.property %>.</label>
+                <button class="pmo-button" name="action" value="withdraw"><%= tr('Remove order #') %><%= work %></button>
+              </form>
+            </details>
+          <% } %>
+        <% } %>
+      </section>
+    <% } %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

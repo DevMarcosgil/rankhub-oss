@@ -1,0 +1,38 @@
+<%# W2.1 GHL-038: staff-to-staff chat. Only the people in a chat can read it; a direct chat has exactly two. %>
+<% const ch = x.chat; const meId = x.meId; %>
+<div class="team-chat">
+  <aside aria-label="<%= tr('Team chats') %>">
+    <h3><%= tr('Chats') %></h3>
+    <ul class="team-list"><% x.chats.forEach(c => { %><li class="<%= ch && ch.chat.id === c.id ? 'active' : '' %> <%= c.unread ? 'unread' : '' %>"><a href="<%= base %>?<%= qs({ tab: 'team', chat: String(c.id) }) %>"><strong><%= c.title %></strong><br><span class="note"><%= c.last_preview || 'No messages yet' %></span></a></li><% }) %>
+      <% if (!x.chats.length) { %><li class="note"><%= tr('No chats yet. Start one with a teammate.') %></li><% } %></ul>
+    <% if (x.role !== 'viewer') { %>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="tab" value="team"><input type="hidden" name="action" value="chat-open">
+      <label><%= tr('Message a teammate') %><select name="user_id" required><option value="">Choose…</option><% x.teammates.forEach(m => { %><option value="<%= m.id %>"><%= m.name %></option><% }) %></select></label>
+      <button class="btn-ghost" type="submit"><%= tr('Open chat') %></button></form>
+    <details class="panel"><summary><%= tr('New group') %></summary>
+      <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="tab" value="team"><input type="hidden" name="action" value="chat-group">
+        <label><%= tr('Group name') %><input name="name" required maxlength="80"></label>
+        <fieldset><legend><%= tr('People') %></legend><% x.teammates.forEach(m => { %><label><input type="checkbox" name="member_ids" value="<%= m.id %>"> <%= m.name %></label><br><% }) %></fieldset>
+        <button class="btn-ghost" type="submit"><%= tr('Create group') %></button></form></details>
+    <% } %>
+  </aside>
+  <section aria-label="<%= tr('Chat') %>">
+    <% if (!ch) { %><div class="crm-empty"><p class="crm-empty-msg"><%= tr('Pick a chat') %></p><p class="crm-empty-hint"><%= tr('Private messages between you and your teammates. Customers never see them.') %></p></div>
+    <% } else { %>
+    <h3><%= ch.chat.kind === 'direct' ? (ch.members.filter(m => m.id !== meId).map(m => m.name).join(', ') || 'Chat') : ch.chat.name %> <span class="note">· <%= ch.members.map(m => m.name).join(', ') %></span></h3>
+    <ul class="team-thread"><% ch.messages.forEach(m => { %><li class="team-msg <%= m.user_id === meId ? 'mine' : '' %>"><small><%= m.author || 'Someone' %> · <%= fmt(m.created_at, 'datetime') %></small><%= m.body %></li><% }) %><% if (!ch.messages.length) { %><li class="note"><%= tr('No messages yet.') %></li><% } %></ul>
+    <% if (x.role !== 'viewer') { %>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="tab" value="team"><input type="hidden" name="action" value="chat-send"><input type="hidden" name="chat_id" value="<%= ch.chat.id %>">
+      <label><%= tr('Message') %><textarea name="body" rows="2" maxlength="4000" required></textarea></label>
+      <button class="btn" type="submit"><%= tr('Send') %></button></form>
+    <% } %>
+    <% if (ch.chat.kind === 'group') { %>
+    <div class="row">
+      <% if (ch.chat.created_by === meId || x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="team"><input type="hidden" name="action" value="chat-add"><input type="hidden" name="chat_id" value="<%= ch.chat.id %>">
+        <select name="user_id" aria-label="<%= tr('Add a person') %>"><% x.teammates.filter(m => !ch.members.some(cm => cm.id === m.id)).forEach(m => { %><option value="<%= m.id %>"><%= m.name %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Add') %></button></form><% } %>
+      <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="tab" value="team"><input type="hidden" name="action" value="chat-leave"><input type="hidden" name="chat_id" value="<%= ch.chat.id %>"><button class="link" type="submit"><%= tr('Leave group') %></button></form>
+    </div>
+    <% } %>
+    <% } %>
+  </section>
+</div>

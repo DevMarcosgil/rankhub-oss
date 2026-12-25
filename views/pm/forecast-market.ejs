@@ -1,0 +1,61 @@
+<h2><%= tr('Nearby asking rents') %></h2>
+<p><%= tr('Enter current public listings from') %> <%= property.city||'the property city' %>, <%= property.state||'the property state' %><%= tr('. Monthly estimates spread one-time concessions across the whole term.') %></p>
+<p><%= tr('Each estimate requires three listings from the last 90 days with matching beds and baths and floor area within 20%. Compare these asking prices with current leases before making a pricing decision.') %></p>
+<div class="pmo-panel pmo-list" data-market>
+  <% if(!report.units.length){ %><p><%= tr('No active units to compare.') %></p><% } %>
+  <% for(const u of report.units){ const m=u.comp; %>
+    <div class="pmo-row" id="market-unit-<%= u.id %>" tabindex="-1">
+      <span><b><%= u.label %></b>
+        <small><%= m.n %> <%= tr('matching listings') %></small>
+        <% if(u.current!=null){ %><small><%= tr('Current monthly rent') %> <%= money(u.current) %></small><% } %>
+        <% if(property.kind==='residential'&&property.status!=='inactive'){ %>
+          <a href="/pm/rent-comparison?project=<%= projectId %>&amp;unit=<%= u.id %>" aria-label="<%= tr('Compare portfolio leases for') %> <%= u.label %>"><%= tr('Compare portfolio leases') %></a>
+        <% } %>
+      </span>
+      <span>
+        <% if(m.median!=null){ %>
+          <%= tr('Median') %> <b><%= money(m.median) %></b><small><%= money(m.low) %> <%= tr('to') %> <%= money(m.high) %></small>
+        <% }else{ %><%= tr('Check unit details or add listings') %><% } %>
+      </span>
+    </div>
+  <% } %>
+</div>
+<section class="pmo-panel">
+  <h2><%= tr('Add a listing') %></h2>
+  <% if(!property.city||!property.state){ %>
+    <p><%= tr('First add a city and state to') %> <a href="/pm/properties?project=<%= projectId %>"><%= tr('the property record') %></a>.</p>
+  <% }else{ %>
+    <p><%= tr('Use a distinct listing ID or public reference for each unit. Keep personal details out of this worksheet.') %></p>
+    <form method="post" action="<%= base %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="property" value="<%= property.id %>">
+      <div class="pmo-grid">
+        <label><%= tr('Listing reference') %><input name="reference" required maxlength="100"></label>
+        <label><%= tr('Date observed') %><input type="date" name="day" required value="<%= today %>" max="<%= today %>"></label>
+        <label><%= tr('Bedrooms') %><input name="beds" type="number" min="0" max="99" required></label>
+        <label><%= tr('Bathrooms') %><input name="baths" type="number" min="0.5" step="0.5" max="99.5" required></label>
+        <label><%= tr('Floor area (sq ft)') %><input name="sqft" type="number" min="1" required></label>
+        <label><%= tr('Term in months') %><input name="months" type="number" min="1" max="60" value="12" required></label>
+        <label><%= tr('Monthly asking rent ($)') %><input name="rent" required inputmode="decimal"></label>
+        <label><%= tr('Discount over the full term ($)') %><input name="offer" value="0" required inputmode="decimal"></label>
+      </div>
+      <label class="pmf-check"><input name="confirm" type="checkbox" value="1" required> <%= tr('I verified this is a distinct listing in the same city and state.') %></label>
+      <button class="pmo-button pmo-primary" name="action" value="listing"><%= tr('Add and recalculate') %></button>
+    </form>
+  <% } %>
+</section>
+<% if(obs.length){ %>
+  <h2><%= tr('Listing evidence') %></h2>
+  <p><%= tr('Retire an older observation before replacing it. Saved forecasts keep their original figures.') %></p>
+  <div class="pmo-panel pmo-list">
+    <% for(const o of obs){ %>
+      <div class="pmo-row">
+        <span><b><%= o.reference %> · <%= money(o.rent) %></b>
+          <small><%= o.observed %> · <%= o.beds %> <%= tr('bed ·') %> <%= o.baths %> <%= tr('bath ·') %> <%= o.sqft %> <%= tr('sq ft') %></small>
+          <small><%= money(o.offer) %> <%= tr('off over') %> <%= o.months %> <%= tr('months ·') %> <%= o.current?'Available for comparison':'Expired or location changed' %></small>
+        </span>
+        <%- include('forecast-retire.ejs',{record:o.id,action:'retireListing'}) %>
+      </div>
+    <% } %>
+  </div>
+<% } %>

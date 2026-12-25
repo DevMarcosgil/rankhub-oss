@@ -1,0 +1,41 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const c = x.cma || null; const usd = (n) => (n == null ? '—' : '$' + Math.round(Number(n)).toLocaleString('en-US')); const num = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US')); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('CMA') %></h3>
+  <form method="post" action="/realty/cma" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="run">
+    <label><%= tr('MLS number') %> <input name="mls_number" maxlength="20"></label>
+    <label><%= tr('or street address') %> <input name="address" maxlength="120"></label>
+    <label><%= tr('Radius (miles)') %> <input name="radius_miles" type="number" step="0.1" min="0.1" max="25" value="1"></label>
+    <label><%= tr('Months back') %> <input name="months" type="number" min="1" max="36" value="6"></label>
+    <button class="btn" type="submit"><%= tr('Run CMA') %></button>
+  </form>
+  <p class="muted"><%= tr('Closed sales near the subject, same property type, beds +/-1, square feet +/-25%. No adjustments are made; missing fields are named, never filled in.') %></p>
+</div>
+<% if (c) { %>
+<div class="panel">
+  <h3><%= tr('Subject') %> — <%= c.subject.address || c.subject.ListingId %></h3>
+  <p><%= tr('List price') %> <%= usd(c.subject.list_price) %> · <%= num(c.subject.beds) %> <%= tr('beds') %> · <%= num(c.subject.baths) %> <%= tr('baths') %> · <%= num(c.subject.sqft) %> <%= tr('sq ft') %> · <%= c.subject.status || '' %></p>
+  <% if (c.implied_range) { %><p><strong><%= tr('Implied range:') %> <%= usd(c.implied_range.low) %> – <%= usd(c.implied_range.high) %></strong> (<%= tr('median') %> <%= usd(c.implied_range.mid) %>; <%= c.implied_range.basis %>)</p><% } %>
+  <% (c.notes || []).forEach(n => { %><p class="muted"><%= n %></p><% }) %>
+</div>
+<div class="panel">
+  <h3><%= tr('Comps') %> (<%= c.comps_total %>)</h3>
+  <table>
+    <thead><tr><th><%= tr('MLS #') %></th><th><%= tr('Address') %></th><th><%= tr('Close price') %></th><th><%= tr('Closed') %></th><th><%= tr('Beds') %></th><th><%= tr('Baths') %></th><th><%= tr('Sq ft') %></th><th><%= tr('$/sq ft') %></th><th><%= tr('Miles') %></th><th><%= tr('Missing') %></th></tr></thead>
+    <tbody>
+    <% (c.rows || []).forEach(r => { %><tr>
+      <td><%= r.ListingId || '' %></td><td><%= r.address || '' %></td><td><%= usd(r.close_price) %></td><td><%= r.close_date || '' %></td>
+      <td><%= num(r.beds) %></td><td><%= num(r.baths) %></td><td><%= num(r.sqft) %></td><td><%= r.price_per_sqft == null ? '—' : usd(r.price_per_sqft) %></td>
+      <td><%= r.distance_miles == null ? '—' : r.distance_miles %></td><td><%= (r.missing || []).join(', ') %></td>
+    </tr><% }) %>
+    </tbody>
+  </table>
+  <p class="muted"><%= tr('Adjustments:') %> <%= c.adjustments %></p>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

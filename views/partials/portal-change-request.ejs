@@ -1,0 +1,128 @@
+<%# Client Hub extension partial (Jobber parity gap 2):
+    Renders client-wide overview jump chips, upcoming appointments with arrival windows,
+    client-wide requests (plus optional "Submit a new request" CTA), and the quote
+    "Request a change" workflow. Strictly public-safe: no internal notes or costs. %>
+<%
+  const hub = typeof clientHub !== 'undefined' && clientHub ? clientHub : { requests: [], appointments: [], changeRequests: [] };
+  const reqList = hub.requests || [];
+  const apptList = hub.appointments || [];
+  const crList = hub.changeRequests || [];
+  const openProps = typeof openProposals !== 'undefined' && openProposals ? openProposals : [];
+  const changedBanner = typeof query !== 'undefined' && query && String(query.changed || '') === '1';
+  const requestPageUrl = typeof publicRequestUrl !== 'undefined' ? publicRequestUrl : '';
+%>
+
+<nav class="jh-tabs" aria-label="<%= tr('Client Hub sections') %>">
+  <a class="jh-tab" href="#hub-appointments"><%= tr('Appointments') %> <span class="jh-count"><%= apptList.length %></span></a>
+  <a class="jh-tab" href="#hub-requests"><%= tr('Requests') %> <span class="jh-count"><%= reqList.length %></span></a>
+  <% if (openProps.length || crList.length) { %>
+    <a class="jh-tab" href="#hub-change-request"><%= tr('Quote changes') %> <span class="jh-count"><%= crList.length %></span></a>
+  <% } %>
+  <% if (requestPageUrl) { %>
+    <a class="jh-tab" href="<%= requestPageUrl %>"><%= tr('+ New request') %></a>
+  <% } %>
+</nav>
+
+<% if (typeof changeError !== 'undefined' && changeError) { %><p class="jh-banner" role="alert"><%= changeError %></p><% } %>
+<% if (changedBanner) { %>
+  <div class="jh-banner" role="status">
+    <strong><%= tr('Change request received.') %></strong> <%= tr('Your request is ready for the team to review.') %>
+  </div>
+<% } %>
+
+<section class="panel" id="hub-appointments">
+  <div class="jh-bar">
+    <h2><%= tr('Upcoming appointments') %></h2>
+    <span class="chip chip-muted"><%= apptList.length %> <%= tr('scheduled') %></span>
+  </div>
+  <% if (!apptList.length) { %>
+    <p class="muted"><%= tr('No upcoming appointments scheduled yet.') %></p>
+  <% } else { %>
+    <ul class="jh-list">
+      <% apptList.forEach((a) => { %>
+        <li class="jh-row">
+          <div class="jh-row-main">
+            <strong><%= a.title %></strong>
+            <% if (a.starts_at) { %>
+              <div class="jh-meta"><time datetime="<%= a.starts_at %>"><%= a.when || a.starts_at %></time><% if (a.ends_at) { %> – <time datetime="<%= a.ends_at %>"><%= a.until || a.ends_at %></time><% } %></div>
+            <% } %>
+            <% if (a.arrival_window) { %>
+              <span class="jh-window"><%= tr('Arrives between') %> <%= a.arrival_window %></span>
+            <% } %>
+          </div>
+          <span class="chip chip-muted"><%= a.status %></span>
+        </li>
+      <% }); %>
+    </ul>
+  <% } %>
+</section>
+
+<section class="panel" id="hub-requests">
+  <div class="jh-bar">
+    <h2><%= tr('Your requests') %></h2>
+    <% if (requestPageUrl) { %>
+      <a class="btn-ghost" href="<%= requestPageUrl %>"><%= tr('Request new work') %></a>
+    <% } %>
+  </div>
+  <% if (!reqList.length) { %>
+    <p class="muted"><%= tr('No service requests on file yet.') %></p>
+  <% } else { %>
+    <ul class="jh-list">
+      <% reqList.forEach((r) => { %>
+        <li class="jh-row">
+          <div class="jh-row-main">
+            <strong><%= r.title %></strong>
+            <% if (r.preferred_date) { %><div class="jh-meta"><%= tr('Preferred date:') %> <%= r.preferred_date %></div><% } %>
+          </div>
+          <span class="chip chip-muted"><%= r.status %></span>
+        </li>
+      <% }); %>
+    </ul>
+  <% } %>
+</section>
+
+<% if (openProps.length || crList.length) { %>
+<section class="panel" id="hub-change-request">
+  <h2><%= tr('Request changes to a quote') %></h2>
+  <% if (openProps.length) { %>
+    <form method="post" action="/share/portal/<%= token %>/change-request" class="jh-form">
+      <label>
+        <%= tr('Quote') %>
+        <select name="proposal_id" required>
+          <% openProps.forEach((p) => { %>
+            <option value="<%= p.id %>"><%= p.title || ('Quote #' + p.id) %> (<%= p.status %>)</option>
+          <% }); %>
+        </select>
+      </label>
+      <label>
+        <%= tr('Your name') %>
+        <input type="text" name="requester_name" maxlength="160" autocomplete="name" placeholder="<%= tr('Optional') %>">
+      </label>
+      <label>
+        <%= tr('What would you like changed?') %>
+        <textarea name="message" rows="4" required minlength="3" maxlength="2000" placeholder="<%= tr('Describe any scope, material, or timing adjustments...') %>"></textarea>
+      </label>
+      <div class="jh-actions">
+        <button class="btn" type="submit"><%= tr('Send change request') %></button>
+      </div>
+    </form>
+  <% } %>
+
+  <% if (crList.length) { %>
+    <div class="jh-stack" style="margin-top:14px">
+      <h3><%= tr('Submitted change requests') %></h3>
+      <ul class="jh-list">
+        <% crList.forEach((c) => { %>
+          <li class="jh-row">
+            <div class="jh-row-main">
+              <strong><%= tr('Quote #') %><%= c.proposal_id %></strong>
+              <div class="jh-meta"><%= c.message %></div>
+            </div>
+            <span class="chip chip-muted"><%= c.status %></span>
+          </li>
+        <% }); %>
+      </ul>
+    </div>
+  <% } %>
+</section>
+<% } %>

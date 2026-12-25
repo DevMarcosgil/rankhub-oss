@@ -1,0 +1,78 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const t = x.tour; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<% if (x.new_link) { %><p><%= tr('Share link (shown once):') %> <input readonly value="<%= x.new_link %>" size="60" aria-label="<%= tr('Tour share link') %>"></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<form method="get" action="/pm/tours" class="inputs" data-form="filter">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('When') %> <select name="when"><% [['upcoming', 'Coming up'], ['past', 'Past'], ['all', 'All']].forEach(([k, l]) => { %><option value="<%= k %>" <%= x.filter.when === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+</form>
+<%- include('../partials/tables.ejs') %>
+<% if (t) { %>
+<h2><%= t.title %></h2>
+<p class="muted"><%= t.tour_on %> <%= tr('· starts') %> <%= t.schedule.start %> <%= tr('· ends about') %> <%= t.schedule.end %> · <%= t.contact_name %> · <%= t.status_label %> · <a href="<%= x.pdf_url %>"><%= tr('Printable PDF') %></a></p>
+<table class="tbl" data-table="tour-schedule">
+  <thead><tr><th>#</th><th><%= tr('Arrive') %></th><th><%= tr('Leave') %></th><th><%= tr('Address') %></th><th><%= tr('View min') %></th><th><%= tr('Drive min') %></th><th><%= tr('Note') %></th><th></th></tr></thead>
+  <tbody>
+  <% t.schedule.rows.forEach(r => { %>
+  <tr><td><%= r.position %></td><td><%= r.arrive %></td><td><%= r.depart %></td><td><%= r.address %></td><td><%= r.showing_minutes %></td><td><%= r.drive_minutes %></td><td><%= r.note %></td>
+  <td><% if (p.properties_edit && t.status === 'planned') { %>
+    <form method="post" action="/pm/tours" class="inputs" data-form="stop-<%= r.id %>">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="stop_id" value="<%= r.id %>"><input type="hidden" name="tour" value="<%= t.id %>">
+      <input type="hidden" name="property_id" value="<%= r.property_id || '' %>"><input type="hidden" name="address" value="<%= r.address %>">
+      <input name="showing_minutes" value="<%= r.showing_minutes %>" size="3" inputmode="numeric" aria-label="<%= tr('Viewing minutes') %>"><input name="drive_minutes" value="<%= r.drive_minutes %>" size="3" inputmode="numeric" aria-label="<%= tr('Drive minutes') %>"><input name="note" value="<%= r.note %>" maxlength="300" aria-label="<%= tr('Note') %>">
+      <button class="btn-ghost" type="submit" name="action" value="stop-update"><%= tr('Save') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="stop-up"><%= tr('Up') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="stop-down"><%= tr('Down') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="stop-remove"><%= tr('Remove') %></button>
+    </form>
+  <% } %></td></tr>
+  <% }) %>
+  </tbody>
+</table>
+<p class="muted"><%= t.schedule.total_showing_minutes %> <%= tr('min viewing ·') %> <%= t.schedule.total_drive_minutes %> <%= tr('min driving (typed by you, not from a map).') %></p>
+<% if (p.properties_edit && t.status === 'planned') { %>
+<h3><%= tr('Add a stop') %></h3>
+<form method="post" action="/pm/tours" class="inputs" data-form="stop-add">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="stop-add"><input type="hidden" name="tour_id" value="<%= t.id %>"><input type="hidden" name="tour" value="<%= t.id %>">
+  <label><%= tr('Our property') %> <select name="property_id"><option value="">None, type an address</option><% x.properties.forEach(pr => { %><option value="<%= pr.id %>"><%= pr.name %></option><% }) %></select></label>
+  <label><%= tr('Address') %> <input name="address" maxlength="255"></label>
+  <label><%= tr('Viewing minutes') %> <input name="showing_minutes" value="30" inputmode="numeric"></label>
+  <label><%= tr('Drive minutes to get here') %> <input name="drive_minutes" value="0" inputmode="numeric"></label>
+  <label><%= tr('Note for the buyer (no door or lockbox codes)') %> <input name="note" maxlength="300"></label>
+  <button class="btn" type="submit"><%= tr('Add stop') %></button>
+</form>
+<% } %>
+<% if (p.properties_edit) { %>
+<h3><%= tr('Share') %></h3>
+<% if (t.link) { %><p class="muted"><%= tr('A link is on, opened') %> <%= t.link.views %> <%= tr('time') %><%= t.link.views === 1 ? '' : 's' %><%= tr('. Its address was shown once when it was made.') %></p>
+<form method="post" action="/pm/tours" class="inputs" data-form="share-off"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="share-off"><input type="hidden" name="tour_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Turn off the link') %></button></form>
+<% } %>
+<form method="post" action="/pm/tours" class="inputs" data-form="share"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="share"><input type="hidden" name="tour_id" value="<%= t.id %>"><button class="btn" type="submit"><%= t.link ? 'Make a new link (turns off the old one)' : 'Make a share link' %></button></form>
+<% if (x.calendars.length) { t.schedule.rows.filter(r => r.property_id && !r.showing_id).forEach(r => { %>
+<form method="post" action="/pm/tours" class="inputs" data-form="showing-<%= r.id %>">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="stop-showing"><input type="hidden" name="stop_id" value="<%= r.id %>"><input type="hidden" name="tour" value="<%= t.id %>"><input type="hidden" name="request_key" value="<%= x.request_key %>">
+  <label><%= tr('Book a showing for stop') %> <%= r.position %> <%= tr('on') %> <select name="calendar_id"><% x.calendars.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <button class="btn-ghost" type="submit"><%= tr('Book showing') %></button>
+</form>
+<% }) } %>
+<% } %>
+<% } %>
+<% if (p.properties_edit) { %>
+<h2><%= tr('Make a tour') %></h2>
+<form method="post" action="/pm/tours" class="inputs" data-form="create">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="create">
+  <label><%= tr('Buyer') %> <select name="contact_id" required><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <label><%= tr('Title') %> <input name="title" maxlength="160"></label>
+  <label><%= tr('Date') %> <input type="date" name="tour_on" required></label>
+  <label><%= tr('Start time') %> <input type="time" name="start_time" required></label>
+  <label><%= tr('Agent\'s name') %> <input name="agent_name" maxlength="120"></label>
+  <label><%= tr('Note for the buyer') %> <input name="notes" maxlength="2000"></label>
+  <button class="btn" type="submit"><%= tr('Make tour') %></button>
+</form>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,71 @@
+<%- include('../partials/page-head.ejs') %>
+<link rel="stylesheet" href="<%= asset('/static/pm-leases.css') %>">
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const fl = x.filter || {}; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') {
+   const base = '/pm/leases?project=' + pid;
+   const filtered = base + (fl.property_id ? '&property_id=' + encodeURIComponent(fl.property_id) : '') + (fl.unit_id ? '&unit_id=' + encodeURIComponent(fl.unit_id) : '');
+   const help = {
+     renewals: 'Review upcoming end dates and any pending offers. Scheduled renewals and move-outs have separate worklists.',
+     expired: 'These active leases have passed their end dates. Check for a signed renewal or record move-out notice.',
+     scheduled: 'The daily run activates each renewal on its start date. Open one to review its terms or withdraw it.',
+     notice: 'Open a lease to review the turnover, final inspection and next steps for move-out.',
+     move_in: 'Open a lease to plan utilities, insurance, the condition report and keys. Completed checklists drop off this list.'
+   }; %>
+<h2><%= tr('Lease worklists') %></h2>
+<nav class="pm-lease-nav" aria-label="<%= tr('Lease worklists') %>">
+  <% Object.entries(x.queues).forEach(([key,label]) => { %>
+    <a data-lease-queue="<%= key %>" href="<%= filtered + '&queue=' + key %>" <% if (fl.queue === key) { %>aria-current="page"<% } %>><%= label %></a>
+  <% }) %>
+  <% if (p.leases_edit && p.money_edit) { %><a href="#draft"><%= tr('Draft a lease') %></a><% } %>
+</nav>
+<% if (fl.queue) { %><p class="pm-lease-guide"><strong><%= x.queues[fl.queue] %></strong> · <%= help[fl.queue] %></p><% } %>
+<% if (fl.unit_id || fl.property_id) { %>
+<p class="muted"><%= tr('Filtered to') %> <%= fl.unit_id ? 'unit #' + fl.unit_id : 'property #' + fl.property_id %>.</p>
+<% } %>
+<% if (x.leases.length === 500) { %><p><%= tr('Showing the first 500 leases. Open a property or unit to narrow this list.') %></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<form method="get" action="/pm/leases" class="inputs" data-form="filter">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <% if (fl.property_id) { %><input type="hidden" name="property_id" value="<%= fl.property_id %>"><% } %>
+  <% if (fl.unit_id) { %><input type="hidden" name="unit_id" value="<%= fl.unit_id %>"><% } %>
+  <label><%= tr('Browse by status') %> <select name="status"><option value="live">Active and notice</option><option value="all" <%= fl.status === 'all' ? 'selected' : '' %>>All</option><% x.statuses.forEach(k => { %><option value="<%= k %>" <%= fl.status === k ? 'selected' : '' %>><%= x.status_labels[k] %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= fl.queue ? 'Switch to status view' : 'Show' %></button>
+  <a href="<%= base %>"><%= tr('Clear filters') %></a>
+</form>
+<%- include('../partials/tables.ejs') %>
+<% if (p.leases_edit && p.money_edit) { %>
+<h2 id="draft"><%= tr('Draft a lease') %></h2>
+<% if (!x.units.length) { %>
+<p><%= tr('Leases need a unit.') %> <a href="/pm/properties?project=<%= pid %>"><%= tr('Open properties') %></a> <%= tr('to add a unit or check your property access.') %></p>
+<% } else { %>
+<p class="muted"><%= tr('Choose a unit and enter the agreed terms. Leave the end blank for month-to-month. Add a tenant and attach your signed agreement before activating. A draft does not start billing.') %></p>
+<form method="post" action="/pm/leases" class="inputs" data-form="create">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="create">
+  <label><%= tr('Unit') %> <select name="unit_id" required><option value="">Choose a unit</option><% x.units.forEach(u => { %><option value="<%= u.id %>" <%= String(u.id) === String(fl.unit_id) ? 'selected' : '' %>><%= u.property_name %> · <%= u.label %></option><% }) %></select></label>
+  <label><%= tr('Existing tenant') %> <select name="tenant_contact_id"><option value="">New tenant or add later</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <%- include('../partials/pm-new-person.ejs',{person:'tenant',x}) %>
+  <label><%= tr('Start') %> <input type="date" name="start_on" required></label>
+  <label><%= tr('End') %> <input type="date" name="end_on"></label>
+  <label><%= tr('Rent ($)') %> <input name="rent" inputmode="decimal" required></label>
+  <label><%= tr('Deposit ($)') %> <input name="deposit" inputmode="decimal"></label>
+  <label><%= tr('Rent due day') %> <input name="due_day" type="number" min="1" max="31" value="1"></label>
+  <label><%= tr('Late fee ($, blank = none)') %> <input name="late_fee" inputmode="decimal"></label>
+  <label><%= tr('Grace days (blank = no late fee)') %> <input name="grace_days" inputmode="numeric" maxlength="2"></label>
+  <button class="btn" type="submit"><%= tr('Draft lease') %></button>
+</form>
+<% } %>
+<% if (x.can_run_charges) { %>
+<details class="pm-lease-panel">
+<summary><%= tr('Run billing for all properties') %></summary>
+<p><%= tr('This runs the daily process for the entire project, even with filters applied. It activates scheduled renewals, processes lease end dates and posts due rent to invoices. Late fees stay in draft.') %></p>
+<form method="post" action="/pm/leases" class="inputs" data-form="run-charges">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="run-charges">
+  <button class="btn-ghost" type="submit"><%= tr('Run billing for all properties now') %></button>
+</form>
+</details>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

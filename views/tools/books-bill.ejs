@@ -1,0 +1,65 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Books › Payables › Bill (Books PR 5, src/tools/books-payables.js): one job bill or company expense. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const P = x.perms || {}; const b = x.bill || {};
+   const money = c => (c == null ? '' : (Number(c) < 0 ? '-' : '') + '$' + (Math.abs(Number(c)) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+   const here = `/books/bill?project=${pid}&kind=${x.kind}&id=${b.id}`; const credit = b.bill_kind === 'credit'; %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<div class="panel">
+  <h3><%= credit ? 'Vendor credit' : (x.kind === 'ap' ? 'Job bill' : 'Company expense') %> #<%= b.id %>: <%= b.supplier %></h3>
+  <table><tbody>
+    <tr><th><%= tr('Vendor') %></th><td><% if (b.vendor) { %><a href="/books/vendor?project=<%= pid %>&id=<%= b.vendor.id %>"><%= b.vendor.name %></a> <span class="small">(<%= b.vendor.terms_days %><%= tr('-day terms)') %></span><% } else { %><span class="muted"><%= tr('none') %></span><% } %></td></tr>
+    <tr><th><%= tr('Job') %></th><td><% if (b.job_id) { %><a class="mono" href="/field/job?project=<%= pid %>&job=<%= b.job_id %>&tab=ap"><%= b.job_code %></a><% } else { %><span class="muted"><%= tr('No job') %></span><% } %></td></tr>
+    <tr><th><%= tr('Invoice or Check #') %></th><td><%= b.invoice_no || '—' %></td></tr>
+    <tr><th><%= tr('Invoice date') %></th><td class="mono"><%= b.invoice_date || '—' %></td></tr>
+    <tr><th><%= tr('Due date') %></th><td class="mono"><%= b.due_date || '—' %></td></tr>
+    <tr><th><%= tr('Expense account') %></th><td><%= b.account ? `${b.account.number} ${b.account.name}` : 'Book default' %></td></tr>
+    <tr><th><%= credit ? 'Refunded' : 'Paid' %></th><td><% if (b.paid_at) { %><%= money(b.paid_cents ?? b.amount_cents) %> <%= tr('on') %> <span class="mono"><%= b.paid_at %></span><% if (b.paid_method) { %> <%= tr('by') %> <%= b.paid_method %><% } %><% if (b.bank) { %> <%= tr('from') %> <%= b.bank.number %> <%= b.bank.name %><% } %><% } else { %><span class="muted"><%= tr('not yet') %></span><% } %></td></tr>
+    <tr><th><%= tr('Receipt') %></th><td><% if (x.receipt) { %><a href="/books/receipt?project=<%= pid %>&id=<%= x.receipt.id %>"><%= tr('Receipt #') %><%= x.receipt.id %></a><% } else { %><span class="muted"><%= tr('none') %></span><% } %></td></tr>
+  </tbody></table>
+</div>
+<div class="panel">
+  <h3><%= tr('Approval:') %> <%= b.approval === 'none' ? 'not needed' : b.approval === 'pending' ? `waiting (${(x.approvals || []).filter(a => a.decision === 'approved').length} of ${x.policy.needed})` : b.approval %></h3>
+  <% if ((x.approvals || []).length) { %><table><thead><tr><th><%= tr('Who') %></th><th><%= tr('Decision') %></th><th><%= tr('Note') %></th><th><%= tr('When') %></th></tr></thead><tbody>
+    <% x.approvals.forEach(a => { %><tr><td><%= a.user %></td><td><%= a.decision %></td><td><%= a.note %></td><td class="mono"><%= new Date(a.at).toISOString().slice(0, 16).replace('T', ' ') %></td></tr><% }) %>
+  </tbody></table><% } %>
+  <% if (b.approval === 'pending' && P.books_edit) { %>
+  <form method="post" action="<%= here %>" class="row"><input type="hidden" name="action" value="approve-bill"><input type="hidden" name="id" value="<%= b.id %>"><button class="btn" type="submit"><%= tr('Approve') %></button></form>
+  <form method="post" action="<%= here %>" class="row"><input type="hidden" name="action" value="reject-bill"><input type="hidden" name="id" value="<%= b.id %>"><input name="note" maxlength="255" required placeholder="<%= tr('Why') %>" aria-label="<%= tr('Why it is rejected') %>"><button class="btn-ghost" type="submit"><%= tr('Reject') %></button></form>
+  <% } else if (b.approval === 'rejected' && P.books_close) { %>
+  <form method="post" action="<%= here %>" class="row"><input type="hidden" name="action" value="reopen-bill"><input type="hidden" name="id" value="<%= b.id %>"><button class="btn-ghost" type="submit"><%= tr('Reopen for approval') %></button></form>
+  <% } %>
+</div>
+<% if (P.money_edit) { %>
+<div class="panel">
+  <h3><%= tr('Pay, change') %></h3>
+  <% if (!b.paid_at && ['none', 'approved'].includes(b.approval)) { %>
+  <form method="post" action="<%= here %>" class="inputs"><input type="hidden" name="action" value="mark-paid"><input type="hidden" name="id" value="<%= b.id %>">
+    <label><%= credit ? 'Refunded on' : 'Paid on' %> <input type="date" name="paid_at" value="<%= x.today %>"></label>
+    <label><%= tr('Amount ($)') %> <input name="paid" inputmode="decimal" placeholder="<%= tr('Full amount') %>"></label>
+    <label><%= credit ? 'Into' : 'From' %> <select name="paid_bank_account_id"><option value="">Default bank</option><% (x.banks || []).forEach(a => { %><option value="<%= a.id %>"><%= a.label %></option><% }) %></select></label>
+    <label><%= tr('By') %> <select name="paid_method"><option value="">—</option><% ['bank', 'check', 'card', 'cash', 'other'].forEach(m => { %><option value="<%= m %>"><%= m %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= credit ? 'Mark refunded' : 'Mark paid' %></button>
+  </form>
+  <p class="small"><%= tr('This records a payment made outside RankHub. Nothing is sent to a bank or a vendor.') %></p>
+  <% } else if (b.paid_at) { %>
+  <form method="post" action="<%= here %>" class="row"><input type="hidden" name="action" value="mark-unpaid"><input type="hidden" name="id" value="<%= b.id %>"><button class="btn-ghost" type="submit"><%= tr('Undo') %> <%= credit ? 'refund' : 'paid' %></button></form>
+  <% } %>
+  <form method="post" action="<%= here %>" class="inputs"><input type="hidden" name="action" value="update-bill"><input type="hidden" name="id" value="<%= b.id %>">
+    <label><%= tr('Due date') %> <input type="date" name="due_date" value="<%= b.due_date || '' %>"></label>
+    <label><%= tr('Expense account') %> <select name="account_id"><option value="">Book default</option><% (x.accounts || []).forEach(a => { %><option value="<%= a.id %>" <%= b.account && b.account.id === a.id ? 'selected' : '' %>><%= a.label %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+  </form>
+</div>
+<% } %>
+<div class="panel">
+  <h3><%= tr('Ledger entries') %></h3>
+  <% if (!(x.entries || []).length) { %><p class="muted"><%= tr('Nothing posted yet (the book is not started, or the amount is blank).') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Entry') %></th><th><%= tr('Kind') %></th><th><%= tr('Date') %></th><th><%= tr('Memo') %></th><th><%= tr('Status') %></th></tr></thead><tbody>
+    <% x.entries.forEach(e => { %><tr><td><a href="/books/journal-entry?project=<%= pid %>&id=<%= e.id %>">#<%= e.id %></a></td><td><%= e.source_kind %></td><td class="mono"><%= e.entry_date %></td><td><%= e.memo %></td><td><%= e.status %></td></tr><% }) %>
+  </tbody></table><% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

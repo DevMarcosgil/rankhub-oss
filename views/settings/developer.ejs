@@ -1,0 +1,81 @@
+<%# Lane 15 (306). Logic: src/oauth/provider.js, routes: src/routes/oauth.js. Every value is escaped. A secret appears once, in `shown`. %>
+<div class="page-head"><div><p class="crumbs"><%= tr('Settings') %></p><h1><%= tr('Developer apps') %></h1><p class="blurb"><%= tr('Build an app that works with a RankHub workspace. A workspace owner approves it on a consent screen, and the app gets a limited key that expires.') %></p></div></div>
+<% if (message) { %><p class="flash"><%= message %></p><% } %>
+<% if (error) { %><p class="error"><%= error %></p><% } %>
+<% if (shown.created) { %><section class="panel"><p><%= tr('Copy the secret now. It is not shown again.') %></p><p><%= tr('Client ID') %> <code class="mono"><%= shown.created.client_id %></code></p><p><%= tr('Client secret') %> <code class="mono"><%= shown.created.client_secret %></code></p></section><% } %>
+<% if (shown.rotated) { %><section class="panel"><p><%= tr('New secret for app') %> <%= shown.appId %><%= tr('. The old one stopped working. Copy it now.') %></p><code class="block mono"><%= shown.rotated.client_secret %></code></section><% } %>
+
+<section class="panel">
+  <h3><%= tr('How it works') %></h3>
+  <ol>
+    <li><%= tr('Register your app below. Private apps work for your own workspace and your client accounts, up to') %> <%= caps.privateInstalls %> <%= tr('in all. A public app is reviewed first.') %></li>
+    <li><%= tr('Send the person to') %> <code class="mono"><%= appUrl %><%= tr('/oauth/authorize') %></code> <%= tr('with') %> <code><%= tr('response_type=code') %></code><%= tr(', your') %> <code><%= tr('client_id') %></code><%= tr(', an exact') %> <code><%= tr('redirect_uri') %></code>, <code><%= tr('scope') %></code>, <code><%= tr('state') %></code><%= tr(', and a PKCE') %> <code><%= tr('code_challenge') %></code> <%= tr('with') %> <code><%= tr('code_challenge_method=S256') %></code><%= tr('. PKCE is required.') %></li>
+    <li><%= tr('When they approve, you get') %> <code><%= tr('?code=...') %></code><%= tr('. From your server, POST to') %> <code class="mono"><%= appUrl %><%= tr('/oauth/token') %></code> <%= tr('with') %> <code><%= tr('grant_type=authorization_code') %></code>, <code><%= tr('code') %></code>, <code><%= tr('redirect_uri') %></code>, <code><%= tr('code_verifier') %></code>, <code><%= tr('client_id') %></code> <%= tr('and') %> <code><%= tr('client_secret') %></code>.</li>
+    <li><%= tr('You receive an access token (lasts') %> <%= Math.round(accessTtl / 60) %> <%= tr('minutes) and a refresh token (') %><%= refreshDays %> <%= tr('days, replaced each time you use it). Send') %> <code><%= tr('Authorization: Bearer rho_...') %></code> <%= tr('to') %> <code class="mono"><%= tr('/api/v1') %></code><%= tr('. Details:') %> <a href="/api/v1/docs"><%= tr('/api/v1/docs') %></a>.</li>
+    <li><%= tr('Refresh with') %> <code><%= tr('grant_type=refresh_token') %></code><%= tr('. Revoke at') %> <code class="mono"><%= tr('/oauth/revoke') %></code><%= tr('. Server details:') %> <a href="/.well-known/oauth-authorization-server"><%= tr('/.well-known/oauth-authorization-server') %></a>.</li>
+  </ol>
+  <p class="note"><%= tr('Scopes: read, run, write, publish. An app can never manage billing, settings, members or API keys, and never exceeds the role of the person who approved it.') %></p>
+</section>
+
+<section class="panel">
+  <h3><%= tr('Register an app') %></h3>
+  <form method="post" action="/settings/developer/apps" class="stack">
+    <label><%= tr('Name') %><input name="name" maxlength="80" required></label>
+    <label><%= tr('What it does') %><textarea name="description" maxlength="500" rows="2"></textarea></label>
+    <label><%= tr('Logo address (https, optional)') %><input name="logo_url" maxlength="500"></label>
+    <label><%= tr('Redirect addresses, one per line (https; http only for localhost)') %><textarea name="redirect_uris" rows="2" required></textarea></label>
+    <fieldset><legend><%= tr('Most it may ask for') %></legend><% scopes.forEach(function (s) { %><label><input type="checkbox" name="scopes" value="<%= s %>" <%= s === 'read' ? 'checked' : '' %>> <%= s %></label><% }) %></fieldset>
+    <label><%= tr('Who can install it') %><select name="visibility"><option value="private">Only me and my client accounts</option><option value="public">Anyone (after review)</option></select></label>
+    <label><%= tr('Support address') %><input name="support_url" maxlength="300"></label>
+    <label><%= tr('Privacy policy address') %><input name="privacy_url" maxlength="300"></label>
+    <label><%= tr('Refund policy for a paid app (shown on the consent screen)') %><textarea name="refund_policy" maxlength="1000" rows="2"></textarea></label>
+    <button class="btn" type="submit"><%= tr('Register') %></button>
+  </form>
+</section>
+
+<% registeredApps.forEach(function (a) { %>
+<section class="panel">
+  <h3><%= a.name %> <small class="muted"><%= a.visibility %> · <%= a.status %> · <%= a.installs %> <%= tr('install') %><%= Number(a.installs) === 1 ? '' : 's' %></small></h3>
+  <p><%= tr('Client ID') %> <code class="mono"><%= a.client_id %></code></p>
+  <details><summary><%= tr('Edit') %></summary>
+    <form method="post" action="/settings/developer/apps/<%= a.id %>" class="stack">
+      <label><%= tr('Name') %><input name="name" maxlength="80" value="<%= a.name %>" required></label>
+      <label><%= tr('What it does') %><textarea name="description" maxlength="500" rows="2"><%= a.description %></textarea></label>
+      <label><%= tr('Logo address') %><input name="logo_url" maxlength="500" value="<%= a.logo_url %>"></label>
+      <label><%= tr('Redirect addresses') %><textarea name="redirect_uris" rows="2" required><%= a.redirect_uris.join('\n') %></textarea></label>
+      <fieldset><legend><%= tr('Most it may ask for') %></legend><% scopes.forEach(function (s) { %><label><input type="checkbox" name="scopes" value="<%= s %>" <%= a.scope_list.includes(s) ? 'checked' : '' %>> <%= s %></label><% }) %></fieldset>
+      <label><%= tr('Who can install it') %><select name="visibility"><option value="private" <%= a.visibility === 'private' ? 'selected' : '' %>>Only me and my client accounts</option><option value="public" <%= a.visibility === 'public' ? 'selected' : '' %>>Anyone (after review)</option></select></label>
+      <label><%= tr('Support address') %><input name="support_url" maxlength="300" value="<%= a.support_url %>"></label>
+      <label><%= tr('Privacy policy address') %><input name="privacy_url" maxlength="300" value="<%= a.privacy_url %>"></label>
+      <label><%= tr('Refund policy') %><textarea name="refund_policy" maxlength="1000" rows="2"><%= a.refund_policy %></textarea></label>
+      <button class="btn" type="submit"><%= tr('Save') %></button>
+    </form>
+  </details>
+  <div class="actions">
+    <% if (a.visibility === 'public' && (a.status === 'draft' || a.status === 'suspended')) { %><form method="post" action="/settings/developer/apps/<%= a.id %>/submit"><button class="btn" type="submit"><%= tr('Send for review') %></button></form><% } %>
+    <form method="post" action="/settings/developer/apps/<%= a.id %>/secret" onsubmit="return window.confirm('Make a new secret? The old one stops working now.')"><button class="btn-ghost" type="submit"><%= tr('New secret') %></button></form>
+    <form method="post" action="/settings/developer/apps/<%= a.id %>/suspend"><input type="hidden" name="suspend" value="<%= a.status === 'suspended' ? 0 : 1 %>"><button class="btn-ghost" type="submit"><%= a.status === 'suspended' ? 'Turn back on' : 'Pause (all keys stop)' %></button></form>
+    <form method="post" action="/settings/developer/apps/<%= a.id %>/delete" onsubmit="return window.confirm('Delete this app and stop every key it holds?')"><button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form>
+  </div>
+</section>
+<% }) %>
+<% if (!registeredApps.length) { %><section class="panel"><p class="muted"><%= tr('You have not registered an app.') %></p></section><% } %>
+
+<section class="panel">
+  <h3><%= tr('Apps connected to this workspace') %></h3>
+  <% installs.forEach(function (i) { %><div class="actions">
+    <p><strong><%= i.name %></strong> <%= tr('· can') %> <%= i.scopes %> <%= tr('· since') %> <%= fmt(i.installed_at, 'date') %><% if (i.refund_policy) { %><br><small class="muted"><%= tr('Refunds:') %> <%= i.refund_policy %></small><% } %></p>
+    <form method="post" action="/settings/developer/installs/<%= i.app_id %>/revoke" onsubmit="return window.confirm('Disconnect this app? Its keys stop now.')"><button class="btn-ghost" type="submit"><%= tr('Disconnect') %></button></form>
+  </div><% }) %>
+  <% if (!installs.length) { %><p class="muted"><%= tr('No apps are connected.') %> <a href="/marketplace"><%= tr('See the marketplace') %></a>.</p><% } %>
+</section>
+
+<% if (internalOwner) { %>
+<section class="panel"><h3><%= tr('Public apps waiting for review') %></h3>
+  <% pending.forEach(function (p) { %><div class="actions">
+    <p><strong><%= p.name %></strong> <%= tr('from') %> <%= p.workspace %> <%= tr('· wants') %> <%= p.scopes %><br><small><%= p.description %></small><br><small class="muted"><%= tr('Support') %> <%= p.support_url %> <%= tr('· privacy') %> <%= p.privacy_url %></small></p>
+    <form class="actions" method="post" action="/settings/developer/review/<%= p.id %>"><button class="btn" name="decision" value="approve" type="submit"><%= tr('Approve') %></button> <button class="btn-ghost" name="decision" value="reject" type="submit"><%= tr('Send back') %></button></form>
+  </div><% }) %>
+  <% if (!pending.length) { %><p class="muted"><%= tr('Nothing waiting.') %></p><% } %>
+</section>
+<% } %>

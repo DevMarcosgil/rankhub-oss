@@ -1,0 +1,58 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% const st = vm.extra.st; const c = vm.extra.connector || {}; %>
+<% if (st.connected) { %>
+<section class="panel narrow">
+  <h3><%= tr('Pick the properties for') %> <%= project ? project.name + ' (' + project.domain + ')' : 'this project' %></h3>
+  <form method="post" action="/x/traffic/google-select" class="stack">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <p class="note"><%= tr('Each project keeps its own GA4 property and Search Console site; the Google sign-in is shared by the workspace. Switch project in the header to set the other site.') %></p>
+    <label><%= tr('GA4 property') %>
+      <select name="propertyId">
+        <option value="">— none —</option>
+        <% (c.properties || []).forEach(p => { %><option value="<%= p.id %>" <%= String(c.propertyId) === String(p.id) ? 'selected' : '' %>><%= p.name %> (<%= p.id %>)<%= p.account ? ' · ' + p.account : '' %></option><% }) %>
+      </select>
+    </label>
+    <% if (!(c.properties || []).length) { %><p class="note"><%= tr('No GA4 properties were visible to the Google account that connected') %><%= c.propertiesError ? ' (' + c.propertiesError + ')' : '' %><%= tr('. Reconnect with an account that has Viewer access.') %></p><% } %>
+    <label><%= tr('Search Console site') %>
+      <select name="siteUrl">
+        <option value="">— none —</option>
+        <% (c.sites || []).forEach(s => { %><option value="<%= s.url %>" <%= c.siteUrl === s.url ? 'selected' : '' %>><%= s.url %> (<%= s.permission %>)</option><% }) %>
+      </select>
+    </label>
+    <div class="row"><button class="btn" type="submit"><%= tr('Save') %></button> <a class="btn-ghost" href="/connect/google"><%= tr('Reconnect') %></a></div>
+  </form>
+  <form method="post" action="/x/traffic/google-disconnect" style="margin-top:8px"><button class="link danger" type="submit"><%= tr('Disconnect Google') %></button></form>
+</section>
+<% } else if (st.configured) { %>
+<section class="panel narrow">
+  <h3><%= tr('Connect') %></h3>
+  <p class="small"><%= tr('Read-only scopes: Google Analytics (analytics.readonly) and Search Console (webmasters.readonly). Redirect URI registered for this deployment:') %> <code><%= vm.extra.redirectUri %></code></p>
+  <a class="btn" href="/connect/google"><%= tr('Connect Google') %></a>
+</section>
+<% } %>
+<%- include('../partials/tables.ejs') %>
+<% const g = vm.extra.gsc; if (g && project) { %>
+<section class="panel narrow" id="gsc-links">
+  <h3><%= tr('Search Console links import') %></h3>
+  <p class="small"><%= tr('The Search Console API has no links endpoint, so the report is a manual export. In Search Console open') %> <strong><%= tr('Links') %></strong><%= tr(', then') %> <strong><%= tr('Top linking sites') %></strong><%= tr(', then') %> <strong><%= tr('Export') %></strong> <%= tr('(CSV), and upload it here. Rows are stored for') %> <span class="mono"><%= g.domain %></span> <%= tr('as source') %> <code><%= tr('gsc') %></code> <%= tr('and feed the Backlink Analytics and Referring Domains merge (counts take the maximum across sources, never a sum).') %></p>
+  <% if (g.flag) { %><p class="flash"><%= g.flag.startsWith('ok-') ? g.flag.slice(3) + ' linking sites imported.' : g.flag === 'cleared' ? 'Imported Search Console links removed.' : g.flag === 'empty' ? 'No CSV content was provided.' : g.flag %></p><% } %>
+  <form method="post" action="/x/traffic/gsc-links" class="stack" id="gsc-form">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <input type="hidden" name="filename" value="" id="gsc-filename">
+    <label><%= tr('CSV file') %><input type="file" accept=".csv,text/csv" id="gsc-file"></label>
+    <label><%= tr('or paste the CSV') %><textarea name="csv" rows="4" id="gsc-csv" placeholder="<%= tr('Site,Linking pages,Target pages') %>"></textarea></label>
+    <div class="row"><button class="btn" type="submit"><%= tr('Import') %></button><span class="muted small"><%= tr('Free. Nothing is fetched from Google.') %></span></div>
+  </form>
+  <script>(function(){var f=document.getElementById('gsc-file');if(!f)return;f.addEventListener('change',function(){var file=f.files[0];if(!file)return;document.getElementById('gsc-filename').value=file.name;var r=new FileReader();r.onload=function(){document.getElementById('gsc-csv').value=r.result;};r.readAsText(file);});})();</script>
+  <% if (g.imports.length) { %>
+  <p class="note"><%= tr('Stored linking sites:') %> <strong><%= g.stored %></strong>.</p>
+  <table class="data"><thead><tr><th><%= tr('Imported') %></th><th><%= tr('File') %></th><th class="num"><%= tr('Rows read') %></th><th class="num"><%= tr('Stored') %></th><th class="num"><%= tr('Skipped') %></th></tr></thead><tbody>
+    <% g.imports.forEach(i => { %><tr><td class="mono"><%= fmtLocal(i.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></td><td><%= i.filename || '(pasted)' %></td><td class="num mono"><%= i.rows_read %></td><td class="num mono"><%= i.rows_stored %></td><td class="num mono"><%= i.skipped %></td></tr><% }) %>
+  </tbody></table>
+  <form method="post" action="/x/traffic/gsc-links/clear" style="margin-top:6px"><input type="hidden" name="project" value="<%= project.id %>"><button class="link danger" type="submit"><%= tr('Remove imported rows') %></button></form>
+  <% } %>
+</section>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,268 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/send-off.ejs') %>
+<%# Marketing > Campaigns (r13-crm: block builder, preview, merge-field check, saved email templates, click stats).
+    Handler: src/tools/crm-email.js (r13-crm block). Nothing on this page sends anything while Outbound email is off. %>
+<% const x = vm.extra || {}; const base = '/crm/campaigns'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<p class="note"><%= x.sending.reason %> <%= x.email && x.email.on ? '' : 'Outbound email is off, so campaigns save, preview and prepare drafts only.' %></p>
+<%
+  // ---------- block editor (campaign or template) ----------
+  const grid = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;align-items:start';
+  const alignSel = (v) => '<select name="align">' + ['left', 'center', 'right'].map(a => '<option value="' + a + '"' + (v === a ? ' selected' : '') + '>' + a + '</option>').join('') + '</select>';
+  const short = (b) => b.type === 'heading' || b.type === 'text' ? b.text : b.type === 'button' ? b.label + ' : ' + b.url : b.type === 'image' ? (b.alt || b.src) : b.type === 'spacer' ? b.height + ' px' : b.type === 'html' ? 'cleaned HTML' : b.type === 'columns' ? b.cols.length + ' columns' : (b.type === 'social' || b.type === 'menu') ? b.items.length + ' links' : b.type === 'video' ? b.url : b.type === 'product' ? b.title : '';
+  const editorUI = (ed) => { const tgt = '<input type="hidden" name="target" value="' + ed.target + '"><input type="hidden" name="' + (ed.target === 'template' ? 'template_id' : 'campaign_id') + '" value="' + ed.id + '">';
+%>
+<section class="panel" data-email-editor="<%= ed.target %>" style="overflow-wrap:anywhere">
+  <h3><%= tr('Email content') %></h3>
+  <% if (ed.check && !ed.check.ok) { %><p class="flash" data-merge-unknown><%= tr('Unknown merge fields:') %> <% ed.check.unknown.forEach((t, i) => { %><span class="mono"><%= '{{' + t + '}}' %></span><%= i < ed.check.unknown.length - 1 ? ', ' : '' %><% }) %><%= tr('. They would be sent empty. Fix them, or add the custom value or field first.') %></p>
+  <% } else if (ed.check) { %><p class="note" data-merge-ok><%= tr('Merge fields check:') %> <%= ed.check.used.length ? ed.check.used.length + ' used, all known.' : 'none used.' %></p><% } %>
+  <div style="<%= grid %>">
+    <div style="min-width:0">
+      <% if (!ed.blocks.length) { %><p class="note"><%= tr('No blocks yet. Add the first one below.') %></p><% } %>
+      <ol class="stack" style="padding-left:18px">
+      <% ed.blocks.forEach((b, i) => { %>
+        <li data-block="<%= b.type %>">
+          <details><summary><strong><%= x.blockLabels[b.type] %></strong> <span class="muted"><%= String(short(b)).slice(0, 70) %></span></summary>
+          <% if (ed.editable) { %>
+            <form method="post" action="<%= base %>" class="stack"><%- hidden %><%- tgt %><input type="hidden" name="action" value="update-block"><input type="hidden" name="index" value="<%= i %>"><input type="hidden" name="block_type" value="<%= b.type %>">
+              <% if (b.type === 'heading') { %><label><%= tr('Heading') %><input name="text" maxlength="200" required value="<%= b.text %>"></label><label><%= tr('Size') %><select name="level"><% [1, 2, 3].forEach(l => { %><option value="<%= l %>" <%= b.level === l ? 'selected' : '' %>>H<%= l %></option><% }) %></select></label><label><%= tr('Align') %><%- alignSel(b.align) %></label><% } %>
+              <% if (b.type === 'text') { %><label><%= tr('Text (a blank line starts a new paragraph)') %><textarea name="text" rows="5" maxlength="5000" required><%= b.text %></textarea></label><label><%= tr('Align') %><%- alignSel(b.align) %></label><% } %>
+              <% if (b.type === 'button') { %><label><%= tr('Label') %><input name="label" maxlength="80" required value="<%= b.label %>"></label><label>Link (https://, mailto:, tel: or a trigger link)<input name="url" maxlength="500" required value="<%= b.url %>"></label><label><%= tr('Colour (#rrggbb, optional)') %><input name="color" maxlength="7" value="<%= b.color || '' %>"></label><label><%= tr('Align') %><%- alignSel(b.align) %></label><% } %>
+              <% if (b.type === 'image') { %><label>Image address (https://)<input name="src" maxlength="500" required value="<%= b.src %>"></label><label><%= tr('Alt text') %><input name="alt" maxlength="200" value="<%= b.alt %>"></label><label><%= tr('Link (optional)') %><input name="url" maxlength="500" value="<%= b.url %>"></label><label><%= tr('Width (40-600 px)') %><input name="width" type="number" min="40" max="600" value="<%= b.width %>"></label><label><%= tr('Align') %><%- alignSel(b.align) %></label><% } %>
+              <% if (b.type === 'spacer') { %><label><%= tr('Height (8-80 px)') %><input name="height" type="number" min="8" max="80" value="<%= b.height %>"></label><% } %>
+              <% if (b.type === 'html') { %><label><%= tr('HTML (scripts, frames, event handlers and javascript: links are removed on save)') %><textarea name="html" rows="6" maxlength="20000" required><%= b.html %></textarea></label><% } %>
+              <% if (b.type === 'countdown') { %><label><%= tr('Countdown timer') %><select name="timer_id"><% (x.timers || []).forEach(t => { %><option value="<%= t.id %>" <%= Number(b.timer_id) === Number(t.id) ? 'selected' : '' %>><%= t.name %></option><% }) %></select></label><label><%= tr('Alt text') %><input name="alt" maxlength="200" value="<%= b.alt %>"></label><label><%= tr('Align') %><%- alignSel(b.align) %></label><% } %>
+              <% if (b.type === 'columns') { %><fieldset><legend><%= tr('Column 1') %></legend><label><%= tr('Title') %><input name="col_1_title" maxlength="120" value="<%= (b.cols[0] || {}).title || '' %>"></label><label><%= tr('Text') %><textarea name="col_1_text" rows="3" maxlength="1500"><%= (b.cols[0] || {}).text || '' %></textarea></label><label><%= tr('Button label (optional)') %><input name="col_1_button" maxlength="60" value="<%= (b.cols[0] || {}).button_label || '' %>"></label><label><%= tr('Button link') %><input name="col_1_url" maxlength="500" value="<%= (b.cols[0] || {}).button_url || '' %>"></label></fieldset><fieldset><legend><%= tr('Column 2') %></legend><label><%= tr('Title') %><input name="col_2_title" maxlength="120" value="<%= (b.cols[1] || {}).title || '' %>"></label><label><%= tr('Text') %><textarea name="col_2_text" rows="3" maxlength="1500"><%= (b.cols[1] || {}).text || '' %></textarea></label><label><%= tr('Button label (optional)') %><input name="col_2_button" maxlength="60" value="<%= (b.cols[1] || {}).button_label || '' %>"></label><label><%= tr('Button link') %><input name="col_2_url" maxlength="500" value="<%= (b.cols[1] || {}).button_url || '' %>"></label></fieldset><fieldset><legend><%= tr('Column 3') %></legend><label><%= tr('Title') %><input name="col_3_title" maxlength="120" value="<%= (b.cols[2] || {}).title || '' %>"></label><label><%= tr('Text') %><textarea name="col_3_text" rows="3" maxlength="1500"><%= (b.cols[2] || {}).text || '' %></textarea></label><label><%= tr('Button label (optional)') %><input name="col_3_button" maxlength="60" value="<%= (b.cols[2] || {}).button_label || '' %>"></label><label><%= tr('Button link') %><input name="col_3_url" maxlength="500" value="<%= (b.cols[2] || {}).button_url || '' %>"></label></fieldset><% } %>
+              <% if (b.type === 'social' || b.type === 'menu') { %><label><%= b.type === 'social' ? 'Icons: one per line as "network | https://address" (facebook, instagram, x, linkedin, youtube, tiktok, pinterest, google, nextdoor, yelp, website)' : 'Links: one per line as "label | https://address"' %><textarea name="items" rows="5" maxlength="2000" required><%= b.items.map(it => (it.network || it.label) + ' | ' + it.url).join(String.fromCharCode(10)) %></textarea></label><label><%= tr('Align') %><%- alignSel(b.align) %></label><% } %>
+              <% if (b.type === 'video') { %><label>Video address (https://)<input name="url" maxlength="500" required value="<%= b.url %>"></label><label>Picture address (https://; YouTube links fill it in)<input name="src" maxlength="500" value="<%= b.src %>"></label><label><%= tr('Alt text') %><input name="alt" maxlength="200" value="<%= b.alt %>"></label><label><%= tr('Width (40-600 px)') %><input name="width" type="number" min="40" max="600" value="<%= b.width %>"></label><label><%= tr('Align') %><%- alignSel(b.align) %></label><% } %>
+              <% if (b.type === 'product') { %><label><%= tr('Product name') %><input name="title" maxlength="120" required value="<%= b.title %>"></label><label><%= tr('Price (as you want it shown)') %><input name="price" maxlength="30" value="<%= b.price %>"></label><label><%= tr('Description') %><textarea name="description" rows="3" maxlength="300"><%= b.description %></textarea></label><label>Picture address (https://)<input name="src" maxlength="500" value="<%= b.src %>"></label><label><%= tr('Alt text') %><input name="alt" maxlength="200" value="<%= b.alt %>"></label><label><%= tr('Link') %><input name="url" maxlength="500" required value="<%= b.url %>"></label><label><%= tr('Button label') %><input name="button_label" maxlength="40" value="<%= b.button_label %>"></label><% } %>
+              <% if (b.type !== 'divider') { %><button class="btn" type="submit"><%= tr('Save block') %></button><% } %>
+            </form>
+            <div class="row">
+              <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><%- tgt %><input type="hidden" name="action" value="move-block"><input type="hidden" name="index" value="<%= i %>"><input type="hidden" name="dir" value="up"><button class="btn-ghost" type="submit" <%= i === 0 ? 'disabled' : '' %>><%= tr('Up') %></button></form>
+              <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><%- tgt %><input type="hidden" name="action" value="move-block"><input type="hidden" name="index" value="<%= i %>"><input type="hidden" name="dir" value="down"><button class="btn-ghost" type="submit" <%= i === ed.blocks.length - 1 ? 'disabled' : '' %>><%= tr('Down') %></button></form>
+              <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><%- tgt %><input type="hidden" name="action" value="remove-block"><input type="hidden" name="index" value="<%= i %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form>
+              <form method="post" action="/crm/email-system?action=save-block" style="display:inline" class="row"><%- hidden %><%- tgt %><input type="hidden" name="index" value="<%= i %>"><input name="name" maxlength="80" required placeholder="<%= tr('Name for the library') %>" aria-label="<%= tr('Name for the library') %>"><button class="btn-ghost" type="submit"><%= tr('Save to library') %></button></form>
+            </div>
+          <% } %>
+          </details>
+        </li>
+      <% }) %>
+      </ol>
+      <% if (ed.editable) { %>
+      <details class="panel" <%= ed.blocks.length ? '' : 'open' %>><summary><%= tr('Add a block') %></summary>
+        <form method="post" action="<%= base %>" class="stack"><%- hidden %><%- tgt %><input type="hidden" name="action" value="add-block">
+          <label><%= tr('Block') %><select name="block_type"><% x.blockTypes.forEach(t => { %><option value="<%= t %>"><%= x.blockLabels[t] %></option><% }) %></select></label>
+          <label><%= tr('Text (heading, text)') %><textarea name="text" rows="3" maxlength="5000" placeholder="Hi {{contact.first_name}}, ..."></textarea></label>
+          <label><%= tr('Button label') %><input name="label" maxlength="80"></label>
+          <label><%= tr('Link (button or image link; for a Checkout link block, the address of one of your payment links)') %><input name="url" maxlength="500" placeholder="https://"></label>
+          <label><%= tr('Image address') %><input name="src" maxlength="500" placeholder="https://"></label>
+          <label><%= tr('Image alt text') %><input name="alt" maxlength="200"></label>
+          <% if (x.timers && x.timers.length) { %><label><%= tr('Countdown timer (for the Countdown timer block)') %><select name="timer_id"><option value="">None</option><% x.timers.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label><% } %>
+          <label><%= tr('HTML (cleaned on save)') %><textarea name="html" rows="3" maxlength="20000"></textarea></label>
+          <label>Items (Menu or Social icons block): one per line as "label | https://address"; for social icons the label is the network (facebook, instagram, x, linkedin, youtube, tiktok, pinterest, google, nextdoor, yelp, website)<textarea name="items" rows="3" maxlength="2000"></textarea></label>
+          <label><%= tr('Product name (Product card or Checkout link block)') %><input name="title" maxlength="120"></label><label><%= tr('Price (as you want it shown)') %><input name="price" maxlength="30"></label><label><%= tr('Description') %><textarea name="description" rows="2" maxlength="300"></textarea></label>
+          <fieldset><legend><%= tr('Column 1 (Columns block; leave the third empty for two)') %></legend><label><%= tr('Title') %><input name="col_1_title" maxlength="120"></label><label><%= tr('Text') %><textarea name="col_1_text" rows="2" maxlength="1500"></textarea></label><label><%= tr('Button label') %><input name="col_1_button" maxlength="60"></label><label><%= tr('Button link') %><input name="col_1_url" maxlength="500" placeholder="https://"></label></fieldset><fieldset><legend><%= tr('Column 2 (Columns block; leave the third empty for two)') %></legend><label><%= tr('Title') %><input name="col_2_title" maxlength="120"></label><label><%= tr('Text') %><textarea name="col_2_text" rows="2" maxlength="1500"></textarea></label><label><%= tr('Button label') %><input name="col_2_button" maxlength="60"></label><label><%= tr('Button link') %><input name="col_2_url" maxlength="500" placeholder="https://"></label></fieldset><fieldset><legend><%= tr('Column 3 (Columns block; leave the third empty for two)') %></legend><label><%= tr('Title') %><input name="col_3_title" maxlength="120"></label><label><%= tr('Text') %><textarea name="col_3_text" rows="2" maxlength="1500"></textarea></label><label><%= tr('Button label') %><input name="col_3_button" maxlength="60"></label><label><%= tr('Button link') %><input name="col_3_url" maxlength="500" placeholder="https://"></label></fieldset>
+          <label><%= tr('Align') %><%- alignSel('left') %></label>
+          <button class="btn" type="submit"><%= tr('Add block') %></button>
+        </form>
+      </details>
+      <% if (x.savedBlocks && x.savedBlocks.length) { %><details class="panel" data-block-library><summary><%= tr('Add a saved block') %></summary>
+        <form method="post" action="/crm/email-system?action=use-block" class="stack"><%- hidden %><%- tgt %>
+          <label><%= tr('Saved block') %><select name="saved_id"><% x.savedBlocks.forEach(sb => { %><option value="<%= sb.id %>"><%= sb.name %> (<%= x.blockLabels[sb.type] || sb.type %>)</option><% }) %></select></label>
+          <button class="btn" type="submit"><%= tr('Add to the end') %></button>
+        </form></details><% } %>
+      <% if (x.merge) { %><p class="note"><%= tr('Merge fields you can use:') %> <span class="mono">{{contact.name}} {{contact.first_name}} {{contact.email}} {{contact.phone}} {{contact.company}}</span> <span class="mono">{{company.name}} {{company.domain}} {{company.phone}} {{company.address}}</span><% x.merge.contactFields.forEach(k => { %> <span class="mono">{{contact.<%= k %>}}</span><% }) %><% x.merge.customValues.forEach(k => { %> <span class="mono">{{custom.<%= k %>}}</span><% }) %><% x.merge.links.slice(0, 20).forEach(l => { %> <span class="mono" title="<%= l.name %>">{{link.<%= l.code %>}}</span><% }) %></p><% } %>
+      <% } else { %><p class="note"><%= tr('This content is read-only here') %><%= ed.target === 'campaign' ? ' (the audience is frozen, or your role cannot edit campaigns)' : '' %>.</p><% } %>
+    </div>
+    <div style="min-width:0">
+      <details open data-preview="desktop"><summary><%= tr('Desktop preview') %></summary>
+        <iframe sandbox="" referrerpolicy="no-referrer" title="<%= tr('Desktop preview') %>" srcdoc="<%= ed.html %>" style="display:block;width:100%;max-width:640px;height:560px;border:1px solid currentColor;border-radius:6px"></iframe>
+      </details>
+      <details data-preview="phone"><summary><%= tr('Phone preview') %></summary>
+        <iframe sandbox="" referrerpolicy="no-referrer" title="<%= tr('Phone preview') %>" srcdoc="<%= ed.html %>" style="display:block;width:360px;max-width:100%;height:640px;border:1px solid currentColor;border-radius:12px"></iframe>
+      </details>
+      <% if (ed.links && ed.links.length) { %><p class="note"><%= ed.links.length %> <%= tr('link') %><%= ed.links.length === 1 ? '' : 's' %> <%= tr('in this email. When drafts are prepared, each link goes through a tracking address that only ever forwards to these addresses.') %></p><% } %>
+    </div>
+  </div>
+</section>
+<% } %>
+<datalist id="email-template-categories"><% x.categories.forEach(c => { %><option value="<%= c %>"><% }) %></datalist>
+
+<% if (x.tab === 'stats' || x.tab === 'rss') { %>
+<%- include('crm-campaigns-lane12.ejs', { part: x.tab, x, base, pid, hidden }) %>
+<% } else if (x.tab === 'templates') { %>
+  <% if (x.canManage) { %>
+  <details class="panel" <%= x.adding || !x.templates.length ? 'open' : '' %>><summary>New email template</summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-email-template">
+      <label>Name<input name="name" required maxlength="120"></label>
+      <label>Category<input name="category" maxlength="40" list="email-template-categories"></label>
+      <label>Subject<input name="subject" maxlength="200"></label>
+      <button class="btn" type="submit">Create template</button>
+    </form>
+  </details>
+  <% } %>
+  <form method="get" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="templates">
+    <label>Category<select name="category"><option value="">All</option><% x.categories.forEach(c => { %><option value="<%= c %>" <%= x.category === c ? 'selected' : '' %>><%= c %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit">Filter</button></form>
+  <% if (x.template) { const t = x.template; %>
+  <section class="panel" data-template="<%= t.id %>"><h3><%= t.name %></h3>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-email-template"><input type="hidden" name="template_id" value="<%= t.id %>">
+      <label>Name<input name="name" required maxlength="120" value="<%= t.name %>"></label>
+      <label>Category<input name="category" maxlength="40" list="email-template-categories" value="<%= t.category %>"></label>
+      <label>Subject<input name="subject" maxlength="200" value="<%= t.subject %>"></label>
+      <button class="btn" type="submit">Save details</button></form>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="use-email-template"><input type="hidden" name="template_id" value="<%= t.id %>">
+      <label>New campaign name<input name="name" maxlength="120" value="<%= t.name %>"></label>
+      <label>Audience<select name="list_id"><option value="">All active contacts</option><% x.lists.forEach(l => { %><option value="<%= l.id %>"><%= l.name %></option><% }) %></select></label>
+      <button class="btn" type="submit">Start a campaign from this template</button></form>
+    <% } %>
+  </section>
+  <% editorUI(t.editor) %>
+  <% } %>
+  <% if (!x.templates.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'No email templates yet', hint: 'Save a campaign as a template, or create one here, then start new campaigns from it.', primary: x.canManage ? { label: '+ New template', href: base + '?project=' + pid + '&tab=templates&add=1' } : null, secondary: { label: 'Campaigns', href: base + '?project=' + pid } } }) %>
+  <% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data">
+    <thead><tr><th>Template</th><th>Category</th><th>Subject</th><th class="num">Blocks</th><th>Updated</th><% if (x.canManage) { %><th></th><% } %></tr></thead>
+    <tbody><% x.templates.forEach(t => { %><tr><td><a href="<%= base %>?project=<%= pid %>&tab=templates&template=<%= t.id %>"><%= t.name %></a></td><td><%= t.category || '' %></td><td><%= t.subject %></td><td class="num mono"><%= t.block_count %></td><td class="mono"><%= fmt(t.updated_at, 'date') %></td>
+      <% if (x.canManage) { %><td>
+        <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="duplicate-email-template"><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit">Duplicate</button></form>
+        <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="delete-email-template"><input type="hidden" name="template_id" value="<%= t.id %>"><input type="hidden" name="confirm" value="1"><button class="btn-ghost" type="submit">Delete</button></form>
+      </td><% } %></tr><% }) %></tbody>
+  </table></div></section>
+  <% } %>
+<% } else { %>
+<% if (x.canManage) { %>
+<details class="panel" <%= x.adding || !x.campaigns.length ? 'open' : '' %>><summary>New campaign</summary>
+  <form method="post" action="<%= base %>" class="stack">
+    <%- hidden %><input type="hidden" name="action" value="save-campaign">
+    <label>Name<input name="name" required maxlength="120"></label>
+    <label>Channel<select name="channel"><option value="email">Email (block builder)</option><option value="sms">SMS</option><option value="mail">Direct mail (letter)</option></select></label>
+    <label>Audience (smart list)<select name="list_id"><option value="">All active contacts</option><% x.lists.forEach(l => { %><option value="<%= l.id %>"><%= l.name %></option><% }) %></select></label>
+    <label>Subject (email)<input name="subject" maxlength="200"></label>
+    <% if (x.templates.length) { %><label>Start from a template (email)<select name="template_id"><option value="">Blank</option><% x.templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %><%= t.category ? ' · ' + t.category : '' %></option><% }) %></select></label><% } %>
+    <label>Message (SMS text, or the letter for direct mail; email content is built from blocks next)<textarea name="body" rows="3" maxlength="10000" placeholder="Hi {{contact.first_name}}, ..."></textarea></label>
+    <button class="btn" type="submit">Save and edit</button>
+  </form>
+</details>
+<% } %>
+<% if (x.mail) { const m = x.mail; const k = m.campaign; %>
+<section class="panel" data-campaign="<%= k.id %>" data-mail-campaign><h3><%= k.name %> <span class="chip chip-muted"><%= k.status %></span> <span class="chip">Direct mail</span></h3>
+  <p class="note">Direct mail is export-based: freeze the audience, export the pack (one row per letter, addresses and merge-filled letter text), hand it to your printer, then mark the pieces mailed. Nothing is sent from here.</p>
+  <% if (x.canManage && k.status === 'draft') { %>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-campaign"><input type="hidden" name="campaign_id" value="<%= k.id %>"><input type="hidden" name="channel" value="mail">
+    <label>Name<input name="name" required maxlength="120" value="<%= k.name %>"></label>
+    <label>Audience<select name="list_id"><option value="">All active contacts</option><% x.lists.forEach(l => { %><option value="<%= l.id %>" <%= String(k.list_id) === String(l.id) ? 'selected' : '' %>><%= l.name %></option><% }) %></select></label>
+    <label>Letter<textarea name="body" rows="6" maxlength="10000" required><%= k.body %></textarea></label>
+    <button class="btn" type="submit">Save letter</button></form>
+  <% } %>
+  <p><strong><%= m.eligible %></strong> reachable by mail, <strong><%= m.excluded %></strong> excluded (no complete postal address).</p>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Contact</th><th>Address</th><th>Result</th></tr></thead><tbody>
+    <% m.rows.slice(0, 100).forEach(r => { %><tr><td><%= r.name %></td><td class="mono"><%= r.address %></td><td><%= r.eligibility %><%= r.reason ? ': ' + r.reason : '' %></td></tr><% }) %>
+  </tbody></table></div>
+  <% if (x.canManage && k.status === 'draft') { %>
+  <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="freeze-mail"><input type="hidden" name="campaign_id" value="<%= k.id %>">
+    <label><input type="checkbox" name="confirm" value="1" required> Freeze this audience (<%= m.eligible %> letters)</label>
+    <button class="btn" type="submit">Freeze audience</button></form>
+  <% } %>
+  <% if (k.status === 'snapshotted') { %>
+  <p><strong><%= m.counts.queued %></strong> queued · <strong><%= m.counts.exported %></strong> exported · <strong><%= m.counts.mailed %></strong> mailed</p>
+  <% if (x.canManage && m.counts.queued > 0) { %>
+  <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="export-mail"><input type="hidden" name="campaign_id" value="<%= k.id %>">
+    <label><input type="checkbox" name="confirm" value="1" required> Export the mailing pack (<%= m.counts.queued %> pieces)</label>
+    <button class="btn" type="submit">Export pack</button></form>
+  <% } %>
+  <% if (m.counts.exported + m.counts.mailed > 0) { %>
+  <p><a class="btn-ghost" href="/crm/campaigns/mail-pack.csv?project=<%= pid %>&amp;campaign=<%= k.id %>">Download mailing pack (CSV)</a></p>
+  <% } %>
+  <% if (x.canManage && m.counts.exported > 0) { %>
+  <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="mark-mailed"><input type="hidden" name="campaign_id" value="<%= k.id %>">
+    <button class="btn" type="submit">Mark exported pieces as mailed</button></form>
+  <% } %>
+  <% if (m.pieces.length) { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Contact</th><th>Status</th><th>Exported</th><th>Mailed</th></tr></thead><tbody>
+    <% m.pieces.slice(0, 100).forEach(pc => { %><tr><td><%= pc.contact_name %></td><td><%= pc.status %></td><td class="mono"><%= pc.exported_at ? fmt(pc.exported_at, 'date') : '' %></td><td class="mono"><%= pc.mailed_at ? fmt(pc.mailed_at, 'date') : '' %></td></tr><% }) %>
+  </tbody></table></div>
+  <% } %>
+  <% } %>
+</section>
+<% } %>
+<% if (x.preview) { const p = x.preview; const k = p.campaign; %>
+<section class="panel" data-campaign="<%= k.id %>"><h3><%= k.name %> <span class="chip chip-muted"><%= k.status %></span></h3>
+  <% if (x.canManage && k.status === 'draft' && k.channel === 'email') { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-campaign"><input type="hidden" name="campaign_id" value="<%= k.id %>"><input type="hidden" name="channel" value="email">
+    <label>Name<input name="name" required maxlength="120" value="<%= k.name %>"></label>
+    <label>Subject<input name="subject" required maxlength="200" value="<%= k.subject %>"></label>
+    <label>Audience<select name="list_id"><option value="">All active contacts</option><% x.lists.forEach(l => { %><option value="<%= l.id %>" <%= String(k.list_id) === String(l.id) ? 'selected' : '' %>><%= l.name %></option><% }) %></select></label>
+    <button class="btn" type="submit">Save details</button></form>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-email-template"><input type="hidden" name="from_campaign_id" value="<%= k.id %>"><input type="hidden" name="subject" value="<%= k.subject %>">
+    <label>Save as template<input name="name" required maxlength="120" value="<%= k.name %>"></label>
+    <label>Category<input name="category" maxlength="40" list="email-template-categories"></label>
+    <button class="btn-ghost" type="submit">Save as template</button></form>
+  <% } %>
+  <% if (x.stats) { const st = x.stats; %>
+  <section class="kpis" data-campaign-stats>
+    <div class="kpi"><span class="label">Messages</span><span class="value mono"><%= st.messages %></span></div>
+    <div class="kpi"><span class="label">Sent</span><span class="value mono"><%= st.sent %></span></div>
+    <div class="kpi"><span class="label">Opened</span><span class="value mono"><%= st.opened %></span></div>
+    <div class="kpi"><span class="label">Clicks</span><span class="value mono"><%= st.clicks %></span></div>
+    <div class="kpi"><span class="label">Clicked</span><span class="value mono"><%= st.clickers %></span></div>
+  </section>
+  <p class="note">Counts come from the messages this campaign prepared. Sending is off, so nothing has been sent; opens and clicks count only what really happened to these drafts.</p>
+  <% } %>
+  <p><strong><%= p.eligible %></strong> eligible, <strong><%= p.excluded %></strong> excluded.</p>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Contact</th><th>Address</th><th>Result</th><% if (x.editor) { %><th></th><% } %></tr></thead><tbody>
+    <% p.rows.slice(0, 100).forEach(r => { %><tr><td><%= r.name %></td><td class="mono"><%= r.destination %></td><td><%= r.eligibility %><%= r.reason ? ': ' + r.reason : '' %></td><% if (x.editor) { %><td><a href="<%= base %>?project=<%= pid %>&edit=<%= k.id %>&as=<%= r.contact_id %>">preview as</a></td><% } %></tr><% }) %>
+  </tbody></table></div>
+  <%- include('crm-campaigns-lane12.ejs', { part: 'draft', x, k, base, pid, hidden }) %>
+  <% if (x.canManage && k.status === 'draft') { %>
+  <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="snapshot"><input type="hidden" name="campaign_id" value="<%= k.id %>"><input type="hidden" name="confirm" value="1"><button class="btn" type="submit">Freeze audience and prepare drafts</button></form>
+  <% } %>
+  <% if (x.canManage && k.status === 'snapshotted' && k.channel === 'email') { %>
+    <% if (x.email && x.email.on) { %>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="send-campaign"><input type="hidden" name="campaign_id" value="<%= k.id %>">
+      <label><input type="checkbox" name="confirm" value="1" required> Send these emails now (consent, quiet hours and the daily limit of <%= x.email.settings.email_daily_cap %> apply; each carries an unsubscribe link)</label>
+      <button class="btn" type="submit">Send campaign</button></form>
+    <% } else { %><p class="note">Not sent: <%= x.email ? x.email.reason : 'Outbound email is off (Settings)' %>. <a href="/crm/email-settings?project=<%= pid %>">Email settings</a></p><% } %>
+  <% } %>
+  <%- include('crm-campaigns-lane12.ejs', { part: 'run', x, k, base, pid, hidden }) %>
+</section>
+<% if (x.editor) { editorUI(x.editor); } %>
+<% } %>
+<% const focusK = (x.preview && x.preview.campaign) || (x.mail && x.mail.campaign); %>
+<% if (focusK) { %>
+<section class="panel" data-social-schedule><h3>Schedule as a social post</h3>
+  <p class="note">Creates a draft in Social planner for the time you pick. It is not posted — it publishes only after approval inside Social planner.</p>
+  <% if (x.canManage) { %>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="schedule-social"><input type="hidden" name="campaign_id" value="<%= focusK.id %>">
+    <fieldset><legend>Channels</legend>
+      <% (x.socialChannels || []).forEach(ch => { %><label class="inline"><input type="checkbox" name="channels" value="<%= ch %>"> <%= ch %></label><% }) %>
+    </fieldset>
+    <label>When<input type="datetime-local" name="scheduled_at"></label>
+    <label>Post text (blank uses the campaign text)<textarea name="text" rows="3" maxlength="5000"></textarea></label>
+    <button class="btn" type="submit">Create social draft</button></form>
+  <% } %>
+  <% if ((x.socialDrafts || []).length) { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Channel</th><th>Status</th><th>Approval</th><th>Planned for</th></tr></thead><tbody>
+    <% x.socialDrafts.forEach(d => { %><tr><td><%= d.channel %></td><td><%= d.status %></td><td><%= d.approval_status || '' %></td><td class="mono"><%= d.planned_at ? fmt(d.planned_at, 'date') : '' %></td></tr><% }) %>
+  </tbody></table></div>
+  <p><a href="/social/planner?project=<%= pid %>">Open Social planner</a> to approve and publish.</p>
+  <% } %>
+</section>
+<% } %>
+<% if (!x.campaigns.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No campaigns yet', hint: 'Build one from a smart list. Drafts land in each contact\'s conversation; nothing is sent while sending is off.', primary: x.canManage ? { label: '+ New campaign', href: base + '?project=' + pid + '&add=1' } : null, secondary: { label: 'Open smart lists', href: '/crm/contacts?project=' + pid } } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th>Campaign</th><th>Channel</th><th>Status</th><th class="num">Eligible</th><th class="num">Excluded</th><th>Created</th></tr></thead>
+  <tbody><% x.campaigns.forEach(k => { %><tr><td><a href="<%= base %>?project=<%= pid %>&<%= k.status === 'draft' && k.channel === 'email' ? 'edit' : 'preview' %>=<%= k.id %>"><%= k.name %></a></td><td><%= k.channel.toUpperCase() %></td><td><%= k.status %></td><td class="num mono"><%= k.eligible %></td><td class="num mono"><%= k.excluded %></td><td class="mono"><%= fmt(k.created_at, 'date') %></td></tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

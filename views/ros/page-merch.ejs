@@ -1,0 +1,87 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Shelf') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/merch.css') %>">
+<%
+ const base='/ros/merch?project='+projectId;
+ const money=c=>'$'+(Number(c)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const pct=v=>v==null?'n/a':v+'%';
+ const ratio=v=>v==null?'n/a':v.toFixed(2);
+%>
+<div class="rs-board merch">
+  <% if(error){ %><p class="rs-warn" role="alert"><%=error%></p><% } %>
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Shelf — Merchandising & Inventory') %></span>
+    <h1><%= tr('Shelf') %></h1>
+    <p><%= tr('Goods you sell and goods your crews use, on one engine. Stock Room quantities never mix into Shelf numbers.') %></p>
+    <nav class="rs-totals" aria-label="<%= tr('Merch overview') %>">
+      <a href="/ros/merch/items?project=<%=projectId%>"><strong><%=view.totals.merch.units%></strong><%= tr('Merch units on hand') %></a>
+      <a href="/ros/merch/items?project=<%=projectId%>&type=stock_room"><strong><%=view.totals.stock_room.units%></strong><%= tr('Stock Room units') %></a>
+      <a href="#locations"><strong><%=money(view.totals.merch.valueCostCents)%></strong><%= tr('Merch stock at cost') %></a>
+      <a href="#locations"><strong><%=ratio(view.totals.merch.gmroi)%></strong><%= tr('Merch GMROI (trailing year)') %></a>
+    </nav>
+  </header>
+  <nav class="rs-links" aria-label="<%= tr('Shelf navigation') %>">
+    <a href="/ros/merch/items?project=<%=projectId%>"><%= tr('Items') %></a>
+    <a href="/ros/shelf/scan?project=<%=projectId%>"><%= tr('Scan') %></a>
+    <a href="/ros/merch/receive?project=<%=projectId%>"><%= tr('Receiving') %></a>
+    <a href="/ros/shelf/orders?project=<%=projectId%>"><%= tr('Orders') %></a>
+    <a href="/ros/shelf/checkout?project=<%=projectId%>"><%= tr('Checkout') %></a>
+    <a href="/ros/shelf/counts?project=<%=projectId%>"><%= tr('Counts') %></a>
+    <a href="/ros/shelf/labels?project=<%=projectId%>"><%= tr('Labels') %></a>
+    <a href="/ros/shelf/reports?project=<%=projectId%>"><%= tr('Reports') %></a>
+    <a href="#setup"><%= tr('Locations, departments') %> &amp; <%= tr('vendors') %></a>
+  </nav>
+
+  <section class="ros-card" id="locations">
+    <h2><%= tr('Locations') %> &amp; <%= tr('departments') %></h2>
+    <% if(!view.locations.length){ %><p><%= tr('No locations yet. Add the first one below.') %></p><% } %>
+    <% for(const loc of view.locations){ %>
+      <h3><%=loc.name%></h3>
+      <% for(const type of ['merch','stock_room']){ const sec=loc.sections[type]; %>
+        <h4><%=type==='merch'?'Merch (for sale)':'Stock Room (for jobs)'%></h4>
+        <% if(!sec.departments.length){ %><p class="merch-dim"><%= tr('Nothing stocked here yet.') %></p><% } else { %>
+        <table class="merch-table">
+          <thead><tr><th><%= tr('Department') %></th><th><%= tr('Items') %></th><th><%= tr('Units') %></th><th><%= tr('Value at cost') %></th><th><%= tr('Value at retail') %></th><th><%= tr('Margin $ (yr)') %></th><th><%= tr('GMROI') %></th></tr></thead>
+          <tbody>
+          <% for(const d of sec.departments){ %>
+            <tr><td><%=d.name%></td><td><%=d.items%></td><td><%=d.units%></td><td><%=money(d.valueCostCents)%></td><td><%=money(d.valueRetailCents)%></td><td><%=money(d.marginCents)%></td><td><%=ratio(d.gmroi)%></td></tr>
+          <% } %>
+            <tr class="merch-total"><td><%= tr('Section total') %></td><td></td><td><%=sec.units%></td><td><%=money(sec.valueCostCents)%></td><td><%=money(sec.valueRetailCents)%></td><td><%=money(sec.marginCents)%></td><td><%=ratio(sec.gmroi)%></td></tr>
+          </tbody>
+        </table>
+        <% } %>
+      <% } %>
+    <% } %>
+  </section>
+
+  <section class="ros-card" id="setup">
+    <h2><%= tr('Setup') %></h2>
+    <form method="post" action="<%=base%>" class="rs-grid">
+      <input type="hidden" name="action" value="location">
+      <label><%= tr('New location') %> <input name="name" required maxlength="120" placeholder="<%= tr('Main Street') %>"></label>
+      <button type="submit"><%= tr('Add location') %></button>
+    </form>
+    <form method="post" action="<%=base%>" class="rs-grid">
+      <input type="hidden" name="action" value="department">
+      <label><%= tr('Department name') %> <input name="name" required maxlength="120" placeholder="<%= tr('Grocery') %>"></label>
+      <label><%= tr('At location') %>
+        <select name="location_id" required>
+          <% for(const loc of view.locations){ %><option value="<%=loc.id%>"><%=loc.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Default markup %') %> <input name="default_markup_pct" inputmode="decimal" placeholder="100"></label>
+      <label><%= tr('Margin floor %') %> <input name="margin_floor_pct" inputmode="decimal" placeholder="30"></label>
+      <button type="submit"><%= tr('Add department') %></button>
+    </form>
+    <form method="post" action="<%=base%>" class="rs-grid">
+      <input type="hidden" name="action" value="vendor">
+      <label><%= tr('New vendor') %> <input name="name" required maxlength="160" placeholder="<%= tr('Bluegrass Wholesale') %>"></label>
+      <label><%= tr('Email') %> <input name="email" type="email" maxlength="190"></label>
+      <label><%= tr('Phone') %> <input name="phone" maxlength="40"></label>
+      <label><%= tr('Lead time (days)') %> <input name="lead_days" inputmode="numeric"></label>
+      <button type="submit"><%= tr('Add vendor') %></button>
+    </form>
+    <% if(view.vendors.length){ %><p class="merch-dim"><%= tr('Vendors:') %> <%=view.vendors.map(v=>v.name).join(' · ')%></p><% } %>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

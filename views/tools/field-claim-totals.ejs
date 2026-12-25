@@ -1,0 +1,38 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const claim = x.claim; const hm = !!x.money_hidden; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<% if (!claim) { %>
+<%- include('../partials/state.ejs') %>
+<% if (x.jobs && x.jobs.length) { %><ul><% x.jobs.forEach((j) => { %><li><a href="/field/claim-totals?project=<%= pid %>&job=<%= j.id %>"><%= j.job_code %><%= j.customer_name ? ' · ' + j.customer_name : '' %></a></li><% }) %></ul><% } %>
+<% } else { %>
+<%- include('../partials/kpis.ejs') %>
+<p class="muted"><%= tr('This view adds the estimates you tick. It does not change an estimate. Stored uses the deductible each estimate already computed. None shows no deductible. Manual uses the amount you type, and never more than that estimate\'s actual cash value.') %></p>
+<form method="get" action="/field/claim-totals" class="panel inputs">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <input type="hidden" name="job" value="<%= x.job %>">
+  <input type="hidden" name="picked" value="1">
+  <fieldset><legend><%= tr('Estimates') %></legend>
+  <% claim.rows.forEach((r) => { %>
+    <label><input type="checkbox" name="pick" value="<%= r.id %>"<%= r.included ? ' checked' : '' %>> <%= r.name %> <span class="chip"><%= r.status %></span></label>
+    <% if (!hm) { %>
+      <input type="hidden" name="manual_id" value="<%= r.id %>">
+      <label><%= tr('Manual deductible for') %> <%= r.name %> ($)<input name="manual_amount" inputmode="decimal" value="<%= claim.deductible_mode === 'manual' ? (r.deductible_cents / 100).toFixed(2) : '' %>"></label>
+    <% } %>
+  <% }) %>
+  </fieldset>
+  <label><%= tr('Deductible') %><select name="deductible_mode">
+    <option value="stored"<%= claim.deductible_mode === 'stored' ? ' selected' : '' %>>Automatically apply</option>
+    <option value="none"<%= claim.deductible_mode === 'none' ? ' selected' : '' %>>No deductible</option>
+    <option value="manual"<%= claim.deductible_mode === 'manual' ? ' selected' : '' %>>Manually distribute</option>
+  </select></label>
+  <label><input type="checkbox" name="hide_components" value="1"<%= x.query && x.query.hide_components ? ' checked' : '' %>> <%= tr('Hide price components') %></label>
+  <label><input type="checkbox" name="hide_zero" value="1"<%= x.query && x.query.hide_zero ? ' checked' : '' %>> <%= tr('Hide components that are zero') %></label>
+  <label><input type="checkbox" name="include_tax_op" value="1"<%= x.query && x.query.include_tax_op ? ' checked' : '' %>> <%= tr('Include taxes and overhead and profit') %></label>
+  <label><input type="checkbox" name="hide_separate_taxes" value="1"<%= x.query && x.query.hide_separate_taxes ? ' checked' : '' %>> <%= tr('Hide separate taxes') %></label>
+  <label><input type="checkbox" name="hide_coverage" value="1"<%= x.query && x.query.hide_coverage ? ' checked' : '' %>> <%= tr('Hide coverage summary') %></label>
+  <button class="btn" type="submit"><%= tr('Update this view') %></button>
+</form>
+<%- include('../partials/tables.ejs') %>
+<p><a class="btn-ghost" href="/field/estimates?project=<%= pid %>&job=<%= x.job %>"><%= tr('Back to estimates') %></a></p>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

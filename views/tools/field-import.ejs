@@ -1,0 +1,131 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const r = x.report; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && x.perms && !x.perms.money_edit) { /* field-permissions-enforce: every tab writes money */ %>
+<div class="panel"><p class="muted"><%= tr('The Import Sheet needs the "money.edit" permission (it writes prices, costs, payables, receivables and company expenses). Ask the workspace owner to change your role on Team.') %></p></div>
+<% } else if (vm.state === 'ok') { %>
+<div class="panel">
+  <p><%= tr('In the Roofing Books sheet open a tab, choose File → Download → Comma-separated values, open the file, copy everything and paste it below. Import Customers first, then the Master List, Job Costing and Accounts Payable. Customers skips anyone already in the CRM (same email, phone number or name) and never changes an existing contact; its Customer ID, Addresses and job totals columns are ignored because they come from jobs. The Master List skips jobs already imported; Job Costing and Accounts Payable skip lines already imported, so pasting the whole tab again is safe. An Accounts Payable row whose Job ID is blank or matches no job becomes a company expense (see') %> <a href="/field/expenses?project=<%= pid %>"><%= tr('Company Expenses') %></a><%= tr('); the Job ID cell is kept as the payee. Accounts Receivable needs Job ID, Date, Status, Total Contract Price, First Payment, Deductible, Final Payment and Balance Due; every row must name a job (there is no company-income bucket), payments add up to what was received, and a Balance Due that disagrees with price minus payments imports with a note. Preview shows what will happen; nothing is saved until you press Apply.') %></p>
+  <form method="post" action="/field/import" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Tab') %><select name="tab">
+      <% [['customers','Customers'],['master','Master List'],['costing','Job Costing'],['ap','Accounts Payable'],['ar','Accounts Receivable']].forEach(([k, label]) => { %><option value="<%= k %>" <%= k === x.tab ? 'selected' : '' %>><%= label %></option><% }) %>
+    </select></label>
+    <label><%= tr('CSV') %><textarea name="csv" rows="10" required><%= x.csv %></textarea></label>
+    <% const m13 = x.r13; if (m13) { /* r13-field: JN #11 / GHL #23 column mapping, saved mappings, custom fields */ const tabMaps = m13.mappings.filter(mp => mp.tab === x.tab); %>
+    <% if (m13.mappings.length) { %><label><%= tr('Saved mapping') %><select name="mapping_id"><option value="">None (match columns by name)</option><% m13.mappings.forEach(mp => { %><option value="<%= mp.id %>" <%= String(mp.id) === String(m13.mapping_id) ? 'selected' : '' %>><%= mp.name %> (<%= mp.tab %>, <%= mp.columns %> column<%= mp.columns === 1 ? '' : 's' %>)</option><% }) %></select></label><% } %>
+    <% if (r && r.mapping_used && r.mapping_used.length) { const targets = m13.targets[r.tab] || []; %>
+    <details class="r13-mapping" open><summary><%= tr('Column mapping') %></summary>
+      <p class="note"><%= tr('Each column of the pasted header row and where it goes. Change one and press Preview again; columns left on "match by name" use the usual header names.') %><%= r.tab === 'master' ? ' Master List columns can also fill a job custom field.' : '' %></p>
+      <% r.mapping_used.forEach((u, i) => { if (!u.header) return; %>
+      <input type="hidden" name="map_h_<%= i %>" value="<%= u.header %>">
+      <label><%= u.header %><select name="map_t_<%= i %>">
+        <option value="auto">Match by name (now: <%= u.label %>)</option>
+        <option value="ignore">Ignore this column</option>
+        <% targets.forEach(t => { %><option value="<%= t.key %>" <%= u.target === t.key ? 'selected' : '' %>><%= t.label %></option><% }) %>
+        <% if (r.tab === 'master') m13.custom_fields.forEach(cf => { %><option value="cf:<%= cf.id %>" <%= u.target === 'cf:' + cf.id ? 'selected' : '' %>><%= cf.name %> (custom field)</option><% }) %>
+      </select></label>
+      <% }) %>
+      <label><%= tr('Save this mapping as') %><input name="mapping_name" maxlength="80" placeholder="<%= tr('Books export') %>"></label>
+      <button class="btn-ghost" type="submit" name="action" value="save-mapping"><%= tr('Save mapping') %></button>
+    </details>
+    <% } %>
+    <% } %>
+    <button class="btn-ghost" type="submit" name="action" value="preview"><%= tr('Preview') %></button>
+    <button class="btn" type="submit" name="action" value="apply"><%= tr('Apply') %></button>
+  </form>
+</div>
+<% if (r && r.applied) { /* r13-field: finish summary */ %>
+<div class="panel r13-import-done" role="status">
+  <h3><%= tr('Import finished') %></h3>
+  <p><strong><%= r.counts.create %></strong> <%= tr('created ·') %> <strong><%= r.counts.skip %></strong> <%= tr('skipped ·') %> <strong><%= r.counts.rejected %></strong> <%= tr('rejected') %><% if (r.custom_values) { %> · <strong><%= r.custom_values %></strong> <%= tr('custom field value') %><%= r.custom_values === 1 ? '' : 's' %> <%= tr('filled') %><% } %>.</p>
+  <% if (r.counts.rejected && x.r13 && x.r13.rejected_csv) { %><p><a class="btn-ghost" download="rejected-rows-<%= r.tab %>.csv" href="data:text/csv;charset=utf-8,<%= encodeURIComponent(x.r13.rejected_csv) %>"><%= tr('Download the rejected rows (CSV)') %></a> <small class="muted"><%= tr('Fix them in the sheet and paste just those rows again.') %></small></p><% } %>
+</div>
+<% } %>
+<% if (r) { %>
+<div class="panel">
+  <p><strong><%= r.counts.create %></strong> <%= tr('to create ·') %> <strong><%= r.counts.skip %></strong> <%= tr('already imported or already a customer ·') %> <strong><%= r.counts.rejected %></strong> <%= tr('rejected') %><% if (r.counts.company_expense !== undefined) { %> · <strong><%= r.counts.company_expense %></strong> <%= tr('company expense') %><%= r.counts.company_expense === 1 ? '' : 's' %> <%= tr('(no job)') %><% } %></p>
+  <% if (r.ignored.length) { %><p><%= tr('Columns ignored (formulas or not part of this tab):') %> <%= r.ignored.join(', ') %></p><% } %>
+  <table><thead><tr><th><%= tr('Sheet row') %></th><th><%= tr('Job ID / Customer') %></th><th><%= tr('Result') %></th><th><%= tr('Why') %></th></tr></thead><tbody>
+  <% r.rows.forEach(row => { %><tr><td class="mono"><%= row.row %></td><td class="mono"><%= row.job_code || row.name || '' %></td><td><%= row.disposition %></td><td><%= row.error || row.note || '' %></td></tr><% }) %>
+  </tbody></table>
+</div>
+<% } %>
+<% } %>
+<% if (vm.state === 'ok' && x.sync) { const sy = x.sync; const mp = sy.mapping || { tabs: {} }; const dr = sy.dry_run; const when = d => d ? new Date(d).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : 'never'; /* sheets (114): two-way Roofing Books sync */ %>
+<div class="panel" id="sheet-sync">
+  <h2><%= tr('Sheet sync') %></h2>
+  <p><%= tr('Keeps the Roofing Books Google Sheet and these jobs in step both ways. A change in the sheet shows here within about a minute; a change here reaches the sheet within seconds (new rows wait out Tally\'s write minutes,') %> <span class="mono"><%= mp.quiet %></span> <%= tr('past the hour). Rows are matched by Job ID, cells by column name; formula columns are never written; no sheet row is ever deleted (a job deleted here becomes Status Canceled, a deleted cost or payable line is marked VOID). When the sheet and RankHub both changed the same cell, RankHub keeps its value and the sheet\'s value goes into the Job Log.') %></p>
+  <p class="muted"><strong><%= tr('This panel supports Roofing Books only.') %></strong> <%= tr('Realty Books uses a separate 21-tab workbook and cannot be connected here; Realty Books sync is not available yet.') %></p>
+  <% if (sy.global_off) { %><p class="error" role="alert"><%= tr('Sheet sync is switched off on this server (SHEET_SYNC_DISABLED=1).') %></p><% } %>
+  <p><strong><%= sy.enabled ? 'On' : 'Off' %></strong><% if (sy.configured) { %> <%= tr('· sheet') %> <a href="<%= sy.url %>" rel="noopener" target="_blank" class="mono"><%= sy.spreadsheet_id %></a> <%= tr('· last read') %> <%= when(sy.last_pull_at) %> <%= tr('· last write') %> <%= when(sy.last_push_at) %> · <%= sy.pending %> <%= tr('waiting ·') %> <%= sy.held %> <%= tr('on hold') %><% } else { %> <%= tr('· not set up') %><% } %></p>
+  <% if (sy.last_error) { %><p class="error" role="alert"><%= tr('Last sync failed:') %> <%= sy.last_error %><% if (sy.next_try_at) { %> <%= tr('(next try') %> <%= when(sy.next_try_at) %>)<% } %></p><% } %>
+  <% if (sy.note) { %><p class="error" role="alert"><%= sy.note %></p><% } %>
+  <%# sheet-dropdowns (146): the sheet's own dropdowns, as the job forms now show them, and the app values they reject %>
+  <% if (sy.dropdowns && sy.dropdowns.length) { %>
+  <details id="sheet-dropdowns"><summary><%= tr('Dropdowns from the sheet (') %><%= sy.dropdowns.length %><%= tr(', read') %> <%= when(sy.lists_at) %>)</summary>
+    <p class="muted"><%= tr('The job forms show these lists, as the sheet does: a strict dropdown is a pick list, a warning-only dropdown suggests and still allows typing. They are re-read whenever the sheet changes.') %></p>
+    <table><thead><tr><th><%= tr('Tab') %></th><th><%= tr('Column') %></th><th><%= tr('Rule') %></th><th><%= tr('Values') %></th></tr></thead><tbody>
+    <% sy.dropdowns.forEach(l => { %><tr><td><%= l.tab_name %></td><td><%= l.label %></td><td><%= l.strict ? 'strict (must match)' : 'warning only' %></td><td><%= l.values.join(', ') %></td></tr><% }) %>
+    </tbody></table>
+  </details>
+  <% } else if (sy.configured) { %><p class="muted" id="sheet-dropdowns"><%= tr('No dropdowns read from the sheet yet (a dry run or the next sync reads them).') %></p><% } %>
+  <% if (sy.off_list && sy.off_list.length) { %>
+  <p class="error" role="alert" id="sheet-off-list"><%= tr('Values the sheet\'s strict dropdowns reject (fix the job in RankHub, or add the value to the sheet\'s dropdown):') %> <% sy.off_list.forEach((o, i) => { %><%= i ? '; ' : '' %><%= o.label %>: <%= o.count %> <%= tr('job') %><%= o.count === 1 ? '' : 's' %> <%= tr('with') %> <span class="mono"><%= o.values.join(', ') %></span><% }) %>.</p>
+  <% } %>
+  <% if (sy.holds && sy.holds.length) { %>
+  <table><thead><tr><th><%= tr('On hold') %></th><th><%= tr('Record') %></th><th><%= tr('Why') %></th></tr></thead><tbody>
+  <% sy.holds.forEach(h => { %><tr><td class="mono"><%= h.job_code || '' %></td><td><%= h.entity %> #<%= h.entity_id %></td><td><%= h.last_error %></td></tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <% if (sy.can_admin) { %>
+  <form method="post" action="/field/import#sheet-sync" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Sheet link') %><input name="sheet_url" placeholder="https://docs.google.com/spreadsheets/d/..." value="<%= sy.configured ? sy.url : '' %>"></label>
+    <% ['master','costing','ap','ar'].forEach(k => { const t = mp.tabs[k] || {}; %>
+    <label><%= sy.tab_names[k] %> <%= tr('tab') %><% if (mp.available && mp.available.length) { %><select name="title_<%= k %>"><option value="">(not synced)</option><% mp.available.forEach(a => { %><option <%= a === t.title ? 'selected' : '' %>><%= a %></option><% }) %></select><% } else { %><input name="title_<%= k %>" value="<%= t.title || '' %>"><% } %></label>
+    <label><%= tr('Direction') %><select name="mode_<%= k %>"><% sy.modes[k].forEach(md => { %><option value="<%= md %>" <%= md === t.mode ? 'selected' : '' %>><%= { off: 'Off', pull: 'Sheet → RankHub', push: 'RankHub → sheet', both: 'Both ways' }[md] %></option><% }) %></select></label>
+    <% }) %>
+    <label><%= tr('Quiet minutes (no new rows)') %><input name="quiet" value="<%= mp.quiet %>"></label>
+    <button class="btn-ghost" type="submit" name="action" value="sync-save"><%= tr('Save') %></button>
+  </form>
+  <% if (sy.configured) { %>
+  <form method="post" action="/field/import#sheet-sync" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <button class="btn-ghost" type="submit" name="action" value="sync-dry-run"><%= tr('Dry run') %></button>
+    <% if (!sy.enabled) { %>
+      <label><input type="checkbox" name="push_existing" value="1"> <%= tr('Also add jobs that exist only in RankHub to the sheet') %></label>
+      <button class="btn" type="submit" name="action" value="sync-enable" <%= sy.needs_dry_run ? 'disabled' : '' %>><%= tr('Enable') %></button>
+      <% if (sy.needs_dry_run) { %><span class="muted"><%= tr('Run the dry run first.') %></span><% } %>
+    <% } else { %>
+      <button class="btn-ghost" type="submit" name="action" value="sync-now"><%= tr('Sync now') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="sync-disable"><%= tr('Turn off') %></button>
+    <% } %>
+    <% if (sy.held) { %><button class="btn-ghost" type="submit" name="action" value="sync-retry"><%= tr('Retry held') %></button><% } %>
+  </form>
+  <% if (sy.dry_run_at) { %><p class="muted"><%= tr('Last dry run') %> <%= when(sy.dry_run_at) %>: <%= sy.dry_run_summary %></p><% } %>
+  <% } %>
+  <% } else if (sy.can_dry_run && sy.configured) { %>
+  <form method="post" action="/field/import#sheet-sync" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><button class="btn-ghost" type="submit" name="action" value="sync-dry-run"><%= tr('Dry run') %></button></form>
+  <p class="muted"><%= tr('Changing the sheet sync needs the workspace owner or a workspace admin with the') %> <span class="mono"><%= tr('money.edit') %></span> <%= tr('permission (the sync writes prices, costs, payables and receivables).') %></p>
+  <% } else { %><p class="muted"><%= tr('Only the workspace owner or a workspace admin with the') %> <span class="mono"><%= tr('money.edit') %></span> <%= tr('permission can set up or change the sheet sync.') %><% if (sy.money_hidden) { %> <%= tr('Sheet details are hidden for your role (money.view).') %><% } %></p><% } %>
+  <% if (dr) { %>
+  <h3><%= tr('Dry run') %></h3>
+  <p><%= tr('Headers found:') %> <% Object.entries(dr.headers).forEach(([t, h]) => { %><%= sy.tab_names[t] %> <%= tr('row') %> <%= h.header_row %> (<%= h.rows %> <%= tr('rows;') %> <%= h.mapped.join(', ') %>). <% }) %></p>
+  <p><strong><%= dr.pull.created.length %></strong> <%= tr('new jobs from the sheet ·') %> <strong><%= dr.pull.updated.length %></strong> <%= tr('jobs updated from the sheet ·') %> <strong><%= dr.pull.linked.length %></strong> <%= tr('existing jobs linked ·') %> <strong><%= dr.pull.conflicts.length %></strong> <%= tr('conflicts ·') %> <strong><%= dr.pull.rejected.length %></strong> <%= tr('rows rejected ·') %> <strong><%= dr.push.pending %></strong> <%= tr('RankHub changes to write ·') %> <strong><%= dr.app_only_count %></strong> <%= tr('jobs only in RankHub') %></p>
+  <% Object.entries(dr.pull.lines || {}).forEach(([t, c]) => { %><p><%= sy.tab_names[t] %>: <%= c.created %> <%= tr('new lines,') %> <%= c.updated %> <%= tr('changed,') %> <%= c.adopted %> <%= tr('matched to existing lines,') %> <%= c.gone %> <%= tr('gone from the sheet,') %> <%= c.no_job %> <%= tr('rows with no matching job,') %> <%= c.rejected %> <%= tr('rejected.') %></p><% }) %>
+  <% if (dr.pull.updated.length) { %><table><thead><tr><th><%= tr('Job ID') %></th><th><%= tr('Sheet row') %></th><th><%= tr('Changes (RankHub → sheet value)') %></th></tr></thead><tbody>
+  <% dr.pull.updated.slice(0, 200).forEach(u => { %><tr><td class="mono"><%= u.job_code %></td><td class="mono"><%= u.row %></td><td><%= u.fields.map(f => `${f.field}: ${f.from} → ${f.to}`).join('; ') %></td></tr><% }) %>
+  </tbody></table><% } %>
+  <% if (dr.pull.conflicts.length) { %><table><thead><tr><th><%= tr('Conflict') %></th><th><%= tr('Field') %></th><th><%= tr('Sheet') %></th><th><%= tr('RankHub (kept)') %></th></tr></thead><tbody>
+  <% dr.pull.conflicts.forEach(c => { %><tr><td class="mono"><%= c.job_code %></td><td><%= c.field %></td><td><%= c.sheet || (c.kind === 'collision' ? 'different customer' : '') %></td><td><%= c.app || '' %></td></tr><% }) %>
+  </tbody></table><% } %>
+  <% if (dr.pull.rejected.length) { %><table><thead><tr><th><%= tr('Tab') %></th><th><%= tr('Row') %></th><th><%= tr('Job ID') %></th><th><%= tr('Why') %></th></tr></thead><tbody>
+  <% dr.pull.rejected.slice(0, 200).forEach(r2 => { %><tr><td><%= sy.tab_names[r2.tab] %></td><td class="mono"><%= r2.row %></td><td class="mono"><%= r2.job_code %></td><td><%= r2.error %></td></tr><% }) %>
+  </tbody></table><% } %>
+  <% if (dr.app_only_count) { %><p><%= tr('Only in RankHub (added to the sheet only if you tick the box when enabling):') %> <span class="mono"><%= dr.app_only.slice(0, 50).join(', ') %><%= dr.app_only_count > 50 ? ' …' : '' %></span></p><% } %>
+  <% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

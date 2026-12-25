@@ -1,0 +1,54 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const st = x.settings || {}; const tg = st.targets || {}; const fl = x.filter || {}; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<form method="get" action="/pm/maintenance" class="inputs" data-form="filter">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Status') %> <select name="status"><option value="open">Open</option><option value="all" <%= fl.status === 'all' ? 'selected' : '' %>>All</option><% x.statuses.forEach(k => { %><option value="<%= k %>" <%= fl.status === k ? 'selected' : '' %>><%= x.status_labels[k] %></option><% }) %></select></label>
+  <label><%= tr('Priority') %> <select name="priority"><option value="">Any</option><% x.priorities.forEach(k => { %><option value="<%= k %>" <%= fl.priority === k ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+</form>
+<%- include('../partials/tables.ejs') %>
+<% if (p.properties_edit) { %>
+<h2 id="new-request"><%= tr('Add a request') %></h2>
+<p class="muted"><%= tr('Check open requests above for duplicates. Saving records the issue. Open the request to create a work order and coordinate a visit.') %></p>
+<% if (x.units.length) { %>
+<form method="post" action="/pm/maintenance" class="inputs" data-form="add-request">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="add-request">
+  <label><%= tr('Unit') %> <select name="unit_id" required><option value="">Choose a property and unit</option><% x.units.forEach(u => { %><option value="<%= u.id %>"><%= u.property_name %> · <%= u.label %></option><% }) %></select></label>
+  <label><%= tr('Reported by') %> <select name="contact_id"><option value="">Staff</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <label><%= tr('What is wrong') %> <textarea name="description" rows="2" required maxlength="4000"></textarea></label>
+  <label><%= tr('Category') %> <select name="category"><option value="">Not sorted</option><% x.trades.forEach(tr => { %><option value="<%= tr.key %>"><%= tr.label %></option><% }) %></select></label>
+  <label><%= tr('Priority') %> <select name="priority"><% x.priorities.forEach(k => { %><option value="<%= k %>" <%= k === 'routine' ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+  <label><%= tr('When to come') %> <input name="availability" maxlength="300"></label>
+  <label><input type="checkbox" name="entry_ok" value="1"> <%= tr('May enter when nobody is home') %></label>
+  <label><%= tr('Pets') %> <input name="pets" maxlength="120"></label>
+  <button class="btn" type="submit"><%= tr('Add request') %></button>
+</form>
+<% } else { %><p class="muted"><%= tr('Add a property on') %> <a href="/pm/properties?project=<%= pid %>"><%= tr('Properties') %></a> <%= tr('first.') %></p><% } %>
+<% } %>
+<h2><%= tr('Request form') %></h2>
+<% if (st.intake) { %>
+<p><%= tr('Tenants use') %> <a href="<%= x.intake_url %>"><%= x.intake_url %></a><%= tr('. Each unit page prints its own QR code that fills in the unit.') %><%= st.intake.active ? '' : ' The form is paused on CRM Forms, so no QR code is shown.' %></p>
+<% } else { %><p class="muted"><%= tr('No request form yet.') %></p><% } %>
+<% if (p.admin) { %>
+<% if (!st.intake) { %>
+<form method="post" action="/pm/maintenance" class="inputs" data-form="setup-intake">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="setup-intake">
+  <button class="btn" type="submit"><%= tr('Set up the request form') %></button>
+</form>
+<% } %>
+<h2><%= tr('Response targets') %></h2>
+<p class="muted"><%= tr('Hours from the report to the visit, per priority. Blank means no target and no alert; RankHub sets none for you.') %></p>
+<form method="post" action="/pm/maintenance" class="inputs" data-form="targets">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="targets">
+  <label><%= tr('Emergency (hours)') %> <input name="target_emergency" inputmode="numeric" maxlength="3" value="<%= tg.emergency ?? '' %>"></label>
+  <label><%= tr('Urgent (hours)') %> <input name="target_urgent" inputmode="numeric" maxlength="3" value="<%= tg.urgent ?? '' %>"></label>
+  <label><%= tr('Routine (hours)') %> <input name="target_routine" inputmode="numeric" maxlength="3" value="<%= tg.routine ?? '' %>"></label>
+  <button class="btn" type="submit"><%= tr('Save targets') %></button>
+</form>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

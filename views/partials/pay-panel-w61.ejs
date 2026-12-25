@@ -1,0 +1,15 @@
+<%# W6.1 D-A6-021: invoices, estimates, payments and saved cards of one contact or one deal, with a button to add an invoice. locals: pay (the paymentsFor result or null), pid, contactId, dealId (optional, for the deal page). Read only. %>
+<% if (pay) { const money = (c) => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const day = (v) => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : ''); const link = (d) => '/crm/payments?project=' + pid + '&tab=' + (d.kind === 'estimate' ? 'estimates' : d.kind === 'credit' ? 'credits' : 'invoices') + '&doc=' + d.id; %>
+<div class="w61-panel" data-pay-panel>
+  <p class="row"><strong><%= tr('Open balance') %> <%= money(pay.open_cents) %></strong> <%= tr('· paid') %> <%= money(pay.paid_cents) %>
+    <a class="btn-ghost" href="/crm/payments?project=<%= pid %>&tab=invoices&add=1&contact_id=<%= contactId %><%= typeof dealId !== 'undefined' && dealId ? '&opportunity_id=' + dealId : '' %>"><%= tr('+ New invoice') %></a>
+    <a class="btn-ghost" href="/crm/payments?project=<%= pid %>&tab=estimates&add=1&contact_id=<%= contactId %><%= typeof dealId !== 'undefined' && dealId ? '&opportunity_id=' + dealId : '' %>"><%= tr('+ New estimate') %></a></p>
+  <% [['Invoices', pay.invoices], ['Estimates', pay.estimates], ['Credits', pay.credits], ['Drafts', pay.drafts]].forEach(([label, rows]) => { if (rows && rows.length) { %>
+  <h4><%= label %></h4>
+  <ul class="inline-list"><% rows.forEach(d => { %><li><a href="<%= link(d) %>"><%= d.number || ('draft #' + d.id) %></a> <span class="chip chip-muted"><%= d.status %></span> <%= money(d.total_cents) %><% if (d.kind === 'invoice' && d.status !== 'draft') { %> <%= tr('· paid') %> <%= money(d.paid_cents) %><% } %><% if (d.due_date) { %> <%= tr('· due') %> <%= day(d.due_date) %><% } %><% if (d.title) { %> · <%= d.title %><% } %></li><% }) %></ul>
+  <% } }) %>
+  <% if (pay.payments && pay.payments.length) { %><h4><%= tr('Payments') %></h4><ul class="inline-list"><% pay.payments.forEach(p => { %><li><%= day(p.received_on) %> · <%= Number(p.amount_cents) < 0 ? '-' : '' %><%= money(Math.abs(Number(p.amount_cents))) %> <%= tr('by') %> <%= p.method %> <%= tr('on') %> <%= p.number %><%= p.reversal_of ? ' (reversal)' : '' %></li><% }) %></ul><% } %>
+  <% if (pay.cards && pay.cards.length) { %><h4><%= tr('Saved cards') %></h4><ul class="inline-list"><% pay.cards.forEach(c => { %><li><%= c.brand %> <%= tr('ending') %> <%= c.last4 %><% if (c.exp_month) { %> <%= tr('· expires') %> <%= c.exp_month %>/<%= c.exp_year %><% } %><%= Number(c.is_default) ? ' (default)' : '' %></li><% }) %></ul><% } %>
+  <% if (!pay.invoices.length && !pay.estimates.length && !pay.credits.length && !pay.drafts.length) { %><p class="note"><%= tr('No invoices or estimates yet.') %></p><% } %>
+</div>
+<% } else { %><p class="note"><%= tr('Your role cannot see money, so payments are hidden.') %></p><% } %>

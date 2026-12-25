@@ -1,0 +1,38 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = x.pid; const money = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
+<% if (query && query.saved) { %><p class="flash"><%= vm.flash || 'Saved.' %></p><% } %>
+<% if (vm.flash && vm.statusCode) { %><p class="flash error"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (!x.items || !x.items.length) { %><div class="panel"><p class="muted"><%= tr('Nothing in Undeposited Funds: every collected payment is in a bank account.') %></p></div>
+<% } else if (!x.perms.books_edit) { %><div class="panel"><p class="muted"><%= tr('Recording a deposit needs books.edit.') %></p></div>
+<% } else { %>
+<form method="post" action="/books/deposit?project=<%= pid %>" class="panel" data-deposit-form>
+  <input type="hidden" name="action" value="record-deposit"><input type="hidden" name="picked" value="1">
+  <div class="inputs">
+    <label><%= tr('Bank account') %> <select name="bank_account_id"><% x.banks.forEach(b => { %><option value="<%= b.id %>" <%= b.id === x.default_bank ? 'selected' : '' %>><%= b.number %> <%= b.name %></option><% }) %></select></label>
+    <label><%= tr('Deposit date') %> <input type="date" name="deposit_date" value="<%= x.today %>" required></label>
+    <label><%= tr('Memo') %> <input name="memo" maxlength="255" placeholder="<%= tr('Deposit slip #') %>"></label>
+    <% if (x.closing_date && x.perms.books_close) { %><label><%= tr('Closed-period reason') %> <input name="override_reason" maxlength="255"></label><% } %>
+  </div>
+  <table><thead><tr><th></th><th><%= tr('Date') %></th><th><%= tr('Customer') %></th><th><%= tr('Job') %></th><th><%= tr('Payment') %></th><th class="num"><%= tr('Amount') %></th></tr></thead><tbody>
+  <% x.items.forEach(i => { %><tr>
+    <td><input type="checkbox" name="items" value="<%= i.key %>" checked aria-label="Include <%= i.kind %> #<%= i.source_id %>"></td>
+    <td><%= i.date %></td><td><%= i.customer || '—' %></td><td><%= i.job_code || '—' %></td><td><%= i.memo || (i.kind + ' #' + i.source_id) %></td><td class="num mono"><%= money(i.amount_cents) %></td></tr><% }) %>
+  </tbody><tfoot><tr><th colspan="5"><%= tr('All undeposited (') %><%= x.items.length %>)</th><th class="num mono"><%= money(x.items.reduce((a, i) => a + i.amount_cents, 0)) %></th></tr></tfoot></table>
+  <p class="small"><%= tr('Posts one entry: Dr the bank, Cr 1050 Undeposited Funds for each ticked payment. A payment can be deposited once; undo a deposit from its entry page.') %></p>
+  <button class="btn" type="submit"><%= tr('Record deposit') %></button>
+</form>
+<form method="post" action="/books/deposit?project=<%= pid %>" class="panel inputs" data-deposit-history>
+  <input type="hidden" name="action" value="deposit-history">
+  <input type="hidden" name="bank_account_id" value="<%= x.default_bank %>">
+  <label><%= tr('Deposit everything up to') %> <input type="date" name="up_to" value="<%= x.today %>" required></label>
+  <% if (x.closing_date && x.perms.books_close) { %><label><%= tr('Closed-period reason') %> <input name="override_reason" maxlength="255"></label><% } %>
+  <button class="btn-ghost" type="submit"><%= tr('Deposit history') %></button>
+  <p class="small muted"><%= tr('One-time catch-up for back-filled payments: each one is deposited into the default bank on the day it was received, so the bank balance is right month by month.') %></p>
+</form>
+<% } %>
+<p class="small muted"><%= tr('Payments go straight to Checking:') %> <%= x.payments_to_bank ? 'on' : 'off' %> <%= tr('(Books › Settings).') %></p>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

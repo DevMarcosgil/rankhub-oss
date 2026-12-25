@@ -1,0 +1,62 @@
+<%# Compact 1-row Quick-Entry bar on the Estimate tab: code or description + area + action + qty/formula + unit + unit price. %>
+<% const { est, x, pid, canEdit, hm, hid } = E;
+   if (canEdit && !hm) {
+     const catRows = (x.picker && Array.isArray(x.picker.all_rows) ? x.picker.all_rows : (x.picker && Array.isArray(x.picker.rows) ? x.picker.rows : []));
+     const hasCatalog = catRows.length > 0;
+     const QUICK_ACTIONS = [
+       ['', 'Auto (catalog or R&R)'],
+       ['remove_replace', 'R&R — Remove and replace'],
+       ['replace', '+ — Replace'],
+       ['remove', '- — Remove'],
+       ['detach_reset', 'D&R — Detach and reset'],
+       ['install', 'I — Install'],
+       ['paint', 'P — Paint'],
+       ['clean', 'C — Clean'],
+       ['repair', 'R — Repair'],
+       ['other', 'O — Other'],
+     ]; %>
+<div class="est-quick-entry-wrap">
+  <form method="post" action="/field/estimate" class="inputs est-quick-entry" id="est-quick-entry">
+    <%- hid('quick-add') %>
+    <label><%= tr('Quick entry (code or item)') %>
+      <input name="q_item" list="est-quick-catalog" maxlength="300" required placeholder="<%= tr('RFG-HDZ or Drywall 1/2 in...') %>" aria-label="<%= tr('Quick entry code or description') %>">
+    </label>
+    <datalist id="est-quick-catalog">
+      <% catRows.slice(0, 250).forEach((r) => { %>
+        <% if (r.item_code) { %><option value="<%= r.item_code %>"><%= r.name %><%= r.unit_price_text ? ' · ' + r.unit_price_text : '' %></option><% } %>
+        <option value="<%= r.name %>"><%= r.item_code ? r.item_code + ' · ' : '' %><%= r.unit_price_text || '' %></option>
+      <% }) %>
+    </datalist>
+    <label><%= tr('Area') %>
+      <select name="q_area_id" aria-label="<%= tr('Quick entry area') %>">
+        <option value=""><%= tr('No area') %></option>
+        <% (x.areas || []).forEach((a) => { %><option value="<%= a.id %>"><%= a.name %> (<%= a.kind %>)</option><% }) %>
+      </select>
+    </label>
+    <label><%= tr('Action') %>
+      <select name="q_action" aria-label="<%= tr('Quick entry action') %>">
+        <% QUICK_ACTIONS.forEach(([val, label]) => { %><option value="<%= val %>"><%= tr(label) %></option><% }) %>
+      </select>
+    </label>
+    <label><%= tr('Qty or formula') %>
+      <input name="q_qty_expr" maxlength="160" placeholder="<%= tr('28.5, WC, W+C, EAVE+RAKE') %>" aria-label="<%= tr('Quantity or dimension formula') %>">
+    </label>
+    <label><%= tr('Unit') %>
+      <select name="q_unit" aria-label="<%= tr('Quick entry unit') %>">
+        <option value=""><%= tr('Auto / EA') %></option>
+        <% ((x.vocabulary && x.vocabulary.units) || ['SF', 'LF', 'EA', 'SQ', 'DA', 'HR', 'LS']).forEach((u) => { %><option value="<%= u %>"><%= u %></option><% }) %>
+      </select>
+    </label>
+    <label><%= tr('Unit price ($)') %>
+      <input name="q_unit_price" inputmode="decimal" placeholder="<%= tr('Catalog or blank') %>" aria-label="<%= tr('Quick entry unit price') %>">
+    </label>
+    <button class="btn" type="submit"><%= tr('Quick add') %></button>
+  </form>
+  <% if (!hasCatalog) { %>
+  <form method="post" action="/field/estimate" class="est-inline">
+    <%- hid('load-starter-pricebook') %>
+    <button class="btn-ghost" type="submit"><%= tr('Load starter trades & price book (20 trades · 76 items)') %></button>
+  </form>
+  <% } %>
+</div>
+<% } %>

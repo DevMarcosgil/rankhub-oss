@@ -1,0 +1,38 @@
+<% const sp = showPrices(typeof auth !== 'undefined' ? auth : null); /* Simple mode, non-owner: no dollar figure (src/simple/prices.js) */ %>
+<% const pkg = typeof packaging !== 'undefined' ? packaging : null; /* Harness packaging overlay (HARNESS_PACKAGING): absent = this page renders exactly as before */ const labelOf = (k, p) => pkg ? ((pkg.catalog.find((c) => c.id === k) || {}).label || p.label) : p.label; const curId = pkg && typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.plan : null; %>
+<div class="page-head"><div><p class="crumbs"><%= tr('Settings') %></p><h1><%= tr('Plan') %> &amp; <%= tr('usage') %></h1><p class="blurb"><%= tr('Caps for this workspace and the metered data ledger. Every external call is logged') %><%= sp ? ' with its real cost' : '' %>.</p></div></div>
+<section class="kpis">
+  <div class="kpi"><span class="label"><%= tr('Plan') %></span><span class="value"><%= curId ? labelOf(curId, plan) : plan.label %></span><% if (sp) { %><span class="sub"><%= plan.priceUsd ? '$' + plan.priceUsd + '/mo' : 'no charge' %></span><% } %></div>
+  <div class="kpi"><span class="label"><%= tr('Projects') %></span><span class="value mono"><%= counts.projects %></span><span class="sub"><%= tr('cap') %> <%= plan.projects === Infinity ? 'none' : plan.projects %></span></div>
+  <div class="kpi"><span class="label"><%= tr('Keywords') %></span><span class="value mono"><%= counts.keywords %></span><span class="sub"><%= tr('cap') %> <%= plan.keywords === Infinity ? 'none' : plan.keywords %></span></div>
+  <% if (sp) { %><div class="kpi"><span class="label"><%= tr('Data this month') %></span><span class="value mono">$<%= spent.toFixed(4) %></span><span class="sub"><%= tr('cap') %> <%= plan.dataUsdPerMonth === Infinity ? 'none' : '$' + plan.dataUsdPerMonth %></span></div><% } %>
+</section>
+<section class="table-block">
+  <div class="table-head"><h3><%= tr('Usage ledger (last 30 days)') %></h3></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th><%= tr('Endpoint') %></th><th class="num"><%= tr('Calls') %></th><th class="num"><%= tr('From cache') %></th><% if (sp) { %><th class="num"><%= tr('Cost') %></th><% } %></tr></thead>
+    <tbody>
+      <% if (!ledger.length) { %><tr><td colspan="<%= sp ? 4 : 3 %>" class="empty-row"><%= tr('No external calls yet.') %></td></tr><% } %>
+      <% ledger.forEach(r => { %><tr><td class="mono"><%= r.endpoint %></td><td class="num mono"><%= r.calls %></td><td class="num mono"><%= r.cached %></td><% if (sp) { %><td class="num mono">$<%= Number(r.cost).toFixed(4) %></td><% } %></tr><% }) %>
+    </tbody>
+  </table></div>
+</section>
+<section class="panel">
+  <h3><%= tr('Plans') %></h3>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th><%= tr('Plan') %></th><% if (sp) { %><th class="num"><%= tr('Price') %></th><% } %><th class="num"><%= tr('Projects') %></th><th class="num"><%= tr('Keywords') %></th><th class="num"><%= tr('Audit pages') %></th><% if (sp) { %><th class="num"><%= tr('Data / month') %></th><% } %><th><%= tr('White-label') %></th></tr></thead>
+    <tbody><% Object.entries(PLANS).filter(([k]) => k !== 'internal' && (pkg || k !== 'brain')).forEach(([k, p]) => { %><tr><td><%= labelOf(k, p) %></td><% if (sp) { %><td class="num mono">$<%= p.priceUsd %></td><% } %><td class="num mono"><%= p.projects %></td><td class="num mono"><%= p.keywords %></td><td class="num mono"><%= p.pages %></td><% if (sp) { %><td class="num mono">$<%= p.dataUsdPerMonth %></td><% } %><td><%= p.whiteLabel ? 'yes' : 'no' %></td></tr><% }) %></tbody>
+  </table></div>
+  <p class="note"><%= tr('Data and AI share this allowance. Pending calls reserve budget until their charge is confirmed.') %><% if (sp) { %> <a href="/billing"><%= tr('Manage billing and view pending usage') %></a>.<% } %></p>
+</section>
+<% if (pkg) { %>
+<section class="panel">
+  <h3><%= tr('Your harness') %></h3>
+  <% if (!pkg.entitlements.features.length) { %>
+  <p class="note"><%= tr('This plan carries the tools only — no harness layer. The Harness tier adds the Brief, the assurance work log and the Policy Engine; Harness + Brain adds the Brain.') %></p>
+  <% } else { %>
+  <p class="note"><%= tr('Harness features on this plan:') %> <strong><%= pkg.entitlements.features.join(', ') %></strong>.<% if (pkg.entitlements.worklogRetentionDays) { %> <%= tr('Your AI work log is kept for') %> <%= pkg.entitlements.worklogRetentionDays >= 365 ? Math.round(pkg.entitlements.worklogRetentionDays / 365) + ' years' : pkg.entitlements.worklogRetentionDays + ' days' %>.<% } %></p>
+  <% } %>
+  <p class="note"><%= tr('Tiers are cut by harness depth, never by usage — no credit meter, no per-seat charge. SOP packs and workspace templates are one-time purchases on top of any plan.') %><% if (typeof project !== 'undefined' && project) { %> <a href="/ros/settings/plan?project=<%= project.id %>"><%= tr('Plan') %> &amp; <%= tr('harness in ROS — including what your AI did') %></a>.<% } %></p>
+</section>
+<% } %>

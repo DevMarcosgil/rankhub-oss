@@ -1,0 +1,38 @@
+<%# r13-crm GHL #5: the Manual Actions queue (handler: src/tools/crm-email.js, store: src/crm/manual-actions.js).
+    Call, SMS and email to-dos a workflow assigned; the person does them by hand and marks Done or Skip. Nothing is
+    dialled, texted or emailed from this page. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/manual-actions'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<p class="note"><%= tr('A workflow\'s "Manual action" step adds a to-do here for the person it names. Do the call, text or email from your own phone or mailbox, then mark it Done or Skip. RankHub does not dial, text or send anything.') %></p>
+<% if (x.manager) { %>
+<form method="get" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="status" value="<%= x.status %>">
+  <label><%= tr('Whose') %><select name="who"><option value="mine" <%= x.who === 'mine' ? 'selected' : '' %>>Mine</option><option value="all" <%= x.who === 'all' ? 'selected' : '' %>>Everyone</option><option value="unassigned" <%= x.who === 'unassigned' ? 'selected' : '' %>>Unassigned</option><% x.members.forEach(m => { %><option value="<%= m.id %>" <%= String(x.who) === String(m.id) ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select></label>
+  <button class="btn-ghost" type="submit"><%= tr('Show') %></button></form>
+<% } %>
+<% if (!x.items.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: x.status === 'open' ? 'Nothing in the queue' : 'Nothing here yet', hint: 'Add a "Manual action" step to a workflow and pick who does it.', primary: null, secondary: { label: 'Workflows', href: '/crm/workflows?project=' + pid } } }) %>
+<% } else { %>
+<ul class="stack" style="list-style:none;padding:0" data-manual-queue>
+<% x.items.forEach(a => { %>
+  <li class="panel" data-manual-action="<%= a.id %>">
+    <p><span class="chip <%= a.overdue ? 'chip-bad' : 'chip-muted' %>"><%= a.kind.toUpperCase() %></span> <strong><a href="/crm/contacts?project=<%= pid %>&contact=<%= a.contact_id %>"><%= a.contact_name %></a></strong>
+      <span class="mono"><%= a.kind === 'email' ? (a.email || 'no email') : (a.phone || 'no phone') %></span></p>
+    <p class="small"><%= tr('Due') %> <span class="mono"><%= fmt(a.due_at, 'datetime') %></span><%= a.overdue ? ' (overdue)' : '' %><%= a.assignee_name ? ' · ' + a.assignee_name : ' · unassigned' %><%= a.workflow_name ? ' · from ' + a.workflow_name : '' %></p>
+    <% if (a.script) { %><blockquote style="white-space:pre-wrap;margin:6px 0"><%= a.script %></blockquote><% } %>
+    <% if (a.status === 'open' && (x.manager || Number(a.assignee_id) === Number(x.me))) { %>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action_id" value="<%= a.id %>"><input type="hidden" name="who" value="<%= x.who %>">
+      <label><%= tr('Note') %><input name="note" maxlength="500" placeholder="<%= tr('Left a voicemail') %>"></label>
+      <button class="btn" type="submit" name="action" value="done"><%= tr('Done') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="skip"><%= tr('Skip') %></button>
+    </form>
+    <% } else if (a.status !== 'open') { %><p class="small muted"><%= a.status %> <%= fmt(a.done_at, 'datetime') %><%= a.outcome_note ? ': ' + a.outcome_note : '' %></p><% } %>
+  </li>
+<% }) %>
+</ul>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

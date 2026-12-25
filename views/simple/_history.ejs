@@ -1,0 +1,22 @@
+<%# Did it work: 12 weekly Local Rank Score points, Done marks, this week's movers (spec 2026-10-04-simple-mode §5). %>
+<section class="simple-section" id="history">
+  <h2><%= tr('Did it work') %></h2>
+  <% const pts = vm.history.weeks; const has = pts.some(p => p.score != null); %>
+  <% if (!has) { %><p class="muted"><%= tr('The trend starts after the first weekly check.') %></p><% } else { %>
+  <% const W = 720, H = 160, pad = 24; const xs = pts.map((p, i) => pad + i * ((W - 2 * pad) / Math.max(1, pts.length - 1))); const y = (s) => H - pad - (s / 100) * (H - 2 * pad);
+     const path = pts.map((p, i) => p.score == null ? null : `${xs[i]},${y(p.score)}`).filter(Boolean); %>
+  <svg viewBox="0 0 <%= W %> <%= H %>" class="trend-chart" role="img" aria-label="<%= tr('Local Rank Score, last 12 weeks') %>" data-weeks="<%= pts.length %>">
+    <line x1="<%= pad %>" x2="<%= W - pad %>" y1="<%= y(100) %>" y2="<%= y(100) %>" class="grid"></line><line x1="<%= pad %>" x2="<%= W - pad %>" y1="<%= y(0) %>" y2="<%= y(0) %>" class="grid"></line>
+    <text x="0" y="<%= y(100) + 4 %>" class="axis">100</text><text x="8" y="<%= y(0) + 4 %>" class="axis">0</text>
+    <polyline fill="none" stroke="currentColor" stroke-width="2" points="<%= path.join(' ') %>"></polyline>
+    <% pts.forEach((p, i) => { if (p.score == null) return; %><circle cx="<%= xs[i] %>" cy="<%= y(p.score) %>" r="3"><title><%= p.week_start %>: <%= p.score %></title></circle><% }) %>
+    <% vm.history.doneMarks.forEach(m => { let i = pts.findIndex(p => p.week_start >= m.week_start); if (i < 0) i = pts.length - 1; %><rect x="<%= xs[i] - 4 %>" y="<%= H - pad + 6 %>" width="8" height="8" class="mark"><title>Done: <%= m.title %></title></rect><% }) %>
+  </svg>
+  <% } %>
+  <% if (vm.history.doneMarks.length) { %><p class="muted small"><%= tr('Squares mark what you finished:') %> <%= vm.history.doneMarks.map(m => m.title).join(' · ') %></p><% } %>
+  <div class="movers">
+    <div><h3><%= tr('Moved up') %></h3><% if (!vm.history.movers.up.length) { %><p class="muted"><%= tr('Nothing this week.') %></p><% } else { %><ul><% vm.history.movers.up.forEach(m => { %><li><%= m.keyword %> <span class="mono">#<%= m.from %> → #<%= m.to %></span></li><% }) %></ul><% } %></div>
+    <div><h3><%= tr('Moved down') %></h3><% if (!vm.history.movers.down.length) { %><p class="muted"><%= tr('Nothing this week.') %></p><% } else { %><ul><% vm.history.movers.down.forEach(m => { %><li><%= m.keyword %> <span class="mono">#<%= m.from %> → #<%= m.to %></span></li><% }) %></ul><% } %></div>
+  </div>
+  <p class="muted small"><%= tr('The Monday email with this section needs the mailbox in Settings › Connections.') %></p>
+</section>

@@ -1,0 +1,82 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s); %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Log a Call') }) %>
+<div class="ros-page" data-ros-page="call-log">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'calls-messages', active: 'call-log', projectId }) %>
+  <header class="ros-page-head">
+    <div>
+      <h1><%= ct('Log a Call') %></h1>
+      <p class="ros-sub"><%= ct('Log phone calls fast and turn any call into a Needs Bid job with one tap.') %></p>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-secondary" href="/ros/calls<%= qs %>"><%= ct('All Calls') %></a>
+    </div>
+  </header>
+
+  <% if (vm.saved) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= ct('Call logged.') %></div>
+  <% } %>
+  <% if (vm.converted_job_id) { %>
+    <div class="ros-banner ros-banner-ok" role="status">
+      <%= ct('Call turned into a job.') %> <a href="/ros/jobs/<%= vm.converted_job_id %><%= qs %>"><%= ct('Open Job #') %><%= vm.converted_job_id %></a>
+    </div>
+  <% } %>
+  <% if (vm.error) { %>
+    <div class="ros-banner ros-banner-warn" role="alert"><%= tr(vm.error) %></div>
+  <% } %>
+
+  <section class="ros-card" aria-label="<%= ct('Log manual call') %>">
+    <h2><%= ct('New Call Note') %></h2>
+    <form class="ros-form-grid" method="post" action="/ros/calls/log<%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>">
+      <label class="ros-field">
+        <span><%= ct('Caller Name') %></span>
+        <input class="ros-input" type="text" name="caller_name" maxlength="120" placeholder="<%= ct('e.g., Linda Carter') %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Phone Number') %></span>
+        <input class="ros-input" type="tel" name="phone" maxlength="32" placeholder="<%= ct('e.g., 859-555-0144') %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Direction') %></span>
+        <select class="ros-input" name="direction">
+          <option value="inbound"><%= ct('Inbound') %></option>
+          <option value="outbound"><%= ct('Outbound') %></option>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Notes') %></span>
+        <input class="ros-input" type="text" name="notes" maxlength="400" placeholder="<%= ct('What did they call about?') %>">
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Save Call') %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="ros-section" aria-label="<%= ct('Recent calls') %>">
+    <h2><%= ct('Recent Calls') %> (<%= vm.recent_calls.length %>)</h2>
+    <% if (!vm.recent_calls.length) { %>
+      <div class="ros-card"><p class="ros-muted"><%= ct('No recent calls logged yet.') %></p></div>
+    <% } else { %>
+      <% vm.recent_calls.forEach((c) => { %>
+        <article class="ros-card">
+          <div class="ros-row-between">
+            <div>
+              <strong><%= c.caller_name %></strong>
+              <% if (c.phone) { %> &middot; <a href="tel:<%= c.phone %>"><%= c.phone %></a><% } %>
+              <p class="ros-sub"><%= ['inbound', 'outbound'].includes(c.direction) ? ct(c.direction) : c.direction %> &middot; <%= ['answered', 'missed', 'voicemail', 'callback_needed', 'booked', 'logged'].includes(c.outcome) ? ct(c.outcome) : c.outcome %></p>
+              <% if (c.notes) { %><p class="ros-muted"><%= c.notes %></p><% } %>
+            </div>
+            <% if (c.id) { %>
+              <form method="post" action="/ros/calls/convert<%= qs %>">
+                <input type="hidden" name="project" value="<%= projectId || '' %>">
+                <input type="hidden" name="call_id" value="<%= c.id %>">
+                <button type="submit" class="ros-btn ros-btn-secondary"><%= ct('Turn Into Job') %></button>
+              </form>
+            <% } %>
+          </div>
+        </article>
+      <% }) %>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

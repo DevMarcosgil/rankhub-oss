@@ -1,0 +1,215 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Properties & Work Orders') }) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-pm-work-orders.css') %>">
+<%
+  const plain = v => String(v || '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+  const when = new Intl.DateTimeFormat('en-US', { timeZone:'America/New_York', month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit', timeZoneName:'short' });
+  const form = typeof attempt !== 'undefined' && attempt || {};
+  const issue = typeof problem !== 'undefined' && problem;
+  const base = '/ros/properties?project=' + projectId;
+  const propertyHref = p => p.href + '&project=' + projectId;
+%>
+<div class="ros-page ros-pm" data-ros-page="properties" data-brand-key="<%= typeof brandKey !== 'undefined' && brandKey ? brandKey : 'default' %>">
+  <header class="ros-page-head">
+    <a class="lib-back" href="/pm/home?project=<%= projectId %>"><%= tr('‹ Property management') %></a>
+    <h1><%= tr('Properties') %> &amp; <%= tr('Work Orders') %></h1>
+    <p class="ros-sub"><%= tr('Check urgent repairs first. Open an existing request before starting a new one.') %></p>
+  </header>
+
+  <% if (issue) { %>
+    <div class="ros-pm-alert" role="alert"><%= issue %>
+      <% const retry = view.cards.find(p => p.id === Number(form.property_id)); if (retry) { %>
+        <a href="#property-<%= retry.id %>"><%= tr('Review') %> <%= retry.name %></a>
+      <% } %>
+    </div>
+  <% } else if (view.flash) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= view.flash %></div>
+  <% } %>
+
+  <nav class="ros-pm-links" aria-label="<%= tr('Maintenance shortcuts') %>">
+    <% if (view.cards.length) { %><a href="#pm-properties"><%= view.canDraft ? 'Draft a work order' : 'View properties' %></a><% } %>
+    <a data-allow-classic="true" href="/pm/maintenance?project=<%= projectId %>"><%= tr('Maintenance requests') %></a>
+    <% if (view.canViewApprovals) { %><a href="/ros/approvals?project=<%= projectId %>"><%= tr('Owner approvals') %></a><% } %>
+    <a data-allow-classic="true" href="/pm/owner-review?project=<%= projectId %>"><%= tr('Owner review') %></a>
+    <a data-allow-classic="true" href="/pm/rent-review?project=<%= projectId %>"><%= tr('Rent review') %></a>
+    <a data-allow-classic="true" href="/pm/installments?project=<%= projectId %>"><%= tr('Installments') %></a>
+    <a href="/ros/concierge/referrals?project=<%= projectId %>"><%= tr('Concierge referrals') %></a>
+    <a data-allow-classic="true" href="<%= view.classic_href %>"><%= tr('Manage properties') %></a>
+  </nav>
+
+  <% if (view.total_properties || view.query) { %>
+    <form action="/ros/properties" role="search" method="get" class="ros-pm-search">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label class="ros-field"><span><%= tr('Find a property, unit or repair') %></span>
+        <input type="search" name="q" value="<%= view.query %>" maxlength="100" placeholder="<%= tr('Address, unit, repair or #number') %>">
+      </label>
+      <button class="ros-btn ros-btn-primary" type="submit"><%= tr('Search') %></button>
+      <% if (view.query) { %><a href="<%= base %>"><%= tr('Clear') %></a><% } %>
+    </form>
+    <% if (view.query) { %><p role="status"><%= tr('Results for “') %><%= view.query %><%= tr('” in') %> <%= view.count %> <%= tr('of') %> <%= view.total_properties %> <%= tr('properties.') %></p><% } %>
+    <section class="ros-kpi-strip" aria-label="<%= tr('Results summary') %>">
+      <% for (const [label, value] of [['Properties',view.count],['Open orders',view.open_work_orders.length],['Emergencies',view.emergency_count],['Past due',view.overdue_count]]) { %>
+        <div class="ros-kpi">
+          <span class="ros-kpi-label"><%= label %></span>
+          <strong class="ros-kpi-value"><%= value %></strong>
+        </div>
+      <% } %>
+    </section>
+  <% } %>
+
+  <% if (view.cards.length) { %>
+    <% if (view.waiting_requests.length) { %>
+      <section class="ros-section" id="pm-waiting" aria-labelledby="pm-waiting-title">
+        <h2 id="pm-waiting-title"><%= tr('Requests without a work order (') %><%= view.waiting_requests.length %>)</h2>
+        <p class="ros-meta"><%= tr('Open the request to confirm the unit and make its work order. This keeps the original report and repair together.') %></p>
+        <div class="ros-list">
+          <% for (const r of view.waiting_requests) { %>
+            <article class="ros-card" data-request-id="<%= r.id %>">
+              <div class="ros-pm-row">
+                <span class="ros-meta"><%= r.category_label || 'Maintenance' %> · #<%= r.id %></span>
+                <span class="ros-pill" data-priority="<%= r.priority %>"><%= plain(r.priority) %></span>
+              </div>
+              <h3><%= r.property_name %> · <%= r.unit_label ? 'Unit ' + r.unit_label : 'Choose a unit' %></h3>
+              <p class="<%= r.overdue ? 'ros-pm-late' : 'ros-meta' %>">
+                <%= r.overdue ? 'Past due' : r.response_due ? 'Response due' : 'Received' %> ·
+                <time datetime="<%= r.response_due || r.created_at %>"><%= when.format(new Date(r.response_due || r.created_at)) %></time>
+              </p>
+              <div class="ros-pm-links">
+                <a data-allow-classic="true" href="/pm/maintenance-request?project=<%= projectId %>&amp;id=<%= r.id %>"><%= tr('Review request #') %><%= r.id %></a>
+              </div>
+            </article>
+          <% } %>
+        </div>
+      </section>
+    <% } %>
+    <section class="ros-section" aria-labelledby="pm-orders">
+      <h2 id="pm-orders"><%= tr('Open work orders') %></h2>
+      <% if (!view.open_work_orders.length) { %>
+        <p class="ros-meta"><%= view.query ? 'No open orders match this search.' : 'No open orders. Check maintenance requests for repairs waiting for review.' %></p>
+      <% } else { %>
+        <p class="ros-meta"><%= tr('Emergencies first, then urgent and routine repairs. Times use Eastern time.') %></p>
+        <div class="ros-list">
+          <% for (const wo of view.open_work_orders) { %>
+            <article id="order-<%= wo.id %>" data-work-order-id="<%= wo.id %>" class="ros-card ros-pm-order">
+              <div class="ros-pm-row">
+                <span class="ros-meta"><%= tr('Order #') %><%= wo.id %></span>
+                <span class="ros-pill" data-priority="<%= wo.priority %>"><%= plain(wo.priority || 'routine') %></span>
+                <span class="ros-pill"><%= wo.status_label || plain(wo.stage) %></span>
+              </div>
+              <h3><%= wo.title %></h3>
+              <p><%= wo.property_name %><%= wo.unit_label ? ' · Unit ' + wo.unit_label : '' %></p>
+              <% if (wo.response_due) { %>
+                <p class="<%= wo.overdue ? 'ros-pm-late' : 'ros-meta' %>">
+                  <%= wo.overdue ? 'Past due' : 'Response due' %> · <time datetime="<%= wo.response_due %>"><%= when.format(new Date(wo.response_due)) %></time>
+                </p>
+              <% } %>
+              <% if (wo.scheduled_start) { %>
+                <p class="ros-meta"><%= tr('Scheduled ·') %> <time datetime="<%= wo.scheduled_start %>"><%= when.format(new Date(wo.scheduled_start)) %></time></p>
+              <% } %>
+              <% if (wo.approval === 'pending') { %>
+                <p class="ros-pm-wait"><%= tr('Waiting for owner approval before dispatch.') %></p>
+              <% } else if (wo.stage === 'draft') { %>
+                <p class="ros-meta"><%= tr('Draft saved. Review the crew and schedule before dispatch.') %></p>
+              <% } %>
+              <div class="ros-pm-links">
+                <% if (wo.request_id) { %>
+                  <a data-allow-classic="true" href="/pm/maintenance-request?project=<%= projectId %>&amp;id=<%= wo.request_id %>"><%= tr('Review request #') %><%= wo.request_id %></a>
+                <% } %>
+                <% if (view.canViewApprovals && wo.approval === 'pending') { %><a href="/ros/approvals?project=<%= projectId %>"><%= tr('Check approvals') %></a><% } %>
+                <% if (view.canViewOrders) { %>
+                  <a data-allow-classic="true" href="/field/work-orders?project=<%= projectId %>&amp;wo=<%= wo.id %>"><%= tr('Open work order') %></a>
+                  <% if (wo.href) { %><a href="<%= wo.href %>"><%= tr('Job #') %><%= wo.job_id %></a><% } %>
+                <% } %>
+              </div>
+            </article>
+          <% } %>
+        </div>
+      <% } %>
+    </section>
+  <% } %>
+
+  <section class="ros-section" aria-labelledby="pm-properties">
+    <h2 id="pm-properties"><%= tr('Managed properties') %></h2>
+    <% if (!view.cards.length) { %>
+      <% if (view.query) { %>
+        <p><%= tr('No properties found.') %> <a href="<%= base %>"><%= tr('Show all properties') %></a></p>
+      <% } else { %>
+        <p><%= tr('Start with a property, its units and a current owner contact.') %></p>
+        <a data-allow-classic="true" href="<%= view.classic_href %>"><%= tr('Set up properties') %></a>
+      <% } %>
+    <% } else { %>
+      <p class="ros-meta">
+        <% if (view.canDraft) { %>
+          <%= tr('Choose a property and unit. Each draft creates a maintenance request and work order together. For an emergency, follow your emergency procedure immediately. Saving a draft sends no alerts.') %>
+        <% } else { %>
+          <%= tr('To draft orders here, ask your manager for access to Field and permission to edit properties and jobs.') %>
+        <% } %>
+      </p>
+      <div class="ros-list">
+        <% for (const p of view.cards) {
+          const retry = issue && Number(form.property_id) === p.id;
+          const value = key => retry && ['string','number'].includes(typeof form[key]) ? String(form[key]) : '';
+        %>
+          <article class="ros-card" id="property-<%= p.id %>" data-property-id="<%= p.id %>">
+            <h3><%= p.name %></h3>
+            <% if (p.address) { %><p class="ros-meta"><%= p.address %></p><% } %>
+            <p><%= p.unit_count %> <%= p.unit_count === 1 ? 'unit' : 'units' %> · <%= p.open_work_orders_count %> <%= tr('open orders in total') %></p>
+            <% if (p.unit_count) { %>
+              <details>
+                <summary><%= tr('Unit status') %></summary>
+                <ul class="ros-pm-units">
+                  <% for (const unit of p.units) { %><li><%= tr('Unit') %> <%= unit.label %> · <%= plain(unit.status) %></li><% } %>
+                </ul>
+              </details>
+            <% } %>
+            <div class="ros-pm-links">
+              <a data-allow-classic="true" href="<%= propertyHref(p) %>"><%= tr('Open property') %></a>
+            </div>
+            <% if (p.waiting_requests_count) { %>
+              <p class="ros-pm-wait">
+                <%= tr('This property has') %> <%= p.waiting_requests_count === 1 ? 'a repair request' : p.waiting_requests_count + ' repair requests' %> <%= tr('without a work order.') %>
+                <a href="<%= base %>&amp;q=<%= encodeURIComponent(p.name) %>#pm-waiting"><%= tr('Check before drafting') %></a>
+              </p>
+            <% } %>
+            <% if (!p.ready) { %>
+              <p class="ros-pm-wait"><%= !p.unit_count ? 'Add a unit on the property page before requesting repairs.' : 'Add an active owner contact on the property page to start the maintenance job.' %></p>
+            <% } else if (view.canDraft) { %>
+              <details class="ros-pm-draft" <%= retry ? 'open' : '' %>>
+                <summary><%= tr('Draft work order') %></summary>
+                <form method="post" action="/ros/properties/work-order?project=<%= projectId %>" aria-label="Work order for <%= p.name %>">
+                  <input type="hidden" name="project" value="<%= projectId %>">
+                  <input type="hidden" name="property_id" value="<%= p.id %>">
+                  <label class="ros-field"><span><%= tr('Unit') %></span>
+                    <select name="unit_id" required>
+                      <% if (p.unit_count > 1) { %><option value="">Choose a unit</option><% } %>
+                      <% for (const u of p.units) { %><option value="<%= u.id %>" <%= value('unit_id') === String(u.id) ? 'selected' : '' %>><%= u.label %></option><% } %>
+                    </select>
+                  </label>
+                  <label class="ros-field"><span><%= tr('Priority') %></span>
+                    <select name="priority" required>
+                      <% for (const priority of view.priorities) { %><option value="<%= priority %>" <%= value('priority') === priority ? 'selected' : '' %>><%= plain(priority) %></option><% } %>
+                    </select>
+                  </label>
+                  <label class="ros-field ros-pm-wide"><span><%= tr('What needs fixing?') %></span>
+                    <input type="text" name="title" minlength="3" maxlength="160" required value="<%= value('title') %>" placeholder="<%= tr('Repair leaking kitchen faucet') %>">
+                  </label>
+                  <label class="ros-field ros-pm-wide"><span><%= tr('Repair notes (optional)') %></span>
+                    <textarea name="notes" maxlength="500" rows="3" placeholder="<%= tr('Describe the issue for the team') %>"><%= value('notes') %></textarea>
+                  </label>
+                  <% if (view.canPrice) { %>
+                    <label class="ros-field ros-pm-wide"><span><%= tr('Spending limit in dollars (optional)') %></span>
+                      <input type="text" inputmode="decimal" name="nte" maxlength="32" value="<%= value('nte') %>" placeholder="125.00">
+                      <small><%= tr('Owner approval is required above the property’s threshold or for any amount if no threshold is set. Leave blank for no cap.') %></small>
+                    </label>
+                  <% } %>
+                  <small class="ros-pm-wide"><%= tr('No crew will be notified or dispatched. Unattended entry requires separate permission.') %></small>
+                  <button class="ros-btn ros-btn-primary ros-pm-wide" type="submit"><%= tr('Save draft') %></button>
+                </form>
+              </details>
+            <% } %>
+          </article>
+        <% } %>
+      </div>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

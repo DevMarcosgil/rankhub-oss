@@ -1,0 +1,26 @@
+<%# W1.5: the relationships a record type can have with contacts, opportunities and companies: a label, a name from the other side, and limits. locals: x, t, base, pid, hidden, typeHidden %>
+<div class="ol15" data-assoc>
+  <p class="blurb"><%= tr('A relationship names how a') %> <%= t.singular.toLowerCase() %> <%= tr('is linked to a contact, an opportunity or a company (Owner, Tenant), and can limit how many links there may be. Read the kind from the contact\'s side:') %> <strong><%= tr('one to many') %></strong> <%= tr('means one contact (or company, or deal) can have many') %> <%= t.plural.toLowerCase() %><%= tr(', and each') %> <%= t.singular.toLowerCase() %> <%= tr('has just one. Leave the limit empty for no limit.') %></p>
+  <% if (!x.defs.length) { %><%- include('../partials/crm-empty.ejs', { empty: { message: 'No relationships yet', hint: 'Links work without a label. Add a relationship to name them or to limit them.', primary: null, secondary: null } }) %>
+  <% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data">
+    <thead><tr><th><%= tr('Label') %></th><th><%= tr('With') %></th><th><%= tr('From the other side') %></th><th><%= tr('Kind') %></th><th class="num"><%= tr('Records per target') %></th><th class="num"><%= tr('Targets per record') %></th><th></th></tr></thead>
+    <tbody><% x.defs.forEach(d => { %><tr data-assoc-row="<%= d.id %>">
+      <td><%= d.label %></td><td><%= d.target_kind %></td><td><%= d.reverse_label %></td><td><%= d.relationship.replace(/_/g, ' ') %></td><td class="num mono"><%= d.max_per_target == null ? 'no limit' : d.max_per_target %></td><td class="num mono"><%= d.max_per_record == null ? 'no limit' : d.max_per_record %></td>
+      <td><form method="post" action="<%= base %>"><%- hidden %><%- typeHidden %><input type="hidden" name="action" value="delete-assoc"><input type="hidden" name="def_id" value="<%= d.id %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Remove this relationship? The links stay, without the label.')"><%= tr('Remove') %></button></form></td>
+    </tr><% }) %></tbody>
+  </table></div></section>
+  <% } %>
+  <details class="panel" <%= x.defs.length ? '' : 'open' %>><summary><%= tr('New relationship') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- typeHidden %><input type="hidden" name="action" value="save-assoc">
+      <label><%= tr('Links to') %><select name="target_kind"><% x.assocKinds.forEach(k => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+      <label><%= tr('Label') %><input name="label" required maxlength="40" placeholder="<%= tr('Owner') %>"></label>
+      <label><%= tr('Name from the other side') %><input name="reverse_label" maxlength="40" placeholder="<%= tr('Owns') %>"></label>
+      <label><%= tr('Kind') %><select name="relationship"><% x.relationships.forEach(r => { %><option value="<%= r %>"><%= r.replace(/_/g, ' ') %></option><% }) %></select></label>
+      <label><%= tr('Limit N for one to many or many to one (1 to') %> <%= x.assocMax %><%= tr(', empty = none)') %><input name="limit" inputmode="numeric" maxlength="4"></label>
+      <label><%= tr('Many to many: most records per target (optional)') %><input name="max_per_target" inputmode="numeric" maxlength="4"></label>
+      <label><%= tr('Many to many: most targets per record (optional)') %><input name="max_per_record" inputmode="numeric" maxlength="4"></label>
+      <button class="btn" type="submit"><%= tr('Save relationship') %></button>
+    </form>
+  </details>
+</div>

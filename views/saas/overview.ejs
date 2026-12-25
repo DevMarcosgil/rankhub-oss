@@ -1,0 +1,168 @@
+<% const daily = typeof today !== 'undefined' && today && project ? today : null; %>
+<% if (daily) { %><link rel="stylesheet" href="<%= asset('/static/classic-today.css') %>"><% } %>
+<div class="classic-overview">
+  <header class="classic-overview-head">
+    <div>
+      <h1><%= tr('Overview') %></h1>
+      <% if (!daily) { %><p class="muted"><%= tr('See your businesses, recent checks, and what needs attention.') %></p><% } %>
+    </div>
+    <a class="btn" href="/onboarding"><%- icon('plus', 16) %><%= tr('Set up a business') %></a>
+  </header>
+  <% if (typeof setupBanner !== 'undefined' && setupBanner) { %>
+    <section class="panel classic-overview-panel" data-setup-banner aria-labelledby="overview-setup">
+      <header class="classic-panel-head"><h2 id="overview-setup"><%= tr('Finish setting up') %></h2></header>
+      <p><%= setupBanner.fresh ? tr('Welcome to RankHub. A few quick steps and your business is ready to run.') : tr('Setup is {handled} of {total} handled. Next: {label}.', setupBanner) %></p>
+      <p><a class="btn" href="/setup/<%= setupBanner.next %><%= project ? '?project=' + project.id : '' %>"><%= tr('Continue setup') %></a></p>
+    </section>
+  <% } else if (typeof setupCta !== 'undefined' && setupCta) { %>
+    <section class="panel classic-overview-panel" data-setup-banner aria-labelledby="overview-setup">
+      <header class="classic-panel-head"><h2 id="overview-setup"><%= tr('Set up your business') %></h2></header>
+      <p><%= tr('Start with the guided setup -- name your business, invite your people, add your first job. Every step can be skipped.') %></p>
+      <p><a class="btn" href="/setup"><%= tr('Start setup') %></a></p>
+    </section>
+  <% } %>
+  <% if (daily) { %>
+    <section class="classic-today" data-classic-today aria-labelledby="overview-today">
+      <header>
+        <h2 id="overview-today"><%= tr('Today') %> <span><%= project.name %></span></h2>
+        <time datetime="<%= daily.day %>"><%- icon('calendar',16) %><%= daily.date %></time>
+      </header>
+      <div class="ct-metrics">
+        <% for (const card of daily.cards) { %>
+          <a class="ct-metric" data-metric="<%= card.key %>" href="<%= card.href %>">
+            <span class="ct-label"><%- icon(card.icon,18) %><%= tr(card.label) %></span>
+            <strong><%= card.value == null ? '—' : card.value %></strong>
+            <span class="ct-detail<%= card.late ? ' ct-late' : '' %>">
+              <% if (card.late || card.starts) { %><%= card.late || card.starts %> <% } %><%= tr(card.detail) %>
+              <span aria-hidden="true">→</span>
+            </span>
+          </a>
+        <% } %>
+      </div>
+      <% if (daily.links.length) { %>
+        <nav class="ct-shortcuts" aria-label="<%= tr('Quick access') %>">
+          <% for (const item of daily.links) { %>
+            <a href="<%= item.href %>"><%- icon(item.icon,16) %><%= tr(item.label) %></a>
+          <% } %>
+        </nav>
+      <% } %>
+    </section>
+  <% } %>
+  <% if(typeof ownerTools!=='undefined' && ownerTools.length){ %>
+    <% const health = ownerTools.find(t=>t.id==='business-website-health');
+       if(health && typeof websitePulse!=='undefined' && websitePulse?.open){ %>
+      <nav class="ct-shortcuts" aria-label="<%= tr('Website fixes') %>">
+        <a href="<%= health.route %>&amp;filter=open"><%= tr('Website fixes ·') %> <%= websitePulse.open %> <%= tr('open ·') %> <%= websitePulse.overdue %> <%= tr('overdue →') %></a>
+      </nav>
+    <% } %>
+    <details class="ct-directory" data-owner-directory>
+      <summary><%= tr('Business tools') %> <span><%= ownerTools.length %></span></summary>
+      <nav aria-label="<%= tr('Business tools') %>">
+        <% for(const tool of ownerTools){ %>
+          <a href="<%= tool.route %>"><strong><%= tr(tool.name) %> →</strong><small><%= tr(tool.description) %></small></a>
+        <% } %>
+      </nav>
+    </details>
+  <% } %>
+  <section class="panel classic-overview-panel" aria-labelledby="overview-businesses">
+    <header class="classic-panel-head">
+      <h2 id="overview-businesses"><%= tr('Your businesses') %></h2>
+    </header>
+    <% if (!portfolio.length) { %>
+      <p class="classic-overview-empty muted"><%= tr('Set up your first business to organize work, track progress and see daily priorities here.') %> <a href="/setup"><%= tr('Start setup') %></a></p>
+    <% } else { %>
+      <div class="table-scroll">
+        <table class="stack-m">
+          <thead><tr><th><%= tr('Business') %></th><th><%= tr('Website health') %></th><th><%= tr('Last rank check') %></th><th><%= tr('Open actions') %></th></tr></thead>
+          <tbody>
+            <% portfolio.forEach(p => { const active = Number(project?.id) === Number(p.id); %>
+              <tr<%- active ? ' class="classic-business-active"' : '' %>>
+                <td data-label="<%= tr('Business') %>">
+                  <a class="classic-business-name" href="/overview?project=<%= p.id %>"<%- active ? ' aria-current="true"' : '' %>><%= p.name %></a>
+                  <span class="classic-business-domain muted"><%= p.domain %></span>
+                </td>
+                <td data-label="<%= tr('Website health') %>"><% if (p.health == null) { %><span class="muted"><%= tr('Awaiting first audit') %></span><% } else { %><span class="classic-metric"><%= p.health %> / 100</span><% } %></td>
+                <td data-label="<%= tr('Last rank check') %>"><% if (p.last_rank) { %><%= fmtLocal(p.last_rank, auth?.workspace?.timezone) %><% } else { %><span class="muted"><%= tr('Awaiting first check') %></span><% } %></td>
+                <td data-label="<%= tr('Open actions') %>"><a class="classic-metric" href="/actions?project=<%= p.id %>" aria-label="<%= p.open_actions %> open actions for <%= p.name %>"><%= p.open_actions %></a></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+  <%- include('../partials/classic-training.ejs',{position:'overview'}) %>
+  <% if(typeof pilotReminder!=='undefined' && pilotReminder && typeof trainingTools!=='undefined'){
+    const game=trainingTools.find(t=>t.id==='market-campaign');
+    if(game){ %>
+      <nav class="ct-shortcuts" aria-label="<%= tr('Experiment check-in') %>">
+        <a data-pilot-reminder href="<%= game.route %>&amp;mode=pilot"><%- icon('board',16) %><%= tr('30-day experiment ·') %> <%= pilotReminder.label %> · <%= pilotReminder.dueDay %> <%= tr('UTC →') %></a>
+      </nav>
+  <% }} %>
+
+  <div class="classic-overview-grid">
+    <section class="panel classic-overview-panel" aria-labelledby="overview-actions">
+      <header class="classic-panel-head">
+        <h2 id="overview-actions"><%= tr('Next actions') %></h2>
+        <a class="classic-panel-link" href="/actions"><%= tr('Manage actions') %><%- icon('chevron', 14) %></a>
+      </header>
+      <% if (!actions.length) { %>
+        <p class="classic-overview-empty muted"><%= tr('No open actions. Run an audit to find issues or add a task.') %></p>
+      <% } else { %>
+        <ul class="classic-overview-list">
+          <% actions.forEach(a => { %>
+            <li><div><a href="/actions?project=<%= a.project_id %>"><%= a.title %></a><small class="muted"><%= a.project_name %></small></div><span class="pill"><%= tr(a.priority) %></span></li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </section>
+    <section class="panel classic-overview-panel" aria-labelledby="overview-findings">
+      <header class="classic-panel-head">
+        <div><h2 id="overview-findings"><%= tr('Latest audit findings') %></h2><% if (project) { %><p class="muted small"><%= project.name %></p><% } %></div>
+        <% if (apps.has('seo')) { %><a class="classic-panel-link" href="/seo/site-audit<%= project ? '?project=' + project.id : '' %>"><%= tr('Site audit') %><%- icon('chevron', 14) %></a><% } %>
+      </header>
+      <% if (!suggestions.length) { %>
+        <p class="classic-overview-empty muted"><%= tr('Findings appear after a completed website audit.') %></p>
+      <% } else { %>
+        <ul class="classic-overview-list">
+          <% suggestions.forEach(s => { %>
+            <li>
+              <div><strong><%= s.rule_id %></strong><small class="muted"><%= s.affected %> <%= tr('affected pages ·') %> <a href="<%= s.source_url %>" rel="noopener noreferrer" target="_blank"><%= tr('View affected page') %></a></small></div>
+              <form method="post" action="/actions">
+                <input type="hidden" name="project" value="<%= project.id %>">
+                <input type="hidden" name="title" value="Resolve <%= s.rule_id %>">
+                <input type="hidden" name="source_url" value="<%= s.source_url %>">
+                <input type="hidden" name="priority" value="<%= s.severity === 'error' ? 'high' : 'medium' %>">
+                <button class="btn-ghost" type="submit"><%= tr('Add action') %></button>
+              </form>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </section>
+  </div>
+
+  <section class="panel classic-overview-panel" aria-labelledby="overview-background">
+    <header class="classic-panel-head">
+      <div><h2 id="overview-background"><%= tr('Recent background work') %></h2><p class="muted small"><%= tr('Checks continue when you close the browser.') %></p></div>
+    </header>
+    <% if (!jobs.length) { %>
+      <p class="classic-overview-empty muted"><%= tr('No recent background checks.') %></p>
+    <% } else { %>
+      <div class="table-scroll">
+        <table class="stack-m">
+          <thead><tr><th><%= tr('Check') %></th><th><%= tr('Status') %></th><th><%= tr('Updated') %></th></tr></thead>
+          <tbody>
+            <% jobs.forEach(j => { %>
+              <tr>
+                <td data-label="<%= tr('Check') %>"><%= j.type.replaceAll('_', ' ') %></td>
+                <td data-label="<%= tr('Status') %>"><span class="pill"><%= tr(j.state) %></span><% if (j.last_error) { %><small class="classic-business-domain"><%= j.last_error %></small><% } %></td>
+                <td data-label="<%= tr('Updated') %>"><%= fmtLocal(j.updated_at, auth?.workspace?.timezone) %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+</div>

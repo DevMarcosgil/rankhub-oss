@@ -1,0 +1,125 @@
+<%
+  const {month,previousMonth,current,peer,roles}=data;
+  const fmt=n=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:2});
+  const delta=n=>n==null?'—':(n>0?'+':'')+fmt(n);
+  const comparable=current.metrics.filter(m=>m.delta!=null);
+  const active=current.metrics.filter(m=>m.value!=null);
+  const latest=active[0];
+  const statusPriority=current.checks.find(m=>m.changed||m.expiresOn&&m.expiresOn<=today);
+  const action=current.metrics.find(m=>m.delta!==null&&m.delta!==0);
+  const advice={
+    reviews:'Check whether review volume and average rating moved together. Compare your own recent feedback and response times.',
+    ads:'Review the advertiser’s current offers in the same market. Test one message with a capped budget and track booked work.',
+    backlinks:'Inspect the referring sites. Look for relevant local associations or suppliers that publish useful contractor lists.',
+    social:'Compare recent public posts with your own inquiry volume. Test one topic and track qualified calls.',
+    organic:'Open the monthly search report and check the specific pages and keywords that changed.',
+    content:'Review the most recent sitemap for changes to services or locations before changing your own pages.',
+    team:'Check dated company announcements. A vacancy alone cannot establish a hire or a change in operating capacity.',
+    offices:'Verify public locations against the company site before revising your service area.'
+  };
+%>
+<section id="cp-trends" class="cp-comparison">
+  <div class="cp-eyebrow"><small><%= month %> <%= tr('versus') %> <%= previousMonth %></small>
+    <a href="/ros/grow/territories?project=<%= projectId %>&amp;month=<%= month %>&amp;domain=<%= domain %>"><%= tr('Open territory board →') %></a>
+  </div>
+  <h2><%= tr('Monthly comparison') %></h2>
+  <div class="cp-stats">
+    <div><strong><%= active.length %></strong><span><%= tr('Measured signals') %></span></div>
+    <div><strong><%= comparable.length %></strong><span><%= tr('Matched last month') %></span></div>
+    <div><strong><%= current.permits.length %></strong><span><%= tr('Permit markets') %></span></div>
+    <div><strong><%= current.roles %></strong><span><%= tr('Roles checked') %></span></div>
+  </div>
+  <% if(data.limited){ %><p class="tr-note"><%= tr('Some source records were beyond the sample limit. This sample may omit earlier checks. Narrow your comparison to a single website.') %></p><% } %>
+  <% if(statusPriority){ %>
+    <p class="tr-note"><b><%= tr('Verify a filing') %></b> · <%= statusPriority.label %> <%= tr('in') %> <%= statusPriority.market %><%= tr('. Check the issuing authority before relying on a change or expiry.') %></p>
+  <% } else if(action){ %>
+    <p class="tr-note"><b><%= action.label %> <%= tr('changed by') %> <%= delta(action.delta) %>.</b> <%= advice[action.kind] %></p>
+  <% } else if(!active.length){ %>
+    <p><%= tr('No figures recorded for this month.') %> <a href="#cp-measure"><%= tr('Record a measurement') %></a> <%= tr('or') %> <a href="#cp-upload"><%= tr('import a history') %></a> <%= tr('to compare periods.') %></p>
+  <% } else if(!comparable.length){ %>
+    <p><%= tr('For a monthly change, add the prior observation using the same source link, market, channel and measure.') %></p>
+  <% } %>
+  <% if(current.metrics.length){ %>
+    <p><%= tr('Each card uses the last saved reading in its month. A dash means no matching reading. Estimates reflect provider models. The latest month may still change.') %></p>
+    <% if(peer){ %><p><%= tr('Comparing with') %> <strong><%= peer %></strong> <%= tr('where a single record matches the same channel, source organization, market and unit.') %></p><% } %>
+    <div class="cp-cards">
+    <% for(const m of current.metrics){
+      const peak=Math.max(1,...m.history.map(h=>h.value||0));
+    %>
+      <article class="cp-metric">
+        <small><%= m.channel %> · <%= m.market %></small>
+        <h3><%= m.label %></h3>
+        <div class="cp-measure"><strong><%= fmt(m.value) %></strong> <%= m.unit %></div>
+        <div class="cp-history" aria-hidden="true">
+          <% for(const h of m.history){ %>
+            <div class="<%= h.value==null?'cp-missing':'' %>" title="<%= h.month %> · <%= fmt(h.value) %>">
+              <% if(h.value!=null){ %><progress max="<%= peak %>" value="<%= h.value %>"></progress><% } %>
+            </div>
+          <% } %>
+        </div>
+        <p><b><%= delta(m.delta) %></b> <%= tr('change ·') %> <%= fmt(m.previous) %> <%= tr('in') %> <%= previousMonth %></p>
+        <% if(peer){ %><p><%= tr('Peer') %> <%= fmt(m.peer) %> <%= tr('· gap') %> <%= delta(m.gap) %>
+          <% if(m.peerOn){ %> · <% if(m.peerUrl){ %><a target="_blank" rel="noreferrer" href="<%= m.peerUrl %>"><%= m.peerOn %></a><% }else{ %><%= m.peerOn %><% } %><% } %>
+        </p><% } %>
+        <p><% if(m.url){ %><a target="_blank" rel="noreferrer" href="<%= m.url %>"><%= m.source %></a><% }else{ %><%= m.source %><% } %>
+          · <%= m.observedOn||'Last checked '+m.previousOn %></p>
+        <details><summary><%= tr('12-month history') %></summary>
+          <table><thead><tr><th><%= tr('Month') %></th><th><%= tr('Value') %></th><th><%= tr('Source date') %></th></tr></thead>
+            <tbody><% for(const h of m.history){ %><tr><td><%= h.month %></td><td><%= fmt(h.value) %></td><td><%= h.observedOn||'—' %></td></tr><% } %></tbody>
+          </table>
+        </details>
+      </article>
+    <% } %>
+    </div>
+  <% } %>
+  <% if(current.checks.length){ %>
+    <h3><%= tr('Registration, credentials and reputation') %></h3>
+    <% for(const check of current.checks){ %>
+      <article class="cp-row"><div>
+        <small><%= check.market %> · <%= check.channel %></small>
+        <h3><%= check.label %><%= check.recordRef?' #'+check.recordRef:'' %> · <%= check.value %></h3>
+        <p><%= tr('Prior month') %> <%= check.previous||'—' %> <% if(check.changed){ %> <%= tr('· Status changed') %><% } %>
+          <% if(check.expiresOn){ %> <%= tr('· Listed expiry') %> <%= check.expiresOn %><%= check.expiresOn<=today?' · Recheck before use':'' %><% } %></p>
+        <a href="<%= check.url %>" rel="noreferrer" target="_blank"><%= check.source %></a> · <%= check.observedOn %>
+      </div></article>
+    <% } %>
+  <% } %>
+</section>
+<section id="cp-permit-summary" class="cp-comparison">
+  <h3><%= tr('Permit activity by market') %></h3>
+  <% if(!current.permits.length){ %>
+    <p><%= tr('No permit records for') %> <%= month %>. <a href="#cp-permit-file"><%= tr('Import authorized totals') %></a> <%= tr('or') %> <a href="#permits"><%= tr('check Chicago') %></a>.</p>
+  <% }else{ %>
+    <p><%= tr('Comparisons require the same legal business, jurisdiction, source link, counting method and trades across full months. A permit cannot establish completed work, revenue or profit.') %></p>
+    <% for(const b of current.permits){ %>
+      <article class="cp-row"><div>
+        <small><%= b.city %> · <%= b.company %></small>
+        <h3><%= fmt(b.count) %> <%= b.basis==='active'?'active at month end':'issued' %><%= b.partial?' · partial':'' %></h3>
+        <p><%= tr('Change') %> <%= delta(b.delta) %> <%= tr('· prior month') %> <%= fmt(b.previous) %><%= b.previousVersion?' · version '+b.previousVersion:'' %></p>
+        <p><%= b.trades.length?b.trades.join(', '):'Chicago contractor role matches' %></p>
+        <p><a href="<%= b.url %>" target="_blank" rel="noreferrer"><%= b.source %></a> <%= tr('· version') %> <%= b.version %> <%= tr('· checked') %> <%= b.observedOn %></p>
+        <a href="/ros/grow/territories?project=<%= projectId %>&amp;month=<%= month %>&amp;layer=permits&amp;domain=<%= domain %>"><%= tr('Map this period →') %></a>
+      </div></article>
+    <% } %>
+    <p><%= tr('Imported counts are grouped by trade and plotted at a whole-city center. Chicago public results use community areas. Explicit zeros stay in this report and do not create map markers.') %></p>
+  <% } %>
+</section>
+<section id="cp-roles" class="cp-comparison">
+  <h3><%= tr('Business roles') %></h3>
+  <p><%= tr('Latest company-published names for each position through') %> <%= month %><%= tr('. A public title gives no indication of ownership or reporting relationships.') %> <a href="#cp-role"><%= tr('Verify a position') %></a></p>
+  <div class="cp-cards">
+    <% for(const r of roles){ %>
+      <article class="cp-row">
+        <span class="cp-avatar" aria-hidden="true"><%= r.value.split(' ').filter(Boolean).slice(0,2).map(s=>s[0]).join('').toUpperCase() %></span>
+        <div><small><%= r.department %></small><h3><%= r.label %></h3>
+          <strong><%= r.value %></strong>
+          <p><a href="<%= r.url %>" target="_blank" rel="noreferrer"><%= r.source %></a> · <%= r.observedOn %><%= r.stale?' · Recheck publication':'' %></p>
+          <details><summary><%= tr('Correct position') %></summary><form action="<%= base %>" method="post">
+            <input type="hidden" name="action" value="remove"><input type="hidden" name="domain" value="<%= domain %>"><input type="hidden" name="id" value="<%= r.id %>">
+            <button><%= tr('Remove this observation') %></button>
+          </form></details>
+        </div>
+      </article>
+    <% } %>
+  </div>
+</section>

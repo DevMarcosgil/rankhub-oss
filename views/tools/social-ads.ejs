@@ -1,0 +1,159 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = x.base; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '"><input type="hidden" name="tab" value="' + x.tab + '">';
+   const when = v => v ? (v instanceof Date ? v.toISOString() : String(v)).slice(0, 16).replace('T', ' ') : '';
+   const usd = c => '$' + (Number(c || 0) / 100).toFixed(2); %>
+<% if (vm.flash) { %><p class="flash<%= vm.error ? ' warn' : '' %>"><%= vm.flash %></p><% } else if (x.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<p class="note"><%= tr('Nothing on this page spends money. A campaign is a draft here; when an owner presses Send it is created in the ad platform with every object') %> <strong><%= tr('paused') %></strong><%= tr('. Turn it on in the ad platform when you are ready. Ad text passes the same publish gate as posts. Housing ads follow Meta\'s special ad category rules (no age or gender targeting, radius of at least 15 miles).') %></p>
+
+<% if (x.tab === 'campaigns') { const e = x.edit; const es = e ? e.spec : null; const eg = es && es.adsets ? es.adsets[0] : null; %>
+<% if (!x.creds.meta) { %><p class="note"><%= tr('Meta ads access: not connected. Needs') %> <span class="mono"><%= x.needs.meta.envVar %></span>. <%= x.needs.meta.how %></p><% } %>
+<% if (!x.creds.google) { %><p class="note"><%= tr('Google Ads access: not connected. Needs') %> <span class="mono"><%= x.needs.google.envVar %></span>. <%= x.needs.google.how %></p><% } %>
+<section class="table-block"><div class="table-head"><h3><%= tr('Campaigns') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Platform') %></th><th><%= tr('Goal') %></th><th class="num"><%= tr('Daily budget') %></th><th><%= tr('State') %></th><th></th></tr></thead>
+  <tbody><% if (!x.campaigns.length) { %><tr><td colspan="6" class="empty-row"><%= tr('No campaigns yet.') %></td></tr><% } %>
+  <% x.campaigns.forEach(c => { %><tr><td><%= c.name %><% if (c.error) { %><div class="small warn"><%= c.error %></div><% } %></td><td><%= c.platform === 'meta' ? 'Meta' : 'Google Search' %></td><td class="small"><%= c.objective || '' %></td><td class="num mono"><%= usd(c.daily_budget_cents) %></td><td><%= c.status === 'submitted' ? 'created, paused' : c.status %></td>
+    <td class="row"><a class="link" href="<%= base %>?project=<%= pid %>&tab=campaigns&preview=<%= c.id %>"><%= tr('preview') %></a>
+      <% if (x.t.clone || x.t.templates) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="campaign_id" value="<%= c.id %>"><% if (x.t.clone) { %><button class="link" type="submit" name="action" value="ad-clone"><%= tr('clone') %></button><% } %><% if (x.t.templates) { %><input name="template_name" maxlength="120" placeholder="<%= tr('Template name') %>" style="width:9em"> <button class="link" type="submit" name="action" value="ad-template-save"><%= tr('save as template') %></button><% } %></form><% } %>
+      <% if (c.status !== 'submitted') { %><a class="link" href="<%= base %>?project=<%= pid %>&tab=campaigns&edit=<%= c.id %>"><%= tr('edit') %></a>
+      <% if (x.canManage) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="campaign_id" value="<%= c.id %>"><label class="small"><input type="checkbox" name="verified" value="1"> <%= tr('I verified the claims') %></label> <button class="btn-ghost" type="submit" name="action" value="ad-send" onclick="return window.confirm('Create this in the ad platform? Everything is created paused.')"><%= tr('Send (paused)') %></button> <button class="link" type="submit" name="action" value="ad-delete"><%= tr('delete') %></button></form><% } %><% } %></td></tr><% }) %></tbody></table></div></section>
+
+<% if (x.previewHtml) { %><section class="panel"><h3><%= tr('Preview:') %> <%= x.previewFor.name %></h3><style><%- x.previewCss %></style><%- x.previewHtml %>
+  <% if (x.t.previewLinks && x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="campaign_id" value="<%= x.previewFor.id %>"><label><%= tr('Link lasts (days)') %><input type="number" name="link_days" value="30" min="1" max="90" style="width:5em"></label> <button class="btn-ghost" type="submit" name="action" value="ad-preview-link"><%= tr('Make a share link') %></button></form>
+  <% (x.previewLinks || []).forEach(l => { %><div class="small"><%= tr('Link #') %><%= l.id %> — <%= l.revoked_at ? 'revoked' : ('live until ' + when(l.expires_at)) %><% if (!l.revoked_at) { %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="link_id" value="<%= l.id %>"><button class="link" type="submit" name="action" value="ad-preview-revoke"><%= tr('revoke') %></button></form><% } %></div><% }) %><% } %>
+  <p class="note"><%= tr('Rendered locally from the saved draft. Meta\'s own placement previews need the live ads connection.') %></p></section><% } %>
+<% if (x.t.templates) { %><section class="panel"><h3><%= tr('Campaign templates') %></h3>
+  <% if (!(x.templates || []).length) { %><p class="note"><%= tr('No templates yet. Save one from a campaign above, or paste a spec below.') %></p><% } %>
+  <% (x.templates || []).forEach(t => { %><div class="row"><strong><%= t.name %></strong> <span class="small"><%= t.platform %></span>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="template_id" value="<%= t.id %>"><input name="template_use_name" maxlength="120" placeholder="<%= tr('New campaign name') %>" style="width:11em"> <button class="btn-ghost" type="submit" name="action" value="ad-template-use"><%= tr('Start a draft') %></button> <button class="link" type="submit" name="action" value="ad-template-delete"><%= tr('delete') %></button></form></div><% }) %>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="ad-template-save"><div class="row"><label><%= tr('Template name') %><input name="template_name" maxlength="120" required></label><label><%= tr('Platform') %><select name="platform"><option value="meta">Meta</option><option value="google">Google</option></select></label></div><label><%= tr('Spec JSON') %><textarea name="spec_json" rows="4" class="mono"></textarea></label><button class="btn-ghost" type="submit"><%= tr('Save template') %></button></form>
+</section><% } %>
+<% if (e && e.status === 'submitted' && x.t.editLive && x.canManage) { %><section class="panel"><h3><%= tr('Edit this live campaign') %></h3>
+  <p class="note"><%= tr('Changes go to the stored Meta objects. Budget, schedule, targeting and ad text can change; a changed ad gets a new creative. From here a campaign can only be') %> <strong><%= tr('paused') %></strong> <%= tr('— turn it on in Ads Manager.') %></p>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="ad-edit-live"><input type="hidden" name="campaign_id" value="<%= e.id %>">
+    <label><%= tr('Full campaign spec (JSON)') %><textarea name="spec_json" rows="8" class="mono"><%= JSON.stringify(e.spec, null, 1) %></textarea></label>
+    <div class="row"><label><%= tr('Status') %><select name="live_status"><option value="">leave as is</option><option value="PAUSED">pause</option></select></label>
+    <label class="small"><input type="checkbox" name="confirm" value="1"> <%= tr('Send these changes to Meta') %></label></div>
+    <button class="btn" type="submit"><%= tr('Send changes') %></button></form>
+</section><% } %>
+<% if (e && x.t.customValues && e.resolvedSpec) { %><section class="panel"><h3><%= tr('Custom values in this draft') %></h3>
+  <% if ((e.missingValues || []).length) { %><p class="flash warn"><%= tr('Not set for this project:') %> <%= e.missingValues.map(k => '{{' + k + '}}').join(', ') %><%= tr('. The send will be blocked until they are set or removed.') %></p><% } else { %><p class="note">Every {{custom.…}} token in this draft resolves against this project's custom values.</p><% } %>
+</section><% } %>
+<section class="panel"><h3><%= e ? 'Edit draft' : 'New Meta campaign' %></h3>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="ad-save"><input type="hidden" name="platform" value="meta"><% if (e && e.platform === 'meta') { %><input type="hidden" name="campaign_id" value="<%= e.id %>"><% } %>
+    <div class="row">
+      <label><%= tr('Campaign name') %><input name="name" maxlength="120" required value="<%= e && e.platform === 'meta' ? es.name : '' %>"></label>
+      <label><%= tr('Goal') %><select name="objective"><% x.objectives.forEach(o => { %><option value="<%= o %>" <%= e && es.objective === o ? 'selected' : '' %>><%= o.replace('OUTCOME_', '').toLowerCase() %></option><% }) %></select></label>
+      <label><%= tr('Special ad category') %><select name="special_ad_categories"><% x.specials.forEach(o => { %><option value="<%= o %>"><%= o === 'NONE' ? 'None' : o.toLowerCase() %></option><% }) %></select></label>
+    </div>
+    <div class="row">
+      <label><%= tr('Ad set name') %><input name="adset_name" maxlength="120" value="<%= eg ? eg.name : '' %>"></label>
+      <label><%= tr('Daily budget ($)') %><input type="number" name="daily_budget_dollars" step="0.01" min="1" value="<%= eg ? (eg.daily_budget_cents / 100) : '' %>"></label>
+      <label><%= tr('Countries') %><input name="countries" value="US" maxlength="40"></label>
+      <label><%= tr('Age from') %><input type="number" name="age_min" min="18" max="65" value="18" style="width:5em"></label>
+      <label><%= tr('to') %><input type="number" name="age_max" min="18" max="65" value="65" style="width:5em"></label>
+    </div>
+    <div class="row"><label><%= tr('Place: latitude') %><input name="lat" maxlength="12"></label><label><%= tr('longitude') %><input name="lng" maxlength="12"></label><label><%= tr('radius (miles)') %><input name="radius_miles" type="number" min="1" max="50" value="15" style="width:6em"></label><span class="note"><%= tr('Leave the place empty to target the whole country.') %></span></div>
+    <% [1, 2, 3].forEach(i => { const ad = eg && eg.ads[i - 1]; %><fieldset><legend><%= tr('Ad') %> <%= i %></legend>
+      <label><%= tr('Text') %><textarea name="ad<%= i %>_message" rows="2" maxlength="2000"><%= ad ? ad.message : '' %></textarea></label>
+      <div class="row"><label><%= tr('Headline') %><input name="ad<%= i %>_headline" maxlength="100" value="<%= ad ? ad.headline : '' %>"></label>
+        <label><%= tr('Link (https)') %><input type="url" name="ad<%= i %>_link" maxlength="1000" value="<%= ad ? ad.link : '' %>"></label>
+        <label><%= tr('Picture link') %><input type="url" name="ad<%= i %>_image" maxlength="1000" value="<%= ad ? ad.image_url : '' %>"></label>
+        <label><%= tr('Button') %><select name="ad<%= i %>_cta"><% x.ctas.forEach(c => { %><option value="<%= c %>" <%= ad && ad.cta === c ? 'selected' : '' %>><%= c.replace(/_/g, ' ').toLowerCase() %></option><% }) %></select></label></div></fieldset><% }) %>
+    <details><summary><%= tr('More ad sets (up to') %> <%= x.limits.adsets %>, <%= x.limits.ads %> <%= tr('ads each): paste the JSON') %></summary><label><%= tr('Campaign JSON') %><textarea name="spec_json" rows="6" class="mono"></textarea></label><span class="note"><%= tr('When this box has content it replaces the fields above.') %></span></details>
+    <button class="btn" type="submit"><%= tr('Save draft') %></button></form>
+</section>
+
+<section class="panel"><h3><%= tr('New Google Search campaign') %></h3>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="ad-save"><input type="hidden" name="platform" value="google"><% if (e && e.platform === 'google') { %><input type="hidden" name="campaign_id" value="<%= e.id %>"><% } %>
+    <div class="row"><label><%= tr('Campaign name') %><input name="name" maxlength="120" required value="<%= e && e.platform === 'google' ? es.name : '' %>"></label>
+      <label><%= tr('Daily budget ($)') %><input type="number" name="daily_budget_dollars" step="0.01" min="1"></label>
+      <label><%= tr('Ad group name') %><input name="group_name" maxlength="120"></label>
+      <label><%= tr('Max cost per click ($)') %><input type="number" name="cpc_dollars" step="0.01" min="0.01" value="1.00"></label>
+      <label><%= tr('Keyword match') %><select name="match_type"><% x.matchTypes.forEach(m => { %><option <%= m === 'PHRASE' ? 'selected' : '' %>><%= m %></option><% }) %></select></label></div>
+    <label><%= tr('Keywords, one per line') %><textarea name="keywords" rows="3"></textarea></label>
+    <% [1, 2, 3].forEach(i => { %><fieldset><legend><%= tr('Ad') %> <%= i %> <%= tr('(up to') %> <%= x.limits.groupAds %> <%= tr('per group)') %></legend>
+      <label><%= tr('Headlines, one per line (3 to 15, each at most 30 characters)') %><textarea name="ad<%= i %>_headlines" rows="3"></textarea></label>
+      <label><%= tr('Descriptions, one per line (2 to 4, each at most 90 characters)') %><textarea name="ad<%= i %>_descriptions" rows="2"></textarea></label>
+      <label><%= tr('Final URL (https)') %><input type="url" name="ad<%= i %>_url" maxlength="1000"></label></fieldset><% }) %>
+    <details><summary><%= tr('More ad groups: paste the JSON') %></summary><label><%= tr('Campaign JSON') %><textarea name="spec_json" rows="6" class="mono"></textarea></label></details>
+    <button class="btn" type="submit"><%= tr('Save draft') %></button></form>
+</section>
+
+<% } else if (x.tab === 'forms') { %>
+<section class="panel"><h3><%= tr('Facebook instant lead form') %></h3>
+  <% if (!x.pageConnected) { %><p class="note"><%= tr('Needs a connected Facebook Page (') %><span class="mono"><%= tr('META_PAGE_TOKEN, META_PAGE_ID') %></span><%= tr(') whose token has pages_manage_ads.') %></p><% } %>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="lead-form-save">
+    <label><%= tr('Form name') %><input name="name" maxlength="120" required></label>
+    <fieldset><legend><%= tr('Questions') %></legend><% x.leadFields.forEach(f => { %><label style="display:inline-flex;gap:6px;margin-right:12px"><input type="checkbox" name="questions" value="<%= f %>" <%= ['FULL_NAME','EMAIL','PHONE'].includes(f) ? 'checked' : '' %>> <%= f.replace(/_/g, ' ').toLowerCase() %></label><% }) %></fieldset>
+    <div class="row"><label><%= tr('Privacy policy link (https, required)') %><input type="url" name="privacy_url" required maxlength="1000"></label><label><%= tr('Link text') %><input name="privacy_text" maxlength="70" placeholder="<%= tr('Privacy policy') %>"></label><label><%= tr('Thank-you link (https, optional)') %><input type="url" name="follow_up_url" maxlength="1000"></label></div>
+    <button class="btn" type="submit"><%= tr('Save draft') %></button>
+    <span class="note"><%= tr('Leads arrive through the Meta webhook (Social Planner') %> &rsaquo; <%= tr('Accounts) and become contacts.') %></span></form>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Form') %></th><th><%= tr('State') %></th><th><%= tr('Facebook id') %></th><th></th></tr></thead>
+  <tbody><% if (!x.forms.length) { %><tr><td colspan="4" class="empty-row"><%= tr('No forms.') %></td></tr><% } %>
+  <% x.forms.forEach(f => { %><tr><td><%= f.name %><% if (f.error) { %><div class="small warn"><%= f.error %></div><% } %></td><td><%= f.status %></td><td class="mono small"><%= f.external_id || '' %></td>
+    <td><% if (x.canManage && f.status !== 'created') { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="lead-form-send"><input type="hidden" name="form_id" value="<%= f.id %>"><button class="btn-ghost" type="submit"><%= tr('Create on the Page') %></button></form><% } %></td></tr><% }) %></tbody></table></div></section>
+
+<% } else if (x.tab === 'audiences') { %>
+<section class="panel"><h3><%= tr('Build an audience from a smart list') %></h3>
+  <p class="note"><%= tr('Emails and phones are hashed on this server, the same way conversion uploads hash them. The hashed list itself is never stored; upload it to Meta from Ads Manager, then record the audience id here so campaigns can target it.') %></p>
+  <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="aud-save">
+    <label><%= tr('Audience name') %><input name="aud_name" maxlength="120" required></label>
+    <label><%= tr('Smart list') %><select name="smart_list_id"><% (x.smartLists || []).forEach(l => { %><option value="<%= l.id %>"><%= l.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Build audience') %></button></form>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Kind') %></th><th class="num"><%= tr('Contacts') %></th><th><%= tr('State') %></th><th><%= tr('Meta id') %></th><th></th></tr></thead>
+  <tbody><% if (!(x.audiences || []).length) { %><tr><td colspan="6" class="empty-row"><%= tr('No audiences yet.') %></td></tr><% } %>
+  <% (x.audiences || []).forEach(a => { %><tr><td><%= a.name %><div class="small"><%= a.note || '' %></div></td><td><%= a.kind === 'lookalike' ? 'lookalike' : 'smart list' %></td><td class="num mono"><%= a.contact_count %></td><td><%= a.status %></td><td class="mono small"><%= a.external_id || '' %></td>
+    <td class="row"><% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="audience_id" value="<%= a.id %>"><input name="external_id" maxlength="120" placeholder="<%= tr('Meta audience id') %>" style="width:10em"> <input name="matched_count" type="number" min="0" placeholder="<%= tr('Matched') %>" style="width:6em"> <button class="link" type="submit" name="action" value="aud-uploaded"><%= tr('record upload') %></button> <button class="link" type="submit" name="action" value="aud-delete"><%= tr('delete') %></button></form>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="aud-lookalike"><input type="hidden" name="audience_id" value="<%= a.id %>"><input name="aud_name" maxlength="120" placeholder="<%= tr('Lookalike name') %>" style="width:10em"> <input name="ratio_pct" type="number" min="1" max="10" value="1" style="width:4em">% <button class="link" type="submit"><%= tr('make lookalike') %></button></form><% } %></td></tr><% }) %></tbody></table></div></section>
+
+<% } else if (x.tab === 'leads') { %>
+<section class="panel"><h3><%= tr('Lead form field mapping') %></h3>
+  <p class="note"><%= tr('Map each lead-form question to a CRM custom field. Mapped answers land on the contact when a lead arrives (webhook) or when you sync. Standard answers (name, email, phone) always map to the contact itself.') %></p>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="lead-map-save">
+    <div class="row"><label><%= tr('Lead form id') %><input name="form_id" maxlength="120" required></label><label><%= tr('Page id') %><input name="page_id" maxlength="120"></label></div>
+    <div class="row"><label><%= tr('City question → field key') %><input name="map_city" maxlength="60" placeholder="<%= tr('city') %>"></label><label><%= tr('ZIP question → field key') %><input name="map_zip" maxlength="60" placeholder="<%= tr('zip_code') %>"></label><label><%= tr('Company question → field key') %><input name="map_company_name" maxlength="60" placeholder="<%= tr('company') %>"></label><label><%= tr('Job title question → field key') %><input name="map_job_title" maxlength="60" placeholder="<%= tr('job_title') %>"></label></div>
+    <div class="row"><label><%= tr('Booking link for this form\'s leads') %><select name="booking_calendar_id"><option value="">None</option><% (x.bookingCalendars || []).forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label></div>
+    <p class="note"><%= tr('With a calendar chosen, each new lead gets a draft message with that calendar\'s booking link, ready for a person to send. Nothing is sent automatically.') %></p>
+    <button class="btn" type="submit"><%= tr('Save mapping') %></button></form>
+  <% (x.formMaps || []).forEach(m => { %><div class="small"><%= tr('Form') %> <span class="mono"><%= m.form_id %></span>: <%= Object.entries(m.mapping || {}).map(([a, b]) => a + ' → ' + b).join(', ') || 'no mapping' %><%= m.booking_calendar_id ? ' · booking link on' : '' %></div><% }) %>
+</section>
+<section class="panel"><h3><%= tr('Sync now') %></h3>
+  <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="lead-sync-now"><label><%= tr('Lead form id') %><input name="form_id" maxlength="120" required></label><button class="btn-ghost" type="submit"><%= tr('Pull recent leads') %></button></form>
+</section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Leads received') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When') %></th><th><%= tr('Lead') %></th><th><%= tr('Form') %></th><th><%= tr('Result') %></th><th><%= tr('Reason') %></th></tr></thead>
+  <tbody><% if (!(x.leadLog || []).length) { %><tr><td colspan="5" class="empty-row"><%= tr('No leads logged yet.') %></td></tr><% } %>
+  <% (x.leadLog || []).forEach(l => { %><tr><td class="mono"><%= when(l.created_at) %></td><td class="mono small"><%= l.lead_id %></td><td class="mono small"><%= l.form_id %></td><td><%= l.status %></td><td class="small"><%= l.reason || '' %></td></tr><% }) %></tbody></table></div></section>
+
+<% } else if (x.tab === 'pixels') { %>
+<section class="panel"><h3><%= tr('Meta pixels') %></h3>
+  <p class="note"><%= tr('The first pixel recorded here is put on this project\'s published site and funnel pages (owner tracking-code rules apply), with Lead fired on a form submit and Purchase on the order-received page.') %></p>
+  <form method="post" action="<%= base %>" class="row"><%- hidden %><label><%= tr('Pixel name') %><input name="pixel_name" maxlength="120" required></label><label><%= tr('Pixel id (digits)') %><input name="pixel_id" maxlength="25"></label>
+    <button class="btn-ghost" type="submit" name="action" value="pixel-save"><%= tr('Record an existing pixel') %></button>
+    <% if (x.canManage) { %><button class="btn" type="submit" name="action" value="pixel-create"><%= tr('Create at Meta') %></button><% } %></form>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Pixel id') %></th><th><%= tr('State') %></th></tr></thead>
+  <tbody><% if (!(x.pixels || []).length) { %><tr><td colspan="3" class="empty-row"><%= tr('No pixels recorded.') %></td></tr><% } %>
+  <% (x.pixels || []).forEach(px => { %><tr><td><%= px.name %></td><td class="mono"><%= px.pixel_id || '' %></td><td><%= px.status %></td></tr><% }) %></tbody></table></div></section>
+
+<% } else { %>
+<section class="panel"><h3><%= tr('Send a conversion back to the ad platform') %></h3>
+  <p class="note"><%= tr('Each event carries the contact\'s email and phone as a one-way hash, never the plain values. Google needs the click id (gclid) the lead arrived with. Queued events are sent only when an owner presses Send, and only with the platform\'s credential.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="conv-queue">
+    <label><%= tr('Platform') %><select name="platform"><option value="meta">Meta (Conversions API)</option><option value="google">Google (offline conversions)</option></select></label>
+    <label><%= tr('Contact') %><select name="contact_id"><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('Event') %><input name="event_name" maxlength="80" value="Lead" required></label>
+    <label><%= tr('Value (cents, optional)') %><input name="value_cents" type="number" min="0"></label>
+    <label><%= tr('Click id (Google)') %><input name="click_id" maxlength="255"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Queue event') %></button></form>
+  <% if (x.canManage) { %><div class="row"><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="conv-flush"><input type="hidden" name="platform" value="meta"><button class="btn" type="submit"><%= tr('Send queued to Meta') %></button></form>
+    <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="conv-flush"><input type="hidden" name="platform" value="google"><button class="btn" type="submit"><%= tr('Send queued to Google') %></button></form></div><% } %>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When') %></th><th><%= tr('Platform') %></th><th><%= tr('Event') %></th><th class="num"><%= tr('Value') %></th><th><%= tr('State') %></th></tr></thead>
+  <tbody><% if (!x.conversions.length) { %><tr><td colspan="5" class="empty-row"><%= tr('None.') %></td></tr><% } %><% x.conversions.forEach(c => { %><tr><td class="mono"><%= when(c.event_time) %></td><td><%= c.platform %></td><td><%= c.event_name %></td><td class="num mono"><%= c.value_cents == null ? '' : usd(c.value_cents) %></td><td><%= c.status %><% if (c.error) { %><div class="small warn"><%= c.error %></div><% } %></td></tr><% }) %></tbody></table></div></section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

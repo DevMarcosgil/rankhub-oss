@@ -1,0 +1,45 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const isPrint = typeof printMode !== 'undefined' && printMode; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (!isPrint && x.self) { %>
+<section class="panel" id="bot-log-import">
+  <h3><%= tr('Import an access log') %></h3>
+  <p class="note"><%= tr('Combined or nginx format, up to') %> <%= x.maxKb %> <%= tr('KB per file. The file is read in your browser and parsed on the server. Only counts per day, bot and path are kept: no IP address, user agent or raw line is stored.') %></p>
+  <form method="post" action="<%= x.self %>" class="stack" data-bot-log>
+    <input type="hidden" name="bot_action" value="import">
+    <input type="hidden" name="log_name" value="">
+    <label><%= tr('Log file') %><input type="file" accept=".log,.txt,text/plain" data-bot-log-file></label>
+    <details>
+      <summary><%= tr('Or paste log lines') %></summary>
+      <label><%= tr('Log lines') %><textarea name="log" rows="6" spellcheck="false" placeholder='203.0.113.5 - - [05/Oct/2026:10:00:00 -0400] "GET / HTTP/1.1" 200 512 "-" "Mozilla/5.0 (compatible; GPTBot/1.2)"'></textarea></label>
+    </details>
+    <p class="note" data-bot-log-msg aria-live="polite"></p>
+    <button class="btn" type="submit"><%= tr('Import') %></button>
+  </form>
+</section>
+<script>
+(function () {
+  var form = document.querySelector('[data-bot-log]'); if (!form) return;
+  var file = form.querySelector('[data-bot-log-file]'); var msg = form.querySelector('[data-bot-log-msg]');
+  var max = <%= Number(x.maxKb) || 0 %> * 1024;
+  form.addEventListener('submit', function (e) {
+    if (!file.files || !file.files[0]) return;
+    e.preventDefault();
+    var f = file.files[0];
+    if (f.size > max) { msg.textContent = 'This file is ' + Math.round(f.size / 1024) + ' KB; the limit is ' + Math.round(max / 1024) + ' KB. Split it and import each part.'; return; }
+    var r = new FileReader();
+    // The server already put one _csrf field in this form (src/security.js); refresh it rather than add a second,
+    // since two _csrf fields arrive as an array and the token check refuses the import.
+    r.onload = function () { form.querySelector('textarea[name=log]').value = String(r.result || ''); form.querySelector('input[name=log_name]').value = f.name; msg.textContent = 'Importing...'; var t = form.querySelector('input[name=_csrf]'); if (!t) { t = document.createElement('input'); t.type = 'hidden'; t.name = '_csrf'; form.appendChild(t); } t.value = (document.querySelector('meta[name="csrf-token"]') || {}).content || t.value; form.submit(); };
+    r.onerror = function () { msg.textContent = 'The file could not be read.'; };
+    r.readAsText(f);
+  });
+})();
+</script>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (typeof x !== 'undefined' && x.bot_funnel) { %><%- include('../partials/aiseo-nextgen-panels.ejs', { ai4Widget: 'bots', botFunnel: x.bot_funnel }) %><% } %>
+<%- include('../partials/tool-foot.ejs') %>

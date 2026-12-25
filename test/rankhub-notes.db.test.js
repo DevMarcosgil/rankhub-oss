@@ -1,0 +1,121 @@
+import { test,before,after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createBrowser,ensureTestDb,resetTables } from './helpers.js';
+
+await ensureTestDb();
+const { buildApp } = await import('../src/app.js');
+const { config } = await import('../src/config.js');
+const { q,one,closePool } = await import('../src/db.js');
+const { createWorkspaceWithOwner,signSession } = await import('../src/auth.js');
+const team = await import('../src/field/team.js');
+const daily = '/api/v1/notes';
+const patch = (b,url,payload) => b.request({method:'PATCH',url,payload});
+let app,workspaceId,userId,member,b,crew,other;
+const cookie = (uid,wid) => 'rh_session='+signSession({uid,wid,sv:0,exp:Date.now()+3600000});
+before(async()=>{
+  await resetTables();
+  config.polymath = {url:'',token:''};
+  app = await buildApp({logger:false});
+  const make = name => createWorkspaceWithOwner({email:name+'@example.com',workspaceName:name,password:'local-fixture-only',plan:'internal'});
+  ({workspaceId,userId} = await make('notebook'));
+  const foreign = await make('outsider');
+  b = createBrowser(app,{cookie:cookie(userId,workspaceId)});
+  other = createBrowser(app,{cookie:cookie(foreign.userId,foreign.workspaceId)});
+  member = (await q("INSERT INTO users (workspace_id,email,password_hash,role) VALUES (?,?,'unused','member')",[workspaceId,'crew@example.com'])).insertId;
+  crew = createBrowser(app,{cookie:cookie(member,workspaceId)});
+});
+after(async()=>{await app?.close();await closePool();});
+test('a direct login can capture privately without Polymath and cannot be silently switched to it',async()=>{
+  const page = await b.get('/notes');
+  assert.equal(page.statusCode,200,page.body.slice(0,100));
+  assert.match(page.body,/data-source="rankhub"/);
+  assert.doesNotMatch(page.body,/id="notes-open-import"/);
+  const payload = {request_id:randomUUID(), title:'Friday', body:'Secret capture α', tags:['follow up','Work']};
+  const first = await b.post(daily,payload);
+  assert.equal(first.statusCode,201,first.body);
+  const saved = first.json();
+  const url = daily+'/'+saved.id;
+  const opened = await b.get(url);
+  assert.equal(opened.json().body,payload.body);
+  assert.match(opened.headers['cache-control'],/no-store/);
+  assert.equal((await b.post(daily,payload)).json().id,saved.id);
+  assert.equal((await b.post(daily,{...payload,body:'Changed'})).statusCode,409);
+  assert.equal((await crew.get(url)).statusCode,404);
+  assert.equal((await other.get(url)).statusCode,404);
+  assert.equal((await b.get(url,{'x-notes-user':String(member)})).statusCode,403);
+  const stored = await one('SELECT ciphertext FROM rankhub_native_notes WHERE workspace_id=? AND project_id=0 AND personal_id=? AND note_id=?',[workspaceId,userId,saved.id]);
+  assert.doesNotMatch(JSON.stringify(stored.ciphertext),/Secret capture|Friday/);
+  assert.equal((await b.get(daily+'?source=polymath')).statusCode,503);
+  assert.equal((await b.get(daily+'?source=rankhub&q=secret')).json().total,1);
+});
+test('concurrent edits conflict, restore creates a new revision, archive and search survive reopening',async()=>{
+  const note = (await b.post(daily,{request_id:randomUUID(),body:'Before',tags:['Café']})).json();
+  const url = daily+'/'+note.id;
+  const replies = await Promise.all(['Left','Right'].map(body=>patch(b,url,{body,revision:note.revision})));
+  assert.deepEqual(replies.map(r=>r.statusCode).sort(),[200,409]);
+  const saved = (await b.get(url)).json();
+  const prior = (await b.get(url+'?history=1')).json().versions;
+  assert.equal(prior.length,1);
+  assert.equal(prior[0].body,'Before');
+  const restored = (await patch(b,url,{revision:saved.revision,restore:prior[0].revision})).json();
+  assert.equal(restored.body,'Before');
+  assert.notEqual(restored.revision,note.revision);
+  assert.equal((await patch(b,url,{revision:restored.revision,archived:true,pinned:true})).statusCode,200);
+  assert.equal((await b.get(daily+'?q=cafe')).json().total,0);
+  assert.equal((await b.get(daily+'?q=cafe&archived=true')).json().notes[0].id,note.id);
+  assert.equal((await other.get(url+'?history=1')).statusCode,404);
+});
+test('job assignment and hidden money apply to search, edits and history',async()=>{
+  const {insertId:projectId} = await q('INSERT INTO projects (workspace_id,name,domain) VALUES (?,?,?)',[workspaceId,'Business','notes.example']);
+  const {insertId:job} = await q('INSERT INTO field_jobs (workspace_id,project_id,job_code) VALUES (?,?,?)',[workspaceId,projectId,'A1']);
+  const scope = {workspaceId,userId,projectId};
+  const role = await team.createRole(scope,{name:'Assigned editor',permissions:['jobs.view','jobs.edit','jobs.assigned_only']});
+  await team.setUserRole(scope,{user_id:member,role_id:role.id});
+  const base = '/api/v1/field/jobs/'+job+'/notes';
+  const project = '?project='+projectId;
+  const first = await b.post(base+project,{request_id:randomUUID(),title:'Roof',body:'Pay $742.19'});
+  assert.equal(first.statusCode,201,first.body);
+  const url = base+'/'+first.json().id+project;
+  assert.equal((await crew.get(url)).statusCode,404);
+  await q('INSERT INTO field_job_assignments (workspace_id,project_id,job_id,user_id) VALUES (?,?,?,?)',[workspaceId,projectId,job,member]);
+  assert.equal((await crew.get(url)).json().body,'Pay $***');
+  assert.equal((await b.get(daily+'/'+first.json().id)).statusCode,404);
+  assert.equal((await crew.get(base+project+'&q=742')).json().total,0);
+  const revision = (await crew.get(url)).json().revision;
+  assert.equal((await patch(crew,url,{body:'Change',revision})).statusCode,403);
+  const edited = (await patch(crew,url,{title:'Reviewed',revision})).json();
+  assert.equal(edited.title,'Reviewed');
+  const history = await crew.get(url+'&history=1');
+  assert.doesNotMatch(history.body,/742\.19/);
+  assert.equal((await patch(crew,url,{revision:edited.revision,restore:revision})).statusCode,403);
+  assert.equal((await b.get(url)).json().body,'Pay $742.19');
+  await q('UPDATE field_jobs SET archived_at=NOW() WHERE workspace_id=? AND project_id=? AND id=?',[workspaceId,projectId,job]);
+  assert.equal((await patch(b,url,{revision:edited.revision,title:'Late'})).statusCode,403);
+});
+test('strict note fields and CSRF prevent unsafe capture', async()=>{
+  for (const invalid of [{folder:'other'},{body:'  '},{tags:['']},{pinned:'yes'},{title:'x'.repeat(513)}]) {
+    const r = await b.post(daily,{body:'Hello',request_id:randomUUID(),...invalid});
+    assert.equal(r.statusCode,400,r.body.slice(0,100));
+  }
+  assert.equal((await app.inject({method:'POST',url:daily,headers:{cookie:cookie(userId,workspaceId)},payload:{body:'Hello',request_id:randomUUID()}})).statusCode,403);
+});
+test('only twenty earlier saves can be recovered and concurrent retries create one note',async()=>{
+  const input={request_id:randomUUID(),body:'Retention check'};
+  const creates=await Promise.all([b.post(daily,input),b.post(daily,input)]);
+  assert.deepEqual(creates.map(r=>r.statusCode).sort(),[200,201]);
+  let note = creates[0].json();
+  const original = note.revision;
+  const url = daily+'/'+note.id;
+  for(let i=1;i<=22;i++) {
+    const r=await patch(b,url,{revision:note.revision,body:'Revision '+i});
+    assert.equal(r.statusCode,200);
+    note=r.json();
+  }
+  const history=(await b.get(url+'?history=1')).json().versions;
+  assert.equal(history.length,20);
+  assert.equal(history.at(-1).body,'Revision 2');
+  assert.equal((await patch(b,url,{revision:note.revision,restore:original})).statusCode,404);
+  assert.equal((await b.post(daily,input)).json().body,'Revision 22');
+  assert.equal((await b.get(daily+'?q=Revision+22')).json().total,1);
+});

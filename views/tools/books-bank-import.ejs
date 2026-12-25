@@ -1,0 +1,72 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Books › Bank › Import (Books PR 4): paste or choose a CSV / OFX statement, map the columns, PREVIEW (reads only), then import.
+    The file is untrusted text: parsed on the server, capped, never stored, never evaluated. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const P = x.perms || {}; const f = x.form || {}; const pv = x.preview; const money = c => '$' + (Math.abs(Number(c)) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const signed = c => (Number(c) < 0 ? '-' : '') + money(c); %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (!x.accounts.length) { %><div class="panel"><p class="muted"><%= tr('Add a bank account first on') %> <a href="/books/bank?project=<%= pid %>"><%= tr('Books › Bank') %></a>.</p></div>
+<% } else if (!P.books_edit) { %><div class="panel"><p class="muted"><%= tr('Importing a statement needs books.edit.') %></p></div>
+<% } else { %>
+<form method="post" action="/books/bank-import?project=<%= pid %>" class="panel" data-import-form>
+  <input type="hidden" name="action" value="preview">
+  <div class="inputs">
+    <label><%= tr('Bank account') %> <select name="bank_account_id"><% x.accounts.filter(a => a.active).forEach(a => { %><option value="<%= a.id %>" <%= a.id === x.bank_id ? 'selected' : '' %>><%= a.name %> (<%= a.kind %>)</option><% }) %></select></label>
+    <label><%= tr('Format') %> <select name="statement_format"><option value="auto" <%= f.format === 'auto' ? 'selected' : '' %>>Detect</option><option value="csv" <%= f.format === 'csv' ? 'selected' : '' %>>CSV</option><option value="ofx" <%= f.format === 'ofx' ? 'selected' : '' %>>OFX / QFX</option></select></label>
+    <label><%= tr('Choose a file') %> <input type="file" accept=".csv,.ofx,.qfx,.txt,text/csv,text/plain" data-statement-file></label>
+    <label><%= tr('File name') %> <input name="filename" maxlength="255" value="<%= f.filename %>" data-statement-name></label>
+  </div>
+  <label><%= tr('Statement text (paste it here, or choose a file: it is read in your browser and filled in; up to') %> <%= x.max_kb %> <%= tr('KB)') %>
+    <textarea name="text" rows="8" maxlength="700000" spellcheck="false" style="width:100%;font-family:monospace" data-statement-text data-max-bytes="700000"><%= f.text %></textarea></label>
+  <div class="inputs">
+    <label><%= tr('First row is a header') %> <select name="has_header"><option value="1" <%= f.has_header !== '0' ? 'selected' : '' %>>Yes</option><option value="0" <%= f.has_header === '0' ? 'selected' : '' %>>No</option></select></label>
+    <label><%= tr('Dates are') %> <select name="map_date_format"><% [['auto', 'Detect (2026-03-31 or 03/31/2026)'], ['mdy', 'Month/Day/Year'], ['dmy', 'Day/Month/Year'], ['ymd', 'Year-Month-Day']].forEach(o => { %><option value="<%= o[0] %>" <%= f.map_date_format === o[0] ? 'selected' : '' %>><%= o[1] %></option><% }) %></select></label>
+    <label><input type="checkbox" name="map_flip" value="1" <%= f.map_flip === '1' ? 'checked' : '' %>> <%= tr('Flip the sign (credit card statements list charges as positive)') %></label>
+  </div>
+  <% if (pv && pv.format === 'csv') { %>
+  <div class="inputs" data-mapping>
+    <% [['date', 'Date'], ['payee', 'Description / payee'], ['memo', 'Memo'], ['amount', 'Amount'], ['debit', 'Money out'], ['credit', 'Money in'], ['fitid', 'Bank reference (FITID)']].forEach(([k, label]) => { %>
+    <label><%= label %> <select name="map_<%= k %>"><option value="">(none)</option><% pv.header.forEach((h, i) => { %><option value="<%= i %>" <%= pv.mapping[k] === i ? 'selected' : '' %>><%= i + 1 %>: <%= h %></option><% }) %></select></label>
+    <% }) %>
+  </div>
+  <p class="small"><%= tr('Use either one Amount column, or Money out and Money in. Money in is positive. Amounts such as 1,234.50, (12.00) and -12.00 are read exactly; 12.005 is refused rather than rounded.') %></p>
+  <% } %>
+  <button class="btn" type="submit"><%= tr('Preview') %></button> <span class="small"><%= tr('The preview writes nothing.') %></span>
+</form>
+<% if (pv) { %>
+<div class="panel" data-preview>
+  <h3><%= tr('Preview:') %> <%= pv.bank.name %>, <%= pv.format.toUpperCase() %></h3>
+  <% if (pv.already_imported) { %><p class="flash error"><%= tr('This exact file was already imported on') %> <%= String(pv.already_imported.at).slice(0, 10) %> <%= tr('(import #') %><%= pv.already_imported.id %><%= tr('). Importing it again adds nothing.') %></p><% } %>
+  <p><strong><%= pv.counts.new %></strong> <%= tr('new line') %><%= pv.counts.new === 1 ? '' : 's' %>, <strong><%= pv.counts.duplicate %></strong> <%= tr('already imported,') %> <strong><%= pv.counts.unreadable %></strong> <%= tr('unreadable') %><% if (pv.counts.zero) { %>, <%= pv.counts.zero %> <%= tr('zero-amount skipped') %><% } %>.
+    <% if (pv.first_date) { %><%= tr('Dates') %> <%= pv.first_date %> <%= tr('to') %> <%= pv.last_date %><%= tr('. In') %> <%= money(pv.money_in_cents) %><%= tr(', out') %> <%= money(pv.money_out_cents) %>.<% } %>
+    <% if (pv.ledger_balance) { %> <%= tr('The file says the balance was') %> <%= signed(pv.ledger_balance.cents) %> <%= tr('on') %> <%= pv.ledger_balance.as_of %>.<% } %></p>
+  <% if (pv.errors.length) { %><details open><summary><%= pv.errors_total %> <%= tr('line(s) could not be read') %></summary><ul class="small"><% pv.errors.forEach(e => { %><li><%= tr('Line') %> <%= e.line_no %>: <%= e.message %> <span class="muted">(<%= e.raw %>)</span></li><% }) %></ul></details><% } %>
+  <table><thead><tr><th><%= tr('Line') %></th><th><%= tr('Date') %></th><th><%= tr('Payee') %></th><th><%= tr('Memo') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Status') %></th></tr></thead><tbody>
+  <% pv.sample.forEach(r => { %><tr class="<%= r.status === 'duplicate' ? 'muted' : '' %>"><td><%= r.line_no %></td><td><%= r.posted_on %></td><td><%= r.payee %></td><td><%= r.memo %></td><td class="num mono"><%= signed(r.amount_cents) %></td><td><%= r.status %></td></tr><% }) %>
+  </tbody></table>
+  <% if (pv.counts.read > pv.sample.length) { %><p class="small"><%= tr('Showing the first') %> <%= pv.sample.length %> <%= tr('of') %> <%= pv.counts.read %>.</p><% } %>
+  <% if (pv.counts.new > 0 || pv.counts.unreadable > 0) { %>
+  <form method="post" action="/books/bank-import?project=<%= pid %>" data-commit-form>
+    <input type="hidden" name="action" value="commit">
+    <input type="hidden" name="bank_account_id" value="<%= pv.bank.id %>"><input type="hidden" name="statement_format" value="<%= f.format %>"><input type="hidden" name="filename" value="<%= f.filename %>">
+    <input type="hidden" name="has_header" value="<%= f.has_header %>"><input type="hidden" name="map_date_format" value="<%= f.map_date_format %>"><input type="hidden" name="map_flip" value="<%= f.map_flip %>">
+    <% if (pv.format === 'csv') { %><% ['date', 'payee', 'memo', 'amount', 'debit', 'credit', 'fitid'].forEach(k => { %><input type="hidden" name="map_<%= k %>" value="<%= pv.mapping[k] == null ? '' : pv.mapping[k] %>"><% }) %><% } %>
+    <textarea name="text" hidden><%= f.text %></textarea>
+    <% if (pv.counts.unreadable > 0) { %><label><input type="checkbox" name="skip_errors" value="1"> <%= tr('Import the readable lines and skip the') %> <%= pv.errors_total %> <%= tr('unreadable one(s)') %></label><br><% } %>
+    <button class="btn" type="submit" <%= pv.counts.new === 0 ? 'disabled' : '' %>><%= tr('Import') %> <%= pv.counts.new %> <%= tr('line') %><%= pv.counts.new === 1 ? '' : 's' %></button>
+    <span class="small"><%= tr('Lines arrive as New. Nothing is posted until you review them (a rule with auto-add on is the one exception).') %></span>
+  </form>
+  <% } %>
+</div>
+<% } %>
+<% } %>
+<% if (x.history && x.history.length) { %>
+<div class="panel"><h3><%= tr('Past imports') %></h3>
+  <table><thead><tr><th><%= tr('When') %></th><th><%= tr('File') %></th><th><%= tr('Format') %></th><th class="num"><%= tr('Lines') %></th><th class="num"><%= tr('New') %></th><th class="num"><%= tr('Duplicates') %></th><th class="num"><%= tr('Skipped') %></th><th class="num"><%= tr('Auto-added') %></th><th><%= tr('By') %></th><th></th></tr></thead><tbody>
+  <% x.history.forEach(h => { %><tr><td><%= String(h.at instanceof Date ? h.at.toISOString() : h.at).slice(0, 16).replace('T', ' ') %></td><td><%= h.filename || '—' %></td><td><%= h.format %></td><td class="num"><%= h.rows_total %></td><td class="num"><%= h.rows_new %></td><td class="num"><%= h.rows_dup %></td><td class="num"><%= h.rows_skipped %></td><td class="num"><%= h.rows_auto_added %></td><td><%= h.who %></td><td><% if (P.books_edit) { %><form method="post" action="/books/bank-import?project=<%= pid %>&bank_account_id=<%= x.bank_id %>" data-delete-import><input type="hidden" name="action" value="delete-import"><input type="hidden" name="import_id" value="<%= h.id %>"><button class="btn-ghost" type="submit" title="<%= tr('Deletes this import\'s New and Excluded lines so the file can be imported again. Refused while a line is matched or added.') %>"><%= tr('Delete') %></button></form><% } %></td></tr><% }) %>
+  </tbody></table>
+</div>
+<% } %>
+<script src="<%= asset('/static/books-bank.js') %>" defer></script>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,170 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-distributions.css') %>">
+<div class="pmo" data-distributions>
+  <nav class="pmo-top" aria-label="<%= tr('Owner distributions') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <% if(review){ %><a href="<%= base %>"><%= tr('All distributions') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Staff only · USD') %></p>
+  <h1><%= tr('Owner distributions') %></h1>
+  <p><%= tr('Divide a saved statement by ownership after fees and reserves. Record payments made elsewhere. This page never sends money, posts to Books or contacts owners.') %></p>
+  <% if(!review){ %>
+    <section class="pmo-panel">
+      <h2><%= tr('Choose a saved statement') %></h2>
+      <p><%= tr('Start with a complete calendar month. Verify each owner’s share and the payment history before approval.') %></p>
+      <% if(!queue.length){ %><p class="pmo-good"><%= tr('Save a reviewed owner statement to prepare the first split.') %></p><% } %>
+      <a class="pmo-button" href="/pm/owner-review?project=<%= projectId %>"><%= tr('Prepare owner statement') %></a>
+      <% for(const row of queue){ %>
+        <a class="pmo-row" href="<%= base+'&statement='+row.id %>">
+          <span><b><%= row.name %></b><small><%= row.first_day %> <%= tr('to') %> <%= row.last_day %></small></span>
+          <span><%= row.approved?'View allocation':'Review split' %> →</span>
+        </a>
+      <% } %>
+    </section>
+  <% } else {
+    const {statement:s,statementId,today,plan,contracts,approved,events,result,verified}=review;
+    const {terms}=plan;
+    const confirmForm=(action,caption,reference,confirmation)=>include('distributions-confirm.ejs',{action,caption,reference,confirmation});
+  %>
+    <section class="pmo-panel">
+      <h2><%= s.property_name %></h2>
+      <p><%= s.period_start %> <%= tr('to') %> <%= s.period_end %> · <a href="/pm/owner-review?project=<%= projectId %>&amp;saved=<%= statementId %>"><%= tr('Statement #') %><%= statementId %></a></p>
+      <p><%= terms?'Fee agreement #'+terms.id+' · '+terms.note+' · Effective '+terms.from:'Using the management fee from the original worksheet.' %></p>
+      <% if(terms){ %>
+        <p><%= dollars(terms.bp) %><%= tr('% of rent collected with a') %> <%= money(terms.minimum) %> <%= tr('minimum, plus') %> <%= money(terms.placement) %> <%= tr('per new lease. These terms replace the original') %> <%= money(s.management_fee_cents) %> <%= tr('management fee.') %></p>
+        <% if(terms.placement){ %>
+          <p><%= tr('Activated leases starting this month, excluding renewals ·') %> <%= plan.placements.length %></p>
+          <% for(const lease of plan.placements){ %><a class="pmo-button" href="/pm/lease?project=<%= projectId %>&amp;id=<%= lease %>"><%= tr('Lease #') %><%= lease %></a><% } %>
+        <% } %>
+      <% } %>
+      <dl class="pmo-totals">
+        <% for(const [label,value] of [['Opening balance',s.opening_balance_cents],['Rent collected',s.rent_collected_cents],
+          ['Other income',s.other_income_cents],['Expenses',-s.expenses_cents],['Management fee',-plan.management],
+          ['Leasing fees',-plan.leasing],['Reserve held',-s.reserve_hold_cents],['Available before owner payments',plan.available],
+          ['Already paid on worksheet',plan.prior]]){ %>
+          <div><dt><%= label %></dt><dd><%= money(value) %></dd></div>
+        <% } %>
+      </dl>
+      <% if(!approved){ %>
+        <details>
+          <summary><%= tr('Set or revise the fee agreement') %></summary>
+          <p><%= tr('Applies to this property from the selected month until the next agreement. Revisions keep the original terms on approved splits. Check that expenses exclude these fees.') %></p>
+          <% for(const c of contracts){ %><p>#<%= c.id %> · <%= c.from %> · <%= dollars(c.bp) %><%= tr('% · Minimum') %> <%= money(c.minimum) %> <%= tr('· Per new lease') %> <%= money(c.placement) %> · <%= c.note %></p><% } %>
+          <form method="post" action="<%= detail %>">
+            <div class="pmo-grid">
+              <label><%= tr('First month') %><input type="month" required name="month" value="<%= s.period_start.slice(0,7) %>"></label>
+              <label><%= tr('Management rate (%)') %><input inputmode="decimal" required name="rate" value="<%= terms?dollars(terms.bp):s.management_fee_pct %>"></label>
+              <label><%= tr('Monthly minimum ($)') %><input inputmode="decimal" required name="minimum" value="<%= dollars(terms?.minimum||0) %>"></label>
+              <label><%= tr('Fee per new lease ($)') %><input inputmode="decimal" required name="placement" value="<%= dollars(terms?.placement||0) %>"></label>
+            </div>
+            <%- confirmForm('contract','Save agreement','Contract reference','I checked these terms against the signed agreement.') %>
+          </form>
+        </details>
+      <% } %>
+    </section>
+
+    <section class="pmo-panel" id="split">
+      <h2><%= approved?'Approved allocation':'Review the split' %></h2>
+      <% if(plan.block){ %>
+        <p class="pmo-alert"><%= plan.block %></p>
+        <div class="pmo-actions">
+          <a class="pmo-button" data-allow-classic="true" href="/pm/property?project=<%= projectId %>&amp;id=<%= s.property_id %>"><%= tr('Check ownership') %></a>
+          <a class="pmo-button" href="/pm/owner-review?project=<%= projectId %>&amp;property=<%= s.property_id %>"><%= tr('Review statements') %></a>
+        </div>
+      <% } else if(!approved){ %>
+        <p><%= tr('Each owner gets their percentage of the available balance. Leftover cents go to the largest fractional shares. Equal fractions use the earliest ownership record first.') %></p>
+        <% if(plan.prior){ %><p><%= tr('Assign exactly') %> <%= money(plan.prior) %> <%= tr('of payments already recorded on the worksheet. Use zero for anyone who received nothing.') %></p><% } %>
+        <form method="post" action="<%= detail %>">
+          <% for(const owner of plan.owners){ %>
+            <div class="pmd-owner">
+              <b><%= owner.name %> · <%= dollars(owner.bp) %>% · <%= money(owner.share) %></b>
+              <% if(plan.prior){ %><label><%= tr('Already paid to') %> <%= owner.name %> ($)<input inputmode="decimal" required name="paid_<%= owner.id %>"></label><% } %>
+            </div>
+          <% } %>
+          <p><%= tr('Approval freezes the shares, fees and prior payments for this month. Check that the opening balance excludes amounts already committed in previous periods.') %></p>
+          <%- confirmForm('approve','Approve allocation','Review reference','I verified the ownership, fees, deposits, reserve, payments and available cash.') %>
+        </form>
+      <% } else { %>
+        <% if(review.bank.closed){ %>
+          <p class="pmo-alert"><%= tr('The bank review is closed. A Books administrator must reopen it before corrections.') %></p>
+        <% } %>
+        <% if(canSettle){ %><a class="pmo-button" href="#bank-checks"><%= tr('Check payments against bank records') %></a><% } %>
+        <p><%= tr('Review #') %><%= approved.id %> <%= tr('· User #') %><%= approved.created_by %> · <%= approved.reference_text %></p>
+        <dl class="pmo-totals">
+          <div><dt><%= tr('Owner payments including prior draws') %></dt><dd><%= money(result.paid) %></dd></div>
+          <div><dt><%= tr('Remaining allocation') %></dt><dd><%= money(result.remaining) %></dd></div>
+          <div><dt><%= tr('Additional contributions') %></dt><dd><%= money(result.contributed) %></dd></div>
+          <div><dt><%= tr('Balance after fees and recorded movements') %></dt><dd><%= money(result.afterFees) %></dd></div>
+        </dl>
+        <p><%= tr('This balance includes the reserve. Contributions stay in the property and never raise the draw limit.') %></p>
+        <a class="pmo-button" href="<%= detail+'&format=csv' %>"><%= tr('Download all owners CSV') %></a>
+        <% if(canPublish){ %><a class="pmo-button" href="/pm/packets?project=<%= projectId %>&amp;statement=<%= statementId %>"><%= tr('Schedule owner reports') %></a><% } %>
+        <% for(const o of result.owners){ %>
+          <div class="pmd-owner">
+            <b><%= o.name %> · <%= dollars(o.bp) %>%</b>
+            <dl class="pmo-totals">
+              <div><dt><%= tr('Allocated') %></dt><dd><%= money(o.share) %></dd></div>
+              <div><dt><%= tr('Paid on worksheet') %></dt><dd><%= money(o.paid) %></dd></div>
+              <div><dt><%= tr('Additional draws') %></dt><dd><%= money(o.drawn) %></dd></div>
+              <div><dt><%= tr('Contributions') %></dt><dd><%= money(o.contribution) %></dd></div>
+              <div><dt><%= tr('Remaining') %></dt><dd><%= money(o.remaining) %></dd></div>
+            </dl>
+            <a class="pmo-button" href="<%= detail+'&format=csv&owner='+o.id %>"><%= tr('Download CSV for') %> <%= o.name %></a>
+            <% if(!review.bank.closed) for(const kind of ['draw','contribution']){ if(kind==='draw' && !o.remaining) continue; %>
+              <details>
+                <summary><%= tr('Record') %> <%= kind==='draw'?'a payment to ':'a contribution from ' %><%= o.name %></summary>
+                <p><%= tr('Enter only completed transfers after') %> <%= s.period_end %><%= tr('. Use a unique reference. Leave bank details out.') %></p>
+                <form method="post" action="<%= detail %>">
+                  <input type="hidden" name="owner" value="<%= o.id %>">
+                  <div class="pmo-grid">
+                    <label><%= tr('Transfer date') %><input name="date" type="date" required value="<%= today %>" max="<%= today %>"></label>
+                    <label><%= tr('Amount ($)') %><input inputmode="decimal" name="amount" required placeholder="0.00"></label>
+                  </div>
+                  <%- confirmForm(kind,'Record '+kind,'Transfer reference','I verified the transfer and checked for duplicates.') %>
+                </form>
+              </details>
+            <% } %>
+          </div>
+        <% } %>
+      <% } %>
+    </section>
+    <% if(approved && plan.fees && canLink){ %>
+      <section class="pmo-panel">
+        <h2><%= tr('Verify fees against Books') %></h2>
+        <% if(result.linked){ %>
+          <p class="<%= verified?'pmo-good':'pmo-alert' %>"><%= verified?'Fees linked to a matching entry.':'Entry changed or was reversed. Check Books and correct the link.' %></p>
+          <a href="/books/journal/<%= result.linked.journal %>?project=<%= projectId %>"><%= tr('Review journal #') %><%= result.linked.journal %></a>
+        <% } else if(!review.bank.closed){ %>
+          <p><%= tr('Link an existing two-line entry for this month on both accounting bases. Check that it debits a fee expense and credits a bank or payable account for') %> <%= money(plan.fees) %> <%= tr('each.') %></p>
+          <form method="post" action="<%= detail %>">
+            <label><%= tr('Books journal number') %><input name="journal" inputmode="numeric" required></label>
+            <%- confirmForm('link','Verify and link fees','Document reference','I verified that both lines are for these property fees.') %>
+          </form>
+        <% } %>
+      </section>
+    <% } %>
+    <% if(approved && canSettle){ %><%- include('distributions-bank.ejs',{confirmForm}) %><% } %>
+    <% if(events.length){ %>
+      <section class="pmo-panel">
+        <h2><%= tr('Activity and corrections') %></h2>
+        <% for(const e of [...events].reverse()){ const owner=result.owners.find(o=>o.id===e.owner); %>
+          <div class="pmd-owner">
+            <b>#<%= e.id %> · <%= e.date %> · <%= owner?.name||'Fees' %> · <%= e.kind==='link'?'Books link':e.reverse?'Reversal of #'+e.reverse:e.kind %> · <%= money(e.amount) %></b>
+            <small><%= tr('User #') %><%= e.actor %> · <%= e.note %><%= result.reversed.has(e.id)?' · Reversed':'' %></small>
+            <% if(!review.bank.closed && !review.bank.attached.has('event-'+e.id) && !e.reverse && !result.reversed.has(e.id) && (e.kind!=='link'||canLink)){ %>
+              <details>
+                <summary><%= tr('Correct record #') %><%= e.id %></summary>
+                <form method="post" action="<%= detail %>">
+                  <input type="hidden" name="event" value="<%= e.id %>">
+                  <%- confirmForm('reverse','Reverse record','Reason for correction','This adds a correction here. It leaves bank transfers and Books unchanged.') %>
+                </form>
+              </details>
+            <% } %>
+          </div>
+        <% } %>
+      </section>
+    <% } %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

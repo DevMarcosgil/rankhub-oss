@@ -1,0 +1,157 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok' || vm.state === 'empty') {
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`;
+   const usd = c => (c == null ? 'no cost yet' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+   const pctOf = bp => (bp == null ? '' : String(Number(bp) / 100)); %>
+
+<% if (x.editing) { const t = x.editing; const rev = `<input type="hidden" name="template_id" value="${t.id}"><input type="hidden" name="revision" value="${t.revision}">`; %>
+<div class="panel">
+  <h3><%= tr('Template:') %> <%= t.name %><% if (!t.active) { %> <span class="chip"><%= tr('archived') %></span><% } %></h3>
+  <% if (t.active) { %><p class="muted" role="status" aria-live="polite" data-tpl-autosave-status data-tpl-autosave-url="/field/templates/<%= t.id %>/autosave?project=<%= pid %>" hidden></p><% } %>
+  <form method="post" action="/field/templates" class="inputs"<% if (t.active) { %> data-tpl-autosave="details"<% } %>><%- hidden('update') %><%- rev %>
+    <label><%= tr('Name') %><input name="name" value="<%= t.name %>" required maxlength="120"<% if (t.active) { %> data-autosave-title<% } %>></label>
+    <label><%= tr('Roof') %><select name="roof_kind" aria-label="<%= tr('Roof') %>"><% x.roof_kinds.forEach(k => { %><option value="<%= k %>"<%= k === t.roof_kind ? ' selected' : '' %>><%= k %></option><% }) %></select></label>
+    <label><%= tr('Intro') %><textarea name="intro" rows="3"><%= t.intro || '' %></textarea></label>
+    <label><%= tr('Terms') %><textarea name="terms" rows="3"><%= t.terms || '' %></textarea></label>
+    <label><%= tr('Warranty') %><textarea name="warranty" rows="3"><%= t.warranty || '' %></textarea></label>
+    <label><%= tr('Cover photo id') %><input name="cover_photo_id" value="<%= t.cover_photo_id || '' %>" inputmode="numeric" placeholder="<%= tr('none') %>"<%- (x.project_photos || []).length ? ' list="tpl-cover-photos"' : '' %>></label><% if ((x.project_photos || []).length) { %><datalist id="tpl-cover-photos"><% x.project_photos.forEach(ph => { %><option value="<%= ph.id %>"><%= ph.caption || ('Photo #' + ph.id) %></option><% }) %></datalist><% } %>
+    <label><input type="hidden" name="show_qty" value="0"><input type="checkbox" name="show_qty" value="1"<%= t.show_qty ? ' checked' : '' %>> <%= tr('Customer sees quantities') %></label>
+    <label><input type="hidden" name="show_unit_price" value="0"><input type="checkbox" name="show_unit_price" value="1"<%= t.show_unit_price ? ' checked' : '' %>> <%= tr('Customer sees unit prices') %></label>
+    <%# RX-w3-33: the estimate settings a new proposal starts with (each can still be changed on the proposal). Quantities and unit prices are the two above. %>
+    <label><input type="hidden" name="setting__show_line_subtotals" value="0"><input type="checkbox" name="setting__show_line_subtotals" value="1"<%= t.settings.show_line_subtotals ? ' checked' : '' %>> <%= tr('Customer sees line subtotals') %></label>
+    <label><input type="hidden" name="setting__show_section_subtotals" value="0"><input type="checkbox" name="setting__show_section_subtotals" value="1"<%= t.settings.show_section_subtotals ? ' checked' : '' %>> <%= tr('Customer sees section heading subtotals') %></label>
+    <label><input type="hidden" name="setting__multi_select" value="0"><input type="checkbox" name="setting__multi_select" value="1"<%= t.settings.multi_select ? ' checked' : '' %>> <%= tr('Customer can choose more than one option') %></label>
+    <label><input type="hidden" name="setting__round_qty" value="0"><input type="checkbox" name="setting__round_qty" value="1"<%= t.settings.round_qty ? ' checked' : '' %>> <%= tr('Round quantities up to whole units') %></label>
+    <p class="muted"><%= tr('Offer financing is not built: it needs a lender integration, which is a vendor sign-up, so there is no switch for it yet.') %></p>
+    <label><%= tr('Minimum margin %') %><input name="min_margin_pct" value="<%= pctOf(t.min_margin_bp) %>" inputmode="decimal" placeholder="<%= tr('none') %>"></label>
+    <button class="btn" type="submit"><%= tr('Save template') %></button>
+    <a class="btn-ghost" href="/field/templates?project=<%= pid %>"><%= tr('Back to templates') %></a>
+  </form>
+  <p class="muted"><%= tr('Merge tags for intro, terms and warranty:') %> <span class="mono"><%= x.tags.map(k => `{{${k}}}`).join(' ') %></span><%= tr('. A tag with no value is left as typed so the preview shows what is missing.') %></p>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Options') %></h3>
+  <div class="roofr-options">
+  <% x.options.concat((t.extras || []).map(e => e.key)).forEach(k => { const isX = !t.options[k]; const o = isX ? t.extras.find(e => e.key === k) : t.options[k]; const gaps = (x.gaps && x.gaps[k]) || []; const p = x.preview && x.preview[k]; const lines = t.items.filter(i => i.option === k); %>
+    <div class="roofr-option" data-option="<%= k %>">
+      <h4><%= o.label %> <small class="muted"><%= isX ? 'added, lines copied from ' + (x.option_labels[o.copy_of] || o.copy_of) : k %></small></h4>
+      <% if (isX) { %><p class="muted"><%= tr('Prices like') %> <%= x.option_labels[o.copy_of] || o.copy_of %><%= tr('\'s lines at its own rate. Preview a roof\'s numbers on a proposal made from this template.') %></p>
+      <% } else if (p) { %>
+        <% if (p.ready) { %>
+          <p class="roofr-ready"><%= usd(p.price_cents) %></p>
+          <p class="muted"><%= tr('Cost') %> <%= usd(p.cost_cents) %> <%= tr('· margin') %> <%= pctOf(p.effective_margin_bp) %>%<% if (p.below_min_margin) { %> <span class="chip chip-bad"><%= tr('under the minimum margin') %></span><% } %></p>
+          <ul class="muted"><% p.lines.forEach(l => { %><li><%= l.name %>: <%= l.qty %> <%= l.unit %> · <%= usd(l.price_cents) %></li><% }) %></ul>
+        <% } else { %>
+          <p class="roofr-incomplete"><%= tr('incomplete') %></p>
+          <% if (p.incomplete.length) { %><p class="muted"><%= tr('Needs:') %> <%= p.incomplete.join(', ') %></p><% } %>
+          <% if (p.missing_rate) { %><p class="muted"><%= tr('Set a margin or markup.') %></p><% } %>
+          <% if (p.empty) { %><p class="muted"><%= tr('No items in this option.') %></p><% } %>
+        <% } %>
+      <% } else if (!lines.length) { %><p class="muted"><%= tr('No items yet.') %></p>
+      <% } else if (gaps.length) { %><p class="roofr-incomplete"><%= tr('incomplete') %></p><p class="muted"><%= tr('No cost yet:') %> <%= gaps.join(', ') %></p>
+      <% } else { %><p class="roofr-ready"><%= tr('Every item has a cost') %></p><% } %>
+      <form method="post" action="/field/templates" class="inputs"<% if (t.active) { %> data-tpl-autosave="option"<% } %>><%- hidden('option') %><%- rev %><input type="hidden" name="option" value="<%= k %>">
+        <label><%= tr('Label') %><input name="label" value="<%= o.label %>" maxlength="60" required></label>
+        <label><%= tr('Profit type') %><select name="pricing" aria-label="<%= tr('Profit type') %>"><% x.pricing.forEach(m => { %><option value="<%= m %>"<%= m === o.pricing ? ' selected' : '' %>><%= m === 'markup' ? 'markup (% on cost)' : 'margin (% of price)' %></option><% }) %></select></label>
+        <%# RX-w3-32: Default (%) and Minimum (%) each have an on/off switch, in the option's profit type. Off keeps the typed number but ignores it; a proposal made from the template starts with the same settings. %>
+        <label><%= tr('Default') %> <%= o.pricing === 'markup' ? 'markup' : 'margin' %> (%)<input name="rate_pct" value="<%= pctOf(o.rate_bp) %>" inputmode="decimal" placeholder="<%= tr('not set') %>"></label>
+        <label class="lb-switch"><input type="hidden" name="default_on" value="0"><input type="checkbox" name="default_on" value="1"<%= o.default_on === false ? '' : ' checked' %>> <%= tr('Default on') %></label>
+        <label><%= tr('Minimum') %> <%= o.pricing === 'markup' ? 'markup' : 'margin' %> (%)<input name="min_rate_pct" value="<%= pctOf(o.min_rate_bp) %>" inputmode="decimal" placeholder="<%= tr('none') %>"></label>
+        <label class="lb-switch"><input type="hidden" name="min_on" value="0"><input type="checkbox" name="min_on" value="1"<%= o.min_on === false ? '' : ' checked' %>> <%= tr('Minimum on') %></label>
+        <label><%= tr('Description') %><textarea name="description" rows="2"><%= o.description %></textarea></label>
+        <button class="btn-ghost" type="submit"><%= tr('Save') %> <%= o.label %></button>
+      </form>
+    </div>
+  <% }) %>
+  </div>
+  <p class="muted"><%= tr('Margin: price = cost ÷ (1 − rate). Markup: price = cost × (1 + rate). Labor items follow the pitch band of the roof\'s predominant pitch (low 0–4/12, medium 5–8/12, steep 9/12 and up). An option with an item that has no cost reads incomplete and cannot be sent in a proposal.') %></p>
+</div>
+<% if (t.active) { %><%- include('../partials/field-template-options.ejs', { t, x, pid, hidden, rev, usd }) %><% } %>
+
+<div class="panel">
+  <h3><%= tr('Rename or duplicate') %></h3>
+  <form method="post" action="/field/templates" class="inputs"><%- hidden('rename') %><%- rev %>
+    <label><%= tr('New name') %><input name="name" value="<%= t.name %>" required maxlength="120"></label><button class="btn-ghost" type="submit"><%= tr('Rename') %></button>
+  </form>
+  <form method="post" action="/field/templates" class="inputs"><%- hidden('duplicate') %><%- rev %><button class="btn-ghost" type="submit"><%= tr('Duplicate this template') %></button></form>
+</div>
+<%- include('../partials/field-zoom-bar.ejs') %>
+<div data-zoom-canvas>
+<% if (x.template_files) { %><section class="panel"><h3><%= tr('Included project files') %></h3>
+<p class="muted"><%= tr('New proposals include these project PDFs and photos. Changes apply to future proposals.') %></p>
+<% x.template_files.selected.forEach(file => { %><div class="row"><span><%= file.name %></span><% if (t.active) { %>
+<form method="post" action="/field/templates"><%- hidden('template-file-remove') %><%- rev %><input type="hidden" name="document_id" value="<%= file.id %>"><button type="submit" class="btn-ghost"><%= tr('Remove') %></button></form><% } %></div><% }) %>
+<% if (t.active && x.template_files.choices.length) { %><form method="post" action="/field/templates" class="row"><%- hidden('template-file-add') %><%- rev %>
+<label><%= tr('Project file') %><select name="document_id" required><option value="">Choose a PDF or photo</option><% x.template_files.choices.forEach(file => { %><option value="<%= file.id %>"><%= file.name %></option><% }) %></select></label><button class="btn" type="submit"><%= tr('Add file') %></button></form><% } %></section><% } %>
+<% if (x.layout) { %><%- include('../partials/field-layout-editor.ejs', { layout: x.layout, cover: { layout: t.cover_layout, title: t.cover_title }, url: '/field/templates', action: 'layout', ids: rev, pid, editable: !!t.active }) %><% } %>
+
+<% if (t.active && x.roof_parts) { %><%- include('../partials/field-roof-parts.ejs', { rp: x.roof_parts, kind: 'template', p: null, tpl: t, pid, hidden, canEdit: true }) %><% } %>
+
+<div class="panel">
+  <h3><%= tr('Items') %></h3>
+  <form method="post" action="/field/templates" class="inputs"<% if (t.active) { %> data-tpl-autosave="items"<% } %>><%- hidden('items') %><%- rev %>
+    <table class="template-items"><thead><tr><th><%= tr('Option') %></th><th><%= tr('Catalog item') %></th><th><%= tr('Qty override') %></th><th><%= tr('Sort') %></th><th><%= tr('Section') %></th></tr></thead><tbody>
+    <% t.items.concat([{}, {}, {}, {}]).forEach((row, i) => { const flagged = row.catalog_id && (row.cost_cents == null || !row.active); %>
+    <tr class="<%= flagged ? 'roofr-nocost' : '' %>">
+      <td><select name="item_option" aria-label="Option <%= i + 1 %>"><% x.options.forEach(k => { %><option value="<%= k %>"<%= k === (row.option || 'good') ? ' selected' : '' %>><%= x.option_labels[k] %></option><% }) %></select></td>
+      <td><select name="item_catalog" aria-label="Catalog item <%= i + 1 %>"><option value="">(none)</option><% x.catalog.forEach(c => { %><option value="<%= c.id %>"<%= Number(c.id) === Number(row.catalog_id) ? ' selected' : '' %>><%= c.name %><%= c.cost_cents == null ? ' (no cost yet)' : '' %><%= c.active ? '' : ' (archived)' %></option><% }) %></select><% if (flagged) { %> <small><%= row.active ? 'no cost yet' : 'archived' %></small><% } %></td>
+      <td><input name="item_qty" value="<%= row.qty_override == null ? '' : row.qty_override %>" inputmode="decimal" placeholder="<%= tr('from measure') %>" aria-label="Quantity override <%= i + 1 %>"></td>
+      <td><input name="item_sort" value="<%= row.sort == null ? '' : row.sort %>" inputmode="numeric" aria-label="Sort <%= i + 1 %>"></td>
+      <td><input name="item_section" value="<%= row.section || '' %>" maxlength="80" placeholder="<%= tr('optional') %>" aria-label="Section <%= i + 1 %>"></td>
+    </tr>
+    <% }) %>
+    </tbody></table>
+    <button class="btn" type="submit"><%= tr('Save items') %></button>
+  </form>
+  <p class="muted"><%= tr('Pick (none) to remove a line. Red rows have no cost yet (set it in the Catalog) or use an archived item. A quantity override replaces the measured quantity; use it for counted items like pipe boots. A section name groups lines inside an option (for example Tear-off, Roofing, Gutters); the proposal then shows a subtotal per section. Leave it blank for no sections.') %></p>
+</div>
+
+</div>
+<div class="panel">
+  <h3><%= tr('Preview with a roof\'s numbers') %></h3>
+  <form method="get" action="/field/templates" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="template" value="<%= t.id %>">
+    <% x.preview_keys.forEach(k => { %><label><%= k === 'pitch' ? 'Predominant pitch (rise per 12)' : ((x.preview_labels && x.preview_labels[k]) || k) %><input name="<%= k %>" value="<%= x.preview_input[k] %>" inputmode="decimal"></label><% }) %>
+    <button class="btn-ghost" type="submit"><%= tr('Price the options') %></button>
+  </form>
+  <% if (x.preview_error) { %><p class="flash"><%= x.preview_error %></p><% } %>
+  <p class="muted"><%= tr('Typed numbers only; nothing is saved. Proposals use a saved measure instead.') %></p>
+</div>
+<% } %>
+
+<div class="panel">
+  <h3><%= x.archived ? 'Archived templates' : 'Templates' %> <a class="btn-ghost" href="/field/templates?project=<%= pid %><%= x.archived ? '' : '&archived=1' %>"><%= x.archived ? 'Show live' : 'Show archived' %></a></h3>
+  <% if (!x.templates.length) { %><p class="muted"><%= x.archived ? 'Nothing archived.' : 'No templates yet.' %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Template') %></th><th><%= tr('Roof') %></th><th><%= tr('Lines') %></th><th><%= tr('Without cost') %></th><th></th></tr></thead><tbody>
+  <% x.templates.forEach(row => { %><tr>
+    <td><strong><%= row.name %></strong></td><td><%= row.roof_kind %></td><td class="mono"><%= row.item_count %></td>
+    <td class="mono<%= row.no_cost_count ? ' roofr-incomplete' : '' %>"><%= row.no_cost_count %></td>
+    <td>
+      <% if (row.active) { %><a class="btn-ghost" href="/field/templates?project=<%= pid %>&template=<%= row.id %>"><%= tr('Edit') %></a>
+      <form method="post" action="/field/templates" class="row"><%- hidden('duplicate') %><input type="hidden" name="template_id" value="<%= row.id %>"><button class="btn-ghost" type="submit"><%= tr('Duplicate') %></button></form>
+      <form method="post" action="/field/templates" class="row" onsubmit="return window.confirm('Archive this template?')"><%- hidden('archive') %><input type="hidden" name="template_id" value="<%= row.id %>"><button class="btn-ghost" type="submit"><%= tr('Archive') %></button></form>
+      <% } else { %><form method="post" action="/field/templates" class="row"><%- hidden('restore') %><input type="hidden" name="template_id" value="<%= row.id %>"><input type="hidden" name="archived" value="1"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form><% } %>
+    </td></tr><% }) %>
+  </tbody></table>
+  <% } %>
+</div>
+
+<% if (!x.archived && !x.editing) { %>
+<div class="panel">
+  <h3><%= tr('New template') %></h3>
+  <form method="post" action="/field/templates" class="inputs"><%- hidden('create') %>
+    <label><%= tr('Template name') %><input name="name" required maxlength="120" placeholder="<%= tr('Shingle reroof') %>"></label>
+    <label><%= tr('Roof') %><select name="roof_kind" aria-label="<%= tr('Roof') %>"><% x.roof_kinds.forEach(k => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Create template') %></button>
+  </form>
+  <p class="muted"><%= tr('Each new template starts with Good, Better and Best, no items and no rate. Add items from the Catalog, then set a margin or markup per option.') %></p>
+</div>
+<% } %>
+<% } %>
+<% if (x.editing && x.editing.active) { %><script src="<%= asset('/static/field-template-autosave.js') %>" defer></script><% } %>
+<%- include('../partials/tool-foot.ejs') %>

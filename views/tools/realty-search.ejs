@@ -1,0 +1,57 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const rows = x.rows || []; const usd = (n) => (n == null ? '—' : '$' + Math.round(Number(n)).toLocaleString('en-US')); const num = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US')); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Search the MLS') %></h3>
+  <form method="post" action="/realty/search" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="search">
+    <label><%= tr('Plain English') %> <input name="q" value="<%= x.q || '' %>" maxlength="300" size="52" placeholder="<%= tr('active single family homes in Richmond KY under 300000') %>"></label>
+    <button class="btn" type="submit"><%= tr('Search') %></button>
+  </form>
+  <form method="post" action="/realty/search" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="mine">
+    <button class="btn-ghost" type="submit"><%= tr('My listings') %></button>
+  </form>
+  <p class="muted"><%= tr('Saved searches and listing collections live in Spark; no Spark key exists for this workspace, so they stay with the agent tools — see the note below.') %></p>
+</div>
+<% if (x.mode) { %>
+<div class="panel">
+  <h3><%= x.mode === 'mine' ? tr('My listings') : tr('Results') %><% if (x.total != null) { %> — <%= x.total %><% } %></h3>
+  <% if (!rows.length) { %><p class="muted"><%= tr('No listings matched. FlexMLS said so — nothing is filled in.') %></p><% } else { %>
+  <table>
+    <thead><tr><th><%= tr('MLS #') %></th><th><%= tr('Address') %></th><th><%= tr('Price') %></th><th><%= tr('Status') %></th><th><%= tr('Beds') %></th><th><%= tr('Baths') %></th><th><%= tr('Sq ft') %></th><th></th></tr></thead>
+    <tbody>
+    <% rows.forEach(r => { %><tr>
+      <td><%= r.ListingId || '' %></td>
+      <td><%= r.UnparsedAddress || '' %></td>
+      <td><%= usd(r.ListPrice) %></td>
+      <td><%= r.MlsStatus || '' %></td>
+      <td><%= num(r.BedsTotal) %></td>
+      <td><%= num(r.BathsTotal) %></td>
+      <td><%= num(r.BuildingAreaTotal) %></td>
+      <td><form method="post" action="/realty/listing" class="inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="load"><input type="hidden" name="mls_number" value="<%= r.ListingId || '' %>"><button class="btn-ghost" type="submit"><%= tr('Open') %></button></form>
+        <% if (r.FlexmlsLink) { %><a class="btn-ghost" href="<%= r.FlexmlsLink %>" target="_blank" rel="noopener"><%= tr('FlexMLS') %></a><% } %></td>
+    </tr><% }) %>
+    </tbody>
+  </table>
+  <% if (x.mode === 'search' && x.pages && x.pages > 1) { %>
+  <p class="row">
+    <% if (x.page > 1) { %><form method="post" action="/realty/search" class="inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="search"><input type="hidden" name="q" value="<%= x.q || '' %>"><input type="hidden" name="page" value="<%= x.page - 1 %>"><button class="btn-ghost" type="submit"><%= tr('Previous') %></button></form><% } %>
+    <span class="muted"><%= tr('Page') %> <%= x.page %> / <%= x.pages %></span>
+    <% if (x.page < x.pages) { %><form method="post" action="/realty/search" class="inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="search"><input type="hidden" name="q" value="<%= x.q || '' %>"><input type="hidden" name="page" value="<%= x.page + 1 %>"><button class="btn-ghost" type="submit"><%= tr('Next') %></button></form><% } %>
+  </p>
+  <% } %>
+  <% } %>
+</div>
+<% } %>
+<div class="panel">
+  <h3><%= tr('Agent-only tools') %></h3>
+  <p class="muted"><%= tr('These FlexMLS tools have no page here, on purpose:') %></p>
+  <ul>
+  <% Object.entries(x.agentOnly || {}).forEach(([name, a]) => { %><li><code><%= name %></code> — <%= a.reason %></li><% }) %>
+  </ul>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,70 @@
+<% const x = vm.extra, j = x.job, pid = project.id;
+   const home = '/field/measure?project=' + pid;
+   const base = home + (j ? '&job=' + j.id : '');
+   const next = ['floor','claim'].includes(query.next) ? query.next : 'scope';
+   const titles = { home: 'Measure', jobs: 'Choose a job', scope: 'What are you measuring?', roof: 'How will you measure the roof?', plan: 'Measure a PDF plan', ...x.targets };
+   const link = (step) => base + '&step=' + step;
+   const scopes = [
+     ['roof', 'Roof', 'Trace roof faces, tag edges and set pitch.', 'home'],
+     ['floor', x.targets.floor, 'Scan or draw rooms, walls, doors and windows.', 'plans'],
+     ['exterior', x.targets.exterior, 'Measure siding, wall faces and openings.', 'ruler'],
+     ['plan', 'PDF plan takeoff', 'Set a scale, then measure lengths, areas and counts.', 'doc'],
+     ['gla', x.targets.gla, 'Review floor plans and classified living area.', 'reports'],
+   ];
+%>
+<link rel="stylesheet" href="<%= asset('/static/ros-measure.css') %>">
+<section class="rm-flow">
+  <% if (x.step === 'scope') { %><a class="rm-back" href="/field/job?project=<%= pid %>&amp;job=<%= j.id %>"><%= tr('‹ Back to this job') %></a>
+  <% } else if (x.step === 'jobs') { %><a class="rm-back" href="<%= home %>"><%= tr('‹ Measure') %></a>
+  <% } else if (j) { %><a class="rm-back" href="<%= link('scope') %>"><%= tr('‹ Measurement types') %></a><% } %>
+  <% if (j) { %><p class="rm-context"><%= j.job_code %><%= j.address ? ' · ' + j.address : j.customer_name ? ' · ' + j.customer_name : '' %></p><% } %>
+  <h1><%= titles[x.step] %></h1>
+  <% if (x.step === 'home') { %>
+    <p class="rm-lede"><%= tr('Measure a job and turn the quantities into a report or estimate.') %></p>
+    <a class="rm-primary" href="<%= home %>&step=jobs"><%- icon('plus', 20) %><%= tr('New measurement') %></a>
+    <a class="rm-link" href="<%= home %>&step=jobs&next=claim"><%= tr('Start or open an insurance estimate') %></a>
+    <h2><%= tr('Recent roof reports') %> &amp; <%= tr('plan takeoffs') %></h2>
+    <% if (!x.recent.length) { %><p class="rm-empty"><%= tr('Your first roof measurement or plan takeoff will appear here.') %></p><% } %>
+    <div class="rm-list"><% x.recent.forEach(r => { const plan = r.source === 'plan'; %>
+      <a class="rm-row" href="<%= plan ? '/field/plan?project=' + pid + '&measure=' + r.id : home + '&job=' + r.job_id + '&measure=' + r.id + (r.status === 'final' ? '&preview=1' : '') %>"><span class="rm-glyph"><%- icon(plan ? 'plans' : 'ruler', 22) %></span><span><strong><%= r.address || r.customer_name || r.job_code %></strong><small><%= plan ? 'Plan takeoff' : 'Roof measurement' %> #<%= r.id %> · <%= r.status === 'final' ? 'Finished' : 'Draft' %></small></span><span aria-hidden="true">›</span></a>
+    <% }) %></div>
+    <a class="rm-link" href="<%= home %>&step=history"><%= tr('All roof reports') %> &amp; <%= tr('plan takeoffs') %></a>
+    <a class="rm-link" href="/field/estimates?project=<%= pid %>"><%= tr('Room sketches') %> &amp; <%= tr('insurance estimates') %></a>
+  <% } else if (x.step === 'jobs') { %>
+    <form method="get" class="rm-search"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="step" value="jobs"><input type="hidden" name="next" value="<%= next %>">
+      <label><%= tr('Address, customer or job number') %><input type="search" name="search" value="<%= x.search %>" maxlength="120"></label><button class="rm-secondary"><%= tr('Search') %></button>
+    </form>
+    <div class="rm-list"><% x.jobs.forEach(r => { %><a class="rm-row" href="<%= home %>&job=<%= r.id %>&step=<%= next %>"><span class="rm-glyph"><%- icon('jobs', 22) %></span><span><strong><%= r.address || r.customer_name || r.job_code %></strong><small><%= [r.job_code, r.address && r.customer_name].filter(Boolean).join(' · ') %></small></span><span aria-hidden="true">›</span></a><% }) %></div>
+    <% if (!x.jobs.length) { %><p class="rm-empty"><%= x.search ? 'No matching jobs. Try a different address or name.' : 'Create a job to save your first measurement.' %></p><% } %>
+    <a class="rm-link" href="/field/board?project=<%= pid %>"><%= tr('Open job board') %></a>
+  <% } else if (x.step === 'scope') { %>
+    <a class="rm-link" href="<%= home %>&amp;step=jobs"><%= tr('Choose a different job') %></a>
+    <div class="rm-list"><% scopes.forEach(([key, title, sub, glyph]) => { %><a class="rm-row" href="<%= link(key) %>"><span class="rm-glyph"><%- icon(glyph, 22) %></span><span><strong><%= title %></strong><small><%= sub %></small></span><span aria-hidden="true">›</span></a><% }) %></div>
+    <h2><%= tr('Working an insurance claim?') %></h2><a class="rm-row rm-solo" href="<%= link('claim') %>"><span class="rm-glyph"><%- icon('calc', 22) %></span><span><strong><%= tr('Insurance estimate') %></strong><small><%= tr('Sketch, scope, price and export the claim.') %></small></span><span aria-hidden="true">›</span></a>
+  <% } else if (x.step === 'roof') { %>
+    <% if (x.perms.jobs_edit) { %>
+    <form method="post" action="/field/measure" class="rm-list">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= j.id %>">
+      <button name="action" value="create" class="rm-row"><span class="rm-glyph"><%- icon('plans', 22) %></span><span><strong><%= tr('Trace a roof') %></strong><small><%= tr('Tap corners on the aerial image, then tag edges and set pitch.') %></small></span><span aria-hidden="true">›</span></button>
+      <button name="action" value="auto" class="rm-row" <%= x.autoAvailable ? '' : 'disabled' %>><span class="rm-glyph"><%- icon('local', 22) %></span><span><strong><%= tr('Measure from the job pin') %></strong><small><%= x.autoAvailable ? 'Generate a draft from Kentucky LiDAR, then check the outline.' : 'Requires a saved job pin inside Kentucky LiDAR coverage.' %></small></span><span aria-hidden="true">›</span></button>
+    </form>
+    <form method="post" action="/field/measure"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="source" value="manual">
+      <button name="action" value="create" class="rm-row rm-solo"><span class="rm-glyph"><%- icon('ruler', 22) %></span><span><strong><%= tr('Enter measurements by hand') %></strong><small><%= tr('Use tape measurements or totals you already have.') %></small></span><span aria-hidden="true">›</span></button>
+    </form>
+    <details class="rm-disclosure"><summary><%= tr('Use a photo or vendor report') %></summary>
+    <% [['image-upload','image','.png,.jpg,.jpeg','Trace a scaled photo or image',''],['import-xml','file','.xml','Import GAF or EagleView XML','gaf'],['import-xml','file','.json','Import HOVER JSON','hover']].forEach(([action, field, accept, label, vendor]) => { %>
+    <form class="rm-file" method="post" action="/field/measure" enctype="multipart/form-data"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="action" value="<%= action %>"><input type="hidden" name="vendor" value="<%= vendor %>"><label><%= label %><input required type="file" name="<%= field %>" accept="<%= accept %>"></label><button class="rm-secondary"><%= tr('Use file') %></button></form>
+    <% }) %></details>
+    <% } else { %><p><%= tr('You need permission to edit jobs to start a roof measurement.') %></p><% } %>
+  <% } else if (x.step === 'plan') { %>
+    <p class="rm-lede"><%= tr('Choose a job PDF, set the scale with a known distance, then mark lengths, areas or counts.') %></p>
+    <% if (x.pdfs?.length && x.perms.jobs_edit) { %><form class="rm-file" action="/field/plan" method="post"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="plan-open"><input type="hidden" name="job_id" value="<%= j.id %>"><label><%= tr('Job PDF') %><select name="document_id" required><% x.pdfs.forEach(d => { %><option value="<%= d.id %>"><%= d.name %></option><% }) %></select></label><button class="rm-primary"><%= tr('Open plan takeoff') %></button></form><% } else { %><p><%= !x.perms.documents_view || !x.perms.jobs_edit ? 'Opening a PDF for measurement requires access to job documents and permission to edit jobs.' : 'This job has no PDF yet. Add one to its documents to begin.' %></p><% } %>
+    <a class="rm-link" href="/field/job?project=<%= pid %>&job=<%= j.id %>&tab=documents"><%= tr('Open job documents') %></a>
+  <% } else { const dest = new URLSearchParams(x.destination).toString(); %>
+    <p class="rm-lede"><%= ({ floor:'Open a sketch to scan a room on a supported iPhone or draw it by hand.', exterior:'Draw exterior walls and openings, or build from saved floor and roof plans.', gla:'Save the floor sketch, then review the rooms included in the living area report.', claim:'Use RankHub’s insurance estimator for areas, line items, claim totals and the photo packet.', roofSketch:'Add a roof area linked to this measurement. Its quantities are available when you price the work.' })[x.step] %></p>
+    <% if (x.estimates.length) { %><h2><%= tr('Open an existing estimate') %></h2><div class="rm-list"><% x.estimates.forEach(e => { %><a class="rm-row" href="/field/estimate?project=<%= pid %>&id=<%= e.id %>&<%= dest %>"><span class="rm-glyph"><%- icon('calc', 22) %></span><span><strong><%= e.name %></strong><small><%= e.status %> · #<%= e.id %></small></span><span aria-hidden="true">›</span></a><% }) %></div><% } %>
+    <% if (x.perms.money_edit) { %><form class="rm-file" method="post" action="/field/estimates"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="action" value="create"><input type="hidden" name="measure_target" value="<%= x.step %>"><% if (x.destination.from_measure) { %><input type="hidden" name="from_measure" value="<%= x.destination.from_measure %>"><% } %>
+      <label><%= tr('New estimate name') %><input name="name" value="<%= x.targets[x.step] %>" required maxlength="120"></label><label><%= tr('Estimate kind') %><select name="kind"><option value="structure">Structure</option><option value="emergency">Emergency</option><option value="contents">Contents</option></select></label><button class="rm-primary"><%= x.step === 'claim' ? 'Start insurance estimate' : x.step === 'roofSketch' ? 'Create estimate and link roof' : 'Create estimate and open sketch' %></button></form>
+    <% } else { %><p><%= tr('Ask an estimator with pricing access to create or edit an estimate for this job.') %></p><% } %>
+  <% } %>
+</section>

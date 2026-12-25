@@ -1,0 +1,113 @@
+<section class="pmo-panel" id="simplefin" data-simplefin>
+  <% const sf=simplefin; const mapped=sf.summary; %>
+  <p class="pmo-kicker"><%= tr('Workspace owner · Read-only access') %></p>
+  <h2><%= tr('SimpleFIN Bridge') %></h2>
+  <% if(!sf.enabled){ %>
+    <p><%= tr('Manual bank refresh is off. A server administrator must enable PM_SIMPLEFIN and configure secure connector storage. You can still import a statement above.') %></p>
+  <% }else if(sf.busy){ %>
+    <p role="status"><%= tr('A SimpleFIN request is in progress.') %> <a href="<%= detail+'#simplefin' %>"><%= tr('Check status') %></a></p>
+  <% }else if(sf.unavailable){ %>
+    <p class="pmo-alert"><%= tr('The saved grant is unavailable. Check secure storage or disconnect and authorize a new grant.') %></p>
+  <% }else if(!bank.active||bank.kind==='cash'){ %>
+    <p><%= tr('Choose an active checking, savings or credit card account to use SimpleFIN.') %></p>
+  <% }else if(!sf.id){ %>
+    <p><%= tr('Connect one Bridge grant for') %> <b><%= project.name %></b><%= tr('. Select accounts and periods yourself. No background refresh, automatic posting or payments.') %></p>
+    <ol>
+      <li><a href="https://bridge.simplefin.org/simplefin/create" target="_blank" rel="noreferrer noopener"><%= tr('Create a setup token at SimpleFIN Bridge') %></a><%= tr('. Verify which institutions and accounts you are sharing. Bridge fees and institution limits may apply.') %></li>
+      <li><%= tr('Paste the one-time token below. Keep bank passwords, account numbers and access URLs out of this form.') %></li>
+      <li><%= tr('Map a USD source to its Books account. Then choose a date range and confirm a refresh.') %></li>
+    </ol>
+    <form method="post" action="<%= detail %>" autocomplete="off">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="bank" value="<%= bank.id %>">
+      <label><%= tr('One-time SimpleFIN setup token') %>
+        <input type="password" autocomplete="new-password" name="simplefin_token" required maxlength="4096" spellcheck="false">
+      </label>
+      <label class="pbf-check"><input type="checkbox" required name="confirm" value="1">
+        <%= tr('I authorize this business to claim read-only access and retrieve the account list from Bridge.') %></label>
+      <button class="pmo-button pmo-primary" name="action" value="simplefin-claim"><%= tr('Connect and list accounts') %></button>
+    </form>
+  <% }else{ %>
+    <p><%= tr('Connected to') %> <b><%= project.name %></b> · <%= sf.mapped %> <%= tr('account mapping') %><%= sf.mapped===1?'':'s' %></p>
+    <% if(mapped){ %>
+      <p><b><%= mapped.name %></b> → <b><%= bank.name %></b></p>
+      <% if(mapped.warning==='correction'){ %>
+        <p class="pmo-alert" role="alert"><%= tr('Possible correction. A previous transaction changed or an import was removed. No changes were made. Compare the original statement and resolve discrepancies in') %> <a href="/books/bank-review?project=<%= projectId %>&amp;bank_account_id=<%= bank.id %>"><%= tr('Books review') %></a>.</p>
+        <form method="post" action="<%= detail %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="bank" value="<%= bank.id %>">
+          <input type="hidden" name="connection" value="<%= sf.id %>">
+          <input type="hidden" name="warning_key" value="<%= mapped.warningKey %>">
+          <label class="pbf-check"><input type="checkbox" required name="confirm" value="1"> <%= tr('I reviewed this discrepancy against the original statement. Leave imported records unchanged.') %></label>
+          <button name="action" value="simplefin-reviewed" class="pmo-button"><%= tr('Acknowledge warning') %></button>
+        </form>
+      <% }else if(mapped.warning){ %>
+        <p class="pmo-alert"><%= tr('The latest refresh did not complete. Check Bridge and compare your statement before closing.') %></p>
+      <% } %>
+      <% if(mapped.last){ %>
+        <p><%= tr('Last successful refresh ·') %> <%= mapped.last %> <%= tr('ET') %></p>
+        <p class="pmo-good"><%= mapped.start %> <%= tr('through') %> <%= mapped.end %> · <%= mapped.added %> <%= tr('new ·') %> <%= mapped.duplicates %> <%= tr('already imported ·') %> <%= mapped.skipped %> <%= tr('pending or zero') %></p>
+      <% } %>
+      <p><%= tr('Select 1–90 days, including both dates (UTC). Only settled USD transactions enter the review queue. To avoid duplicates, check for overlap with manual statements and other sources.') %></p>
+      <form method="post" action="<%= detail %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="bank" value="<%= bank.id %>">
+        <input type="hidden" name="connection" value="<%= sf.id %>">
+        <div class="pmo-grid">
+          <label><%= tr('Start date') %><input name="start" type="date" value="<%= sf.start %>" max="<%= sf.today %>" required></label>
+          <label><%= tr('End date') %><input name="end" type="date" value="<%= sf.today %>" max="<%= sf.today %>" required></label>
+        </div>
+        <label class="pbf-check"><input type="checkbox" required name="confirm" value="1"> <%= tr('I verified the account and dates. Fetch transactions now.') %></label>
+        <button class="pmo-button pmo-primary" name="action" value="simplefin-refresh"><%= tr('Refresh for review') %></button>
+      </form>
+      <p><a href="#review"><%= tr('Review imported transactions') %></a></p>
+    <% }else if(connection){ %>
+      <p><%= tr('Disconnect the signed feed for this account before switching to Bridge.') %></p>
+    <% }else if(sf.choices.length){ %>
+      <form method="post" action="<%= detail %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="bank" value="<%= bank.id %>">
+        <input type="hidden" name="connection" value="<%= sf.id %>">
+        <label><%= tr('Which USD account matches') %> <%= bank.name %>?
+          <select name="source" required>
+            <option value=""><%= tr('Select a source') %></option>
+            <% for(const c of sf.choices){ %><option value="<%= c.key %>"><%= c.name %> · <%= c.key.slice(-6) %></option><% } %>
+          </select>
+        </label>
+        <p><%= tr('Choose carefully. Changing a mapping requires disconnecting the grant for this business. Use another Books account above to add a second source.') %></p>
+        <label class="pbf-check"><input type="checkbox" required name="confirm" value="1"> <%= tr('I checked this source belongs to') %> <%= bank.name %>.</label>
+        <button class="pmo-button pmo-primary" name="action" value="simplefin-map"><%= tr('Save account mapping') %></button>
+      </form>
+    <% }else{ %>
+      <p><%= tr('No unused USD sources are available. Check your sharing settings at Bridge, then reload the list.') %></p>
+    <% } %>
+    <details>
+      <summary><%= tr('Reload the list of available accounts') %></summary>
+      <form method="post" action="<%= detail %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="bank" value="<%= bank.id %>">
+        <input type="hidden" name="connection" value="<%= sf.id %>">
+        <label class="pbf-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('Retrieve the account list again. Leave existing mappings unchanged.') %></label>
+        <button class="pmo-button" name="action" value="simplefin-list"><%= tr('Update account list') %></button>
+      </form>
+    </details>
+  <% } %>
+  <% if(sf.id){ %>
+    <details>
+      <summary><%= tr('Disconnect SimpleFIN from this business') %></summary>
+      <form method="post" action="<%= detail %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="bank" value="<%= bank.id %>">
+        <input type="hidden" name="connection" value="<%= sf.id %>">
+        <label class="pbf-check"><input type="checkbox" required name="confirm" value="1">
+          <%= tr('Remove local access for all accounts in') %> <%= project.name %><%= tr('. Keep existing Books records. I will also revoke the token in SimpleFIN Bridge.') %></label>
+        <button class="pmo-button" name="action" value="simplefin-disconnect"><%= tr('Remove local access') %></button>
+      </form>
+    </details>
+  <% } %>
+  <details>
+    <summary><%= tr('How bank data is handled') %></summary>
+    <p><%= tr('RankHub encrypts the read-only credential, source IDs and masked account names on the server. It does not save the setup token or balances from Bridge. Staff with Books access can review imported amounts, dates and descriptions.') %></p>
+    <p><%= tr('Provider IDs help recognize repeated transactions for the same account. IDs may differ on reconnection or in CSV and OFX files. Compare your statement before finishing. Correct posted entries with reversals and never assume a missing transaction is a deletion.') %></p>
+  </details>
+</section>

@@ -1,0 +1,60 @@
+<h2><%= tr('Leasing by source') %></h2>
+<p><%= tr('Compare spending during the selected dates with inquiries that began then and their outcomes to date. Each inquiry uses the source recorded on its guest card.') %></p>
+<form class="pmo-controls" method="get" action="/pm/forecast">
+  <input type="hidden" name="project" value="<%= projectId %>">
+  <input type="hidden" name="property" value="<%= property.id %>">
+  <input type="hidden" name="view" value="leasing">
+  <label><%= tr('Inquiries from') %><input type="date" name="from" required value="<%= leasing.from %>" max="<%= today %>"></label>
+  <label><%= tr('Through') %><input type="date" name="through" required value="<%= leasing.through %>" max="<%= today %>"></label>
+  <button class="pmo-button pmo-primary"><%= tr('Apply') %></button>
+</form>
+<div class="pmo-actions">
+  <a href="<%= root+'&view=leasing&from='+leasing.from+'&through='+leasing.through+'&format=csv' %>" class="pmo-button"><%= tr('Download results CSV') %></a>
+  <a href="/pm/applications?project=<%= projectId %>"><%= tr('Open guest cards') %></a>
+</div>
+<p><%= tr('Started leases were activated. Signed counts require an activated lease with a recorded signature on its own linked document. Check signer authority and outstanding signatures separately.') %></p>
+<% if(!leasing.summary.length){ %><p class="pmo-good"><%= tr('No recorded inquiries or spending for these dates.') %></p><% } %>
+<div class="pmo-grid">
+  <% for(const r of leasing.summary){ %>
+    <section class="pmo-panel" data-source="<%= r.source %>">
+      <h2><%= sources[r.source]||'Unknown' %></h2>
+      <p><%= r.inquiries %> <%= tr('inquiries ·') %> <%= r.tours %> <%= tr('toured ·') %> <%= r.submitted %> <%= tr('submitted ·') %> <%= r.drafted %> <%= tr('drafted ·') %> <%= r.started %> <%= tr('started ·') %> <%= r.signed %> <%= tr('signed') %></p>
+      <dl class="pmo-totals">
+        <div><dt><%= tr('Inquiry to signature') %></dt><dd><%= r.conversion??'—' %></dd></div>
+        <div><dt><%= tr('Recorded spend') %></dt><dd><%= money(r.spend) %></dd></div>
+        <div><dt><%= tr('Cost per inquiry') %></dt><dd><%= money(r.perInquiry) %></dd></div>
+        <div><dt><%= tr('Cost per signed lease') %></dt><dd><%= money(r.perSigned) %></dd></div>
+      </dl>
+    </section>
+  <% } %>
+</div>
+<section class="pmo-panel">
+  <h2><%= tr('Record source spending') %></h2>
+  <p><%= tr('Use each bill once. A blank cost means no spend was recorded or there is no matching outcome. This worksheet does not post expenses to Books.') %></p>
+  <form method="post" action="<%= base %>">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <input type="hidden" name="property" value="<%= property.id %>">
+    <div class="pmo-grid">
+      <label><%= tr('Source') %><select name="source" required>
+        <% for(const [key,name] of Object.entries(sources)){ %><option value="<%= key %>"><%= name %></option><% } %>
+      </select></label>
+      <label><%= tr('Date spent') %><input type="date" name="day" value="<%= today %>" max="<%= today %>" required></label>
+      <label><%= tr('Unique bill reference') %><input name="reference" required maxlength="100"></label>
+      <label><%= tr('Spend for this property ($)') %><input name="amount" required inputmode="decimal"></label>
+    </div>
+    <button name="action" value="spend" class="pmo-button pmo-primary"><%= tr('Record spending') %></button>
+  </form>
+</section>
+<% if(leasing.spend.length){ %>
+  <h2><%= tr('Spending in this period') %></h2>
+  <div class="pmo-panel pmo-list">
+    <% for(const r of leasing.spend){ %>
+      <div class="pmo-row">
+        <span><b><%= r.reference %> · <%= money(r.cents) %></b>
+          <small><%= sources[r.source] %> · <%= r.day %></small>
+        </span>
+        <%- include('forecast-retire.ejs',{record:r.id,action:'retireSpend'}) %>
+      </div>
+    <% } %>
+  </div>
+<% } %>

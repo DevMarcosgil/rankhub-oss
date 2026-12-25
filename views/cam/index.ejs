@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en" data-shell="<%= typeof inRos !== 'undefined' && inRos ? 'ros' : 'classic' %>">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="csrf-token" content="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>" />
+  <title><%= typeof tool !== 'undefined' ? tool : 'FieldCam Pro' %></title>
+  <link rel="stylesheet" href="<%= asset('/static/rh-tokens.css') %>" />
+  <link rel="stylesheet" href="<%= asset('/static/rh-primitives.css') %>" />
+  <% if (typeof inRos !== 'undefined' && inRos && typeof libDock !== 'undefined' && libDock) { %>
+  <link rel="stylesheet" href="<%= asset('/static/library.css') %>" />
+  <link rel="stylesheet" href="<%= asset('/static/ros-apple.css') %>" />
+  <link rel="stylesheet" href="<%= asset('/static/ros-ios-polish.css') %>" />
+  <% } %>
+  <link rel="stylesheet" href="<%= asset('/static/companycam-pro.css') %>" />
+  <script defer src="<%= asset('/static/rh-primitives.js') %>"></script>
+</head>
+<body class="ccam-body" data-brand="<%= project && project.brand_key ? project.brand_key : 'default' %>" data-project-id="<%= project && project.id ? project.id : '' %>">
+  <header class="ccam-topbar">
+    <div class="ccam-topbar-left">
+      <a class="ccam-back-link" href="<%= typeof backHref !== 'undefined' && backHref ? backHref : '/field/photos' %>">‹ <%= typeof backLabel !== 'undefined' && backLabel ? backLabel : 'Back' %></a>
+      <h1 class="ccam-title"><%= tr('FieldCam Pro') %></h1>
+      <span class="ccam-badge" id="ccam-sync-badge"><%= tr('Synced') %></span>
+    </div>
+    <div class="ccam-topbar-actions">
+      <button type="button" class="ccam-btn ccam-btn-primary" id="ccam-quick-capture-btn"><%= tr('+ Snap Photo') %></button>
+    </div>
+  </header>
+
+  <nav class="ccam-tabs" role="tablist" aria-label="<%= tr('FieldCam sections') %>">
+    <button type="button" class="ccam-tab is-active" data-tab="feed" role="tab" aria-selected="true"><%= tr('Live Feed') %></button>
+    <button type="button" class="ccam-tab" data-tab="annotate" role="tab" aria-selected="false"><%= tr('Annotate') %></button>
+    <button type="button" class="ccam-tab" data-tab="before-after" role="tab" aria-selected="false"><%= tr('Before / After') %></button>
+    <button type="button" class="ccam-tab" data-tab="templates" role="tab" aria-selected="false"><%= tr('Shot-Lists') %></button>
+    <button type="button" class="ccam-tab" data-tab="walkthroughs" role="tab" aria-selected="false"><%= tr('Walkthroughs') %></button>
+    <button type="button" class="ccam-tab" data-tab="reports" role="tab" aria-selected="false"><%= tr('Reports') %></button>
+    <button type="button" class="ccam-tab" data-tab="share" role="tab" aria-selected="false"><%= tr('Share') %> &amp; <%= tr('Guest') %></button>
+    <button type="button" class="ccam-tab" data-tab="sync" role="tab" aria-selected="false"><%= tr('Offline Queue') %></button>
+  </nav>
+
+  <main class="ccam-main">
+    <section class="ccam-panel is-active" id="tab-feed">
+      <div class="ccam-toolbar">
+        <input type="search" id="ccam-search-input" class="ccam-input" placeholder="<%= tr('Search captions, tags, crew...') %>" />
+        <select id="ccam-job-filter" class="ccam-select" aria-label="<%= tr('Filter by job') %>">
+          <option value="">All Jobs</option>
+        </select>
+        <button type="button" class="ccam-btn" id="ccam-geofence-btn"><%= tr('Locate Job') %></button>
+      </div>
+      <div class="ccam-chip-row" id="ccam-tag-chips"></div>
+      <div class="ccam-status-line" id="ccam-feed-status"></div>
+      <div class="ccam-photo-grid" id="ccam-photo-grid"></div>
+      <aside class="ccam-card">
+        <h2 class="ccam-h2"><%= tr('Recent Activity') %></h2>
+        <ul class="ccam-activity-list" id="ccam-activity-list"></ul>
+      </aside>
+    </section>
+
+    <section class="ccam-panel" id="tab-annotate">
+      <div class="ccam-card">
+        <div class="ccam-toolbar">
+          <select id="ccam-ann-photo-select" class="ccam-select" aria-label="<%= tr('Select photo to annotate') %>"></select>
+          <select id="ccam-ann-tool" class="ccam-select" aria-label="<%= tr('Markup tool') %>">
+            <option value="arrow">Arrow</option>
+            <option value="rect">Box</option>
+            <option value="ellipse">Circle</option>
+            <option value="ruler">Ruler</option>
+            <option value="blur">Blur / Redact</option>
+            <option value="callout">Text Callout</option>
+          </select>
+          <input type="color" id="ccam-ann-color" value="#EF4444" aria-label="<%= tr('Stroke color') %>" />
+          <button type="button" class="ccam-btn" id="ccam-ann-undo"><%= tr('Undo') %></button>
+          <button type="button" class="ccam-btn" id="ccam-ann-redo"><%= tr('Redo') %></button>
+          <button type="button" class="ccam-btn ccam-btn-primary" id="ccam-ann-save"><%= tr('Save Markup') %></button>
+        </div>
+        <div class="ccam-canvas-stage" id="ccam-canvas-stage">
+          <svg id="ccam-ann-svg" viewBox="0 0 800 600" class="ccam-ann-svg"></svg>
+        </div>
+        <div class="ccam-comment-bar">
+          <input type="text" id="ccam-comment-input" class="ccam-input" placeholder="Add pin comment (@mention crew)..." />
+          <button type="button" class="ccam-btn" id="ccam-comment-add"><%= tr('Post Comment') %></button>
+        </div>
+        <ul class="ccam-comment-list" id="ccam-comment-list"></ul>
+      </div>
+    </section>
+
+    <section class="ccam-panel" id="tab-before-after">
+      <div class="ccam-card">
+        <h2 class="ccam-h2"><%= tr('Before') %> &amp; <%= tr('After Studio') %></h2>
+        <div class="ccam-form-grid">
+          <input type="text" id="ccam-ba-title" class="ccam-input" placeholder="<%= tr('Comparison title (e.g. North Slope)') %>" />
+          <select id="ccam-ba-before" class="ccam-select" aria-label="<%= tr('Before photo') %>"></select>
+          <select id="ccam-ba-after" class="ccam-select" aria-label="<%= tr('After photo') %>"></select>
+          <select id="ccam-ba-layout" class="ccam-select" aria-label="<%= tr('Layout mode') %>">
+            <option value="split_slider">Interactive Split Slider</option>
+            <option value="side_by_side">Side by Side</option>
+            <option value="top_bottom">Top / Bottom</option>
+          </select>
+          <button type="button" class="ccam-btn ccam-btn-primary" id="ccam-ba-create"><%= tr('Build Comparison') %></button>
+        </div>
+        <div class="ccam-ba-preview" id="ccam-ba-preview">
+          <input type="range" id="ccam-ba-slider" min="10" max="90" value="50" class="ccam-slider" aria-label="<%= tr('Before/After split position') %>" />
+          <div id="ccam-ba-svg-host" class="ccam-svg-host"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ccam-panel" id="tab-templates">
+      <div class="ccam-card">
+        <div class="ccam-toolbar">
+          <select id="ccam-tpl-select" class="ccam-select" aria-label="<%= tr('Capture template') %>"></select>
+          <button type="button" class="ccam-btn ccam-btn-primary" id="ccam-tpl-check"><%= tr('Check Job Progress') %></button>
+        </div>
+        <div id="ccam-tpl-progress" class="ccam-progress-box"></div>
+      </div>
+    </section>
+
+    <section class="ccam-panel" id="tab-walkthroughs">
+      <div class="ccam-card">
+        <h2 class="ccam-h2"><%= tr('Walkthrough Note → Draft Punchlist') %></h2>
+        <input type="text" id="ccam-wt-title" class="ccam-input" placeholder="<%= tr('Walkthrough title') %>" />
+        <textarea id="ccam-wt-transcript" class="ccam-textarea" rows="4" placeholder="<%= tr('Dictate or type site observations...') %>"></textarea>
+        <button type="button" class="ccam-btn ccam-btn-primary" id="ccam-wt-save"><%= tr('Extract Draft Punchlist') %></button>
+        <div id="ccam-wt-results" class="ccam-list-stack"></div>
+      </div>
+    </section>
+
+    <section class="ccam-panel" id="tab-reports">
+      <div class="ccam-card">
+        <h2 class="ccam-h2"><%= tr('Branded Photo Reports') %></h2>
+        <div class="ccam-toolbar">
+          <input type="text" id="ccam-rep-title" class="ccam-input" placeholder="<%= tr('Report title') %>" />
+          <button type="button" class="ccam-btn ccam-btn-primary" id="ccam-rep-build"><%= tr('Generate HTML Report') %></button>
+        </div>
+        <ul id="ccam-rep-list" class="ccam-list-stack"></ul>
+      </div>
+    </section>
+
+    <section class="ccam-panel" id="tab-share">
+      <div class="ccam-card">
+        <h2 class="ccam-h2"><%= tr('Shareable Live Project Timeline') %></h2>
+        <div class="ccam-toolbar">
+          <input type="text" id="ccam-tl-title" class="ccam-input" placeholder="<%= tr('Timeline title') %>" />
+          <input type="text" id="ccam-tl-pin" class="ccam-input" placeholder="<%= tr('Optional PIN') %>" />
+          <button type="button" class="ccam-btn ccam-btn-primary" id="ccam-tl-create"><%= tr('Create Timeline Link') %></button>
+        </div>
+        <div id="ccam-tl-output" class="ccam-code-box"></div>
+      </div>
+      <div class="ccam-card">
+        <h2 class="ccam-h2"><%= tr('Guest Upload Magic Link (Subs / Homeowners)') %></h2>
+        <div class="ccam-toolbar">
+          <input type="text" id="ccam-gu-label" class="ccam-input" placeholder="<%= tr('Link label (e.g. Roof Crew)') %>" />
+          <button type="button" class="ccam-btn ccam-btn-primary" id="ccam-gu-create"><%= tr('Create Guest Link') %></button>
+        </div>
+        <div id="ccam-gu-output" class="ccam-code-box"></div>
+      </div>
+    </section>
+
+    <section class="ccam-panel" id="tab-sync">
+      <div class="ccam-card">
+        <h2 class="ccam-h2"><%= tr('Offline Capture Queue') %></h2>
+        <div class="ccam-toolbar">
+          <button type="button" class="ccam-btn" id="ccam-sync-enqueue"><%= tr('Queue Offline Test Photo') %></button>
+          <button type="button" class="ccam-btn ccam-btn-primary" id="ccam-sync-flush"><%= tr('Flush Queue Now') %></button>
+        </div>
+        <ul id="ccam-sync-list" class="ccam-list-stack"></ul>
+      </div>
+    </section>
+  </main>
+
+  <% if (typeof inRos !== 'undefined' && inRos && typeof libDock !== 'undefined' && libDock) { %>
+  <%- include('../partials/library-dock.ejs') %>
+  <% } %>
+  <script src="<%= asset('/static/companycam-pro.js') %>" defer></script>
+</body>
+</html>

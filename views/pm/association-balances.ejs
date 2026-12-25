@@ -1,0 +1,69 @@
+<section class="pmo-panel">
+  <h2><%= tr('Owner balances') %></h2>
+  <p><%= tr('Internal records only. Enter receipts from your accounting records after confirming payment. No money moves and Books stays unchanged.') %></p>
+  <dl class="pmo-totals">
+    <div><dt><%= tr('Outstanding including future dates') %></dt><dd><%= money(outstanding) %></dd></div>
+    <div><dt><%= tr('Past due as of') %> <%= today %> <%= tr('Eastern') %></dt><dd><%= money(late) %></dd></div>
+  </dl>
+  <% if(!charges.length){ %>
+    <p><%= tr('Approved dues and assessments will appear here.') %></p>
+    <a class="pmo-button" href="<%= href %>"><%= tr('Propose dues or an assessment') %></a>
+  <% } else { %>
+    <form class="pmo-controls" method="get" action="/pm/association">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="property" value="<%= association.id %>">
+      <input type="hidden" name="tab" value="balances">
+      <label><%= tr('Lot') %><select name="lot"><option value="">All lots</option>
+        <% for(const u of units){ %><option value="<%= u.id %>" <%= lot===u.id?'selected':'' %>><%= u.label %></option><% } %>
+      </select></label>
+      <label><%= tr('Show') %><select name="filter">
+        <% for(const [key,label] of [['all','All charges'],['late','Past due'],['unpaid','Unpaid'],['paid','Paid']]){ %>
+          <option value="<%= key %>" <%= filter===key?'selected':'' %>><%= label %></option>
+        <% } %>
+      </select></label>
+      <button class="pmo-button"><%= tr('Filter charges') %></button>
+    </form>
+    <p><%= tr('Showing') %> <%= visible.length %> <%= tr('of') %> <%= matches %> <%= tr('matching charges. Totals above cover the entire association.') %></p>
+    <% for(const c of visible){ const owner=members.get(c.member_id); %>
+      <details>
+        <summary><%= tr('Lot') %> <%= owner.lot %> · <%= owner.member_name %> · <%= c.due %> · <%= c.balance?money(c.balance)+(c.due<today?' past due':' remaining'):'Paid' %></summary>
+        <p><a href="<%= href+'&item='+c.case_id %>"><%= c.billing_slot?'Assessment':'Monthly dues' %> #<%= c.case_id %></a> <%= tr('· Charge #') %><%= c.id %> · <%= money(c.amount_cents) %></p>
+        <% for(const r of c.receipts){ %>
+          <p><b><%= money(r.amount_cents) %></b> · <%= r.receipt_ref %> · <%= fmtDate(r.received_on) %> <%= tr('· Staff #') %><%= r.recorded_by %></p>
+          <% if(r.reversed_at){ %>
+            <p><%= tr('Reversed') %> <%= fmtDate(r.reversed_at) %> <%= tr('by staff #') %><%= r.reversed_by %> · <%= r.reversal_reason %></p>
+          <% } else { %>
+            <details><summary><%= tr('Reverse receipt') %></summary>
+              <form method="post" action="<%= href %>">
+                <input type="hidden" name="project" value="<%= projectId %>">
+                <input type="hidden" name="property" value="<%= association.id %>">
+                <input type="hidden" name="receipt" value="<%= r.id %>">
+                <label><%= tr('Reason for reversal') %><input name="note" required maxlength="500"></label>
+                <button class="pmo-button" name="action" value="reverse"><%= tr('Reverse') %> <%= money(r.amount_cents) %></button>
+              </form>
+            </details>
+          <% } %>
+        <% } %>
+        <% if(c.balance){ %>
+          <form method="post" action="<%= href %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="property" value="<%= association.id %>">
+            <input type="hidden" name="charge" value="<%= c.id %>">
+            <div class="pmo-grid">
+              <label><%= tr('Amount in USD') %><input name="amount" inputmode="decimal" required maxlength="15" value="<%= (c.balance/100).toFixed(2) %>"></label>
+              <label><%= tr('Received on') %><input name="received" type="date" max="<%= today %>" value="<%= today %>" required></label>
+            </div>
+            <label><%= tr('Unique receipt reference') %><input name="reference" required maxlength="100"></label>
+            <button class="pmo-button pmo-primary" name="action" value="pay"><%= tr('Record receipt') %></button>
+          </form>
+        <% } %>
+      </details>
+    <% } %>
+    <% if(matches>40){ const path=href+'&tab=balances&lot='+(lot||'')+'&filter='+filter+'&page='; %>
+      <div class="pmo-actions">
+        <% if(pageNumber>1){ %><a class="pmo-button" href="<%= path+(pageNumber-1) %>"><%= tr('Previous') %></a><% } %>
+        <% if(pageNumber*40<matches){ %><a class="pmo-button" href="<%= path+(pageNumber+1) %>"><%= tr('Next') %></a><% } %>
+      </div>
+    <% } %>
+  <% } %>
+</section>

@@ -1,0 +1,85 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: 'Flow Builder' }) %>
+<link rel="stylesheet" href="<%= asset('/static/rankhub-flows.css') %>">
+<%
+  let fbGraph = { nodes: [], connections: {} };
+  try { fbGraph = typeof workflow.graph_json === 'string' ? JSON.parse(workflow.graph_json) : (workflow.graph_json || fbGraph); } catch (e) { fbGraph = { nodes: [], connections: {} }; }
+  const fbData = {
+    workflow: { id: workflow.id, name: workflow.name, status: workflow.status, graph: fbGraph },
+    catalog: nodeCatalog || [],
+    projectId: (typeof projectId !== 'undefined' && projectId) || project_id,
+    externalLiveEnabled: !!external_live_enabled,
+  };
+%>
+<div class="rs-board flows fb-ros">
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= (typeof project_name !== 'undefined' && project_name) ? project_name : tr('This business') %> · <%= tr('Automations') %></span>
+    <h1><%= tr('Flow Builder') %></h1>
+    <p><%= tr('Build the flow on the canvas, tap a step to change its settings or connections. Email and text steps always pause as drafts — nothing sends on its own.') %></p>
+  </header>
+
+  <nav class="rs-links" aria-label="<%= tr('Flow builder navigation') %>">
+    <a href="/ros/flows?project=<%= fbData.projectId %>"><%= tr('← All Flows') %></a>
+    <a href="/flows/build/<%= workflow.id %>?project=<%= fbData.projectId %>"><%= tr('Open the desktop builder') %></a>
+  </nav>
+
+  <section class="rh-flows-card fb-ros-toolbar" aria-label="<%= tr('Flow actions') %>">
+    <input type="text" id="fbr-flow-name" class="rh-flows-input" value="<%= workflow.name %>" aria-label="<%= tr('Flow name') %>">
+    <span id="fbr-flow-status" class="rh-flows-pill rh-flows-pill-<%= workflow.status %>"><%= workflow.status %></span>
+    <div class="fb-ros-actions">
+      <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="fbr-btn-fit"><%= tr('Fit') %></button>
+      <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="fbr-btn-zoom-out" aria-label="<%= tr('Zoom out') %>">−</button>
+      <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="fbr-btn-zoom-in" aria-label="<%= tr('Zoom in') %>">+</button>
+      <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="fbr-btn-test"><%= tr('Test Run') %></button>
+      <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="fbr-btn-publish"><%= workflow.status === 'active' ? tr('Unpublish') : tr('Publish') %></button>
+      <button type="button" class="rh-flows-btn rh-flows-btn-primary" id="fbr-btn-save"><%= tr('Save') %></button>
+    </div>
+    <p id="fbr-status-line" class="rh-flows-item-meta" role="status"></p>
+  </section>
+
+  <section class="rh-flows-card fb-ros-canvas-card" aria-label="<%= tr('Flow canvas') %>">
+    <div class="fb-canvas fb-ros-canvas" id="fbr-canvas">
+      <div class="fb-world" id="fbr-world">
+        <svg class="fb-wires" id="fbr-wires" aria-hidden="true"></svg>
+        <div class="fb-nodes" id="fbr-nodes"></div>
+      </div>
+    </div>
+    <div class="fb-ros-add">
+      <label class="rh-flows-label" for="fbr-add-select"><%= tr('Add a step') %></label>
+      <div class="fb-ros-add-row">
+        <select id="fbr-add-select" class="rh-flows-input"></select>
+        <button type="button" class="rh-flows-btn rh-flows-btn-primary" id="fbr-btn-add"><%= tr('Add') %></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="rh-flows-card fb-ros-sheet" id="fbr-sheet" aria-label="<%= tr('Step settings') %>">
+    <h2 class="rh-flows-h2" id="fbr-sheet-heading"><%= tr('Step Settings') %></h2>
+    <p class="rh-flows-item-meta" id="fbr-sheet-empty"><%= tr('Tap a step on the canvas to edit its settings and connections.') %></p>
+    <div id="fbr-sheet-body" hidden>
+      <label class="rh-flows-label" for="fbr-node-name"><%= tr('Step Name') %></label>
+      <input type="text" id="fbr-node-name" class="rh-flows-input">
+      <p class="rh-flows-item-meta" id="fbr-node-type"></p>
+      <div id="fbr-node-fields"></div>
+      <label class="rh-flows-check-row">
+        <input type="checkbox" id="fbr-node-disabled">
+        <span><%= tr('Disable this step (pass items through unchanged)') %></span>
+      </label>
+      <details class="fb-advanced">
+        <summary><%= tr('Advanced parameters (JSON)') %></summary>
+        <textarea id="fbr-node-extra" class="rh-flows-textarea" rows="5" spellcheck="false"></textarea>
+      </details>
+      <h3 class="rh-flows-h2"><%= tr('Connections') %></h3>
+      <p class="rh-flows-item-meta"><%= tr('Choose where this step sends its output. Branch steps (IF, Switch) have one list per output.') %></p>
+      <div id="fbr-connects"></div>
+      <div class="rh-flows-dialog-actions">
+        <button type="button" class="rh-flows-btn rh-flows-btn-ghost" id="fbr-btn-delete-node"><%= tr('Delete Step') %></button>
+        <button type="button" class="rh-flows-btn rh-flows-btn-primary" id="fbr-btn-apply-node"><%= tr('Apply') %></button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div hidden id="fbr-data"><%= JSON.stringify(fbData) %></div>
+<script src="<%= asset('/static/flows-graph.js') %>" defer></script>
+<script src="<%= asset('/static/flows-builder-ros.js') %>" defer></script>
+<%- include('../partials/ros-native-foot.ejs') %>

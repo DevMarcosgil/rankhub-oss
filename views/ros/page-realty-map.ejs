@@ -1,0 +1,144 @@
+<%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Real estate territory board')}) %>
+<link rel="stylesheet" href="<%= asset('/static/territory-map.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/territory-board.css') %>">
+<%
+const qs='?project='+projectId;
+const url='/ros/grow/realty'+qs+'&month='+data.month;
+const shown=data.areas;
+const markers=shown.filter(a=>a.lat!=null&&a.lon!=null&&Math.abs(a.lat)<=85);
+const leaders=[['listLeaders','Listing side'],['buyLeaders','Buyer side'],['listOffices','Listing offices'],['buyOffices','Buyer offices']];
+const visual=(n,suffix='')=>n==null?'Unknown':n+suffix;
+const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+const selected=markers[0]||shown[0];
+%>
+<div class="territory realestate" id="sales-board">
+  <div hidden id="sales-data"><%= JSON.stringify(markers) %></div>
+  <header class="tr-top">
+    <div><small><%= project.name %> <%= tr('· Strategy') %></small><h1><%= tr('Territory board') %></h1></div>
+    <nav><a href="/ros/grow/campaigns<%= qs %>&amp;vertical=realty"><%= tr('Growth campaigns') %></a>
+      <a href="/ros/grow/companies<%= qs %>"><%= tr('Companies') %></a>
+      <a href="/ros/grow/report<%= qs %>"><%= tr('Search report') %></a>
+      <a href="<%= url %>"><%= tr('Manage MLS data →') %></a></nav>
+  </header>
+  <%- include('territory-toggle.ejs',{projectId,month:data.month,realty:true}) %>
+  <%- include('strategy-strip.ejs',{projectId,season,vertical:'realty'}) %>
+  <%- include('campaign-banner.ejs',{projectId,book:campaigns,vertical:'realty'}) %>
+  <form class="tr-filters" method="get" action="/ros/grow/territories">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <input type="hidden" name="vertical" value="realty">
+    <label><%= tr('Sales month') %><input type="month" name="month" required min="2000-01" max="<%= today.slice(0,7) %>" value="<%= data.month %>"></label>
+    <button><%= tr('Compare month') %></button>
+    <% if(shown.length){ %><label><%= tr('Inspect market') %><select id="sale-area">
+      <% for(const a of shown){ %><option value="<%= a.id %>" <%= selected===a?'selected':'' %>><%= a.name %> · <%= a.closed %> closed</option><% } %>
+    </select></label><% } %>
+  </form>
+  <% if(data.connected){ %><p><%= tr('Private ·') %> <%= data.source %> <%= tr('· Snapshot') %> <%= data.asOf||'not available this month' %> <%= tr('· Access through') %> <%= data.expiresOn %> · <%= data.namesLicensed?'Attribution allowed':'Anonymous totals' %></p><% } %>
+  <% if(data.feed?.blocked){ %><p class="tr-note"><%= data.feed.reason %><%= tr('. Sales stay hidden until the owner completes a licensed refresh.') %></p><% } %>
+  <% if(!shown.length){ %>
+    <div class="tr-move">
+      <small><%= data.expired?'Data access expired':data.connected?'No records for this month':'Real estate sales' %></small>
+      <h2><%= data.connected?'Select a month with exported sales':'Bring your licensed sales records' %></h2>
+      <p><%= tr('Map sales by neighborhood, ZIP, city or county. Import public area centers, never individual property pins. Review both sides of each closing when your license allows attribution.') %></p>
+      <p><%= tr('To compare turnover, supply matching housing unit totals and confirm a complete year of sales. Keep different market boundaries in separate projects.') %></p>
+      <a class="tr-primary" href="<%= url %>"><%= tr('Open MLS import and permissions →') %></a>
+    </div>
+  <% }else{ %>
+  <div class="tr-grid">
+    <div class="tr-left">
+      <% if(markers.length){ %>
+        <nav class="tr-layers" aria-label="<%= tr('Sales layers') %>">
+          <% for(const [key,name] of [['closed','Closings'],['turnoverPct','Turnover'],['supplyMonths','Supply'],['active','Active'],['pending','Pending'],['medianDays','Days listed'],['opportunity','Openings'],['listLeaders','Listing side'],['buyLeaders','Buyer side'],['listOffices','Listing offices'],['buyOffices','Buyer offices']]){ %>
+            <% if(!data.namesLicensed&&['listLeaders','buyLeaders','listOffices','buyOffices'].includes(key)) continue; %>
+            <button type="button" data-measure="<%= key %>" aria-pressed="<%= key==='closed' %>"><%= name %></button>
+          <% } %>
+          <% if(data.namesLicensed && data.coverage){ %>
+            <button type="button" data-measure="listingShare" aria-pressed="false"><%= tr('Top listing office %') %></button>
+            <button type="button" data-measure="buyerShare" aria-pressed="false"><%= tr('Top buyer office %') %></button>
+            <button type="button" data-measure="listingHHI" aria-pressed="false"><%= tr('Listing HHI') %></button>
+          <% } %>
+          <button type="button" id="sale-fit"><%= tr('Fit all') %></button>
+        </nav>
+        <label id="sale-filter" hidden><%= tr('Compare named leaders') %><select id="sale-name"></select></label>
+        <div id="tr-geo" role="region" aria-label="<%= tr('Mapped neighborhood sales') %>"></div>
+        <div class="tr-legend" id="sales-legend"></div>
+        <div id="tr-evidence" role="status"><%= tr('Select a point for the sales comparison.') %></div>
+        <div class="tr-streets"><label><input type="checkbox" id="sale-streets"> <%= tr('Show streets') %></label><span><%= tr('Optional OpenStreetMap tiles share your IP and visible map area with the tile provider.') %></span></div>
+      <% } %>
+      <% if(markers.length!==shown.length){ %><p class="tr-note"><%= shown.length-markers.length %> <%= tr('markets lack usable area centers. Their figures are available in the table.') %></p><% } %>
+      <div class="sales-table">
+        <table><caption><%= tr('Compare markets ·') %> <%= data.month %></caption>
+          <thead><tr><th><%= tr('Area') %></th><th><%= tr('Closed') %></th><th><%= tr('Active') %></th><th><%= tr('Turnover') %></th><th><%= tr('Supply') %></th></tr></thead>
+          <tbody><% for(const a of shown){ %><tr><th><button type="button" data-sales-row="<%= a.id %>"><%= a.name %></button></th>
+          <td><%= a.closed %></td><td><%= visual(a.active) %></td><td><%= visual(a.turnoverPct,'%') %></td><td><%= visual(a.supplyMonths,' mo') %></td></tr><% } %></tbody>
+        </table>
+      </div>
+      <details><summary><%= tr('How openings are flagged') %></summary>
+        <p><%= tr('Peer median turnover ·') %> <%= visual(data.medianRate,'%') %> <%= tr('with') %> <%= data.peerCount %> <%= tr('eligible markets. Each must have 10 or more trailing closings, a positive housing count and a confirmed 12-month history. Use the same geography level and export scope for each area.') %></p>
+        <p><%= tr('An opening means faster turnover than the median of at least three eligible markets, at least five reported closings this month and under three months of available stock. These are screening defaults. Confirm seasonality, coverage, budget and service capacity before acting. No demographic or individual targeting.') %></p>
+        <p><%= tr('Turnover is closed listings for the trailing year divided by housing units. A property can sell twice. Months of supply divides active listings by average monthly closings over that year. Coverage confirmation is owner-reported.') %></p>
+        <p><%= tr('New listings use list dates. Prior comparisons use the same area name in the previous month and may reflect incomplete uploads. Median price requires at least three reported close prices. Only imported listings count.') %></p>
+        <p><%= tr('Named views show up to five leaders per side and area. The side uses the credited agent, with an office fallback. Missing from this list does not mean zero. Similar names can refer to different people or firms. Listing and buyer sides describe the same sales, so do not add them together.') %></p>
+      </details>
+    </div>
+    <aside>
+    <% for(const a of shown){ %>
+      <section data-sales-area="<%= a.id %>" <%= selected===a?'':'hidden' %>>
+        <small><%= a.opportunity?'Opening to investigate':a.faster?'Above peer turnover':'Selected market' %></small>
+        <h2><%= a.name %></h2>
+        <div class="tr-number"><%= a.closed %> <span><%= tr('closed') %></span></div>
+        <p><%= a.change==null?'No prior area to compare':(a.change>0?'+':'')+a.change+' vs. previous month' %> · <%= a.newListings %> <%= tr('new listings') %></p>
+        <div class="tr-result">
+          <h3><%= tr('Sales over 12 months') %></h3>
+          <% const high=Math.max(1,...a.history.map(h=>h.closed||0)); %>
+          <svg class="sales-trend" role="img" viewBox="0 0 300 92" aria-label="<%= a.history.map(h=>h.month+' '+(h.closed??'unknown')).join(', ') %>">
+            <% for(const [i,h] of a.history.entries()){const height=h.closed==null?0:Math.round(62*h.closed/high); %>
+            <g><title><%= h.month %> · <%= h.closed??'Unknown' %></title>
+              <rect x="<%= 3+i*25 %>" y="<%= 70-Math.max(2,height) %>" width="18" height="<%= Math.max(2,height) %>" rx="2" fill="<%= h.closed==null?'#475769':'#2df2bc' %>"/>
+              <text x="<%= 12+i*25 %>" y="86" fill="#c3d7e6" font-size="11" text-anchor="middle"><%= h.closed==null?'?':h.closed %></text>
+            </g><% } %>
+          </svg>
+          <p><%= a.history[0].month %> <%= tr('to') %> <%= data.month %> <%= tr('· ? means unknown') %></p>
+          <h3><%= tr('Market activity') %></h3>
+          <p><%= tr('Active') %> <%= visual(a.active) %> <%= tr('· Pending') %> <%= visual(a.pending) %><br><%= tr('Supply') %> <%= visual(a.supplyMonths,' months') %></p>
+          <p><%= tr('Turnover') %> <%= visual(a.turnoverPct,'%') %><br><%= tr('Trailing closings') %> <%= visual(a.trailingClosed) %> <%= tr('· Housing units') %> <%= visual(a.stock) %></p>
+          <p><%= tr('Median days listed') %> <%= visual(a.medianDays) %> · <%= a.daysCount %> <%= tr('records') %><br><%= tr('Median sale') %> <%= a.medianPriceCents==null?'Unknown':dollars.format(a.medianPriceCents/100) %> · <%= a.pricedCount %> <%= tr('prices') %></p>
+          <% if(a.turnoverPct==null){ %><a href="<%= url %>"><%= tr('Check coverage and housing units →') %></a><% } %>
+        </div>
+        <% if(a.stockSource){ %><p class="tr-note"><%= tr('ACS') %> <%= a.stockSource.vintage %> <%= tr('five-year estimate · ZCTA') %> <%= a.name %><%= a.stockSource.moe!=null?' ± '+a.stockSource.moe+' units':'' %></p><% } %>
+        <% if(a.momentum){ %>
+          <div class="tr-result"><h3><%= tr('Rolling demand') %></h3>
+            <p><%= a.momentum.recent %> <%= tr('closings in three months versus') %> <%= a.momentum.prior %> <%= tr('in the prior three.') %></p>
+            <%- include('realty-competition.ejs',{a}) %>
+          </div>
+        <% } %>
+        <div class="tr-move"><small><%= tr('Next move') %></small><h3><%= a.next[0] %></h3><p><%= a.next[1] %></p>
+          <a href="/ros/grow/campaigns<%= qs %>&amp;vertical=realty&amp;new=1"><%= tr('Plan a market test →') %></a><br>
+          <a href="#benchmark"><%= tr('Compare with FlexMLS ↓') %></a></div>
+        <% if(data.namesLicensed){ for(const [k,title] of leaders){ %>
+          <div class="tr-result"><h3><%= title %></h3>
+            <% if(!a[k].length){ %><p><%= tr('No named records for this side.') %></p><% } %>
+            <% for(const p of a[k]){ %><button type="button" class="tr-listing" data-show="<%= k %>" data-credit="<%= p.name %>"><%= p.name %><span><%= p.count %> <%= tr('sales') %></span></button>
+              <progress max="<%= a.closed %>" value="<%= p.count %>" aria-label="<%= p.name %> attributed sales"></progress><% } %>
+          </div>
+        <% }}else{ %><p><%= tr('Agent and office attribution requires separate licensed permission and an export with names.') %></p><% } %>
+      </section>
+    <% } %>
+    </aside>
+  </div>
+  <% } %>
+  <details id="benchmark"><summary><%= tr('Benchmark two markets with FlexMLS') %></summary>
+    <p><%= tr('Use this workspace’s existing') %> <a href="/settings/connections"><%= tr('FlexMLS connection') %></a> <%= tr('for a separate residential comparison. Up to seven read-only calls per area. This request leaves your imported records unchanged.') %></p>
+    <form action="/ros/grow/benchmark<%= qs %>" method="post">
+      <input type="hidden" name="month" value="<%= data.month %>">
+      <div class="tr-pair">
+        <label><%= tr('City and state, ZIP or county') %><input required name="location" maxlength="100"></label>
+        <label><%= tr('Comparison area (optional)') %><input name="compare_location" maxlength="100"></label>
+      </div>
+      <label class="tr-streets"><input type="checkbox" name="licensed" value="1" required> <%= tr('I’m licensed and authorized to use this project’s FlexMLS connection for this private comparison.') %></label>
+      <button><%= tr('Request comparison') %></button>
+    </form>
+  </details>
+</div>
+<script src="<%= asset('/static/territory-map.js') %>" defer></script>
+<script src="<%= asset('/static/realty-board.js') %>" defer></script>
+<%- include('../partials/ros-native-foot.ejs') %>

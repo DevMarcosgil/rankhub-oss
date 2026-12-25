@@ -1,0 +1,82 @@
+<%# GHL parity wave 2, lane 17: the public payment page. One template for a payment link, a one-step or two-step order form, a subscription
+    link, a text-to-pay request and the thank-you page. Our own words and layout. The card number is typed on the processor's hosted
+    page, never here. Everything printed is escaped. %>
+<% const money = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const v = (k) => (values && values[k] != null ? values[k] : '');
+   const every = (l) => (l.recurring_unit ? ' every ' + (Number(l.recurring_count) > 1 ? l.recurring_count + ' ' + l.recurring_unit + 's' : l.recurring_unit) : '');
+   const REPOST = ['name', 'email', 'phone', 'delivery', 'coupon_code', 'gift_code', 'pay_later', 'notes', 'ship_name', 'ship_line1', 'ship_line2', 'ship_city', 'ship_state', 'ship_zip', 'ship_country']; %>
+<section class="card auth pay">
+<% if (mode === 'missing') { %>
+  <h1>Link unavailable</h1><p class="muted">This payment link is not valid.</p>
+<% } else if (mode === 'done') { %>
+  <h1>Thank you</h1>
+  <p><%= message %></p>
+  <% if (page && page.business && page.business.business_name) { %><p class="muted"><%= page.business.business_name %></p><% } %>
+<% } else if (page) { %>
+  <h1><%= page.title %></h1>
+  <% if (page.business && page.business.business_name) { %><p class="muted"><%= page.business.business_name %></p><% } %>
+  <% if (page.description) { %><p><%= page.description %></p><% } %>
+  <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+  <% if (!page.ready) { %>
+    <p class="muted"><%= page.unavailable || 'This link cannot take a payment right now.' %></p>
+    <% if (page.business && (page.business.business_phone || page.business.business_email)) { %><p class="muted">Contact: <%= [page.business.business_phone, page.business.business_email].filter(Boolean).join(' · ') %></p><% } %>
+  <% } else if (page.kind === 'invoice') { %>
+    <p>Invoice <strong><%= page.invoice.number %></strong></p>
+    <table class="docb-table"><tbody><% page.invoice.lines.forEach(l => { %><tr><td><%= l.description %></td><td class="num"><%= money(l.line_total_cents) %></td></tr><% }) %></tbody></table>
+    <p>Balance due: <strong><%= money(page.invoice.balance_cents) %></strong></p>
+    <form method="post" action="/pay/<%= token %>" class="stack"><input type="hidden" name="request_key" value="<%= requestKey %>">
+      <div style="position:absolute;left:-10000px" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <button class="btn" type="submit">Pay <%= money(page.invoice.balance_cents) %></button></form>
+    <p class="muted">You will go to the payment page of our card processor.</p>
+  <% } else { %>
+    <ul class="pay-lines">
+      <% page.lines.forEach(l => { %><li><%= l.description %> · <strong><%= money(l.unit_price_cents) %></strong><%= every(l) %><% if (!l.allow_quantity && l.quantity !== 1) { %> × <%= l.quantity %><% } %></li><% }) %>
+    </ul>
+    <% if (typeof step !== 'undefined' && step === 2 && quote) { %>
+      <h2>Review your order</h2>
+      <table class="docb-table"><tbody>
+        <% quote.lines.forEach(l => { %><tr><td><%= l.description %></td><td class="num"><%= money(l.line_total_cents) %></td></tr><% }) %>
+        <% if (quote.discount_cents) { %><tr><td>Discount</td><td class="num">-<%= money(quote.discount_cents) %></td></tr><% } %>
+        <tr><td>Tax</td><td class="num"><%= money(quote.tax_cents) %></td></tr>
+        <tr><td><strong>Total</strong></td><td class="num"><strong><%= money(quote.total_cents) %></strong></td></tr>
+        <% if (quote.gift_cents) { %><tr><td>Gift card</td><td class="num">-<%= money(quote.gift_cents) %></td></tr><tr><td><strong>Left to pay</strong></td><td class="num"><strong><%= money(quote.due_cents) %></strong></td></tr><% } %>
+      </tbody></table>
+      <form method="post" action="/pay/<%= token %>" class="stack"><input type="hidden" name="request_key" value="<%= requestKey %>">
+        <% REPOST.forEach(k => { if (v(k) !== '') { %><input type="hidden" name="<%= k %>" value="<%= v(k) %>"><% } }) %>
+        <% page.lines.forEach(l => { if (l.allow_quantity && v('qty_' + l.id) !== '') { %><input type="hidden" name="qty_<%= l.id %>" value="<%= v('qty_' + l.id) %>"><% } }) %>
+        <button class="btn" type="submit"><%= quote.gift_cents ? (quote.due_cents ? 'Pay ' + money(quote.due_cents) : 'Place order') : 'Pay ' + money(quote.total_cents) %></button></form>
+    <% } else { %>
+      <form method="post" action="/pay/<%= token %>" class="stack"><input type="hidden" name="request_key" value="<%= requestKey %>">
+        <% if (page.form_style === 'two_step') { %><input type="hidden" name="step" value="1"><% } %>
+        <div style="position:absolute;left:-10000px" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+        <% page.lines.forEach(l => { if (l.allow_quantity) { %><label>Quantity: <%= l.description %><input name="qty_<%= l.id %>" inputmode="numeric" value="<%= v('qty_' + l.id) || l.quantity %>" style="width:6em"></label><% } }) %>
+        <label>Name<input name="name" required maxlength="160" value="<%= v('name') %>" autocomplete="name"></label>
+        <label>Email<input type="email" name="email" required maxlength="254" value="<%= v('email') %>" autocomplete="email"></label>
+        <% if (page.collect_phone) { %><label>Phone<input name="phone" maxlength="40" value="<%= v('phone') %>" autocomplete="tel"></label><% } %>
+        <% if (page.kind === 'order' && page.delivery === 'choice') { %>
+          <fieldset><legend>How do you want it?</legend>
+            <% if (page.store.shipping_enabled) { %><label><input type="radio" name="delivery" value="ship" <%= v('delivery') !== 'pickup' ? 'checked' : '' %>> Ship it to me</label><% } %>
+            <% if (page.store.pickup_enabled) { %><label><input type="radio" name="delivery" value="pickup" <%= v('delivery') === 'pickup' ? 'checked' : '' %>> I will pick it up</label><% } %></fieldset>
+        <% } %>
+        <% if (page.kind === 'order' && page.delivery === 'pickup' && page.store.pickup_instructions) { %><p class="muted">Pickup: <%= page.store.pickup_instructions %></p><% } %>
+        <% if (page.kind === 'order' && (page.delivery === 'ship' || page.delivery === 'choice')) { %>
+          <fieldset><legend>Ship to</legend>
+            <label>Name<input name="ship_name" maxlength="120" value="<%= v('ship_name') %>" autocomplete="shipping name"></label>
+            <label>Address<input name="ship_line1" maxlength="200" value="<%= v('ship_line1') %>" autocomplete="shipping address-line1"></label>
+            <label>Address line 2<input name="ship_line2" maxlength="200" value="<%= v('ship_line2') %>" autocomplete="shipping address-line2"></label>
+            <label>City<input name="ship_city" maxlength="100" value="<%= v('ship_city') %>" autocomplete="shipping address-level2"></label>
+            <% const countries = (page.store.ship_countries || ['US']); if (countries.length > 1 || countries[0] !== 'US') { %><label>Country<select name="ship_country" autocomplete="shipping country"><% countries.forEach(c => { %><option value="<%= c %>" <%= (v('ship_country') || 'US') === c ? 'selected' : '' %>><%= c %></option><% }) %></select></label><% } %>
+            <label>State or region<input name="ship_state" maxlength="10" value="<%= v('ship_state') %>" style="width:6em;text-transform:uppercase" autocomplete="shipping address-level1"></label>
+            <label>ZIP<input name="ship_zip" maxlength="12" value="<%= v('ship_zip') %>" style="width:8em" autocomplete="shipping postal-code"></label></fieldset>
+        <% } %>
+        <% if (page.allow_coupon && page.kind === 'order') { %><label>Coupon code<input name="coupon_code" maxlength="32" value="<%= v('coupon_code') %>" autocomplete="off" style="text-transform:uppercase"></label><% } %>
+        <% if (page.kind === 'order') { %><label>Gift card code (optional)<input name="gift_code" maxlength="20" value="<%= v('gift_code') %>" autocomplete="off" style="text-transform:uppercase"></label><% } %>
+        <% if (page.kind === 'order' && page.allow_pay_later) { %><label><input type="checkbox" name="pay_later" value="1" <%= v('pay_later') === '1' ? 'checked' : '' %>> Pay later. We will contact you to collect payment.</label><% } %>
+        <% if (page.kind === 'order') { %><label>Notes<input name="notes" maxlength="1000" value="<%= v('notes') %>"></label><% } %>
+        <button class="btn" type="submit"><%= page.form_style === 'two_step' ? 'Review order' : (page.kind === 'subscription' ? 'Continue to subscribe' : 'Continue to payment') %></button>
+      </form>
+      <p class="muted">Shipping, tax and any coupon are added before you pay. You will enter your card on the payment page of our card processor.</p>
+    <% } %>
+  <% } %>
+<% } %>
+</section>

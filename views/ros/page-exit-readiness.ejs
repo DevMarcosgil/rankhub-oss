@@ -1,0 +1,112 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Exit readiness') }) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-exit-readiness.css') %>">
+<%
+  const { today, earnings, register, journey, transition, gaps, links } = view;
+  const kindLabels = { director: 'Directors', decision: 'Decisions', meeting: 'Meetings', filing: 'Filings', diligence: 'Diligence items' };
+%>
+<article class="exit-board">
+  <header class="exit-header">
+    <div>
+      <p class="ros-eyebrow"><%= rosSchema.zones.topbar.project_name %> <%= tr('· Owner only') %></p>
+      <h1><%= tr('Exit readiness') %></h1>
+      <p><%= tr('As of') %> <%= today %> · <%= tr('This page assembles the inputs a buyer or adviser will ask for, from the records the business already keeps. It shows inputs and gaps only — it does not estimate a price.') %></p>
+    </div>
+    <a class="ros-btn ros-btn-primary" href="<%= links.journey %>"><%= tr('Open Business journey') %></a>
+  </header>
+
+  <div class="exit-grid">
+    <section class="exit-panel" id="exit-earnings">
+      <p class="ros-eyebrow"><%= earnings.source %></p>
+      <h2><%= tr('Earnings inputs') %></h2>
+      <% if (earnings.status === 'ready') { %>
+        <dl class="exit-stats">
+          <div><dt><%= tr('Trailing 12 months') %></dt><dd><%= earnings.from %> – <%= earnings.to %></dd><small><%= tr('Window set by the Boardroom earnings bridge') %></small></div>
+          <div><dt><%= tr('Net income (Books, accrual)') %></dt><dd><%= money(earnings.net) %></dd><small><%= tr('The starting figure the Boardroom bridge reads from Books') %></small></div>
+        </dl>
+        <h3><%= tr('Bridge adjustments') %></h3>
+        <p><%= tr('These amounts are entered on the Boardroom earnings bridge and are not stored, so they are listed here as inputs to supply — not as figures.') %></p>
+        <ul class="exit-rows">
+          <% for (const a of earnings.adjustments) { %><li><span><%= a.label %></span><strong><%= tr('Entered in the Boardroom') %></strong></li><% } %>
+        </ul>
+      <% } else { %>
+        <p><%= earnings.gap %></p>
+      <% } %>
+      <a class="exit-link" href="<%= links.board %>"><%= tr('Open Boardroom and earnings bridge') %></a>
+    </section>
+
+    <section class="exit-panel" id="exit-register">
+      <p class="ros-eyebrow"><%= register.source %></p>
+      <h2><%= tr('Governance and register') %></h2>
+      <% if (register.total) { %>
+        <dl class="exit-stats">
+          <div><dt><%= tr('Register records') %></dt><dd><%= register.total %></dd><small><%= register.verified %> <%= tr('diligence items verified') %></small></div>
+          <div><dt><%= tr('Overdue') %></dt><dd><%= register.overdue %></dd><small><%= register.dueSoon %> <%= tr('due in 30 days') %></small></div>
+        </dl>
+        <ul class="exit-rows">
+          <% for (const kind of Object.keys(kindLabels)) { const k = register.kinds[kind]; %><li><span><%= tr(kindLabels[kind]) %></span><strong><%= k.total %><%= k.overdue ? ' · ' + k.overdue + ' ' + tr('overdue') : '' %></strong></li><% } %>
+        </ul>
+        <h3><%= tr('Diligence topics') %></h3>
+        <ul class="exit-rows">
+          <% for (const t of register.topics) { %><li><span><%= t.title %></span><strong><%= t.status === 'verified' ? tr('Verified') : t.status === 'recorded' ? tr('Recorded') : tr('Missing') %></strong></li><% } %>
+        </ul>
+      <% } else { %>
+        <p><%= tr('No board register records yet — no directors, decisions, filings or diligence items have been recorded.') %></p>
+      <% } %>
+      <a class="exit-link" href="<%= links.board %>"><%= tr('Open Board register') %></a>
+    </section>
+
+    <section class="exit-panel" id="exit-journey">
+      <p class="ros-eyebrow"><%= journey.source %></p>
+      <h2><%= tr('Journey stage') %></h2>
+      <% if (journey.unavailable) { %>
+        <p><%= tr('The business journey could not be read for this business.') %></p>
+      <% } else if (!journey.started) { %>
+        <p><%= tr('No business journey started — no stage or milestones have been recorded.') %></p>
+      <% } else { %>
+        <dl class="exit-stats">
+          <div><dt><%= tr('Current stage') %></dt><dd><%= journey.title %></dd><small><%= journey.purpose %></small></div>
+          <div><dt><%= tr('Stage milestones') %></dt><dd><%= journey.stageDone %> / <%= journey.stageTotal %></dd><small><%= tr('Marked done in the Business journey') %></small></div>
+        </dl>
+        <ul class="exit-rows">
+          <% for (const s of journey.stages) { %><li><span><%= s.title %></span><strong><%= s.done %> / <%= s.total %></strong></li><% } %>
+        </ul>
+        <p><%= tr('Sale scenarios live on the Business journey page, which owns that math. This view links to it and does not reproduce it.') %></p>
+      <% } %>
+      <a class="exit-link" href="<%= links.journey %>"><%= tr('Open Business journey') %></a>
+    </section>
+
+    <section class="exit-panel" id="exit-transition">
+      <p class="ros-eyebrow"><%= transition.source %></p>
+      <h2><%= tr('Transition obligations') %></h2>
+      <% if (transition.unavailable) { %>
+        <p><%= tr('Transition obligations could not be read because the business journey could not be read.') %></p>
+      <% } else if (!transition.recorded) { %>
+        <p><%= tr('No transition obligations recorded in the business journey.') %></p>
+      <% } else if (transition.open.length) { %>
+        <dl class="exit-stats">
+          <div><dt><%= tr('Open obligations') %></dt><dd><%= transition.outstanding %></dd><small><%= transition.recorded %> <%= tr('recorded in total') %></small></div>
+        </dl>
+        <ul class="exit-rows">
+          <% for (const o of transition.open) { %><li><span><%= o.title %> — <%= o.lead %> · <%= tr('due') %> <%= o.due %></span><strong><%= o.state %> · <%= o.type %></strong></li><% } %>
+        </ul>
+      <% } else { %>
+        <p><%= tr('No open transition obligations. Every recorded obligation is complete or cancelled.') %></p>
+      <% } %>
+      <a class="exit-link" href="<%= links.transition %>"><%= tr('Open Transition obligations') %></a>
+    </section>
+
+    <section class="exit-panel" id="exit-gaps">
+      <p class="ros-eyebrow"><%= tr('Readiness') %></p>
+      <h2><%= tr('Gaps') %></h2>
+      <% if (gaps.length) { %>
+        <p><%= tr('Each gap names an input this view could not fill because the underlying record is absent. Nothing here is estimated.') %></p>
+        <ul class="exit-rows">
+          <% for (const g of gaps) { %><li><span><strong><%= g.section %>:</strong> <%= g.message %></span></li><% } %>
+        </ul>
+      <% } else { %>
+        <p><%= tr('No gaps — every section above is backed by a record in Books, the board register or the business journey.') %></p>
+      <% } %>
+    </section>
+  </div>
+</article>
+<%- include('../partials/ros-native-foot.ejs') %>

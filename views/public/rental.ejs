@@ -1,0 +1,84 @@
+<% const money = (c) => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
+<section class="card auth">
+<% if (typeof stay !== 'undefined' && stay && listing) { %>
+  <h1>Your stay</h1>
+  <p><strong><%= listing.name %></strong> · <%= stay.start %> to <%= stay.end %> · <%= stay.guests %> guest<%= stay.guests === 1 ? '' : 's' %></p>
+  <ul><% stay.lines.forEach(l => { %><li><%= l.label %>: <%= money(l.cents) %></li><% }) %></ul>
+  <p><strong>Total: <%= money(stay.total_cents) %></strong></p>
+  <% if (error) { %><p class="error"><%= error %></p><% } %>
+  <% if (stay.status === 'cancelled') { %><p>This stay is cancelled.</p>
+  <% } else if (stay.cancel_problem) { %><p class="muted"><%= stay.cancel_problem %></p>
+  <% } else { %><form method="post" action="/r/<%= listing.token %>/stay/<%= stay.id %>" class="stack" onsubmit="return window.confirm('Cancel this stay?')"><input type="hidden" name="t" value="<%= stayToken %>"><button class="btn" type="submit">Cancel this stay</button></form><% } %>
+<% } else if (!listing) { %>
+  <h1>Rental unavailable</h1>
+  <p class="muted">This listing is paused or does not exist.</p>
+<% } else if (receipt && receipt.honeypot) { %>
+  <h1><%= listing.name %></h1><p>Thank you.</p>
+<% } else if (receipt) { %>
+  <h1>You're booked</h1>
+  <p><strong><%= listing.name %></strong> · <%= receipt.start %> to <%= receipt.end %><% if (receipt.start_time) { %> · <%= receipt.start_time %> to <%= receipt.end_time %><% } %><% if (receipt.variant_name) { %> · <%= receipt.variant_name %><% } %> · <%= receipt.guests %> guest<%= receipt.guests === 1 ? '' : 's' %></p>
+  <ul><% receipt.lines.forEach(l => { %><li><%= l.label %>: <%= money(l.cents) %></li><% }) %></ul>
+  <p><strong>Total: <%= money(receipt.total_cents) %></strong></p>
+  <% if (receipt.cancel_path) { %><p><a href="<%= receipt.cancel_path %>">Review or cancel this stay</a> <span class="muted">(keep this link private: anyone who has it can cancel the stay)</span></p><% } %>
+  <p class="muted">Keep this page for your records. Payment is arranged with the host.</p>
+<% } else { %>
+  <h1><%= listing.name %></h1>
+  <% if (listing.description) { %><p class="muted"><%= listing.description %></p><% } %>
+  <% if (listing.rate_unit === 'hour') { %><p class="muted"><%= money(listing.nightly_cents) %> an hour · up to <%= listing.max_guests %> guest<%= listing.max_guests === 1 ? '' : 's' %></p>
+  <% } else if (listing.rate_unit === 'week' || listing.rate_unit === 'month') { %><p class="muted"><%= money(listing.nightly_cents) %> a <%= listing.rate_unit %> · <%= listing.min_nights %> night minimum<%= listing.max_nights ? ' · ' + listing.max_nights + ' night maximum' : '' %> · up to <%= listing.max_guests %> guest<%= listing.max_guests === 1 ? '' : 's' %></p>
+  <% } else { %><p class="muted"><%= money(listing.nightly_cents) %> a night · <%= listing.min_nights %> night minimum<%= listing.max_nights ? ' · ' + listing.max_nights + ' night maximum' : '' %> · up to <%= listing.max_guests %> guest<%= listing.max_guests === 1 ? '' : 's' %></p><% } %>
+  <% if (listing.deposit_cents > 0) { %><p class="muted">Refundable security deposit: <%= money(listing.deposit_cents) %><%= listing.tax_bps ? ' · Tax ' + listing.tax_percent : '' %></p><% } else if (listing.tax_bps) { %><p class="muted">Tax <%= listing.tax_percent %></p><% } %>
+  <% if (listing.price_rules.length) { %><p class="muted">The nightly rate changes on some dates and for longer stays; the price below uses the right rate for each night.</p><% } %>
+  <% if (listing.cancel_days > 0) { %><p class="muted">You can cancel on your own up to <%= listing.cancel_days %> day<%= listing.cancel_days === 1 ? '' : 's' %> before check-in.</p><% } %>
+  <% if (listing.fees.length) { %><p class="muted">Additional fees: <%= listing.fees.map(f => f.name + ' ' + money(f.cents) + (f.per === 'night' ? ' a night' : f.per === 'guest' ? ' a guest' : ' a stay')).join(', ') %></p><% } %>
+  <% if (error) { %><p class="error"><%= error %></p><% } %>
+  <% if (booked.length) { %><details><summary>Nights not available</summary><ul><% booked.forEach(b => { %><li><%= b.start %> to <%= b.end %></li><% }) %></ul></details><% } %>
+  <form method="get" action="/r/<%= listing.token %>" class="stack">
+    <label>Check-in<input type="date" name="start" value="<%= values.start || '' %>" required></label>
+    <% if (listing.rate_unit === 'hour') { %><label>From<input type="time" name="start_time" value="<%= values.start_time || '' %>" required></label><label>To<input type="time" name="end_time" value="<%= values.end_time || '' %>" required></label>
+    <% } else { %><label>Check-out<input type="date" name="end" value="<%= values.end || '' %>" required></label><% } %>
+    <% if (listing.variants && listing.variants.length) { %><label>Choose<select name="variant_id" required><option value="">Choose</option><% listing.variants.forEach(v => { %><option value="<%= v.id %>" <%= values.variant_id === v.id ? 'selected' : '' %>><%= v.name %><%= v.delta_cents ? ' (' + (v.delta_cents > 0 ? '+' : '-') + money(Math.abs(v.delta_cents)) + ' a night)' : '' %></option><% }) %></select></label><% } %>
+    <label>Guests<input type="number" name="guests" min="1" max="<%= listing.max_guests %>" value="<%= values.guests || 1 %>"></label>
+    <% if (listing.addons.length) { %><fieldset><legend>Add-ons</legend><% listing.addons.forEach(a => { %><label><input type="checkbox" name="addons" value="<%= a.id %>"> <%= a.name %> (<%= money(a.cents) %>)</label><% }) %></fieldset><% } %>
+    <button class="btn-ghost" type="submit">See the price</button>
+  </form>
+  <% if (quote) { %>
+  <h2>Your stay</h2>
+  <ul><% quote.lines.forEach(l => { %><li><%= l.label %>: <%= money(l.cents) %></li><% }) %></ul>
+  <p><strong>Total: <%= money(quote.total_cents) %></strong></p>
+  <form method="post" action="/r/<%= listing.token %>" class="stack">
+    <input type="hidden" name="request_key" value="<%= requestKey %>">
+    <input type="hidden" name="start" value="<%= values.start %>"><input type="hidden" name="end" value="<%= values.end %>"><input type="hidden" name="guests" value="<%= quote.guests %>">
+    <% if (values.variant_id) { %><input type="hidden" name="variant_id" value="<%= values.variant_id %>"><% } %>
+    <% if (values.start_time) { %><input type="hidden" name="start_time" value="<%= values.start_time %>"><input type="hidden" name="end_time" value="<%= values.end_time %>"><% } %>
+    <input type="hidden" name="addon_ids" value="<%= quote.addon_ids.join(',') %>">
+    <label>Name<input name="name" required maxlength="160" value="<%= values.name || '' %>" autocomplete="name"></label>
+    <label>Email<input type="email" name="email" required maxlength="254" value="<%= values.email || '' %>" autocomplete="email"></label>
+    <label>Phone<input name="phone" maxlength="40" value="<%= values.phone || '' %>" autocomplete="tel"></label>
+    <label>Anything the host should know<textarea name="notes" rows="2" maxlength="1000"><%= values.notes || '' %></textarea></label>
+    <% if (typeof bkForm !== 'undefined' && bkForm) { /* lane B D-A2-029: the listing's form (CRM_RENTAL_FORMS) */ %>
+    <fieldset><legend><%= bkForm.title %></legend>
+      <% bkForm.fields.forEach(f => { const n = 'f_' + f.key; const v = values[n] === undefined ? '' : values[n]; const has = (o) => (Array.isArray(v) ? v.includes(o) : v === o); const val = (k) => (values[n + '_' + k] === undefined ? '' : values[n + '_' + k]); %>
+      <% if (f.type === 'calculation') { /* worked out by the server */ %>
+      <% } else if (f.type === 'checkbox' || f.type === 'consent') { %><label><input type="checkbox" name="<%= n %>" value="1" <%= (v === '1' || v === 'on' || v === 'true' || (Array.isArray(v) && v.some(x => x === '1' || x === 'on' || x === 'true'))) ? 'checked' : '' %> <%= f.required ? 'required' : '' %>> <%= f.label %><%= f.required ? ' *' : '' %></label>
+      <% } else if (f.type === 'radio') { %><fieldset><legend><%= f.label %><%= f.required ? ' *' : '' %></legend><% f.options.forEach(o => { %><label><input type="radio" name="<%= n %>" value="<%= o %>" <%= has(o) ? 'checked' : '' %> <%= f.required ? 'required' : '' %>> <%= o %></label> <% }) %></fieldset>
+      <% } else if (f.type === 'multiselect') { %><fieldset><legend><%= f.label %><%= f.required ? ' *' : '' %></legend><% f.options.forEach(o => { %><label><input type="checkbox" name="<%= n %>" value="<%= o %>" <%= has(o) ? 'checked' : '' %>> <%= o %></label> <% }) %></fieldset>
+      <% } else if (f.type === 'rating') { %><label><%= f.label %><%= f.required ? ' *' : '' %> (1 to <%= f.max || 5 %>)<input type="number" name="<%= n %>" min="1" max="<%= f.max || 5 %>" step="1" value="<%= v %>" <%= f.required ? 'required' : '' %>></label>
+      <% } else if (f.type === 'address') { %><fieldset><legend><%= f.label %><%= f.required ? ' *' : '' %></legend>
+        <label>Street<input name="<%= n %>_street" maxlength="120" value="<%= val('street') %>" autocomplete="street-address" <%= f.required ? 'required' : '' %>></label>
+        <label>City<input name="<%= n %>_city" maxlength="120" value="<%= val('city') %>" <%= f.required ? 'required' : '' %>></label>
+        <label>State<input name="<%= n %>_state" maxlength="120" value="<%= val('state') %>"></label>
+        <label>Zip code<input name="<%= n %>_zip" maxlength="120" value="<%= val('zip') %>" autocomplete="postal-code" <%= f.required ? 'required' : '' %>></label></fieldset>
+      <% } else if (f.type === 'timezone') { const tzNames = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []; %><label><%= f.label %><%= f.required ? ' *' : '' %><select name="<%= n %>" <%= f.required ? 'required' : '' %>><option value="">Choose</option><% tzNames.forEach(z => { %><option <%= v === z ? 'selected' : '' %>><%= z %></option><% }) %></select></label>
+      <% } else if (f.type === 'select') { %><label><%= f.label %><%= f.required ? ' *' : '' %><select name="<%= n %>" <%= f.required ? 'required' : '' %>><option value="">Choose</option><% f.options.forEach(o => { %><option value="<%= o %>" <%= v === o ? 'selected' : '' %>><%= o %></option><% }) %></select></label>
+      <% } else if (f.type === 'textarea') { %><label><%= f.label %><%= f.required ? ' *' : '' %><textarea name="<%= n %>" rows="3" maxlength="4000" <%= f.required ? 'required' : '' %>><%= v %></textarea></label>
+      <% } else { %><label><%= f.label %><%= f.required ? ' *' : '' %><input type="<%= { email: 'email', number: 'number', date: 'date', time: 'time', datetime: 'datetime-local' }[f.type] || 'text' %>" name="<%= n %>" maxlength="500" value="<%= v %>" <%= f.required ? 'required' : '' %>></label><% } %>
+      <% }) %>
+    </fieldset>
+    <% } %>
+    <div style="position:absolute;left:-10000px" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <button class="btn" type="submit">Book these nights</button>
+  </form>
+  <% } %>
+<% } %>
+</section>

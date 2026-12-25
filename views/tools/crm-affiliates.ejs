@@ -1,0 +1,278 @@
+<%# GHL parity lane 12 (297): Affiliate Manager. Handler: src/tools/crm-email-lane12.js, store: src/crm/affiliates.js. Nothing here pays anyone:
+    a payout is recorded after you pay the affiliate yourself. Our own words and layout. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/affiliates'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; const money = x.money;
+   const day = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : '');
+   const stChip = s => (s === 'paid' ? 'chip chip-good' : s === 'approved' ? 'chip chip-warn' : s === 'denied' ? 'chip chip-bad' : 'chip chip-muted'); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<% if (x.secret) { %><section class="panel" data-portal-secret><h3><%= tr('Private portal link') %></h3><p class="note"><%= tr('Shown once. Send it to the affiliate; they see only their own links, leads, commissions and payouts. Making a new one stops this one.') %></p><p class="mono" style="overflow-wrap:anywhere"><%= x.secret.url %></p></section><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+
+<% if (x.tab === 'dashboard') { const d = x.dash; %>
+  <section class="panel"><h3><%= tr('Last') %> <%= d.days %> <%= tr('days') %></h3>
+    <p><%= tr('Earned') %> <strong><%= money(d.earned_period_cents) %></strong> <%= tr('in commissions. Waiting for approval') %> <strong><%= money(d.pending_cents) %></strong><%= tr(', approved and unpaid') %> <strong><%= money(d.approved_cents) %></strong><%= tr(', paid out') %> <strong><%= money(d.paid_cents) %></strong>. <%= d.sales %> <%= tr('sale commission(s) in all.') %></p>
+    <form method="get" action="<%= base %>" class="row"><%- hidden %><label><%= tr('Window (days)') %><input name="days" value="<%= d.days %>" inputmode="numeric" style="width:5em"></label><button class="btn-ghost" type="submit"><%= tr('Show') %></button></form>
+  </section>
+  <% if (!d.top.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'No affiliates yet', hint: 'Make a campaign, then add your first affiliate. Their link, leads and commissions show here.', primary: x.canManage ? { label: 'Make a campaign', href: base + '?project=' + pid + '&tab=campaigns&add=1' } : null, secondary: null } }) %>
+  <% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Top affiliates') %></th><th class="num"><%= tr('Commissions') %></th><th class="num"><%= tr('Earned') %></th></tr></thead>
+    <tbody><% d.top.forEach(t => { %><tr><td><a href="<%= base %>?project=<%= pid %>&tab=affiliates&affiliate=<%= t.id %>"><%= t.name %></a></td><td class="num mono"><%= t.commissions %></td><td class="num mono"><%= money(Number(t.earned_cents)) %></td></tr><% }) %></tbody></table></div></section>
+  <% } %>
+
+<% } else if (x.tab === 'campaigns') { const ec = x.editCampaign; %>
+  <% if (x.canManage) { const c = ec || {}; %>
+  <details class="panel" <%= ec || (query && query.add) || !x.campaigns.length ? 'open' : '' %>><summary><%= ec ? 'Edit campaign' : 'New affiliate campaign' %></summary>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-aff-campaign"><% if (ec) { %><input type="hidden" name="campaign_id" value="<%= ec.id %>"><% } %>
+      <label><%= tr('Name') %><input name="name" required maxlength="120" value="<%= c.name || '' %>" placeholder="<%= tr('Referral program') %>"></label>
+      <label><%= tr('Pays for') %><select name="event"><option value="sale" <%= c.event !== 'lead' ? 'selected' : '' %>>A sale (when the customer pays)</option><option value="lead" <%= c.event === 'lead' ? 'selected' : '' %>>A lead (when it arrives)</option></select></label>
+      <label><%= tr('Commission') %><select name="commission_kind"><option value="percent" <%= c.commission_kind !== 'flat' ? 'selected' : '' %>>Percent of the payment</option><option value="flat" <%= c.commission_kind === 'flat' ? 'selected' : '' %>>Flat amount</option></select></label>
+      <label><%= tr('Percent (for a percent commission)') %><input name="percent" inputmode="decimal" style="width:7em" value="<%= c.percent_bp ? (c.percent_bp / 100) : '' %>" placeholder="10"></label>
+      <label><%= tr('Flat amount in dollars (for a flat commission, and always for a lead)') %><input name="flat_amount" inputmode="decimal" style="width:8em" value="<%= c.flat_cents ? (c.flat_cents / 100).toFixed(2) : '' %>" placeholder="50"></label>
+      <label><input type="checkbox" name="recurring" value="1" <%= c.recurring ? 'checked' : '' %>> <%= tr('Pay on every payment the customer makes (otherwise on the first one only)') %></label>
+      <label><%= tr('Link stays valid (days)') %><input name="cookie_days" inputmode="numeric" style="width:6em" value="<%= c.cookie_days || 30 %>"></label>
+      <label><%= tr('Payable after (days, net terms)') %><select name="net_days"><% x.netTerms.forEach(n => { %><option value="<%= n %>" <%= Number(c.net_days === undefined ? 30 : c.net_days) === n ? 'selected' : '' %>><%= n === 0 ? 'right away' : 'NET ' + n %></option><% }) %></select></label>
+      <label><%= tr('Landing page address (where links send people)') %><input name="landing_url" maxlength="500" value="<%= c.landing_url || '' %>" placeholder="https://"></label>
+      <label><%= tr('Terms shown to affiliates') %><textarea name="terms" rows="2" maxlength="1000"><%= c.terms || '' %></textarea></label>
+      <% if (x.affFlags && x.affFlags.tiers) { %><label><%= tr('Second-tier rate: percent of a sub-affiliate\'s commission paid to their parent (empty = no tier)') %><input name="tier_percent" inputmode="decimal" style="width:7em" value="<%= c.tier_percent_bp ? (c.tier_percent_bp / 100) : '' %>" placeholder="10"></label><% } %>
+      <% if (x.w85) { const lu = x.campaigns.filter(o => o.status === 'active' && String(o.id) !== String(c.id || '')); %>
+      <fieldset class="stack" data-w85-limits><legend><%= tr('Limits and rate changes (recurring sale campaigns)') %></legend>
+        <label><%= tr('Stop paying after (months, empty = no limit)') %><input name="max_months" inputmode="numeric" style="width:6em" value="<%= c.max_months || '' %>" placeholder="12"></label>
+        <label><%= tr('Change the rate after (months, empty = no change)') %><input name="step_after_months" inputmode="numeric" style="width:6em" value="<%= c.step_after_months || '' %>" placeholder="12"></label>
+        <label><%= tr('Percent after the change (percent campaigns)') %><input name="step_percent" inputmode="decimal" style="width:7em" value="<%= c.step_percent_bp ? (c.step_percent_bp / 100) : '' %>" placeholder="5"></label>
+        <label><%= tr('Move the affiliate up to campaign') %><select name="level_up_campaign_id"><option value="">None</option><% lu.forEach(o => { %><option value="<%= o.id %>" <%= String(c.level_up_campaign_id || '') === String(o.id) ? 'selected' : '' %>><%= o.name %></option><% }) %></select></label>
+        <label><%= tr('... once they have brought this many customers') %><input name="level_up_after_sales" inputmode="numeric" style="width:6em" value="<%= c.level_up_after_sales || '' %>" placeholder="10"></label>
+      </fieldset>
+      <% } %>
+      <button class="btn" type="submit"><%= tr('Save campaign') %></button>
+    </form>
+  </details>
+  <% } %>
+  <% if (!x.campaigns.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'No affiliate campaigns', hint: 'A campaign says what an affiliate earns and for what.', primary: null, secondary: null } }) %>
+  <% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Campaign') %></th><th><%= tr('Pays') %></th><th class="num"><%= tr('Affiliates') %></th><th class="num"><%= tr('Commissions') %></th><th class="num"><%= tr('Earned') %></th><th><%= tr('Status') %></th><th></th></tr></thead>
+    <tbody><% x.campaigns.forEach(c => { %><tr data-aff-campaign="<%= c.id %>"><td><a href="<%= base %>?project=<%= pid %>&tab=campaigns&edit=<%= c.id %>"><%= c.name %></a></td><td><%= c.summary %><%= tr(', NET') %> <%= c.net_days %></td><td class="num mono"><%= c.affiliates %></td><td class="num mono"><%= Number(c.sales) + Number(c.leads) %></td><td class="num mono"><%= money(Number(c.earned_cents)) %></td><td><%= c.status %></td>
+      <td><% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="set-aff-campaign-status"><input type="hidden" name="campaign_id" value="<%= c.id %>">
+        <select name="status"><% ['active', 'paused', 'archived'].forEach(s => { %><option value="<%= s %>" <%= c.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Set') %></button></form><% } %></td></tr><% }) %></tbody></table></div></section>
+  <% } %>
+
+  <% if (ec && x.canManage && x.affFlags && (x.affFlags.productRates || x.affFlags.media || x.affFlags.outsideSite)) { %>
+  <section class="panel"><h3><%= ec.name %><%= tr(': extras') %></h3>
+    <% if (x.affFlags.productRates) { %>
+    <h4><%= tr('Per-product rates') %></h4>
+    <p class="note"><%= tr('A payment on an invoice is priced line by line: a line with a product rate pays that rate; other lines pay the campaign rate. A per-affiliate rate (on the affiliate\'s page) beats the campaign\'s.') %></p>
+    <% if ((x.productRates || []).length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Product') %></th><th><%= tr('Price') %></th><th><%= tr('Rate') %></th><th></th></tr></thead><tbody>
+      <% x.productRates.forEach(r => { %><tr><td><%= r.product_name %></td><td><%= r.price_id || 'any' %></td><td class="mono"><%= r.rate_kind === 'flat' ? money(Number(r.flat_cents)) + ' flat' : (Number(r.percent_bp) / 100) + '%' %></td>
+      <td><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="delete-product-rate"><input type="hidden" name="campaign_id" value="<%= ec.id %>"><input type="hidden" name="rate_id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td></tr><% }) %></tbody></table></div><% } %>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="save-product-rate"><input type="hidden" name="campaign_id" value="<%= ec.id %>">
+      <label><%= tr('Product') %><select name="product_id"><% const seen = new Set(); (x.products || []).forEach(pr => { if (seen.has(pr.id)) return; seen.add(pr.id); %><option value="<%= pr.id %>"><%= pr.name %></option><% }) %></select></label>
+      <label><%= tr('Price (optional)') %><select name="price_id"><option value="">Any price</option><% (x.products || []).filter(pr => pr.price_id).forEach(pr => { %><option value="<%= pr.price_id %>"><%= pr.name %> - <%= pr.price_label || pr.price_id %></option><% }) %></select></label>
+      <label><%= tr('Rate') %><select name="rate_kind"><option value="percent">Percent</option><option value="flat">Flat amount</option></select></label>
+      <label><%= tr('Percent') %><input name="percent" inputmode="decimal" style="width:6em"></label><label><%= tr('Flat $') %><input name="flat_amount" inputmode="decimal" style="width:7em"></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save rate') %></button></form>
+    <% } %>
+    <% if (x.affFlags.media) { %>
+    <h4><%= tr('Banners and files for affiliates') %></h4>
+    <% if ((x.campaignMedia || []).length) { %><ul><% x.campaignMedia.forEach(m => { %><li><a href="<%= m.url %>" rel="noopener noreferrer" target="_blank"><%= m.title %></a> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="delete-campaign-media"><input type="hidden" name="campaign_id" value="<%= ec.id %>"><input type="hidden" name="media_id" value="<%= m.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></li><% }) %></ul><% } %>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="save-campaign-media"><input type="hidden" name="campaign_id" value="<%= ec.id %>">
+      <label><%= tr('Title') %><input name="title" maxlength="160" required></label><label><%= tr('File link (https)') %><input name="url" maxlength="1000" required placeholder="https://"></label><button class="btn-ghost" type="submit"><%= tr('Add') %></button></form>
+    <% } %>
+    <% if (x.affFlags.outsideSite) { %>
+    <h4><%= tr('Capture script for an outside website') %></h4>
+    <p class="note"><%= tr('Paste this on the other site. It keeps the referral code in a first-party cookie and sends you the lead when a form on that site is submitted with an email field (or call RankHubAffiliate.capture(email, name)). Sales from outside still come through the signed sale API.') %></p>
+    <p><textarea rows="3" readonly style="width:100%" onclick="this.select()">&lt;script src="<%= x.appUrl %>/affiliate/script/<%= ec.id %>.js" async&gt;&lt;/script&gt;</textarea></p>
+    <% } %>
+  </section>
+  <% } %>
+
+<% } else if (x.tab === 'affiliates') { %>
+  <% if (x.canManage) { %>
+  <details class="panel" <%= !x.affiliates.length ? 'open' : '' %>><summary><%= tr('Add an affiliate') %></summary>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="add-affiliate"><input type="hidden" name="tab" value="affiliates">
+      <label><%= tr('An existing contact') %><select name="contact_id"><option value="">(or fill in a new person below)</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+      <label><%= tr('New person: name') %><input name="name" maxlength="160"></label>
+      <label><%= tr('New person: email') %><input name="email" type="email" maxlength="254"></label>
+      <label><%= tr('Put them in a campaign') %><select name="campaign_id"><option value="">None yet</option><% x.campaigns.filter(c => c.status === 'active').forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+      <button class="btn" type="submit"><%= tr('Add affiliate') %></button>
+    </form>
+  </details>
+  <% } %>
+  <% if (x.detail) { const dt = x.detail; const a = dt.affiliate; const approved = dt.commissions.filter(c => c.status === 'approved'); %>
+  <section class="panel" data-affiliate="<%= a.id %>"><h3><%= a.contact_name %> <span class="chip chip-muted"><%= a.status %></span> <small class="mono"><%= tr('code') %> <%= a.code %></small></h3>
+    <p><%= a.contact_email || 'no email' %><%= a.contact_phone ? ' · ' + a.contact_phone : '' %><%= a.payout_note ? ' · Pay by: ' + a.payout_note : '' %></p>
+    <% if (x.canManage) { %>
+    <div class="row">
+      <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="set-affiliate-status"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><select name="status"><% ['pending', 'active', 'blocked'].forEach(s => { %><option value="<%= s %>" <%= a.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Set status') %></button></form>
+      <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="update-affiliate"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><label><%= tr('How to pay them') %><input name="payout_note" maxlength="200" value="<%= a.payout_note || '' %>" placeholder="<%= tr('Check to PO Box, or Zelle') %>"></label><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form>
+      <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="portal-link"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><button class="btn-ghost" type="submit"><%= a.has_portal ? 'Make a new portal link' : 'Make a portal link' %></button></form>
+    </div>
+    <% } %>
+    <% if (x.affFlags && x.affFlags.tiers && x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="set-affiliate-parent"><input type="hidden" name="affiliate_id" value="<%= a.id %>">
+      <label><%= tr('Parent affiliate') %><select name="parent_affiliate_id"><option value="">None</option><% (x.affiliates || []).filter(o => Number(o.id) !== Number(a.id)).forEach(o => { %><option value="<%= o.id %>" <%= String(a.parent_affiliate_id || '') === String(o.id) ? 'selected' : '' %>><%= o.contact_name %> (<%= o.code %>)</option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Save parent') %></button></form><% } %>
+    <% if (x.affFlags && x.affFlags.taxForms) { %><p class="note"><%= tr('Tax form:') %> <% if (a.tax_form_key) { %><a href="/affiliate/tax-form/<%= a.id %>"><%= a.tax_form_name || 'tax form' %></a> <%= tr('(uploaded') %> <%= day(a.tax_form_at) %>)<% } else { %><%= tr('none on file') %><% } %></p><% } %>
+    <h4><%= tr('Campaigns') %></h4>
+    <% if (!dt.enrollments.length) { %><p class="note"><%= tr('Not in a campaign yet.') %></p><% } else { %>
+    <ul><% dt.enrollments.forEach(e => { %><li><%= e.name %> <span class="chip chip-muted"><%= e.status %></span>
+      <% if (x.canManage) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="set-enrollment"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><input type="hidden" name="campaign_id" value="<%= e.campaign_id %>"><input type="hidden" name="mode" value="<%= e.status === 'active' ? 'remove' : 'add' %>"><button class="btn-ghost" type="submit"><%= e.status === 'active' ? 'Remove' : 'Add back' %></button></form><% } %></li><% }) %></ul>
+    <% } %>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="set-enrollment"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><input type="hidden" name="mode" value="add">
+      <label><%= tr('Add to') %><select name="campaign_id"><% x.campaigns.filter(c => c.status === 'active').forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Add') %></button></form><% } %>
+
+    <h4><%= tr('Tracked links') %></h4>
+    <% if (!dt.links.length) { %><p class="note"><%= tr('No links yet.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Link') %></th><th><%= tr('Sends to') %></th><th class="num"><%= tr('Clicks') %></th><th></th></tr></thead>
+      <tbody><% dt.links.forEach(l => { %><tr><td class="mono"><%= dt.link_base %><%= l.code %></td><td class="mono" style="overflow-wrap:anywhere"><%= l.destination_url %></td><td class="num mono"><%= l.clicks %></td><td><% if (x.canManage) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="delete-link"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><input type="hidden" name="link_id" value="<%= l.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } %></td></tr><% }) %></tbody></table></div>
+    <% } %>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="create-link"><input type="hidden" name="affiliate_id" value="<%= a.id %>">
+      <label><%= tr('Campaign') %><select name="campaign_id"><% dt.enrollments.filter(e => e.status === 'active').forEach(e => { %><option value="<%= e.campaign_id %>"><%= e.name %></option><% }) %></select></label>
+      <label><%= tr('Landing page (empty = the campaign\'s)') %><input name="destination_url" maxlength="500" placeholder="https://"></label><button class="btn-ghost" type="submit"><%= tr('Make link') %></button></form>
+    <p class="note"><%= tr('The page the link opens must carry your lead form: the form reads the tags the link adds and credits this affiliate.') %></p><% } %>
+
+    <% if (x.w85 && x.canManage) { const liveC = x.campaigns.filter(c => c.status === 'active'); const saleC = liveC.filter(c => c.event === 'sale'); const active = dt.enrollments.filter(e => e.status === 'active'); const others = x.affiliates.filter(o => o.status === 'active' && Number(o.id) !== Number(a.id)); %>
+    <h4><%= tr('Rates and moves') %></h4>
+    <% if (!active.length) { %><p class="note"><%= tr('Add the affiliate to a campaign to set a rate for them.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Campaign') %></th><th><%= tr('Rate for this affiliate') %></th><th><%= tr('Change') %></th></tr></thead>
+      <tbody><% active.forEach(e => { %><tr data-aff-rate="<%= e.campaign_id %>"><td><%= e.name %></td><td class="mono"><%= e.rate_kind === 'flat' ? money(Number(e.rate_flat_cents)) + ' flat' : e.rate_kind === 'percent' ? (Number(e.rate_percent_bp) / 100) + '%' : 'campaign rate' %></td>
+        <td><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="set-enrollment-rate"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><input type="hidden" name="campaign_id" value="<%= e.campaign_id %>">
+          <label><%= tr('Rate') %><select name="rate_kind"><option value="">Campaign rate</option><option value="percent">Percent</option><option value="flat">Flat amount</option></select></label>
+          <label><%= tr('Percent') %><input name="percent" inputmode="decimal" style="width:6em"></label><label><%= tr('Flat $') %><input name="flat_amount" inputmode="decimal" style="width:7em"></label>
+          <button class="btn-ghost" type="submit"><%= tr('Save rate') %></button></form></td></tr><% }) %></tbody></table></div>
+    <% if (x.affFlags && x.affFlags.productRates) { %>
+    <h4><%= tr('This affiliate\'s own product rates') %></h4>
+    <% active.forEach(e => { const ovs = (x.overrides || {})[e.campaign_id] || []; %>
+    <p><strong><%= e.name %></strong></p>
+    <% if (ovs.length) { %><ul><% ovs.forEach(o => { %><li><%= o.product_name %><%= o.price_id ? ' (price ' + o.price_id + ')' : '' %>: <%= o.rate_kind === 'flat' ? money(Number(o.flat_cents)) + ' flat' : (Number(o.percent_bp) / 100) + '%' %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="delete-product-override"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><input type="hidden" name="override_id" value="<%= o.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></li><% }) %></ul><% } %>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="save-product-override"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><input type="hidden" name="campaign_id" value="<%= e.campaign_id %>">
+      <label><%= tr('Product') %><select name="product_id"><% const seen2 = new Set(); (x.products || []).forEach(pr => { if (seen2.has(pr.id)) return; seen2.add(pr.id); %><option value="<%= pr.id %>"><%= pr.name %></option><% }) %></select></label>
+      <label><%= tr('Rate') %><select name="rate_kind"><option value="percent">Percent</option><option value="flat">Flat amount</option></select></label>
+      <label><%= tr('Percent') %><input name="percent" inputmode="decimal" style="width:6em"></label><label><%= tr('Flat $') %><input name="flat_amount" inputmode="decimal" style="width:7em"></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save product rate') %></button></form>
+    <% }) %>
+    <% } %>
+    <% if (x.affFlags && x.affFlags.tiers) { %>
+    <h4><%= tr('Tier rate for this affiliate') %></h4>
+    <% active.forEach(e => { const camp = x.campaigns.find(c => Number(c.id) === Number(e.campaign_id)); %>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="set-tier-rate"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><input type="hidden" name="campaign_id" value="<%= e.campaign_id %>">
+      <label><%= e.name %><%= tr(': percent of a sub-affiliate\'s commission this affiliate earns as parent (empty = the campaign\'s tier rate)') %><input name="tier_percent" inputmode="decimal" style="width:7em" placeholder="<%= camp && camp.tier_percent_bp ? (camp.tier_percent_bp / 100) : '' %>"></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save tier rate') %></button></form>
+    <% }) %>
+    <% } %>
+    <% if (liveC.length > 1) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="move-enrollment"><input type="hidden" name="affiliate_id" value="<%= a.id %>">
+      <label><%= tr('Move from') %><select name="from_campaign_id"><% active.forEach(e => { %><option value="<%= e.campaign_id %>"><%= e.name %></option><% }) %></select></label>
+      <label><%= tr('to') %><select name="to_campaign_id"><% liveC.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+      <% if (x.affFlags && x.affFlags.moveOptions) { %><label><input type="checkbox" name="move_customers" value="1" checked> <%= tr('Move their existing customers too') %></label>
+      <label><input type="checkbox" name="email_affiliate" value="1"> <%= tr('Email the affiliate the new campaign\'s terms (queued; a draft while sending is off)') %></label><% } %>
+      <button class="btn-ghost" type="submit"><%= tr('Move') %></button></form><% } %>
+    <% } %>
+    <% if (saleC.length && x.contacts.length) { %>
+    <form method="post" action="<%= base %>" class="row" data-aff-sale><%- hidden %><input type="hidden" name="action" value="record-sale"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><input type="hidden" name="request_key" value="<%= x.saleKey %>">
+      <label><%= tr('Record a sale by hand: customer') %><select name="contact_id"><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+      <label><%= tr('Sale campaign') %><select name="campaign_id"><% saleC.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+      <label><%= tr('Sale amount $') %><input name="amount" inputmode="decimal" style="width:7em" required></label><button class="btn-ghost" type="submit"><%= tr('Record sale') %></button></form>
+    <% } %>
+    <% if (dt.referrals.length && others.length) { %>
+    <form method="post" action="<%= base %>" class="row" data-aff-move-referral><%- hidden %><input type="hidden" name="action" value="move-referral">
+      <label><%= tr('Move a customer') %><select name="contact_id"><% dt.referrals.forEach(r => { %><option value="<%= r.contact_id %>"><%= r.contact_name %></option><% }) %></select></label>
+      <label><%= tr('to affiliate') %><select name="affiliate_id"><% others.forEach(o => { %><option value="<%= o.id %>"><%= o.contact_name %> (<%= o.code %>)</option><% }) %></select></label>
+      <button class="btn-ghost" type="submit"><%= tr('Move customer') %></button></form>
+    <p class="note"><%= tr('Commissions already earned stay with the affiliate who earned them.') %></p>
+    <% } %>
+    <% } %>
+
+    <h4><%= tr('Leads they sent') %></h4>
+    <% if (!dt.referrals.length) { %><p class="note"><%= tr('None yet.') %></p><% } else { %>
+    <ul><% dt.referrals.forEach(r => { %><li><a href="/crm/contacts?project=<%= pid %>&contact=<%= r.contact_id %>"><%= r.contact_name %></a> <small class="mono"><%= day(r.created_at) %> · <%= r.source === 'link' ? 'from their link' : 'added by hand' %></small><% if (r.stopped_at) { %> <span class="chip chip-bad"><%= tr('stopped') %></span><% } %>
+      <% if (x.affFlags && x.affFlags.referralAdmin && x.canManage) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="stop-referral"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><input type="hidden" name="contact_id" value="<%= r.contact_id %>"><input type="hidden" name="mode" value="<%= r.stopped_at ? 'resume' : 'stop' %>"><button class="btn-ghost" type="submit"><%= r.stopped_at ? 'Resume' : 'Stop' %></button></form>
+      <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="stop-referral"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><input type="hidden" name="contact_id" value="<%= r.contact_id %>"><input type="hidden" name="mode" value="remove"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } %></li><% }) %></ul>
+    <% const others2 = (x.affiliates || []).filter(o => o.status === 'active' && Number(o.id) !== Number(a.id)); %>
+    <% if (x.affFlags && x.affFlags.referralAdmin && x.canManage && others2.length) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="move-all-referrals"><input type="hidden" name="from_affiliate_id" value="<%= a.id %>">
+      <label><%= tr('Move ALL of this affiliate\'s customers to') %><select name="to_affiliate_id"><% others2.forEach(o => { %><option value="<%= o.id %>"><%= o.contact_name %> (<%= o.code %>)</option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Move all') %></button></form>
+    <% if (vm.result && vm.result.skipped) { %><p class="note"><%= tr('Moved') %> <%= vm.result.moved %><%= tr('; skipped') %> <%= vm.result.skipped.length %><% vm.result.skipped.forEach(sk => { %> <%= tr('· contact') %> <%= sk.contact_id %>: <%= sk.reason %><% }) %>.</p><% } %><% } %>
+    <% } %>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="record-lead"><input type="hidden" name="affiliate_id" value="<%= a.id %>">
+      <label><%= tr('Credit a contact to this affiliate') %><select name="contact_id"><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Credit') %></button></form><% } %>
+
+    <h4><%= tr('Commissions') %></h4>
+    <% if (!dt.commissions.length) { %><p class="note"><%= tr('None yet.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Earned') %></th><th><%= tr('Campaign') %></th><th><%= tr('For') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Status') %></th><th><%= tr('Payable from') %></th><th><%= tr('Note') %></th></tr></thead>
+      <tbody><% dt.commissions.forEach(c => { %><tr><td class="mono"><%= day(c.created_at) %></td><td><%= c.campaign_name %></td><td><%= c.contact_name %> (<%= c.kind %>)</td><td class="num mono"><%= money(Number(c.amount_cents)) %></td><td><span class="<%= stChip(c.status) %>"><%= c.status %></span></td><td class="mono"><%= day(c.due_on) %></td><td><%= c.note %></td></tr><% }) %></tbody></table></div>
+    <p class="note"><%= tr('Approve or deny from the') %> <a href="<%= base %>?project=<%= pid %>&tab=commissions&affiliate_id=<%= a.id %>"><%= tr('Commissions') %></a> <%= tr('tab.') %></p>
+    <% } %>
+    <h4><%= tr('Pay out') %></h4>
+    <% if (x.canManage && approved.length) { %>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="record-payout"><input type="hidden" name="affiliate_id" value="<%= a.id %>">
+      <% approved.forEach(c => { %><label><input type="checkbox" name="commission_ids" value="<%= c.id %>" checked> <%= money(Number(c.amount_cents)) %> · <%= c.contact_name %> <%= tr('· payable from') %> <%= day(c.due_on) %></label><% }) %>
+      <label><%= tr('How you paid') %><select name="method"><% (x.w85 && x.settings && x.settings.payout_methods ? x.methods.filter(m => x.settings.payout_methods.split(",").includes(m)) : x.methods).forEach(m => { %><option value="<%= m %>"><%= m %></option><% }) %></select></label>
+      <label><%= tr('Reference (check number, transfer id)') %><input name="reference" maxlength="120"></label>
+      <label><%= tr('Date paid') %><input type="date" name="paid_on"></label>
+      <label><input type="checkbox" name="early" value="1"> <%= tr('Pay early (include commissions not yet due)') %></label>
+      <button class="btn" type="submit"><%= tr('Record payout') %></button>
+    </form>
+    <p class="note"><%= tr('This only records that you paid. RankHub does not move money: pay by check, bank transfer or cash first.') %></p>
+    <% } else { %><p class="note"><%= tr('Nothing approved is waiting to be paid.') %></p><% } %>
+    <% if (dt.payouts.length) { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Paid on') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('How') %></th><th><%= tr('Reference') %></th><th></th></tr></thead>
+      <tbody><% dt.payouts.forEach(p => { %><tr><td class="mono"><%= day(p.paid_on) %></td><td class="num mono"><%= money(Number(p.amount_cents)) %></td><td><%= p.method %></td><td><%= p.reference %></td><td><% if (x.canManage) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="undo-payout"><input type="hidden" name="affiliate_id" value="<%= a.id %>"><input type="hidden" name="payout_id" value="<%= p.id %>"><button class="btn-ghost" type="submit"><%= tr('Undo') %></button></form><% } %></td></tr><% }) %></tbody></table></div>
+    <% } %>
+  </section>
+  <% } %>
+  <% if (!x.affiliates.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'No affiliates yet', hint: 'Add a contact as an affiliate, put them in a campaign and make their link.', primary: null, secondary: null } }) %>
+  <% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Affiliate') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Clicks') %></th><th class="num"><%= tr('Leads') %></th><th class="num"><%= tr('Customers') %></th><th class="num"><%= tr('Pending') %></th><th class="num"><%= tr('Approved') %></th><th class="num"><%= tr('Paid') %></th></tr></thead>
+    <tbody><% x.affiliates.forEach(a => { %><tr><td><a href="<%= base %>?project=<%= pid %>&tab=affiliates&affiliate=<%= a.id %>"><%= a.contact_name %></a><br><small class="mono"><%= a.contact_email || '' %></small></td><td><%= a.status %></td><td class="num mono"><%= a.clicks %></td><td class="num mono"><%= a.leads %></td><td class="num mono"><%= a.customers %></td><td class="num mono"><%= money(Number(a.pending_cents)) %></td><td class="num mono"><%= money(Number(a.approved_cents)) %></td><td class="num mono"><%= money(Number(a.paid_cents)) %></td></tr><% }) %></tbody></table></div></section>
+  <% } %>
+
+<% } else if (x.tab === 'commissions') { %>
+  <form method="get" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="commissions"><% if (query && query.affiliate_id) { %><input type="hidden" name="affiliate_id" value="<%= query.affiliate_id %>"><% } %>
+    <label><%= tr('Show') %><select name="status"><option value="">All</option><% x.statuses.forEach(s => { %><option value="<%= s %>" <%= x.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Filter') %></button></form>
+  <% if (!x.commissions.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'No commissions', hint: 'A commission appears when a referred customer pays, or when a lead arrives on a per-lead campaign.', primary: null, secondary: null } }) %>
+  <% } else { %>
+  <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="bulk-commissions">
+    <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><% if (x.canManage) { %><th></th><% } %><th><%= tr('Earned') %></th><th><%= tr('Affiliate') %></th><th><%= tr('Campaign') %></th><th><%= tr('For') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Status') %></th><th><%= tr('Payable from') %></th><th><%= tr('Note') %></th></tr></thead>
+      <tbody><% x.commissions.forEach(c => { %><tr><% if (x.canManage) { %><td><input type="checkbox" name="commission_ids" value="<%= c.id %>" aria-label="Select commission <%= c.id %>"></td><% } %><td class="mono"><%= day(c.created_at) %></td><td><%= c.affiliate_name %></td><td><%= c.campaign_name %></td><td><%= c.contact_name %> (<%= c.kind %>)</td><td class="num mono"><%= money(Number(c.amount_cents)) %></td><td><span class="<%= stChip(c.status) %>"><%= c.status %></span></td><td class="mono"><%= day(c.due_on) %></td><td><%= c.note %></td></tr><% }) %></tbody></table></div></section>
+    <% if (x.canManage) { %><div class="row">
+      <button class="btn" type="submit" name="bulk" value="approve"><%= tr('Approve selected') %></button>
+      <button class="btn-ghost" type="submit" name="bulk" value="deny"><%= tr('Deny selected') %></button>
+      <button class="btn-ghost" type="submit" name="bulk" value="pending"><%= tr('Back to pending') %></button>
+      <label><input type="checkbox" name="confirm" value="1"> <%= tr('I am sure') %></label><button class="btn-ghost" type="submit" name="bulk" value="delete"><%= tr('Delete selected') %></button>
+    </div><p class="note"><%= tr('Paid commissions never move and are never deleted. To pay, open the affiliate and record the payout.') %></p><% } %>
+  </form>
+  <% } %>
+
+<% } else if (x.tab === 'settings' && x.w85) { const st = x.settings || {}; const allowed = st.payout_methods ? st.payout_methods.split(',') : []; %>
+  <% if (x.canManage) { %>
+  <section class="panel" data-aff-settings><h3><%= tr('Payout settings') %></h3>
+    <p class="note"><%= tr('Which ways a payout may be recorded for this project, and whether an affiliate needs a "How to pay them" note before a payout. Nothing is sent: these only check what is recorded by hand.') %></p>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-aff-settings">
+      <fieldset class="stack"><legend><%= tr('Payout methods you allow (none ticked = all)') %></legend>
+        <% x.methods.forEach(m => { %><label><input type="checkbox" name="payout_methods" value="<%= m %>" <%= allowed.includes(m) ? 'checked' : '' %>> <%= m %></label><% }) %>
+      </fieldset>
+      <label><input type="checkbox" name="require_payout_note" value="1" <%= st.require_payout_note ? 'checked' : '' %>> <%= tr('Require a "How to pay them" note before a payout') %></label>
+      <% if (x.affFlags && x.affFlags.taxForms) { %><label><input type="checkbox" name="require_tax_form" value="1" <%= st.require_tax_form ? 'checked' : '' %>> <%= tr('Require a tax form on file before a payout') %></label><% } %>
+      <button class="btn" type="submit"><%= tr('Save settings') %></button>
+    </form>
+  </section>
+  <% } else { %><p class="note"><%= tr('Only an owner or admin can change these settings.') %></p><% } %>
+<% } else if (x.tab === 'import') { %>
+  <% if (vm.extra.importResult) { const r = vm.extra.importResult; %><section class="panel" data-import-result><p class="flash"><%= tr('Imported') %> <%= r.created %><%= tr(', skipped') %> <%= r.skipped %> <%= tr('already there') %><%= r.problems.length ? ', ' + r.problems.length + ' with problems' : '' %>.</p>
+    <% if (r.problems.length) { %><ul><% r.problems.slice(0, 50).forEach(p => { %><li><%= tr('Line') %> <%= p.line %>: <%= p.error %></li><% }) %></ul><% } %></section><% } %>
+  <% if (x.canManage) { %>
+  <section class="panel"><h3><%= tr('Import affiliates from a spreadsheet') %></h3>
+    <p class="note"><%= tr('Works with an export from another affiliate tool such as FirstPromoter once its columns are renamed to these. First row = headers. Affiliates:') %> <span class="mono"><%= tr('email, name, campaign, code') %></span> <%= tr('(name, campaign and code are optional; the campaign must already exist here). Nothing is emailed to them.') %></p>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="import-affiliates"><input type="hidden" name="tab" value="import"><input type="hidden" name="kind" value="affiliates">
+      <label><%= tr('Paste CSV') %><textarea name="csv" rows="6" required></textarea></label><button class="btn" type="submit"><%= tr('Import affiliates') %></button></form>
+  </section>
+  <section class="panel"><h3><%= tr('Import commissions') %></h3>
+    <p class="note"><%= tr('Columns:') %> <span class="mono"><%= tr('affiliate_email, campaign, amount, status, date, customer_email, reference') %></span><%= tr('. Import affiliates first. A row with the same reference is skipped, so a second import never doubles anything. Statuses: pending, approved, denied, paid (a paid row is a record of money that already moved; it creates no payout).') %></p>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="import-affiliates"><input type="hidden" name="tab" value="import"><input type="hidden" name="kind" value="commissions">
+      <label><%= tr('Paste CSV') %><textarea name="csv" rows="6" required></textarea></label><button class="btn" type="submit"><%= tr('Import commissions') %></button></form>
+  </section>
+  <% } else { %><p class="note"><%= tr('Only an owner or admin can import.') %></p><% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

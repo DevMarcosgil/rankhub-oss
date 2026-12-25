@@ -1,0 +1,227 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Business health and board of directors') }) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-boardroom.css') %>">
+<script defer src="<%= asset('/static/ros-boardroom.js') %>"></script>
+<%
+  const { period, books, sales, receivables, items, readiness, today } = view;
+  const active = items.filter(i => i.pending);
+  const deal = sales.current;
+  const current = books.current;
+  const range = p => p.from + ' to ' + p.to;
+  const first = today.slice(0, 4) + '-01-01';
+  const comparePeriod = (from, to) => '/ros/grow/board?' + new URLSearchParams({ project: projectId, from, to, basis: period.basis, compare: period.compare });
+%>
+<article class="br-board" id="board-overview">
+  <header class="br-header">
+    <div>
+      <p class="ros-eyebrow"><%= rosSchema.zones.topbar.project_name %> <%= tr('· Private owner report') %></p>
+      <h1><%= tr('Business health') %></h1>
+      <p><%= range(period) %> · <%= books.basis || 'Invoice' %> <%= tr('basis') %></p>
+    </div>
+    <button type="button" class="ros-btn ros-btn-primary" data-board-print hidden><%= tr('Print board pack') %></button>
+  </header>
+  <nav class="br-nav br-screen" aria-label="<%= tr('Board sections') %>">
+    <% for (const [target, label] of [['financials','Financials'],['customers','Customers'],...(risks.length?[['operations','Operations']]:[]),['earnings','Earnings bridge'],['governance','Board of directors'],['filings','Filings'],['diligence','Sale readiness']]) { %>
+      <a href="#board-<%= target %>"><%= label %></a>
+    <% } %>
+  </nav>
+  <details class="br-controls br-screen">
+    <summary><%= tr('Change period or accounting basis') %></summary>
+    <form method="get" class="br-form" action="/ros/grow/board">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <% for (const key of ['from','to']) { %>
+        <label><%= key === 'from' ? 'Start date' : 'End date' %>
+          <input class="ros-input" type="date" name="<%= key %>" required value="<%= period[key] %>">
+        </label>
+      <% } %>
+      <label><%= tr('Accounting basis') %>
+        <select class="ros-input" name="basis">
+          <% for (const [value, label] of [['default','Use Books settings'],['accrual','Accrual'],['cash','Cash']]) { %>
+            <option value="<%= value %>" <%= period.basis === value ? 'selected' : '' %>><%= label %></option>
+          <% } %>
+        </select>
+      </label>
+      <label><%= tr('Compare with') %>
+        <select class="ros-input" name="compare">
+          <option value="prior_period">Previous period</option>
+          <option value="prior_year" <%= period.compare === 'prior_year' ? 'selected' : '' %>>Same dates last year</option>
+        </select>
+      </label>
+      <div class="br-wide br-nav">
+        <button class="ros-btn ros-btn-primary" type="submit"><%= tr('Update report') %></button>
+        <a href="<%= comparePeriod(today.slice(0, 8) + '01', today) %>"><%= tr('Month to date') %></a>
+        <a href="<%= comparePeriod(first, today) %>"><%= tr('Year to date') %></a>
+        <a href="<%= comparePeriod(period.prior.from, period.prior.to) %>"><%= tr('Show earlier period') %></a>
+      </div>
+    </form>
+  </details>
+  <dl class="br-summary">
+    <% for (const [label,value,description] of [
+      ['Net income', money(current?.profit), current ? percent(current.margin) + ' net margin' : 'Needs Books coverage'],
+      ['Bank balances', money(current?.closing), 'At period end'],
+      ['Invoiced', money(deal.billed), deal.invoices + (deal.invoices === 1 ? ' issued USD invoice' : ' issued USD invoices')],
+      ['Past due now', money(receivables.overdue), money(receivables.open) + ' open today'],
+    ]) { %>
+      <div><dt><%= label %></dt><dd><%= value %></dd><small><%= description %></small></div>
+    <% } %>
+  </dl>
+  <div class="br-pair">
+    <section class="br-panel">
+      <h2><%= tr('For discussion') %></h2>
+      <% if (view.questions.length) { %>
+        <ul class="br-prompts"><% for (const question of view.questions) { %><li><%= question %></li><% } %></ul>
+      <% } else { %>
+        <p><%= tr('Review assumptions, staffing and upcoming cash commitments with the board.') %></p>
+      <% } %>
+      <a class="br-link br-screen" href="#board-decision"><%= tr('Record a decision') %></a>
+    </section>
+    <section class="br-panel">
+      <p class="ros-eyebrow"><%= tr('As of') %> <%= today %></p>
+      <h2><%= tr('Action calendar') %></h2>
+      <p><strong><%= view.overdue %> <%= tr('overdue') %></strong> · <%= view.soon %> <%= tr('due within 30 days') %></p>
+      <% for (const i of active.slice(0, 5)) { %>
+        <a class="br-event" href="#board-item-<%= i.id %>">
+          <span><%= i.title %><small><%= i.lead %> · <%= i.kind %></small></span>
+          <time class="<%= i.late ? 'br-late' : '' %>"><%= i.due %></time>
+        </a>
+      <% } %>
+      <% if (!active.length) { %><p><%= tr('Set the next board meeting or filing deadline to start your calendar.') %></p><% } %>
+      <a class="br-link br-screen" href="#board-filings"><%= tr('Manage filings') %></a>
+    </section>
+  </div>
+
+  <section id="board-financials" class="br-section">
+    <h2><%= tr('Financial statements') %></h2>
+    <p class="ros-muted"><%= tr('Current period') %> <%= range(period) %> <%= tr('· Earlier period') %> <%= range(period.prior) %></p>
+    <% if (current) { %>
+      <% if (books.partial || !books.prior) { %>
+        <p class="br-notice"><%= tr('Books coverage starts') %> <%= books.start %>. <%= books.partial ? 'The current period is partial.' : '' %> <%= tr('Earlier totals are hidden because that period is incomplete.') %></p>
+      <% } %>
+      <p><%= tr('USD ·') %> <%= books.basis %> <%= tr('basis ·') %> <%= current.ties ? 'Cash movement agrees' : 'Check cash movement' %> · <%= current.balanced ? 'Balance sheet balances' : 'Balance sheet mismatch' %></p>
+      <div class="br-statements">
+        <% for (const [label, lines] of [
+          ['Profit and loss', [['income','Income'],['cogs','Direct costs'],['gross','Gross profit'],['grossMargin','Gross margin',percent],['expenses','Expenses'],['profit','Net income'],['margin','Net margin',percent]]],
+          ['Cash flow', [['opening','Opening cash'],['operating','Operations'],['investing','Investing'],['financing','Financing'],['netChange','Net change'],['closing','Closing cash']]],
+          ['Balance sheet', [['assets','Assets'],['liabilities','Liabilities'],['equity','Equity'],['workingCapital','Working capital']]],
+        ]) { %>
+          <div class="br-panel">
+            <table class="br-table">
+              <caption><%= label %></caption>
+              <thead><tr><th scope="col"><%= tr('Measure') %></th><th scope="col"><%= tr('Current') %></th><th scope="col"><%= tr('Earlier') %></th></tr></thead>
+              <tbody><% for (const [key, name, display = money] of lines) { %>
+                <tr><th scope="row"><%= name %></th><td><%= display(current[key]) %></td><td><%= display(books.prior?.[key]) %></td></tr>
+              <% } %></tbody>
+            </table>
+          </div>
+        <% } %>
+      </div>
+      <a class="br-link br-screen" href="/books/reports/pack/<%= projectId %>.pdf?project=<%= projectId %>&amp;from=<%= period.from %>&amp;to=<%= period.to %>&amp;basis=<%= books.basis %>"><%= tr('Download detailed Books PDF') %></a>
+    <% } else { %>
+      <p class="br-notice"><%= books.status === 'outside' ? 'Choose a period on or after ' + books.start + ', when Books coverage starts.' : books.status === 'setup' ? 'Finish setting up Books and backfill transactions to see financial statements.' : 'Books reports are unavailable for this business or role.' %></p>
+      <% if (books.status === 'setup') { %><a class="br-link br-screen" href="/books/settings?project=<%= projectId %>"><%= tr('Open Books settings') %></a><% } %>
+    <% } %>
+  </section>
+  <section id="board-customers" class="br-section">
+    <h2><%= tr('Customers and collections') %></h2>
+    <p><%= tr('CRM invoices include tax. Revenue recognition follows the selected Books basis. Keep these totals separate.') %></p>
+    <% if (deal.excluded || sales.prior.excluded) { %><p class="br-notice"><%= tr('Non-USD invoices excluded ·') %> <%= deal.excluded %> <%= tr('current and') %> <%= sales.prior.excluded %> <%= tr('earlier') %></p><% } %>
+    <div class="br-pair">
+      <div class="br-panel">
+        <table class="br-table">
+          <caption><%= tr('Invoice activity') %></caption>
+          <thead><tr><th scope="col"><%= tr('Measure') %></th><th scope="col"><%= tr('Current') %></th><th scope="col"><%= tr('Earlier') %></th></tr></thead>
+          <tbody>
+            <% for (const [key, label, display = String] of [['billed','Invoiced',money],['invoices','Invoices'],['customers','Customers'],['average','Average invoice',money],['topFiveShare','Top five share',percent],['ownerShare','Owner created',percent]]) { %>
+              <tr><th scope="row"><%= label %></th><td><%= display(deal[key]) %></td><td><%= display(sales.prior[key]) %></td></tr>
+            <% } %>
+          </tbody>
+        </table>
+        <p class="ros-muted"><%= tr('You created') %> <%= deal.authored %> <%= tr('of') %> <%= deal.attributed %> <%= tr('invoices with a known creator. Review this sign of billing dependence alongside team coverage and handover tests.') %></p>
+      </div>
+      <div class="br-panel">
+        <h3><%= tr('Billings by month') %></h3>
+        <p class="ros-muted"><%= tr('Selected dates only · USD · bars relative to the highest month') %></p>
+        <% for (const m of view.months) { %>
+          <div class="br-trend"><span><%= m.month %></span><meter min="0" max="100" value="<%= m.scale %>" aria-label="<%= m.month %> as a percentage of peak billings"></meter><strong><%= money(m.billed) %></strong></div>
+        <% } %>
+      </div>
+      <div class="br-panel">
+        <h3><%= tr('Customer concentration') %></h3>
+        <% for (const c of deal.leading) { %>
+          <p class="br-event"><span><%= c.name %> <small><%= money(c.billed) %></small></span><strong><%= percent(c.share) %></strong></p>
+        <% } %>
+        <% if (!deal.leading.length) { %><p><%= tr('No customers invoiced in this period.') %></p><% } %>
+        <p class="ros-muted"><%= tr('Up to five customers by share of gross USD invoice totals.') %></p>
+      </div>
+      <div class="br-panel">
+        <h3><%= tr('Receivables today') %></h3>
+        <p class="ros-muted"><%= tr('As of') %> <%= today %> <%= tr('· current balances after payments and credits') %></p>
+        <% for (const [label,key] of [['Open invoices','open'],['Past due','overdue'],['Over 30 days late','aged'],['No due date','undated']]) { %>
+          <p class="br-event"><span><%= label %></span><strong><%= money(receivables[key]) %></strong></p>
+        <% } %>
+        <% if (canOpenRelated('/ros/money/invoices')) { %>
+          <a class="br-link br-screen" href="/ros/money/invoices?project=<%= projectId %>"><%= tr('Review invoices') %></a>
+        <% } %>
+      </div>
+    </div>
+  </section>
+  <section id="board-earnings" class="br-section">
+    <h2><%= tr('Buyer earnings bridge') %></h2>
+    <p><%= tr('Trailing 12 months ·') %> <%= range(view.trailing) %> <%= tr('· accrual basis') %></p>
+    <% if (view.trailing.available) { const bridge = view.bridge; %>
+      <p><%= tr('Start with recorded net income and estimate earnings under replacement management. Check each figure with your accountant. Buyers may use different adjustments.') %></p>
+      <details class="br-controls br-screen">
+        <summary><%= bridge ? 'Revise assumptions' : 'Enter adjustments' %></summary>
+        <p><%= tr('Use USD for this period. Enter 0 where appropriate. Include each expense or gain once. Exclude owner draws and taxes paid personally. Print your results before leaving, since this worksheet is temporary.') %></p>
+        <form method="post" action="/ros/grow/board?<%= boardQuery %>#board-earnings" class="br-form">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <% for (const [key,label] of earningsInputs) { %>
+            <label><%= label %>
+              <input class="ros-input" type="text" inputmode="decimal" pattern="[0-9]{1,12}([.][0-9]{1,2})?" maxlength="15" required name="<%= key %>" value="<%= bridge ? adjustment(bridge.adjustments[key]) : '' %>">
+            </label>
+          <% } %>
+          <label class="br-wide"><%= tr('Sources and rationale') %>
+            <textarea class="ros-input" name="support" required maxlength="1500" rows="3"><%= bridge?.support || '' %></textarea>
+          </label>
+          <button type="submit" class="ros-btn ros-btn-primary"><%= tr('Calculate earnings') %></button>
+        </form>
+      </details>
+      <% if (bridge) { %>
+        <div class="br-panel">
+          <h3><%= tr('Estimated normalized EBITDA ·') %> <%= money(bridge.normalized) %></h3>
+          <p><%= tr('Accrual net income') %> <strong><%= money(bridge.net) %></strong></p>
+          <% for (const [key,label] of earningsInputs) { %>
+            <p class="br-event"><span><%= ['replacement','gains'].includes(key) ? 'Subtract' : 'Add' %> <%= label.toLowerCase() %></span><strong><%= money(bridge.adjustments[key]) %></strong></p>
+            <% if (key === 'depreciation') { %><p><strong><%= tr('EBITDA before normalization ·') %> <%= money(bridge.ebitda) %></strong></p><% } %>
+          <% } %>
+          <h4><%= tr('Sources and rationale') %></h4>
+          <p class="br-note"><%= bridge.support %></p>
+          <p class="ros-muted"><%= tr('Planning scenario only. Books remains unchanged. When using these earnings, exclude adjustments already applied here.') %></p>
+        </div>
+      <% } %>
+    <% } else { %>
+      <p class="br-notice"><%= tr('The worksheet needs Books coverage for the full trailing 12 months through the earlier of the report end date or today.') %></p>
+    <% } %>
+    <a class="br-link br-screen" href="/ros/grow/journey?project=<%= projectId %>#deal"><%= tr('Open the exit calculator') %></a>
+  </section>
+  <% if (risks.length) { %>
+    <section class="br-section" id="board-operations">
+      <h2><%= tr('Operating risks today') %></h2>
+      <p class="ros-muted"><%= tr('Current records as of') %> <%= today %><%= tr(', independent of the financial period. Review any gaps before taking on work. An empty register needs a first check.') %></p>
+      <ul class="br-topics">
+        <% for (const risk of risks) { %>
+          <li>
+            <h3><%= risk.title %></h3>
+            <% if (risk.alert) { %><strong class="br-late"><%= tr('Review needed') %></strong><% } %>
+            <p><%= risk.message %></p>
+            <div class="br-nav br-screen">
+              <a href="<%= risk.href %>"><%= tr('Check records') %></a>
+              <a href="/ros/grow/board?<%= boardQuery %>&amp;agenda=<%= risk.track %>#board-decision"><%= tr('Draft a decision') %></a>
+            </div>
+          </li>
+        <% } %>
+      </ul>
+    </section>
+  <% } %>
+  <%- include('../partials/ros-boardroom-register.ejs') %>
+</article>
+<%- include('../partials/ros-native-foot.ejs') %>

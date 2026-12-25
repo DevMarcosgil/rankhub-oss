@@ -1,0 +1,133 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr(title) }) %>
+<section class="ros-screen">
+  <header class="ros-screen-header">
+    <div>
+      <h1 class="ros-h1"><%= tr(title) %></h1>
+    </div>
+    <% if (view.kind === 'pipeline') { %>
+      <div class="ros-action-row">
+        <a class="ros-btn ros-btn-primary" href="/ros/leads/new?project=<%= projectId %>"><%= tr('+ Start New Job / Lead') %></a>
+        <a class="ros-btn ros-btn-secondary" href="/ros/estimates?project=<%= projectId %>"><%= tr('+ Start Estimate') %></a>
+      </div>
+    <% } %>
+  </header>
+  <% if (view.kind === 'pipeline') { %>
+    <nav class="ros-tab-strip" aria-label="<%= tr('Pipelines') %>">
+      <% for (const pipeline of view.pipelines) { %>
+        <a class="ros-tab-pill <%= view.selected.id === pipeline.id ? 'is-active' : '' %>" href="/ros/pipeline?project=<%= projectId %>&amp;pipeline=<%= pipeline.id %>"><%= pipeline.name %></a>
+      <% } %>
+    </nav>
+    <% if (!view.selected) { %><p><%= tr('No pipelines available.') %></p><% } else { %>
+      <form class="ros-search-bar" action="/ros/pipeline" method="get" role="search">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="pipeline" value="<%= view.selected.id %>">
+        <label class="ros-label"><%= tr('Find a deal or customer') %>
+          <input class="ros-input" type="search" maxlength="120" name="q" value="<%= view.search %>">
+        </label>
+        <label class="ros-label"><%= tr('Stage') %>
+          <select class="ros-input" name="stage">
+            <option value=""><%= tr('All') %></option>
+            <% for (const stage of view.stages) { %>
+              <option value="<%= stage.id %>" <%= view.stage === stage.id ? 'selected' : '' %>><%= stage.name %></option>
+            <% } %>
+          </select>
+        </label>
+        <button type="submit" class="ros-btn ros-btn-primary"><%= tr('Search') %></button>
+      </form>
+      <p class="ros-muted"><%= tr('Up to 300 recently updated deals, grouped by stage.') %></p>
+      <% if (view.pipeError) { %><p class="ros-body" role="alert"><%= view.pipeError %></p><% } %>
+      <% if (!view.stages.some(stage => stage.deals.length)) { %><p class="ros-body"><%= tr('No matching records.') %></p><% } %>
+      <div class="ros-action-row">
+        <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/crm/opportunities?project=<%= projectId %>&amp;pipeline_id=<%= view.selected.id %>"><%= tr('Open pipeline board') %></a>
+        <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/crm/opportunities?project=<%= projectId %>&amp;pipeline_id=<%= view.selected.id %>&amp;tab=pipelines"><%= tr('Pipeline admin') %></a>
+      </div>
+      <% if (view.canEdit) { %>
+      <form class="ros-search-bar" action="/ros/pipeline" method="get" role="search">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="pipeline" value="<%= view.selected.id %>">
+        <label class="ros-label"><%= tr('Find a person to add a deal for') %>
+          <input class="ros-input" type="search" maxlength="120" name="contact_q" value="<%= view.contact_q || '' %>">
+        </label>
+        <button type="submit" class="ros-btn ros-btn-secondary"><%= tr('Search people') %></button>
+      </form>
+      <form class="ros-search-bar" action="/ros/pipeline/add-deal" method="post">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="pipeline" value="<%= view.selected.id %>">
+        <label class="ros-label"><%= tr('Person') %>
+          <select class="ros-input" name="contact_id" required>
+            <% for (const c of (view.contactResults || [])) { %><option value="<%= c.id %>"><%= c.name %></option><% } %>
+          </select>
+        </label>
+        <label class="ros-label"><%= tr('Stage') %>
+          <select class="ros-input" name="stage_id" required>
+            <% for (const stage of view.stages) { %><option value="<%= stage.id %>"><%= stage.name %></option><% } %>
+          </select>
+        </label>
+        <label class="ros-label"><%= tr('Deal title') %><input class="ros-input" name="title" required maxlength="160"></label>
+        <label class="ros-label"><%= tr('Value ($)') %><input class="ros-input" name="amount" inputmode="decimal" placeholder="2500.00"></label>
+        <button type="submit" class="ros-btn ros-btn-primary"><%= tr('+ Add deal') %></button>
+      </form>
+      <form class="ros-search-bar" action="/ros/pipeline/add-person" method="post">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="pipeline" value="<%= view.selected.id %>">
+        <label class="ros-label"><%= tr('New person — name') %><input class="ros-input" name="name" required maxlength="160"></label>
+        <label class="ros-label"><%= tr('Phone') %><input class="ros-input" name="phone" maxlength="40"></label>
+        <label class="ros-label"><%= tr('Email') %><input class="ros-input" name="email" maxlength="160"></label>
+        <button type="submit" class="ros-btn ros-btn-secondary"><%= tr('+ Add person') %></button>
+      </form>
+      <% } %>
+      <% for (const stage of view.stages.filter(stage => stage.deals.length)) { %>
+        <h2 class="ros-h2"><%= stage.name %> · <%= stage.deals.length %></h2>
+        <div class="ros-card-stack">
+          <% for (const d of stage.deals) { %>
+            <article class="ros-card">
+              <h3 class="ros-card-title"><%= d.title %></h3>
+              <p><%= d.customer %> · <%= money(d.amount_cents) %></p>
+              <div class="ros-action-row">
+                <% if (canOpenRelated('/ros/customers/:id')) { %>
+                  <a class="ros-btn ros-btn-secondary" href="/ros/customers/<%= d.contact_id %>?project=<%= projectId %>"><%= tr('Customer') %></a>
+                <% } %>
+                <a class="ros-btn ros-btn-secondary" href="/ros/estimates?project=<%= projectId %>"><%= tr('Start Estimate') %></a>
+              </div>
+              <% if (view.canEdit) { %>
+              <form class="ros-action-row" action="/ros/pipeline/move" method="post">
+                <input type="hidden" name="project" value="<%= projectId %>">
+                <input type="hidden" name="pipeline" value="<%= view.selected.id %>">
+                <input type="hidden" name="opportunity_id" value="<%= d.id %>">
+                <input type="hidden" name="expected_stage_id" value="<%= d.stage_id %>">
+                <label class="ros-label"><%= tr('Move to stage') %>
+                  <select class="ros-input" name="stage_id">
+                    <% for (const t of view.stages) { %><option value="<%= t.id %>" <%= t.id === d.stage_id ? 'selected' : '' %>><%= t.name %></option><% } %>
+                  </select>
+                </label>
+                <button type="submit" class="ros-btn ros-btn-secondary"><%= tr('Move') %></button>
+              </form>
+              <% } %>
+            </article>
+          <% } %>
+        </div>
+      <% } %>
+    <% } %>
+  <% } else if (view.kind === 'estimates') { %>
+    <%- include('../partials/ros-sales-records.ejs') %>
+  <% } else { %>
+    <nav class="ros-tab-strip" aria-label="<%= tr('Filter items') %>">
+      <% for (const tab of ['pending', 'approved', 'declined', 'expired', 'all']) { %>
+        <a class="ros-tab-pill <%= tab === view.filter ? 'is-active' : '' %>" href="/ros/approvals?project=<%= projectId %>&amp;status=<%= tab %>"><%= tab.charAt(0).toUpperCase() + tab.slice(1) %></a>
+      <% } %>
+    </nav>
+    <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/pm/approvals?project=<%= projectId %>&amp;status=<%= view.filter %>"><%= tr('Review in Classic') %></a>
+    <% if (!view.rows.length) { %><p><%= tr('No matching records.') %></p><% } %>
+    <div class="ros-card-stack">
+      <% for (const row of view.rows) { %>
+        <article class="ros-card">
+          <h2 class="ros-card-title"><%= row.title || row.kind %></h2>
+          <p class="ros-muted"><%= [row.property, row.owner, row.customer, row.kind, row.status].filter(Boolean).join(' · ') %></p>
+          <% if (row.amount != null) { %><p><strong><%= money(row.amount) %></strong></p><% } %>
+          <% if (row.href) { %><a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="<%= row.href %>"><%= tr('Open') %> <%= row.kind %></a><% } %>
+        </article>
+      <% } %>
+    </div>
+  <% } %>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

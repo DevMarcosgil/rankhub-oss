@@ -1,0 +1,127 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/qr-codes'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<details class="panel" <%= x.adding || !x.codes.length ? 'open' : '' %>><summary><%= tr('Add a QR code') %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-qr">
+    <label><%= tr('Name') %><input name="name" required maxlength="120" placeholder="<%= tr('Yard sign') %>"></label>
+    <label><%= tr('Kind') %><select name="kind"><option value="url">Web address</option><option value="review">Review link (your review page address)</option><option value="form">Form (a form's public address)</option><option value="pay">Payment link (a link you made)</option></select></label>
+    <label><%= tr('Destination') %><input name="target_url" required maxlength="1000" placeholder="https://acmeroofing.example"></label>
+    <label><input type="checkbox" name="track" value="1" checked> <%= tr('Counted: the code points at a trigger link, so scans are counted and you can change the destination later') %></label>
+    <button class="btn" type="submit"><%= tr('Save QR code') %></button></form>
+  <% if (x.calendars && x.calendars.length) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-qr"><input type="hidden" name="kind" value="booking">
+    <label><%= tr('Name') %><input name="name" required maxlength="120" placeholder="<%= tr('Roof check booking') %>"></label>
+    <label><%= tr('Booking page of calendar') %><select name="calendar_id"><% for (const c of x.calendars) { %><option value="<%= c.id %>"><%= c.name %></option><% } %></select></label>
+    <button class="btn" type="submit"><%= tr('Make booking page QR code') %></button></form>
+<% } %>
+  <% if (x.plus && x.choices.services.length) { %>
+  <form method="post" action="<%= base %>?action=save-service-qr" class="inputs"><%- hidden %>
+    <label><%= tr('Name') %><input name="name" required maxlength="120" placeholder="<%= tr('Roof repair booking') %>"></label>
+    <label><%= tr('Booking page of service') %><select name="service_id"><% x.choices.services.forEach(sv => { %><option value="<%= sv.id %>"><%= sv.name %> (<%= sv.calendar_name %>)</option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Make service QR code') %></button></form>
+  <% } %>
+  <% if (x.plus && x.choices.rentals.length) { %>
+  <form method="post" action="<%= base %>?action=save-rental-qr" class="inputs"><%- hidden %>
+    <label><%= tr('Name') %><input name="name" required maxlength="120" placeholder="<%= tr('Cabin booking') %>"></label>
+    <label><%= tr('Rental page') %><select name="listing_id"><% x.choices.rentals.forEach(rl => { %><option value="<%= rl.id %>"><%= rl.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Make rental QR code') %></button></form>
+  <% } %>
+  <details><summary><%= tr('App store code (iPhone, iPad and Android)') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-qr"><input type="hidden" name="kind" value="app">
+      <label><%= tr('Name of this code') %><input name="name" required maxlength="120" placeholder="<%= tr('Our app') %>"></label>
+      <label><%= tr('App Store address (iPhone and iPad)') %><input name="ios_url" maxlength="1000" placeholder="https://apps.apple.com/..."></label>
+      <label><%= tr('Google Play address (Android)') %><input name="android_url" maxlength="1000" placeholder="https://play.google.com/store/apps/details?id=..."></label>
+      <label><%= tr('Every other device (optional)') %><input name="target_url" maxlength="1000" placeholder="https://acmeroofing.example"></label>
+      <button class="btn" type="submit"><%= tr('Save app code') %></button></form>
+  </details>
+  <details><summary><%= tr('Call, text message or email codes') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-qr">
+      <label><%= tr('Name of this code') %><input name="name" required maxlength="120" placeholder="<%= tr('Call us') %>"></label>
+      <label><%= tr('Kind') %><select name="kind"><option value="call">Call a number</option><option value="sms">Send a text message</option><option value="email">Write an email</option></select></label>
+      <label><%= tr('Phone (call and text)') %><input name="phone" maxlength="30" placeholder="(859) 555-0100"></label>
+      <label><%= tr('Email (email codes)') %><input name="email" type="email" maxlength="120"></label>
+      <label><%= tr('Message or subject (optional)') %><input name="message" maxlength="160"></label>
+      <button class="btn" type="submit"><%= tr('Save code') %></button></form>
+    <p class="note"><%= tr('These carry the number or address inside the picture, so they cannot be counted or changed after printing.') %></p>
+  </details>
+  <details><summary><%= tr('A contact card (vCard): phones offer to save the person') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-qr"><input type="hidden" name="kind" value="vcard">
+      <label><%= tr('Name of this code') %><input name="name" required maxlength="120" placeholder="<%= tr('Business card') %>"></label>
+      <label><%= tr('Contact name') %><input name="card_name" required maxlength="80"></label>
+      <label><%= tr('Business') %><input name="card_org" maxlength="80"></label>
+      <label><%= tr('Phone') %><input name="card_phone" maxlength="30"></label>
+      <label><%= tr('Email') %><input name="card_email" type="email" maxlength="120"></label>
+      <label><%= tr('Website') %><input name="card_url" maxlength="500" placeholder="https://"></label>
+      <button class="btn" type="submit"><%= tr('Save contact card') %></button></form>
+  </details>
+  <details><summary><%= tr('Make many at once') %></summary>
+    <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="save-qr-bulk">
+      <label><%= tr('One per line:') %> <code>name | https://address</code> <%= tr('(up to 100)') %><textarea name="bulk" rows="6" style="width:100%" class="mono" required></textarea></label>
+      <label><input type="checkbox" name="track" value="1" checked> <%= tr('Count scans for each') %></label>
+      <button class="btn" type="submit"><%= tr('Make the codes') %></button></form>
+  </details>
+</details>
+<% if (x.plus) { %>
+<section class="panel"><h2><%= tr('Folders and bulk tools') %></h2>
+  <nav class="list-chips" aria-label="<%= tr('Folder') %>"><a class="<%= !x.folderId ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>"><%= tr('All') %></a><a class="<%= x.folderId === 'none' ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&folder=none"><%= tr('No folder') %></a><% x.qrFolders.forEach(f => { %><a class="<%= String(x.folderId) === String(f.id) ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&folder=<%= f.id %>"><%= f.name %> (<%= f.codes %>)</a><% }) %></nav>
+  <form method="post" action="<%= base %>?action=create-qr-folder" class="inputs"><%- hidden %><label><%= tr('New folder') %><input name="name" required maxlength="80" placeholder="<%= tr('Yard signs') %>"></label><button class="btn" type="submit"><%= tr('Make folder') %></button></form>
+  <form id="qr-bulk" method="post" action="<%= base %>" class="inputs"><%- hidden %>
+    <p class="note"><%= tr('Tick codes below, then choose what to do with them.') %></p>
+    <label><%= tr('Move to') %><select name="folder_id"><option value="">No folder</option><% x.qrFolders.forEach(f => { %><option value="<%= f.id %>"><%= f.name %></option><% }) %></select></label>
+    <button class="btn" type="submit" formaction="<%= base %>?action=move-qr"><%= tr('Move ticked') %></button>
+    <label><%= tr('Find in name') %><input name="find" maxlength="60"></label><label><%= tr('Replace with') %><input name="replace" maxlength="60"></label><label><%= tr('Or add to the start') %><input name="prefix" maxlength="60"></label>
+    <button class="btn" type="submit" formaction="<%= base %>?action=rename-qr"><%= tr('Rename ticked') %></button>
+    <label><%= tr('File type') %><select name="format"><option value="png">PNG</option><option value="svg">SVG</option></select></label>
+    <button class="btn" type="submit" formmethod="get" formaction="/crm/qr-download.zip"><%= tr('Download ticked (zip)') %></button>
+    <% if (x.folderId && x.folderId !== 'none') { %><button class="btn" type="submit" formmethod="get" formaction="/crm/qr-download.zip" name="folder" value="<%= x.folderId %>"><%= tr('Download whole folder (zip)') %></button><% } %>
+  </form>
+  <% if (x.folderId && x.folderId !== 'none') { %><form method="post" action="<%= base %>?action=archive-qr-folder" onsubmit="return window.confirm('Hide this folder? Its codes stay, under No folder.')"><%- hidden %><input type="hidden" name="folder_id" value="<%= x.folderId %>"><button class="link" type="submit"><%= tr('Hide this folder') %></button></form><% } %>
+</section>
+<% } %>
+<% if (x.cardOn) { %>
+<section class="panel"><h2><%= tr('Business card pages') %></h2>
+  <p class="note"><%= tr('A page you can print as a QR code: name, buttons to call and email, your links, weekly hours and a Save my contact button. It collects nothing itself. "Contact me" opens one of your existing forms.') %></p>
+  <% x.cards.forEach(cd => { %><p><strong><%= cd.name %></strong> <span class="mono"><%= x.appUrl %><%= cd.path %></span> <%= cd.active ? '' : '(off)' %>
+    <form method="post" action="<%= base %>?action=card-qr" style="display:inline"><%- hidden %><input type="hidden" name="card_id" value="<%= cd.id %>"><button class="link" type="submit"><%= tr('make QR code') %></button></form>
+    <form method="post" action="<%= base %>?action=card-active" style="display:inline"><%- hidden %><input type="hidden" name="card_id" value="<%= cd.id %>"><input type="hidden" name="active" value="<%= cd.active ? '0' : '1' %>"><button class="link" type="submit"><%= cd.active ? 'turn off' : 'turn on' %></button></form></p><% }) %>
+  <details <%= x.cards.length ? '' : 'open' %>><summary><%= tr('Make a card page') %></summary>
+  <form method="post" action="<%= base %>?action=save-card" class="inputs"><%- hidden %>
+    <label><%= tr('Name') %><input name="name" required maxlength="120"></label><label><%= tr('Role') %><input name="title" maxlength="120" placeholder="<%= tr('Estimator') %>"></label><label><%= tr('Business') %><input name="business" maxlength="120"></label>
+    <label><%= tr('Phone') %><input name="phone" maxlength="30"></label><label><%= tr('Email') %><input name="email" type="email" maxlength="120"></label><label><%= tr('Website') %><input name="website" maxlength="500" placeholder="https://"></label>
+    <label><%= tr('Intro') %><textarea name="intro" maxlength="500" rows="3"></textarea></label>
+    <label><%= tr('Links, one per line:') %> <code>Label | https://address</code> <%= tr('(up to 8)') %><textarea name="links" rows="3" class="mono"></textarea></label>
+    <label><%= tr('Hours, one per line:') %> <code><%= tr('Mon 8am-5pm') %></code><textarea name="hours" rows="4" class="mono"></textarea></label>
+    <% if (x.cardForms.length) { %><label><%= tr('"Contact me" opens form') %><select name="form_id"><option value="">None</option><% x.cardForms.forEach(f => { %><option value="<%= f.id %>"><%= f.title %></option><% }) %></select></label><% } %>
+    <button class="btn" type="submit"><%= tr('Save card page') %></button></form></details>
+</section>
+<% } %>
+<% if (!x.codes.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No QR codes yet', hint: 'Make a QR code for a yard sign, truck wrap, flyer or business card.', primary: { label: '+ Add QR code', href: base + '?project=' + pid + '&add=1' }, secondary: { label: 'Review link QR', href: '/local/review-link?project=' + pid } } }) %>
+<% } else { %>
+<% if (x.stats) { %><section class="panel"><h2><%= tr('Scans of') %> <%= x.stats.name %></h2>
+  <% if (!x.stats.counted) { %><p class="note"><%= tr('This code is not counted.') %></p><% } else { %>
+  <p><strong><%= x.stats.scans %></strong> <%= tr('scans by') %> <strong><%= x.stats.unique_scans %></strong> <%= x.stats.unique_scans === 1 ? 'person' : 'people' %> <%= tr('(people means different devices on different networks)') %><%= x.stats.from_contacts ? ', ' + x.stats.from_contacts + ' from a known contact' : '' %><%= tr('. Last scan:') %> <%= x.stats.last_scan ? new Date(x.stats.last_scan).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'none yet' %>.</p>
+  <% if (x.stats.series.length) { %><table class="table"><thead><tr><th><%= tr('Day') %></th><th><%= tr('Scans') %></th></tr></thead><tbody><% x.stats.series.forEach(r => { %><tr><td><%= r.day %></td><td><%= r.scans %></td></tr><% }) %></tbody></table><% } else { %><p class="note"><%= tr('No scans in the last 30 days.') %></p><% } %><% } %></section><% } %>
+<% if (x.pageScans && x.pageScans.length) { %><section class="panel"><h2><%= tr('QR elements on site pages (last 90 days)') %></h2><table class="table"><thead><tr><th><%= tr('Page') %></th><th><%= tr('Element') %></th><th><%= tr('Scans') %></th><th><%= tr('People') %></th><th><%= tr('Last scan') %></th></tr></thead><tbody><% x.pageScans.forEach(r => { %><tr><td><%= r.page_id %></td><td class="mono"><%= r.element %></td><td><%= r.scans %></td><td><%= r.unique_scans %></td><td><%= r.last_scan ? new Date(r.last_scan).toISOString().slice(0, 16).replace('T', ' ') : '' %></td></tr><% }) %></tbody></table></section><% } %>
+<div class="kanban">
+  <% x.codes.forEach(c => { %>
+  <section class="kanban-col"><div class="kanban-col-head"><% if (x.plus) { %><input type="checkbox" form="qr-bulk" name="qr_ids" value="<%= c.id %>" aria-label="Select <%= c.name %>"> <% } %><strong><%= c.name %></strong><span class="mono"><%= c.target_url %></span></div>
+    <div class="qr-box" data-qr="<%= c.payload || c.target_url %>" style="width:180px;height:180px;background:#fff;padding:8px"></div>
+    <p class="note"><%= ({ vcard: 'Contact card', call: 'Call code', sms: 'Text message code', email: 'Email code', review: 'Review link', form: 'Form', pay: 'Payment link', app: 'App store code' })[c.kind] || '' %><%= ['vcard', 'call', 'sms', 'email'].includes(c.kind) ? '' : (c.link_id ? ' ' + Number(c.scans) + ' scan' + (Number(c.scans) === 1 ? '' : 's') + ', ' + Number(c.unique_scans) + ' ' + (Number(c.unique_scans) === 1 ? 'person' : 'people') : ' Scans are not counted') %></p>
+    <% if (c.link_id) { %><p class="note"><%= tr('Goes to') %> <span class="mono"><%= c.destination %></span></p>
+    <details><summary><%= tr('Change destination') %></summary><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="update-qr"><input type="hidden" name="qr_id" value="<%= c.id %>"><label><%= tr('New destination') %><input name="target_url" required maxlength="1000" value="<%= c.destination %>"></label><button class="btn" type="submit"><%= tr('Change') %></button></form><p class="note"><%= tr('The printed code stays the same.') %></p></details>
+    <a class="link" href="<%= base %>?project=<%= pid %>&stats=<%= c.id %>"><%= tr('scan numbers') %></a><% } %>
+    <a class="link" href="/crm/qr/<%= c.id %>.png?project=<%= pid %>"><%= tr('download PNG') %></a>
+    <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="delete-qr"><input type="hidden" name="qr_id" value="<%= c.id %>"><button class="link" type="submit"><%= tr('delete') %></button></form>
+  </section>
+  <% }) %>
+</div>
+<p class="note"><%= tr('Codes are drawn in your browser. Right-click a code to save it as an image, or use download PNG. A QR code can also sit on any site page: add the QR code element in the page builder.') %></p>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>document.querySelectorAll('.qr-box').forEach(function (el) { if (window.QRCode) new QRCode(el, { text: el.getAttribute('data-qr'), width: 164, height: 164, correctLevel: QRCode.CorrectLevel.M }); });</script>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

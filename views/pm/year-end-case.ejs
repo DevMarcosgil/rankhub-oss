@@ -1,0 +1,60 @@
+<div class="pmy-case" id="case-<%= row.key %>" data-case="<%= row.key %>">
+  <h3><%= row.name %></h3>
+  <% if(row.kind==='owner'){ %>
+    <p><%= row.properties.join(' · ') %></p>
+    <dl class="pmo-totals">
+      <% for(const [label,amount] of [['Recorded rent share',row.recorded],['Manual rent share',row.manual],['Allocated after fees and reserves',row.allocated],
+        ['Payments on worksheets',row.prior],['Additional draws',row.draws],['Contributions',row.contributions],
+        ['Owner trust receipts',row.incoming],['Owner trust outflows',row.outgoing]]){ %>
+        <div><dt><%= label %></dt><dd><%= money(amount) %></dd></div>
+      <% } %>
+    </dl>
+  <% } else if(row.kind==='vendor'){ %>
+    <p><a href="/books/vendor?project=<%= projectId %>&amp;id=<%= row.id %>"><%= tr('Check vendor record') %></a> · <%= row.reportable?'At or above':'Below' %> <%= tr('the') %> <%= row.confirmed?'':'provisional ' %><%= tr('threshold') %></p>
+    <dl class="pmo-totals">
+      <div><dt><%= tr('Paid through Books (') %><%= row.payments %>)</dt><dd><%= money(row.paid) %></dd></div>
+      <div><dt><%= tr('Card payments excluded') %></dt><dd><%= money(row.card) %></dd></div>
+    </dl>
+  <% } %>
+  <% if(row.flags.length){ %><p class="pmo-alert"><%= row.flags.join(' · ') %></p><% } %>
+  <% if(row.changed){ %><p role="alert" class="pmo-alert"><%= tr('Figures changed since the previous review. Recheck the source and record any necessary correction.') %></p><% } %>
+  <p><b><%= row.last?states[row.last.state]:'Awaiting review' %></b><% if(row.last){ %> · <%= forms[row.last.form_kind] %> · <%= money(row.last.amount_cents) %><% } %></p>
+  <details>
+    <summary><%= tr('Record a review or filing update') %></summary>
+    <p><%= tr('Use a tax professional’s determination. Recording a milestone here does not file, amend or deliver any form.') %></p>
+    <form method="post" action="<%= detail %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="year" value="<%= report.year %>">
+      <input type="hidden" name="recipient" value="<%= row.key %>">
+      <input type="hidden" name="stamp" value="<%= row.stamp %>">
+      <label><%= tr('Milestone') %><select name="action" required>
+        <option value=""><%= tr('Choose the confirmed status') %></option>
+        <% for(const action of row.permitted){ %><option value="<%= action %>"><%= states[action] %></option><% } %>
+      </select></label>
+      <% if(row.permitted.includes('review')||row.permitted.includes('correction')){ %>
+        <small><%= tr('Enter the form and amount for a review or correction. Other milestones keep the last reviewed figures. Choosing no filing sets the amount to zero.') %></small>
+        <div class="pmo-grid">
+          <label><%= tr('Form') %><select name="form">
+            <option value=""><%= tr('Select a form') %></option>
+            <% for(const [key,label] of Object.entries(forms)){ if(key==='none') continue; %><option value="<%= key %>"><%= label %></option><% } %>
+          </select></label>
+          <label><%= tr('Verified amount ($)') %><input inputmode="decimal" name="amount" placeholder="0.00" autocomplete="off"></label>
+        </div>
+      <% } %>
+      <label><%= tr('Office reference') %><input name="reference" required maxlength="36" placeholder="<%= tr('CPA-A12') %>" autocomplete="off"></label>
+      <small><%= tr('Use a short internal code starting with a letter, with up to six digits. Never enter a tax ID or a bank number.') %></small>
+      <label class="pmy-check"><input type="checkbox" name="confirm" value="1" required><span><%= tr('I checked the source records, amount and external evidence for this update.') %></span></label>
+      <button type="submit" class="pmo-button pmo-primary"><%= tr('Save milestone') %></button>
+    </form>
+  </details>
+  <% if(row.history.length){ %>
+    <details>
+      <summary><%= tr('Review history (') %><%= row.history.length %>)</summary>
+      <% for(const event of row.history){ %>
+        <p><b><%= states[event.state] %></b> · <%= forms[event.form_kind] %> · <%= money(event.amount_cents) %>
+          <small><%= event.date %> <%= tr('UTC · User #') %><%= event.created_by %> · <%= event.office_reference %></small>
+        </p>
+      <% } %>
+    </details>
+  <% } %>
+</div>

@@ -1,0 +1,104 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-signatures.css') %>">
+<div class="pmo" data-pm-signatures>
+  <nav class="pmo-top" aria-label="<%= tr('Lease navigation') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <a href="/pm/leases?project=<%= projectId %>"><%= tr('Manage leases') %></a>
+    <a href="/pm/local-forms?project=<%= projectId %><% if(current&&draft){ %>&amp;lease=<%= current.id %><% } %>"><%= tr('Local lease forms') %></a>
+    <% if(current){ %><a href="<%= base %>"><%= tr('All signature requests') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %></p>
+  <h1><%= tr('Lease signatures') %></h1>
+  <% if(!current){ %>
+    <p><%= tr('Start with a prepared initial lease. Check the PDF and invite each tenant and cosigner separately. Renewal offers stay on the resident portal.') %></p>
+    <section class="pmo-panel pmo-list">
+      <h3><%= tr('Drafts and signing history') %></h3>
+      <% if(!rows.length){ %><p><%= tr('No initial drafts or signatures yet.') %> <a href="/pm/leases?project=<%= projectId %>"><%= tr('Create a draft lease') %></a>.</p><% } %>
+      <% for(const row of rows){ %>
+        <a class="pmo-row" href="<%= base+'&lease='+row.id %>">
+          <span><b><%= row.property %> · <%= row.label %></b><small><%= tr('Lease #') %><%= row.id %> · <%= row.status %></small></span>
+          <span><%= row.status!=='draft'?'View history':row.document_id?'Review signers':'Attach PDF first' %></span>
+        </a>
+      <% } %>
+    </section>
+  <% }else{ %>
+    <h2><%= current.property %> · <%= current.label %></h2>
+    <p><%= tr('Lease #') %><%= current.id %> <%= tr('· Revision') %> <%= current.revision %> · <%= current.status %></p>
+    <% if(invite){ %>
+      <section class="pmo-panel">
+        <h2><%= tr('Private link for') %> <%= invite.name %></h2>
+        <p role="status" class="pmo-good"><%= tr('Copy the link and code now. You will only see them once. No message was sent.') %></p>
+        <label><%= tr('Signing link') %><input readonly data-invite value="<%= invite.url %>"></label>
+        <button class="pmo-button" type="button" data-copy-signature-link hidden><%= tr('Copy link') %></button>
+        <span role="status" data-copy-status></span>
+        <script defer src="<%= asset('/static/pm-signatures.js') %>"></script>
+        <label><%= tr('Separate access code') %><input readonly data-invite-code value="<%= invite.code %>" autocomplete="off"></label>
+        <p><%= tr('Send the link to the signer. Give the code separately, for example by calling a number you already verified. Anyone with both can read and sign the lease.') %></p>
+        <small><%= tr('If either is lost, replace the link. This closes the prior invitation.') %></small>
+      </section>
+    <% } %>
+    <% if(revoked){ %><p class="pmo-good" role="status"><%= tr('The signing link has been revoked.') %></p><% } %>
+    <section class="pmo-panel">
+      <h2><%= tr('Review the document') %></h2>
+      <% if(canInvite){ %>
+        <p><a href="/field/documents/<%= current.pdf_id %>/download?project=<%= projectId %>" download><%= tr('Review') %> <%= current.filename %></a></p>
+        <small><%= tr('SHA-256 ·') %> <%= current.sha256 %></small>
+        <p><%= tr('Check the exact PDF, terms and parties with your reviewer. Document or lease changes invalidate pending links. Each drawn signature and consent receipt is stored separately from the PDF.') %></p>
+      <% }else if(draft){ %>
+        <p><%= tr('Need a starting point?') %> <a href="/pm/local-forms?project=<%= projectId %>&amp;lease=<%= current.id %>"><%= tr('Find a form for this unit') %></a><%= tr('. Complete and review the text draft, then save it as a PDF.') %></p>
+        <p><%= tr('Attach a prepared, processed PDF from a job on this unit. Set document access to Customer. Use a separate lease document for this draft and check that it is available locally.') %></p>
+      <% }else{ %><p><%= tr('Only an initial draft can receive new signatures here.') %></p><% } %>
+      <a class="pmo-button" href="/pm/lease?project=<%= projectId %>&amp;id=<%= current.id %>"><%= tr('Open lease and document') %></a>
+    </section>
+    <% if(draft){ %>
+      <section class="pmo-panel">
+        <h2><%= tr('Tenants and cosigners') %></h2>
+        <% if(!signers.length){ %><p><%= tr('Add a tenant on the lease to begin.') %></p><% } %>
+        <% for(const p of signers){ %>
+          <article>
+            <b><%= p.name %> · <%= p.role %></b>
+            <% if(p.signed){ %><p class="pmo-good"><%= tr('Signed this revision') %></p>
+            <% }else if(canInvite){ %>
+              <form method="post" action="<%= base %>">
+                <input type="hidden" name="project" value="<%= projectId %>">
+                <input type="hidden" name="lease" value="<%= current.id %>">
+                <input type="hidden" name="party" value="<%= p.id %>">
+                <input type="hidden" name="stamp" value="<%= version %>">
+                <label><%= tr('Link expires after') %><select name="days"><option value="1"><%= tr('1 day') %></option><option selected value="3"><%= tr('3 days') %></option><option value="7"><%= tr('7 days') %></option><option value="14"><%= tr('14 days') %></option></select></label>
+                <label><span><input type="checkbox" required name="reviewed" value="1"> <%= tr('I reviewed the attached PDF, verified the signer and will deliver the code separately.') %></span></label>
+                <button class="pmo-button pmo-primary" name="action" value="invite"><%= p.pending?'Replace previous link':'Create private link' %></button>
+              </form>
+            <% } %>
+          </article>
+        <% } %>
+        <p><%= tr('Verify all required signatures, owner approvals and local requirements separately. Collecting signatures does not activate the lease.') %></p>
+      </section>
+    <% } %>
+    <section class="pmo-panel">
+      <h2><%= tr('History') %></h2>
+      <% if(!rows.length){ %><p><%= tr('No links created yet.') %></p><% } %>
+      <% if(signed){ %><p><a class="pmo-button" href="<%= base+'&lease='+current.id+'&receipt=1' %>" download><%= tr('Download signed receipts (CSV)') %></a></p><% } %>
+      <% for(const row of rows){ %>
+        <article>
+          <strong><%= row.signer_name %> · <%= row.state %></strong>
+          <small><%= tr('Revision') %> <%= row.lease_revision %> · <%= row.document_name %> <%= tr('· created') %> <%= businessTime(row.created_at) %> <%= tr('ET') %></small>
+          <% if(row.code_verified_at){ %><small><%= tr('Access code first accepted') %> <%= businessTime(row.code_verified_at) %> <%= tr('ET') %></small><% } %>
+          <% if(row.downloaded_at){ %><small><%= tr('PDF accessed') %> <%= businessTime(row.downloaded_at) %> <%= tr('ET') %></small><% } %>
+          <% if(row.closed_at){ %><small><%= tr('Closed') %> <%= businessTime(row.closed_at) %> <%= tr('ET') %></small><% } %>
+          <% if(row.state==='pending'){ %>
+            <% if(!row.code_hash){ %><p class="pmo-alert"><%= tr('Replace this link to issue a separate access code. The old link is disabled.') %></p><% } %>
+            <p><%= tr('Expires') %> <%= businessTime(row.expires_at) %> <%= tr('ET') %></p>
+            <form method="post" action="<%= base %>">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="lease" value="<%= current.id %>">
+              <input type="hidden" name="invitation" value="<%= row.id %>">
+              <button class="pmo-button" name="action" value="revoke"><%= tr('Revoke link for') %> <%= row.signer_name %></button>
+            </form>
+          <% } %>
+        </article>
+      <% } %>
+    </section>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

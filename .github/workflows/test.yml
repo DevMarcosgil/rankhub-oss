@@ -1,0 +1,69 @@
+name: test
+# Against MariaDB 11.8 (production engine).
+#   push to a non-main branch  -> only the tests the change needs (scripts/affected-tests.mjs)
+#   pull request marked ready  -> the full suite, once, before merge
+#   run by hand                -> the full suite
+# A newer push to the same branch cancels the run still in progress.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+  pull_request:
+    types: [ready_for_review]
+concurrency:
+  group: test-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.event_name == 'push' && 'push' || 'full' }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      db:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: rankhub
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      TEST_DATABASE_URL: mysql://root:rankhub@127.0.0.1:3306/rankhub_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/map.mjs --check
+      - run: node scripts/gates.mjs
+      # Which tests: ALL for the full suite, a list for a push, nothing for a docs-only push.
+      - id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            git fetch -q origin main
+            node scripts/affected-tests.mjs origin/main > affected.txt
+          else
+            echo ALL > affected.txt
+          fi
+          echo "count=$(grep -c . affected.txt || true)" >> "$GITHUB_OUTPUT"
+          echo "mode=$(head -1 affected.txt)" >> "$GITHUB_OUTPUT"
+          cat affected.txt
+      # Real headless Chrome for the 390px layout tests (scripts/lib/cdp-phone.mjs reads CHROME).
+      - uses: browser-actions/setup-chrome@v2.2.0
+        if: steps.pick.outputs.count != '0'
+        id: chrome
+        with:
+          install-dependencies: true
+      - name: Full suite
+        if: steps.pick.outputs.mode == 'ALL'
+        run: npm test
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+      - name: Affected tests
+        if: steps.pick.outputs.mode != 'ALL' && steps.pick.outputs.count != '0'
+        run: xargs node --test --test-concurrency=1 < affected.txt
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}

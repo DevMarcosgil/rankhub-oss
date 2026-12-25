@@ -1,0 +1,48 @@
+<%# W1.3 F-145 timeline, F-146 weighted forecast and risk settings, GHL-73 summary cards. locals: x, base, pid, hidden, money %>
+<% const t = x.timeline; %>
+<% if (t && t.error) { %><p class="flash flash-error" role="alert"><%= t.error %></p><% } else if (t) { const sm = t.summary; const maxC = Math.max(1, ...t.buckets.map(b => b.cents)); const diff = (a, b) => { const d = a - b; return (d >= 0 ? '+' : '-') + money(Math.abs(d)); }; %>
+<section class="panel" id="forecast-summary">
+  <h3><%= tr('Forecast summary') %></h3>
+  <form method="get" action="<%= base %>" class="w13-row">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="forecast"><input type="hidden" name="pipeline_id" value="<%= x.pipeline_id %>">
+    <label><%= tr('Group by') %><select name="period" onchange="this.form.submit()"><% ['week', 'month', 'quarter'].forEach(p => { %><option value="<%= p %>" <%= t.period === p ? 'selected' : '' %>><%= p === 'week' ? 'Week' : p === 'month' ? 'Month' : 'Quarter' %></option><% }) %></select></label>
+    <label><%= tr('Owner') %><select name="owner" onchange="this.form.submit()"><option value="">All owners</option><option value="none" <%= x.owner === 'none' ? 'selected' : '' %>>Unassigned</option><% (x.members || []).forEach(m => { %><option value="<%= m.id %>" <%= String(x.owner) === String(m.id) ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Update') %></button>
+  </form>
+  <div class="w13-grid">
+    <div class="w13-card"><span><%= tr('Open value') %></span><strong><%= money(sm.open_cents) %></strong><span><%= sm.open_deals %> <%= tr('open opportunit') %><%= sm.open_deals === 1 ? 'y' : 'ies' %></span></div>
+    <div class="w13-card"><span><%= tr('Expected revenue (weighted)') %></span><strong><%= money(sm.weighted_cents) %></strong><span><%= tr('value times win percent') %></span></div>
+    <div class="w13-card"><span><%= tr('Won') %></span><strong><%= money(sm.won_cents) %></strong><span><%= sm.won_deals %> <%= tr('won,') %> <%= sm.lost_deals %> <%= tr('lost') %></span></div>
+    <div class="w13-card"><span><%= sm.current.label %><%= tr(': expected') %></span><strong><%= money(sm.current.weighted_cents) %></strong><span><%= sm.current.expected_deals %> <%= tr('due;') %> <%= money(sm.current.expected_cents) %> <%= tr('unweighted') %></span></div>
+    <div class="w13-card"><span><%= sm.previous.label %><%= tr(': expected') %></span><strong><%= money(sm.previous.weighted_cents) %></strong><span><%= sm.previous.expected_deals %> <%= tr('were due;') %> <%= money(sm.previous.expected_cents) %> <%= tr('unweighted') %></span></div>
+    <div class="w13-card"><span><%= tr('Change in expected revenue') %></span><strong><%= diff(sm.current.weighted_cents, sm.previous.weighted_cents) %></strong><span><%= tr('won this period') %> <%= money(sm.current.won_cents) %> <%= tr('vs') %> <%= money(sm.previous.won_cents) %> <%= tr('last') %></span></div>
+  </div>
+</section>
+<section class="table-block" id="forecast-timeline">
+  <div class="table-head"><h3><%= tr('Forecast timeline') %></h3></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th><%= tr('When') %></th><th class="num"><%= tr('Opportunities') %></th><th class="num"><%= tr('Value') %></th><th class="num"><%= tr('Weighted') %></th><th><%= tr('Share of value') %></th></tr></thead>
+    <tbody><% t.buckets.forEach(b => { %>
+      <tr><td><%= b.label %><% if (b.items.length) { %><details><summary class="note"><%= tr('Opportunities') %></summary><ul class="inline-list"><% b.items.forEach(i => { %><li><a href="<%= base %>?project=<%= pid %>&amp;opportunity=<%= i.id %>"><%= i.title %></a> <span class="mono"><%= money(i.amount_cents) %></span><% if (i.close_date) { %> <span class="mono"><%= i.close_date %></span><% } %><% if (i.risk === 'high' || i.risk === 'medium') { %> <span class="w13-risk-<%= i.risk %>"><%= i.risk %> <%= tr('risk') %></span><% } %></li><% }) %></ul></details><% } %></td>
+      <td class="num mono"><%= b.deals %></td><td class="num mono"><%= money(b.cents) %></td><td class="num mono"><%= money(b.weighted_cents) %></td>
+      <td><div class="w13-bar" style="width: <%= Math.round(b.cents / maxC * 100) %>%" role="img" aria-label="<%= Math.round(b.cents / maxC * 100) %> percent of the largest period"></div></td></tr>
+    <% }) %></tbody>
+  </table></div>
+  <p class="note"><%= tr('An opportunity counts in the period of its close date. Win percent is the opportunity\'s own, else its stage\'s') %><% if (t.stages_without_percent.length) { %><%= tr('; no win percent is set for:') %> <%= t.stages_without_percent.map(s => s.name + ' (' + s.deals + ')').join(', ') %><%= tr(', so those count as 0 in the weighted figures') %><% } %>.</p>
+</section>
+<section class="panel" id="forecast-risk">
+  <h3><%= tr('Risk and data checks') %></h3>
+  <p><%= tr('Risk:') %> <span class="w13-risk-high"><%= t.risk.high %> <%= tr('high') %></span>, <span class="w13-risk-medium"><%= t.risk.medium %> <%= tr('medium') %></span>, <%= t.risk.low %> <%= tr('low,') %> <%= t.risk.none %> <%= tr('with no close date.') %></p>
+  <p class="note"><%= tr('Checks:') %> <%= t.hygiene.no_amount %> <%= tr('without a value,') %> <%= t.hygiene.no_close_date %> <%= tr('without a close date,') %> <%= t.hygiene.no_win_percent %> <%= tr('without a win percent,') %> <%= t.hygiene.overdue %> <%= tr('past their close date,') %> <%= t.hygiene.idle_30 %> <%= tr('idle for 30 days or more.') %></p>
+  <% if (x.canManage) { const rs = x.riskSettings || t.risk_settings; %>
+  <form method="post" action="<%= base %>" class="w13-row">
+    <%- hidden %><input type="hidden" name="tab" value="forecast"><input type="hidden" name="action" value="save-forecast-risk">
+    <label><%= tr('Medium risk when late by (days)') %><input type="number" name="medium_days" min="0" max="3650" value="<%= rs.medium_days %>"></label>
+    <label><%= tr('High risk when late by (days)') %><input type="number" name="high_days" min="0" max="3650" value="<%= rs.high_days %>"></label>
+    <label><%= tr('Medium risk when pushed (times)') %><input type="number" name="slip_medium" min="0" max="3650" value="<%= rs.slip_medium %>"></label>
+    <label><%= tr('High risk when pushed (times)') %><input type="number" name="slip_high" min="0" max="3650" value="<%= rs.slip_high %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save risk settings') %></button>
+  </form>
+  <% } %>
+</section>
+<% } %>

@@ -1,0 +1,91 @@
+<%- include('../partials/page-head.ejs') %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% const x = vm.extra || {}; %>
+<% if (project && x.tab === 'brand') { const p = x.profile || {}; %>
+<section class="panel">
+  <h3><%= tr('Brand profile') %></h3>
+  <form method="post" action="/x/gaps3/pr/brand" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <div class="row">
+      <label><%= tr('Name') %><input type="text" name="name" value="<%= p.name || '' %>" maxlength="191"></label>
+      <label><%= tr('Website') %><input type="text" name="website" value="<%= p.website || '' %>" maxlength="191"></label>
+      <label><%= tr('Industry') %><input type="text" name="industry" value="<%= p.industry || '' %>" maxlength="191" placeholder="<%= tr('roofing contractor') %>"></label>
+      <label><%= tr('Area served') %><input type="text" name="scope" value="<%= p.scope || '' %>" maxlength="191" placeholder="<%= tr('Lexington and Richmond, KY') %>"></label>
+    </div>
+    <label><%= tr('Bio') %> <span class="muted small"><%= p.bio_source === 'claude' ? '(drafted by Claude from the homepage; edit freely)' : p.bio_source === 'edited' ? '(edited by you)' : '' %></span><textarea name="bio" rows="4" maxlength="4000"><%= p.bio || '' %></textarea></label>
+    <div class="row"><button class="btn" type="submit"><%= tr('Save profile') %></button></div>
+  </form>
+  <form method="post" action="/x/gaps3/pr/brand-bio" class="row" style="margin-top:8px">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <button class="btn-ghost" type="submit" <%= x.claude ? '' : 'disabled' %>><%= tr('Draft bio with Claude from the homepage') %></button>
+    <span class="note"><%= x.claude ? 'One Claude call. Reads only the visible text of the website homepage; replaces the bio above (save first if you edited it).' : 'Needs ANTHROPIC_API_KEY. Nothing is drafted while it is missing.' %></span>
+  </form>
+</section>
+<section class="panel">
+  <h3><%= tr('Expert voices') %></h3>
+  <form method="post" action="/x/gaps3/pr/expert" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <label><%= tr('Name') %><input type="text" name="name" required maxlength="191"></label>
+    <label><%= tr('Role') %><input type="text" name="role" maxlength="191" placeholder="<%= tr('Owner') %>"></label>
+    <label><%= tr('Topics') %><input type="text" name="topics" maxlength="500" placeholder="<%= tr('storm damage, flat roofs') %>"></label>
+    <label><%= tr('Short bio') %><input type="text" name="bio" maxlength="4000"></label>
+    <button class="btn" type="submit"><%= tr('Add') %></button>
+  </form>
+  <% if ((x.experts || []).length) { %>
+  <ul class="inline-list">
+    <% x.experts.forEach(e => { %><li><span><%= e.name %><%= e.role ? `, ${e.role}` : '' %></span>
+      <form method="post" action="/x/gaps3/pr/expert/delete" style="display:inline"><input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="id" value="<%= e.id %>"><button class="link danger" type="submit"><%= tr('remove') %></button></form></li><% }) %>
+  </ul>
+  <% } %>
+</section>
+<section class="panel">
+  <h3><%= tr('Press release library') %></h3>
+  <% const editing = (x.releases || []).find(r => String(r.id) === String(query && query.release)); %>
+  <form method="post" action="/x/gaps3/pr/release" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <% if (editing) { %><input type="hidden" name="id" value="<%= editing.id %>"><% } %>
+    <div class="row">
+      <label style="flex:1 1 320px"><%= tr('Title') %><input type="text" name="title" required maxlength="255" value="<%= editing ? editing.title : '' %>"></label>
+      <label><%= tr('Date') %><input type="date" name="release_date" value="<%= editing && editing.release_date ? new Date(editing.release_date).toISOString().slice(0, 10) : '' %>"></label>
+      <label><%= tr('Published URL') %><input type="url" name="url" value="<%= editing && editing.url ? editing.url : '' %>"></label>
+    </div>
+    <label><%= tr('Text') %><textarea name="body" rows="6"><%= editing && editing.body ? editing.body : '' %></textarea></label>
+    <div class="row"><button class="btn" type="submit"><%= editing ? 'Update release' : 'Add release' %></button><% if (editing) { %><a class="btn-ghost" href="/pr/emails?tab=brand&project=<%= project.id %>"><%= tr('Cancel') %></a><% } %></div>
+  </form>
+  <% if ((x.releases || []).length) { %>
+  <ul class="inline-list">
+    <% x.releases.forEach(r => { %><li><a href="/pr/emails?tab=brand&project=<%= project.id %>&release=<%= r.id %>"><%= r.title %></a>
+      <form method="post" action="/x/gaps3/pr/release/delete" style="display:inline"><input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="id" value="<%= r.id %>"><button class="link danger" type="submit"><%= tr('remove') %></button></form></li><% }) %>
+  </ul>
+  <% } %>
+</section>
+<% } %>
+<% if (project && x.tab === 'pitch') { %>
+<section class="panel">
+  <h3><%= tr('Draft a pitch') %></h3>
+  <form method="post" action="/x/gaps3/pr/pitch" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <div class="row">
+      <label><%= tr('Outlet from a media list') %><select name="list_item"><option value="">— or type one —</option><% (x.items || []).forEach(i => { %><option value="<%= i.id %>"><%= i.list %>: <%= i.outlet %><%= i.topic ? ` (${i.topic})` : '' %></option><% }) %></select></label>
+      <label><%= tr('Outlet') %><input type="text" name="outlet" maxlength="191" placeholder="<%= tr('Lexington Herald-Leader') %>" value="<%= (query && query.outlet) ? String(query.outlet).slice(0, 191) : '' %>"></label>
+      <label><%= tr('Expert voice') %><select name="expert"><option value="">none</option><% (x.experts || []).forEach(e => { %><option value="<%= e.id %>"><%= e.name %></option><% }) %></select></label>
+      <label><%= tr('Press release') %><select name="release"><option value="">none</option><% (x.releases || []).forEach(r => { %><option value="<%= r.id %>"><%= r.title %></option><% }) %></select></label>
+    </div>
+    <label><%= tr('Story angle (your own facts; nothing else is added)') %><textarea name="angle" rows="3" maxlength="1500" required placeholder="<%= tr('What happened, why it matters to this outlet\'s readers, and what you can offer (interview, photos, data you hold).') %>"><%= (query && query.angle) ? String(query.angle).slice(0, 1500) : '' %></textarea></label>
+    <div class="row"><button class="btn" type="submit" <%= x.claude ? '' : 'disabled' %>><%= tr('Draft pitch') %></button><span class="note"><%= tr('One Claude call. Saved as a draft; RankHub never sends email. Copy it into your own mailbox or a GoHighLevel workflow.') %></span></div>
+  </form>
+</section>
+<% if (x.doc) { %>
+<section class="panel stack">
+  <h3><%= x.doc.title %> <span class="badge muted"><%= tr('draft') %></span></h3>
+  <textarea rows="14" readonly style="font-family: var(--mono); font-size: 12px;"><%= x.doc.body %></textarea>
+  <% if (x.doc.meta && x.doc.meta.facts) { %><details><summary class="small"><%= tr('Facts the draft was allowed to use (') %><%= x.doc.meta.facts.length %>)</summary><ul class="small"><% x.doc.meta.facts.forEach(f => { %><li><%= f %></li><% }) %></ul></details><% } %>
+  <p class="note"><%= tr('Check every line against the facts before sending. Edit it in') %> <a href="/content/my-content?doc=<%= x.doc.id %>"><%= tr('My Content') %></a>.</p>
+</section>
+<% } %>
+<% } %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

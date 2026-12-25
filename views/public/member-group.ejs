@@ -1,0 +1,80 @@
+<%# Member portal community page: channels, posts, comments, likes, reports, moderator tools, leaderboard. All text is printed escaped. %>
+<p><a href="<%= base %>">&larr; Home</a></p>
+<% if (typeof search !== 'undefined' && search) { %><p><a href="<%= base %>/search">Search this portal</a></p><% } %>
+<% if (group.css) { %><style><%- group.css %></style><% } %>
+<div class="grp<%= group.theme ? ' theme-' + group.theme : '' %>">
+<h1><%= group.title %></h1>
+<% if (group.description) { %><p class="muted"><%= group.description %></p><% } %>
+<% if (group.owner_name) { %><p class="muted">Group owner: <%= group.owner_name %></p><% } %>
+<% if (group.needs_profile) { %><section class="panel"><h2>Your profile</h2><p class="muted">This group asks every member for a short profile before posting.</p>
+  <form method="post" action="<%= base %>/profile"><input type="hidden" name="back" value="<%= group.id %>"><p><textarea name="bio" maxlength="600" required placeholder="A line or two about you"><%= typeof bio !== 'undefined' ? bio : '' %></textarea></p><button type="submit">Save profile</button></form></section><% } %>
+<% if (flash) { %><p class="flash"><%= flash %></p><% } %>
+<% if (me) { %><p class="muted">You are level <%= me.level %> with <%= me.points %> points<%= me.next_at ? '; the next level starts at ' + me.next_at : '' %>.</p><% } %>
+<% if (typeof live !== 'undefined' && live) { %><section class="panel"><h2><%= (typeof S !== 'undefined' && S.live_now) || 'Live now' %>: <%= live.title %></h2><p><a class="btn" href="<%= live.meeting_url %>" rel="noopener noreferrer" target="_blank"><%= (typeof S !== 'undefined' && S.join_live) || 'Join live' %></a></p></section><% } %>
+<p class="row">
+  <% channels.forEach(c => { %><a class="chip" href="<%= base %>/group/<%= group.id %>?channel=<%= c.id %>"><%= c.icon ? c.icon + ' ' : '' %><%= c.private ? 'Private: ' : '' %>#<%= c.name %></a><% }) %>
+</p>
+
+<% if (channel) { %>
+<section class="panel">
+  <h2>Post in #<%= channel.name %></h2>
+  <% if (group.hold_posts && !moderator) { %><p class="muted">Posts here are reviewed before they show.</p><% } %>
+  <% if (channel.announcement && !moderator) { %><p class="muted">Only moderators and staff post in this channel.</p><% } else { %>
+  <form method="post" action="<%= base %>/group/<%= group.id %>/post">
+    <input type="hidden" name="channel_id" value="<%= channel.id %>">
+    <p><input type="text" name="title" maxlength="160" placeholder="Title (optional)"></p>
+    <p><textarea name="body" maxlength="5000" required placeholder="Write something"></textarea></p>
+    <button type="submit">Post</button>
+  </form><% } %>
+</section>
+
+<section class="panel">
+  <% if (group.tabs && group.tabs.posts) { %><h2><%= group.tabs.posts %></h2><% } %>
+  <% if (!posts.length) { %><p class="muted">No posts yet.</p><% } %>
+  <% posts.forEach(p => { %>
+  <article class="post">
+    <p><span class="who"><%= p.author %></span> <span class="muted"><%= new Date(p.created_at).toISOString().slice(0, 10) %></span><% if (p.pinned) { %> <span class="chip">pinned</span><% } %></p>
+    <% if (p.title) { %><p><strong><%= p.title %></strong></p><% } %>
+    <% if (p.body_parts) { %><p class="body"><% p.body_parts.forEach(part => { %><% if (part.t === 'link' && part.kind === 'member') { %><% if (typeof search !== 'undefined' && search) { %><a href="<%= base %>/search?q=<%= encodeURIComponent(part.v.replace(/^@/, '')) %>"><%= part.v %></a><% } else { %><span class="tag"><%= part.v %></span><% } %><% } else if (part.t === 'link' && part.kind === 'channel') { %><a href="<%= base %>/group/<%= group.id %>?channel=<%= part.ref_id %>"><%= part.v %></a><% } else if (part.t === 'link') { %><a href="<%= base %>/course/<%= part.ref_id %>"><%= part.v %></a><% } else { %><%= part.v %><% } %><% }) %></p><% } else { %><p class="body"><%= p.body %></p><% } %>
+    <% if (p.preview) { %><div class="preview"><% if (p.preview.kind === 'video') { %><p><a href="<%= p.preview.url %>" rel="noopener noreferrer" target="_blank">Watch the video</a> <span class="muted"><%= p.preview.provider || '' %></span></p><% } else { %><p><a href="<%= p.preview.url %>" rel="noopener noreferrer" target="_blank"><%= p.preview.title || p.preview.url %></a></p><% if (p.preview.description) { %><p class="muted"><%= p.preview.description %></p><% } %><% } %></div><% } %>
+    <div class="row">
+      <form method="post" action="<%= base %>/group/<%= group.id %>/like"><input type="hidden" name="channel_id" value="<%= channel.id %>"><input type="hidden" name="kind" value="post"><input type="hidden" name="id" value="<%= p.id %>"><button class="plain" type="submit"><%= p.liked ? 'Unlike' : 'Like' %> (<%= p.like_count %>)</button></form>
+      <% if (!p.mine) { %><form method="post" action="<%= base %>/group/<%= group.id %>/report"><input type="hidden" name="channel_id" value="<%= channel.id %>"><input type="hidden" name="kind" value="post"><input type="hidden" name="id" value="<%= p.id %>"><button class="plain" type="submit">Report</button></form><% } %>
+      <% if (moderator) { %>
+        <% ['hide', p.pinned ? 'unpin' : 'pin', 'remove'].forEach(a => { %><form method="post" action="<%= base %>/group/<%= group.id %>/moderate"><input type="hidden" name="channel_id" value="<%= channel.id %>"><input type="hidden" name="kind" value="post"><input type="hidden" name="id" value="<%= p.id %>"><input type="hidden" name="action" value="<%= a %>"><button class="plain" type="submit"><%= a %></button></form><% }) %>
+        <% if (tools && channels.length > 1) { %><form method="post" action="<%= base %>/group/<%= group.id %>/moderate" style="display:inline"><input type="hidden" name="channel_id" value="<%= channel.id %>"><input type="hidden" name="kind" value="post"><input type="hidden" name="id" value="<%= p.id %>"><input type="hidden" name="action" value="move"><select name="to_channel_id" aria-label="Move to"><% channels.filter(x => Number(x.id) !== Number(channel.id)).forEach(x => { %><option value="<%= x.id %>">#<%= x.name %></option><% }) %></select><button class="plain" type="submit">move</button></form><% } %>
+      <% } %>
+    </div>
+    <% p.comments.forEach(c => { %>
+    <div class="cmt">
+      <p><span class="who"><%= c.author %></span> <span class="muted"><%= new Date(c.created_at).toISOString().slice(0, 10) %></span></p>
+      <% if (c.body_parts) { %><p class="body"><% c.body_parts.forEach(part => { %><% if (part.t === 'link' && part.kind === 'member') { %><% if (typeof search !== 'undefined' && search) { %><a href="<%= base %>/search?q=<%= encodeURIComponent(part.v.replace(/^@/, '')) %>"><%= part.v %></a><% } else { %><span class="tag"><%= part.v %></span><% } %><% } else if (part.t === 'link' && part.kind === 'channel') { %><a href="<%= base %>/group/<%= group.id %>?channel=<%= part.ref_id %>"><%= part.v %></a><% } else if (part.t === 'link') { %><a href="<%= base %>/course/<%= part.ref_id %>"><%= part.v %></a><% } else { %><%= part.v %><% } %><% }) %></p><% } else { %><p class="body"><%= c.body %></p><% } %>
+      <% if (c.preview) { %><div class="preview"><% if (c.preview.kind === 'video') { %><p><a href="<%= c.preview.url %>" rel="noopener noreferrer" target="_blank">Watch the video</a> <span class="muted"><%= c.preview.provider || '' %></span></p><% } else { %><p><a href="<%= c.preview.url %>" rel="noopener noreferrer" target="_blank"><%= c.preview.title || c.preview.url %></a></p><% if (c.preview.description) { %><p class="muted"><%= c.preview.description %></p><% } %><% } %></div><% } %>
+      <div class="row">
+        <form method="post" action="<%= base %>/group/<%= group.id %>/like"><input type="hidden" name="channel_id" value="<%= channel.id %>"><input type="hidden" name="kind" value="comment"><input type="hidden" name="id" value="<%= c.id %>"><button class="plain" type="submit"><%= c.liked ? 'Unlike' : 'Like' %> (<%= c.like_count %>)</button></form>
+        <% if (!c.mine) { %><form method="post" action="<%= base %>/group/<%= group.id %>/report"><input type="hidden" name="channel_id" value="<%= channel.id %>"><input type="hidden" name="kind" value="comment"><input type="hidden" name="id" value="<%= c.id %>"><button class="plain" type="submit">Report</button></form><% } %>
+        <% if (moderator) { %><form method="post" action="<%= base %>/group/<%= group.id %>/moderate"><input type="hidden" name="channel_id" value="<%= channel.id %>"><input type="hidden" name="kind" value="comment"><input type="hidden" name="id" value="<%= c.id %>"><input type="hidden" name="action" value="hide"><button class="plain" type="submit">hide</button></form><% } %>
+      </div>
+    </div>
+    <% }) %>
+    <form method="post" action="<%= base %>/group/<%= group.id %>/comment" class="cmt">
+      <input type="hidden" name="channel_id" value="<%= channel.id %>"><input type="hidden" name="post_id" value="<%= p.id %>">
+      <input type="text" name="body" maxlength="3000" required placeholder="Write a comment"> <button type="submit">Comment</button>
+    </form>
+  </article>
+  <% }) %>
+  <% if (more && posts.length) { %><p><a href="<%= base %>/group/<%= group.id %>?channel=<%= channel.id %>&before=<%= posts[posts.length - 1].id %>">Older posts</a></p><% } %>
+</section>
+<% } else { %><p class="muted">There is nothing to show in this group yet.</p><% } %>
+
+<% if (typeof buy_offers !== 'undefined' && buy_offers.length) { %><section class="panel">
+  <h2>Unlock with a purchase</h2>
+  <ul class="list"><% buy_offers.forEach(o => { %><li><strong><%= o.title %></strong><% if (o.buy_url) { %> <a class="button" href="<%= o.buy_url %>">Buy<% if (o.price_cents != null) { %> — $<%= (o.price_cents / 100).toFixed(2) %><% } %></a><% } %></li><% }) %></ul>
+</section><% } %>
+
+<section class="panel">
+  <h2><%= (group.tabs && group.tabs.leaderboard) || 'Leaderboard' %></h2>
+  <ol><% leaderboard.forEach(b => { %><li><%= b.name %><%= b.you ? ' (you)' : '' %> · level <%= b.level %> · <%= b.points %> points</li><% }) %></ol>
+  <form method="post" action="<%= base %>/group/<%= group.id %>/leave"><button class="plain" type="submit">Leave this group</button></form>
+</section>
+</div>

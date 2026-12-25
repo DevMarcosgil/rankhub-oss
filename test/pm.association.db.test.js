@@ -1,0 +1,176 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {load} from 'cheerio';
+import {ensureTestDb,resetTables,createBrowser} from './helpers.js';
+process.env.UI_APP_LIBRARY='1';
+process.env.ROS_FULL_SUITE='1';
+await ensureTestDb();
+const {buildApp}=await import('../src/app.js');
+const {q,one,closePool}=await import('../src/db.js');
+const {createWorkspaceWithOwner,signSession}=await import('../src/auth.js');
+const {setWorkspaceApps}=await import('../src/entitlements.js');
+const {setView}=await import('../src/ui/library.js');
+const {createContactTx}=await import('../src/crm/store.js');
+const {createProperty,readProperty}=await import('../src/pm/properties.js');
+const {createRole,setUserRole}=await import('../src/field/team.js');
+let app;
+const session=(uid,wid)=>createBrowser(app,{cookie:'rh_session='+signSession({uid,wid,sv:0,exp:Date.now()+3600000})});
+before(async()=>{await resetTables();app=await buildApp({logger:false});});
+after(async()=>{await app?.close();await closePool();});
+async function setup(){
+  const {workspaceId,userId}=await createWorkspaceWithOwner({email:randomUUID()+'@example.org',password:'longenough123',workspaceName:'Associations',plan:'internal'});
+  await setWorkspaceApps(workspaceId,['pm','crm'],{source:'owner'});
+  const projectId=(await q("INSERT INTO projects(workspace_id,name,domain) VALUES (?,'Oak Lane','')",[workspaceId])).insertId;
+  const s={workspaceId,projectId,userId};
+  const {id}=await createProperty(s,{name:'Valley HOA',kind:'association',unit_labels:'10,11'});
+  const {units}=await readProperty(s,id);
+  const b=session(s.userId,s.workspaceId);
+  const base='/pm/association?project='+projectId,url=base+'&property='+id;
+  const post=(fields)=>b.post(url,{project:String(projectId),property:String(id),...fields});
+  const save=async fields=>{
+    const res=await post(fields);
+    assert.equal(res.statusCode,303,res.body.slice(0,300));
+    return new URL(res.headers.location,'https://app.example.org').searchParams;
+  };
+  const add=async(role,name,unit='')=>{
+    const contact=(await createContactTx(s,{name})).id;
+    await save({action:'add',role,unit:String(unit),contact:String(contact)});
+    return (await one('SELECT id FROM pm_association_members WHERE workspace_id=? AND project_id=? AND property_id=? AND contact_id=?',[workspaceId,projectId,id,contact])).id;
+  };
+  const home=await add('owner','Cedar Hayes',units[0].id);
+  const chair=await add('chair','Pat Hill');
+  const treasurer=await add('treasurer','Jess Brook');
+  const motion=(kind,extra={})=>({action:'open',kind,title:'Roof plan',description:'Rule 3. Replace roof.',due:'2025-05-01',member:String(home),token:randomUUID(),...extra});
+  return {...s,b,post,save,add,chair,treasurer,home,url,base,id,units,motion};
+}
+const vote=(item,member,choice='yes')=>({action:'vote',item,voter:String(member),choice,note:'Roll call at May meeting'});
+const close=item=>({action:'close',item,note:'May 1 meeting minutes',confirm:'1'});
+
+test('board records a violation, hearing and cure across both shells with a separate print letter',async()=>{
+  const s=await setup();
+  await setView(s.workspaceId,s.userId,'classic');
+  const entry=await s.b.get(s.base);
+  assert.equal(entry.statusCode,200);
+  assert.match(entry.body,/data-shell="classic"/);
+  assert.match(entry.body,/Valley HOA/);
+  const form=s.motion('violation',{description:'Fence <script>example<\/script>'});
+  const item=(await s.save(form)).get('item');
+  assert.ok(item);
+  assert.equal((await s.post(form)).statusCode,409);
+  const href=s.url+'&item='+item;
+  const letter=await s.b.get(href+'&letter=1');
+  assert.equal(letter.statusCode,200);
+  assert.match(letter.body,/Fence &lt;script&gt;/);
+  assert.doesNotMatch(letter.body,/Jess Brook/);
+  assert.equal((await s.post(vote(item,s.chair))).statusCode,409);
+  const step=action=>({action,item,note:'Hearing May 12'});
+  await s.save(step('notice'));
+  await s.save(step('hearing'));
+  await setView(s.workspaceId,s.userId,'app');
+  const beforeVote=await s.b.get(href);
+  assert.match(beforeVote.body,/data-shell="ros"/);
+  assert.match(beforeVote.body,/Jess Brook/);
+  await s.save(vote(item,s.chair));
+  assert.equal((await s.post(vote(item,s.chair))).statusCode,409);
+  assert.equal((await s.post(close(item))).statusCode,409);
+  await s.save(vote(item,s.treasurer));
+  await s.save(close(item));
+  await s.save(step('cure'));
+  assert.equal((await s.post(step('cure'))).statusCode,409);
+  const $=load((await s.b.get(href)).body);
+  assert.match($('[data-association]').text(),/Cured/);
+  assert.match($('[data-association]').text(),/May 1 meeting minutes/);
+});
+
+test('architectural committee is separate and a withdrawn or decided request cannot be voted again',async()=>{
+  const s=await setup();
+  const form=s.motion('architecture',{panel:'committee'});
+  assert.equal((await s.post(form)).statusCode,409);
+  const reviewer=await s.add('reviewer','Ren Chen');
+  const item=(await s.save(form)).get('item');
+  assert.equal((await s.post(vote(item,s.chair))).statusCode,404);
+  await s.save(vote(item,reviewer,'no'));
+  await s.save(close(item));
+  assert.match((await s.b.get(s.url+'&item='+item)).body,/Declined/);
+  assert.equal((await s.post({action:'withdraw',item,note:'No longer required'})).statusCode,409);
+});
+
+test('dues use an owner snapshot and once-only monthly amounts, allow receipts and auditable reversals',async()=>{
+  const s=await setup();
+  const form=s.motion('dues',{due:'2024-01-31',amount:'25.01',cycles:'3'});
+  const item=(await s.save(form)).get('item');
+  await s.save(vote(item,s.chair));
+  await s.save(vote(item,s.treasurer));
+  await s.add('owner','Drew Avery',s.units[1].id);
+  assert.equal((await s.post(close(item))).statusCode,409);
+  await s.save({action:'withdraw',item,note:'Changed owners'});
+  async function voted(fields){
+    const newItem=(await s.save({...fields,token:randomUUID()})).get('item');
+    await s.save(vote(newItem,s.chair));
+    await s.save(vote(newItem,s.treasurer));
+    return newItem;
+  }
+  const second=await voted(form);
+  const results=await Promise.all([s.post(close(second)),s.post(close(second))]);
+  assert.deepEqual(results.map(r=>r.statusCode).sort(),[303,409]);
+  const charges=await q('SELECT id,amount_cents FROM pm_association_charges WHERE workspace_id=? AND project_id=? AND property_id=? AND case_id=?',[s.workspaceId,s.projectId,s.id,second]);
+  assert.equal(charges.length,6);
+  assert.equal(charges.reduce((sum,row)=>sum+Number(row.amount_cents),0),15006);
+  assert.equal((await s.post(close(await voted(form)))).statusCode,409);
+  const getLedger=()=>s.b.get(s.url+'&tab=balances');
+  const opening=(await getLedger()).body;
+  assert.match(opening,/2024-02-29/);
+  assert.match(opening,/\$150\.06/);
+  const pay={action:'pay',charge:String(charges[0].id),reference:'Receipt Q1',amount:'25.00',received:'2024-02-26'};
+  await s.save(pay);
+  assert.equal((await s.post({...pay,amount:'0.01'})).statusCode,409);
+  assert.equal((await s.post({...pay,reference:'Receipt Q2'})).statusCode,409);
+  const paid=(await getLedger()).body;
+  assert.match(paid,/\$125\.06/);
+  const reversal={action:'reverse',receipt:load(paid)('input[name=receipt]').val(),note:'Receipt returned'};
+  await s.save(reversal);
+  assert.equal((await s.post(reversal)).statusCode,409);
+  assert.match((await getLedger()).body,/\$150\.06/);
+  const special=await voted(s.motion('assessment',{amount:'18.01'}));
+  await s.save(close(special));
+  assert.match((await getLedger()).body,/\$186\.08/);
+});
+
+test('access, property kind, workspace and contact boundaries are enforced',async()=>{
+  const s=await setup(),other=await setup();
+  const member=(await q("INSERT INTO users(workspace_id,email,name,password_hash,role) VALUES (?,?,'Reader','disabled','member')",[s.workspaceId,randomUUID()+'@example.org'])).insertId;
+  const role=await createRole(s,{name:'Reader',permissions:['properties.view','leases.view','money.view']});
+  await setUserRole(s,{user_id:member,role_id:role.id});
+  assert.equal((await session(member,s.workspaceId).get(s.url)).statusCode,403);
+  assert.equal((await s.b.get(s.base+'&property='+other.id)).statusCode,404);
+  assert.equal((await s.post(s.motion('violation',{member:String(other.home)}))).statusCode,404);
+  const house=await createProperty(s,{name:'Private home'});
+  assert.equal((await s.b.get(s.base+'&property='+house.id)).statusCode,404);
+  assert.equal((await s.post({action:'add',role:'owner',unit:String(other.units[0].id),contact:String((await createContactTx(s,{name:'Owner B'})).id)})).statusCode,404);
+  assert.equal((await s.post({action:'add',role:'chair',contact:String((await createContactTx(other,{name:'Unrelated'})).id)})).statusCode,404);
+  assert.equal((await s.post({action:'add',role:'owner',unit:String(s.units[0].id),contact:String((await createContactTx(s,{name:'Owner C'})).id)})).statusCode,409);
+});
+
+test('a hearing without quorum keeps the case unresolved and allows a second independent roll call',async()=>{
+  const s=await setup();
+  const item=(await s.save(s.motion('violation'))).get('item');
+  const step=action=>({action,item,note:'Hearing May 15'});
+  await s.save(step('notice'));
+  await s.save(step('hearing'));
+  await s.save(vote(item,s.chair,'absent'));
+  await s.save(vote(item,s.treasurer,'yes'));
+  await s.save(close(item));
+  const first=load((await s.b.get(s.url+'&item='+item)).body);
+  assert.match(first('.pma .pmo-kicker').text(),/No quorum/);
+  assert.doesNotMatch(first('.pma').text(),/Dismissed/);
+  const second=(await s.save(step('reopen'))).get('item');
+  assert.notEqual(second,item);
+  await s.save(vote(second,s.chair,'no'));
+  await s.save(vote(second,s.treasurer,'no'));
+  await s.save(close(second));
+  const result=load((await s.b.get(s.url+'&item='+second)).body);
+  assert.match(result('.pma .pmo-kicker').text(),/Dismissed/);
+  assert.match(result('.pma').text(),new RegExp('Case #'+item));
+  assert.equal((await s.post(step('reopen'))).statusCode,409);
+});

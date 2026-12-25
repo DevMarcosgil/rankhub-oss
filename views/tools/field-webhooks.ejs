@@ -1,0 +1,50 @@
+<%- include('../partials/page-head.ejs') %>
+<% /* r6 photoai (2026-10-05): owner-only field webhooks. Each delivery is a JSON POST signed with
+      X-RankHub-Signature: sha256=<HMAC-SHA256(secret, raw body) hex>, retried on the job queue, logged below. */
+   const x = vm.extra || {}; const pid = project ? project.id : '';
+   const hidden = (a, id) => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">${id ? `<input type="hidden" name="id" value="${id}">` : ''}`;
+   const when = v => v ? new Date(v).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : ''; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Add a webhook') %></h3>
+  <form method="post" action="/field/webhooks" class="stack"><%- hidden('add-webhook') %>
+    <label><%= tr('Name') %><input name="name" maxlength="80" placeholder="<%= tr('Zapier photos') %>"></label>
+    <label>URL (https://, a public address)<input name="url" type="url" required maxlength="500" placeholder="https://hooks.example.com/rankhub"></label>
+    <fieldset><legend><%= tr('Events (none checked = all)') %></legend>
+      <% x.events.forEach(e => { %><label class="check"><input type="checkbox" name="events" value="<%= e %>"> <%= x.labels[e] %> <code><%= e %></code></label><% }) %>
+    </fieldset>
+    <p><button class="btn" type="submit"><%= tr('Add webhook') %></button></p>
+  </form>
+  <p class="muted"><%= tr('Every delivery is a JSON POST with the headers X-RankHub-Signature (sha256= HMAC-SHA256 of the raw body with the webhook\'s secret), X-RankHub-Event and X-RankHub-Delivery. A failed delivery is tried') %> <%= x.max_attempts %> <%= tr('times in all (after 1, 5 and 25 minutes). Private, loopback and cloud metadata addresses are refused. The delivery log shows the headers each attempt sent; the signature is a hash of the body, never the secret.') %></p>
+</div>
+<div class="panel">
+  <h3><%= tr('Webhooks') %></h3>
+  <% if (!x.webhooks.length) { %><p class="muted"><%= tr('No webhooks yet.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Name') %></th><th><%= tr('URL') %></th><th><%= tr('Events') %></th><th><%= tr('State') %></th><th><%= tr('Secret') %></th><th></th></tr></thead><tbody>
+  <% x.webhooks.forEach(h => { %><tr>
+    <td><strong><%= h.name %></strong></td><td class="mono"><%= h.url %></td>
+    <td><%= h.all_events ? 'all' : h.events.join(', ') %></td>
+    <td><span class="chip <%= h.active ? 'chip-good' : '' %>"><%= h.active ? 'active' : 'paused' %></span></td>
+    <td><details><summary><%= tr('Show') %></summary><code class="mono"><%= h.secret %></code></details></td>
+    <td class="row-actions">
+      <form method="post" action="/field/webhooks"><%- hidden('test', h.id) %><button class="btn-ghost" type="submit"><%= tr('Send test') %></button></form>
+      <form method="post" action="/field/webhooks"><%- hidden(h.active ? 'pause' : 'resume', h.id) %><button class="btn-ghost" type="submit"><%= h.active ? 'Pause' : 'Resume' %></button></form>
+      <form method="post" action="/field/webhooks" onsubmit="return window.confirm('Make a new secret? The old one stops working now.')"><%- hidden('rotate', h.id) %><button class="btn-ghost" type="submit"><%= tr('New secret') %></button></form>
+      <form method="post" action="/field/webhooks" onsubmit="return window.confirm('Remove this webhook?')"><%- hidden('remove', h.id) %><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form>
+    </td></tr><% }) %>
+  </tbody></table><% } %>
+</div>
+<div class="panel">
+  <h3><%= tr('Delivery log (last 50 attempts)') %></h3>
+  <% if (!x.deliveries.length) { %><p class="muted"><%= tr('No deliveries yet.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('When') %></th><th><%= tr('Webhook') %></th><th><%= tr('Event') %></th><th><%= tr('Attempt') %></th><th><%= tr('Result') %></th><th><%= tr('HTTP') %></th><th><%= tr('ms') %></th><th><%= tr('Error') %></th><th><%= tr('Sent headers') %></th></tr></thead><tbody>
+  <% x.deliveries.forEach(d => { %><tr><td><%= when(d.created_at) %></td><td><%= d.webhook || ('#' + d.webhook_id) %></td><td><code><%= d.event %></code></td><td><%= d.attempt %></td>
+    <td><span class="chip <%= d.status === 'ok' ? 'chip-good' : d.status === 'failed' ? 'chip-bad' : d.status === 'retrying' ? 'chip-warn' : '' %>"><%= d.status %></span></td><td><%= d.status_code || '' %></td><td><%= d.ms == null ? '' : d.ms %></td><td><%= d.error %></td>
+    <td><% if (d.request_headers) { %><details><summary><%= tr('Show') %></summary><dl class="mono small"><% Object.entries(d.request_headers).forEach(([k, v]) => { %><dt><%= k %></dt><dd><%= v %></dd><% }) %></dl></details><% } else { %><span class="muted"><%= tr('none sent') %></span><% } %></td></tr><% }) %>
+  </tbody></table><% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

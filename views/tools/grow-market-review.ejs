@@ -1,0 +1,124 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const r = x.report || {}; const outcomes = r.outcomes || { rows: [] }; const current = outcomes.current; const previous = outcomes.previous; const market = r.market; const companies = r.companies; const licensed = x.licensed; const realty = r.vertical === 'realty'; const plays = r.plays || []; %>
+<% const fmt = (v) => v == null ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }); const dollars = (v) => v == null ? '—' : (Number(v) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' }); const hours = (v) => v == null ? '—' : fmt(Number(v) / 100); const sign = (v) => v == null ? '—' : (v > 0 ? '+' : '') + fmt(v); const pct = (v) => v == null ? '—' : fmt(v) + '%'; %>
+<% const figures = [['Inquiries', 'leads', fmt], ['Qualified', 'qualified', fmt], ['Customers', 'won', fmt], ['Hours', 'hours', hours], ['Receipts', 'revenue', dollars], ['Variable costs', 'costs', dollars], ['Campaign spend', 'spent', dollars], ['Contribution', 'contribution', dollars], ['Cost per customer', 'cac', dollars], ['Contribution per hour', 'perHour', dollars]]; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Monthly Market Review') %></h3>
+  <p class="muted"><%= tr('Owner review') %> · <%= realty ? tr('Real estate') : tr('Service territory') %> <%= tr('review') %> · <%= r.month %> <%= tr('compared with') %> <%= r.previousMonth %> · <%= tr('Prepared') %> <%= r.today %><%= r.partial ? ' · ' + tr('Month in progress') : '' %></p>
+  <form method="get" action="/grow/market-review" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Industry') %> <select name="vertical"><option value="services" <%= realty ? '' : 'selected' %>><%= tr('Field services') %></option><option value="realty" <%= realty ? 'selected' : '' %>><%= tr('Real estate') %></option></select></label>
+    <label><%= tr('Report month') %> <input type="month" name="month" required min="2000-01" max="<%= (r.today || '').slice(0, 7) %>" value="<%= r.month %>"></label>
+    <button class="btn" type="submit"><%= tr('Review month') %></button>
+  </form>
+  <p><a href="/grow/territories?project=<%= pid %>"><%= tr('Territory board') %></a> · <a href="/grow/campaigns?project=<%= pid %>&amp;vertical=<%= r.vertical %>"><%= tr('Campaigns') %></a></p>
+</div>
+
+<% if (plays.length) { %>
+<div class="panel">
+  <h3><%= tr('Owner decision') %></h3>
+  <p><strong><%= tr(plays[0].task) %></strong></p>
+  <table><tbody><tr>
+    <th><%= tr('Qualified') %></th><td><%= fmt(current?.qualified) %></td>
+    <th><%= tr('Customers') %></th><td><%= fmt(current?.won) %></td>
+    <th><%= tr('Spend') %></th><td><%= dollars(current?.spent) %></td>
+    <th><%= tr('Contribution') %></th><td><%= dollars(current?.contribution) %></td>
+  </tr></tbody></table>
+  <% if (!current) { %><p class="muted"><%= tr('No campaign results were recorded this month. Dashes mean a measure is unavailable.') %></p><% } %>
+</div>
+<% } %>
+
+<% if (market) { const s = market.summary; %>
+<div class="panel">
+  <h3><%= tr('Where the lead changed') %></h3>
+  <p class="muted"><%= tr('Search position') %> · <%= market.locations %> <%= tr('mapped locations') %></p>
+  <% if (!s.matched) { %><p><%= tr('Compare the same search at the same points in two months to measure movement.') %></p>
+  <% } else { %><p><%= tr('Across') %> <%= fmt(s.matched) %> <%= tr('matching search and location pairs, your business took first place') %> <%= s.taken %> <%= tr('times, lost it') %> <%= s.lost %> <%= tr('times and held it') %> <%= s.defended %> <%= tr('times.') %></p><% } %>
+  <table><tbody><tr>
+    <th><%= tr('Net first positions') %></th><td><%= sign(market.net) %></td>
+    <th><%= tr('Second or third') %></th><td><%= fmt(market.close) %></td>
+    <th><%= tr('Locations in reach') %></th><td><%= fmt(market.opportunities) %></td>
+  </tr></tbody></table>
+  <% for (const a of market.areas) { %>
+  <article>
+    <h4><%= tr(a.step) %></h4>
+    <p class="muted"><%= tr('Territory') %> <%= a.id %> · <%= a.points %> <%= tr('points') %></p>
+    <p><%= a.first %> <%= tr('firsts and') %> <%= a.top3 %> <%= tr('top-three placements in') %> <%= a.observations %> <%= tr('measurements.') %></p>
+    <p><%= tr('Change in first-place share') %> <%= sign(a.change) %><%= a.change != null ? ' ' + tr('percentage points') : '' %> · <%= tr('Completed work') %> <%= fmt(a.jobs) %> · <%= a.leads %> <%= tr('services with a measured lead') %></p>
+  </article>
+  <% } %>
+  <% if (market.ranked.length) { %>
+  <h4><%= tr('Leading websites in this sample') %></h4>
+  <table><thead><tr><th><%= tr('Website') %></th><th><%= tr('First') %></th><th><%= tr('Gained') %></th><th><%= tr('Lost') %></th><th><%= tr('Near wins') %></th></tr></thead>
+  <tbody><% for (const c of market.ranked) { %><tr><td><%= c.domain %></td><td><%= c.first %></td><td><%= c.gained %></td><td><%= c.lost %></td><td><%= c.close %></td></tr><% } %></tbody></table>
+  <% } %>
+</div>
+<% if (companies) { %>
+<div class="panel">
+  <h3><%= tr('What changed around you') %></h3>
+  <% if (!companies.rows.length) { %><p class="muted"><%= tr('No dated company measures for this month.') %></p><% } %>
+  <% for (const c of companies.rows) { %>
+  <article>
+    <h4><%= c.domain %></h4>
+    <p><%= c.changed %> <%= tr('measures changed') %> · <%= c.roles %> <%= tr('public roles checked') %></p>
+    <% for (const m of c.metrics) { %><p><strong><%= m.label %> · <%= fmt(m.value) %> <%= m.unit %></strong> — <%= m.channel %> · <%= m.observedOn %> · <%= tr('change') %> <%= sign(m.delta) %></p><% } %>
+    <% for (const p of c.permits) { %><p><%= p.city %> · <%= p.count %> <%= tr('permits') %> <%= p.basis %> · <%= tr('change') %> <%= sign(p.delta) %><%= p.partial ? ' · ' + tr('partial') : '' %></p><% } %>
+  </article>
+  <% } %>
+</div>
+<% } %>
+<% } %>
+
+<% if (licensed?.available) { %>
+<div class="panel">
+  <h3><%= tr('Sales and inventory') %></h3>
+  <p class="muted"><%= tr('Licensed data · Screen only') %> · <%= tr('Current project source through') %> <%= licensed.through %></p>
+  <table><tbody><tr>
+    <th><%= tr('Observed closings') %></th><td><%= licensed.closed %></td>
+    <th><%= tr('Median turnover') %></th><td><%= pct(licensed.median) %></td>
+    <th><%= tr('Areas to review') %></th><td><%= licensed.opportunities %></td>
+  </tr></tbody></table>
+  <% for (const a of licensed.rows) { %>
+  <article><h4><%= a.name %></h4>
+    <p><%= a.closed %> <%= tr('observed closings') %> · <%= tr('change') %> <%= sign(a.delta) %> · <%= a.newListings %> <%= tr('new listings') %></p>
+    <p><%= tr(a.advice) %></p>
+  </article>
+  <% } %>
+</div>
+<% } else if (realty) { %>
+<div class="panel"><h3><%= tr('Sales evidence') %></h3><p><%= licensed?.reason %></p></div>
+<% } %>
+
+<div class="panel">
+  <h3><%= tr('Did the campaign pay for itself?') %></h3>
+  <table>
+    <thead><tr><th><%= tr('Measure') %></th><th><%= r.previousMonth %></th><th><%= r.month %></th><th><%= tr('Change') %></th></tr></thead>
+    <tbody><% for (const [name, key, format] of figures) { const now = current?.[key], before = previous?.[key]; %>
+    <tr><th><%= tr(name) %></th><td><%= format(before) %></td><td><%= format(now) %></td><td><%= format(before == null || now == null ? null : now - before) %></td></tr>
+    <% } %></tbody>
+  </table>
+  <p class="muted"><%= outcomes.constrained %> <%= tr('tests over a cap') %> · <%= outcomes.successful %> <%= tr('hit both goals with positive contribution inside limits') %></p>
+  <% for (const c of outcomes.rows) { %>
+  <article>
+    <h4><%= tr(c.label) %></h4>
+    <p class="muted"><%= tr('Campaign') %> <%= c.id %><%= c.state ? ' · ' + c.state : '' %></p>
+    <p><%= tr('Cash remaining') %> <%= dollars(c.remaining) %> <%= tr('of') %> <%= dollars(c.cap) %> · <%= hours(c.hoursRemaining) %> <%= tr('hours left') %></p>
+    <p><%= tr('Additional qualified inquiries to goal') %> <%= c.qualifiedGap %> · <%= tr('additional customers to goal') %> <%= c.gap %></p>
+    <p><strong><%= tr(c.action) %></strong></p>
+    <p><a href="/grow/campaigns?project=<%= pid %>&amp;vertical=<%= r.vertical %>&amp;id=<%= c.id %>"><%= tr('Review campaign') %></a></p>
+  </article>
+  <% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Who takes the next turn?') %></h3>
+  <% for (const play of plays) { %>
+  <article><h4><%= tr(play.role) %></h4><p><strong><%= tr(play.task) %></strong></p><p class="muted"><%= tr(play.check) %></p></article>
+  <% } %>
+  <p class="muted"><%= tr('Owner planning only. Nothing is launched or shared.') %></p>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,533 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/contacts'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const fmtPhone = (v) => { const d = String(v || '').replace(/\D/g, ''); const n = d.length === 11 && d.startsWith('1') ? d.slice(1) : d; return n.length === 10 ? `(${n.slice(0, 3)}) ${n.slice(3, 6)}-${n.slice(6)}` : (v || ''); };
+   const listUrl = contact => {
+     const params = new URLSearchParams(x.keepQs || { project: pid });
+     if (x.paging?.page > 1) params.set('page', x.paging.page);
+     if (contact) params.set('contact', contact);
+     return base + '?' + params;
+   }; %>
+<% if (vm.flash) { %><p class="flash<%= vm.error ? ' flash-error' : '' %>" role="<%= vm.error ? 'alert' : 'status' %>"><%= vm.flash %></p><% } else if (x.saved) { %><p class="flash" role="status"><%= tr('Saved.') %></p><% } %>
+<link rel="stylesheet" href="<%= asset('/static/crm-contacts.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/crm-w14.css') %>">
+<datalist id="crm-lead-sources"><% (x.leadSources || []).filter(l => !l.archived_at).forEach(l => { %><option value="<%= l.name %>"><% }) %></datalist>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (['restore', 'people', 'calls', 'bulk'].includes(x.tab)) { %><%- include('../partials/kpis.ejs') %><% } %>
+
+<% if (x.tab === 'restore') { %>
+<%- include('../partials/crm-contact-restore.ejs', { x, base, pid, hidden, fmt, tr }) %>
+<% } else if (x.tab === 'people') { %>
+<%- include('../partials/contact-people.ejs', { x, base, pid, hidden }) %>
+<% } else if (x.tab === 'calls') { %>
+<%- include('../partials/crm-call-report.ejs', { base: base, pid: pid, report: x.callReport, dispositions: x.dispositionsAll }) %>
+<% } else if (x.tab === 'imports') { %>
+<% if (x.hubspot && x.hubspot.on) { %><section class="panel"><h3>HubSpot live import</h3>
+  <% if (x.hubspot.connected) { %><p>Connected<%= x.hubspot.portal_label ? ' (' + x.hubspot.portal_label + ')' : '' %>. Status: <%= x.hubspot.status %><%= x.hubspot.last_error ? ' — ' + x.hubspot.last_error : '' %><% if (x.hubspot.last_run) { %> · Last pull <%= x.hubspot.last_run.at %>: <%= x.hubspot.last_run.contacts_pulled %> contacts, <%= x.hubspot.last_run.deals_pulled %> deals.<% } %></p>
+  <form method="post" action="<%= base %>?action=hubspot-pull" style="display:inline"><%- hidden %><button class="btn" type="submit">Pull now</button></form>
+  <form method="post" action="<%= base %>?action=hubspot-disconnect" style="display:inline"><%- hidden %><button class="link" type="submit">Disconnect</button></form>
+  <% } else { %><p class="note">Connect a HubSpot private app (Settings &gt; Integrations &gt; Private apps in HubSpot) to pull contacts and deals straight in, through the same import checks as a file.</p>
+  <form method="post" action="<%= base %>?action=hubspot-connect" class="stack"><%- hidden %>
+    <label>Portal label (optional)<input name="portal_label" maxlength="190"></label>
+    <label>Private-app token<input name="api_token" type="password" required maxlength="300" autocomplete="off"></label>
+    <button class="btn" type="submit">Connect HubSpot</button></form><% } %>
+</section><% } %>
+<section class="panel" data-import-history>
+  <h3>Import history <span class="count mono"><%= (x.imports || []).length %></span></h3>
+  <% if (!(x.imports || []).length) { %><p class="note">No imports yet. Use Import to bring in a CSV.</p>
+  <% } else { %>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>#</th><th>What</th><th>File</th><th>Rows</th><th>Status</th><th>Result</th><th>By</th><th>Started</th><th></th></tr></thead>
+    <tbody><% x.imports.forEach(b => { %><tr><td class="mono"><%= b.id %></td><td><%= b.kind %><%= b.source !== 'csv' ? ' (' + b.source + ')' : '' %></td><td><%= b.filename || '' %></td><td class="num mono"><%= b.rows %></td><td><%= b.status === 'applied' ? 'Applied' : 'Not applied' %></td>
+      <td><%= b.result ? Object.entries(b.result).filter(([, n]) => n).map(([k, n]) => n + ' ' + k.replace(/_/g, ' ')).join(', ') : '' %></td><td><%= b.author %></td><td class="mono"><%= fmt(b.created_at, 'date') %></td>
+      <td><% if (b.errors) { %><a href="/crm/export/import-errors.csv?project=<%= pid %>&batch=<%= b.id %>">Errors (<%= b.errors %>)</a><% } %></td></tr><% }) %></tbody>
+  </table></div>
+  <% } %>
+  <% if ((x.importRuns || []).length) { %>
+  <h4>All import runs <span class="count mono"><%= x.importRuns.length %></span></h4>
+  <p class="note">Every importer that wrote records — CSV, record imports and GoHighLevel — in one list.</p>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>#</th><th>Source</th><th>File / location</th><th>Rows in</th><th>Created</th><th>Updated</th><th>Skipped</th><th>Failed</th><th>When</th></tr></thead>
+    <tbody><% x.importRuns.forEach(r => { %><tr><td class="mono"><%= r.id %></td><td><%= r.source %></td><td><%= r.file_name || '' %></td><td class="num mono"><%= r.rows_in %></td><td class="num mono"><%= r.created_count %></td><td class="num mono"><%= r.updated_count %></td><td class="num mono"><%= r.skipped_count %></td><td class="num mono"><%= r.failed_count %></td><td class="mono"><%= fmt(r.created_at, 'date') %></td></tr><% }) %></tbody>
+  </table></div>
+  <% } %>
+</section>
+<% } else if (x.tab === 'bulk') { %>
+<section class="panel">
+  <h3>Bulk actions</h3>
+  <p class="note">Runs on every contact in a smart list (up to 1,000 at a time) or on the contacts you tick on the Smart Lists tab. Nothing is sent to anyone; message sending is off.</p>
+  <% if (!x.lists.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'No smart lists yet', hint: 'Save a filter on the Smart Lists tab, then run bulk actions on it here.', primary: { label: 'Create a smart list', href: base + '?project=' + pid }, secondary: { label: 'Import contacts', href: base + '?project=' + pid + '&import=1' } } }) %>
+  <% } else { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="bulk">
+    <label>Smart list<select name="list_id" required><% x.lists.filter(l => !l.system).forEach(l => { %><option value="<%= l.id %>"><%= l.name %></option><% }) %></select></label>
+    <label>Action<select name="op"><option value="add-tag">Add tag</option><option value="remove-tag">Remove tag</option><option value="add-task">Add task</option><option value="set-company">Set company</option><option value="archive">Archive</option><option value="restore">Restore</option><option value="add-to-workflow">Add to workflow</option></select></label>
+    <label>Workflow<select name="workflow_id"><option value="">For Add to workflow</option><% (x.workflows || []).forEach(w => { %><option value="<%= w.id %>"><%= w.name %></option><% }) %></select></label>
+    <label>Tag<input name="tag" maxlength="50" placeholder="<%= tr('for tag actions') %>"></label>
+    <label>Task<input name="title" maxlength="160" placeholder="<%= tr('for Add task') %>"></label>
+    <label>Due<input type="date" name="due_date"></label>
+    <label>Company<select name="company_id"><option value="">None</option><% x.companies.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+    <button class="btn" type="submit">Run</button>
+  </form>
+  <% } %>
+</section>
+<section class="panel" id="bulk-history">
+  <h3>Bulk run history</h3>
+  <% if (x.bulkRunLog) { %>
+  <form class="inputs" method="get" action="<%= base %>">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="bulk">
+    <label>Status<select name="run_status"><option value="">Any</option><% ['done', 'partial', 'failed'].forEach(v => { %><option value="<%= v %>" <%= x.runFilter.status === v ? 'selected' : '' %>><%= v %></option><% }) %></select></label>
+    <label>On<select name="run_kind"><option value="">Any</option><% ['contact', 'deal', 'task', 'company', 'record', 'tag', 'pipeline'].forEach(v => { %><option value="<%= v %>" <%= x.runFilter.kind === v ? 'selected' : '' %>><%= v %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit">Filter</button>
+    <a class="btn-ghost" href="/crm/contacts/bulk-error-log.csv?project=<%= pid %>">Download error log (CSV)</a>
+  </form>
+  <% } %>
+  <div class="table-wrap"><table class="data"><thead><tr><th>When</th><th>On</th><th>Action</th><th>Matched</th><th>Changed</th><th>Status</th><th>By</th><th>Note</th></tr></thead><tbody>
+    <% if (!(x.runs || []).length) { %><tr><td colspan="8" class="empty-row">No bulk runs yet.</td></tr><% } %>
+    <% (x.runs || []).forEach(r => { %><tr><td class="mono"><%= fmt(r.created_at, 'datetime') %></td><td><%= r.object_kind %></td><td><%= r.op %></td><td class="mono"><%= r.matched %></td><td class="mono"><%= r.changed %></td><td><span class="chip <%= r.status === 'done' ? 'chip-accent' : r.status === 'partial' ? 'chip-muted' : 'chip-bad' %>"><%= r.status %></span></td><td><%= r.by_name || '' %></td><td><%= r.error || r.detail %><% if (x.bulkRestoreOn && r.object_kind === 'contact' && r.op === 'delete' && r.changed > 0) { %> <a href="<%= base %>?project=<%= pid %>&amp;tab=restore&amp;bulk_run=<%= r.id %>">Review deleted contacts</a><% } %></td></tr><% }) %>
+  </tbody></table></div>
+</section>
+<% if (x.canManage) { %>
+<section class="panel" id="bulk-deleted">
+  <h3>Deleted companies and records</h3>
+  <ul class="inline-list"><% (x.deletedItems || []).forEach(d => { %><li><%= d.kind %>: <%= d.label %> <span class="note"><%= fmt(d.deleted_at, 'datetime') %></span>
+    <form method="post" action="<%= base %>?tab=bulk" style="display:inline"><%- hidden %><input type="hidden" name="action" value="restore-deleted"><input type="hidden" name="trash_id" value="<%= d.id %>"><button class="btn-ghost" type="submit">Restore</button></form></li><% }) %>
+  <% if (!(x.deletedItems || []).length) { %><li class="note">Nothing deleted.</li><% } %></ul>
+</section>
+<% } %>
+<%- include('../partials/contact-duplicates.ejs', { x, base, pid, hidden }) %>
+<% } else { %>
+
+<nav class="list-chips" aria-label="<%= tr('Smart lists') %>">
+  <a class="<%= x.activeList ? '' : 'active' %>" href="<%= base %>?project=<%= pid %>"<%- x.activeList ? '' : ' aria-current="page"' %>>All contacts</a>
+  <% x.lists.forEach(l => { const active = x.activeList?.id === l.id; %><a class="<%= active ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&list=<%= l.id %>"<%- active ? ' aria-current="page"' : '' %>><%= l.name %><% if (l.system) { %> <span class="count mono"><%= l.count %></span><% } %></a><% }) %>
+</nav>
+
+<% if (x.neverContacted && x.neverContacted.active) { const w = x.contacts[0]; %>
+<section class="panel" data-worklist>
+  <h3>Work the list <span class="count mono"><%= x.total %></span></h3>
+  <p class="note">Oldest first. Each action is recorded on the contact and takes them off this list. A text is saved as a draft — nothing is sent from here.</p>
+  <% if (w) { %>
+  <p><strong><%= w.display_name || w.name %></strong> · added <%= fmt(w.created_at, 'date') %><% if (w.phone || w.phone_mobile) { %> · <%= fmtPhone(w.phone || w.phone_mobile) %><% } %><% if (w.email) { %> · <%= w.email %><% } %> · <a href="<%= listUrl(w.id) %>">open the record</a></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="contact_id" value="<%= w.id %>">
+    <label>Text draft (saved on the contact, never sent)<input name="body" maxlength="1000" value="Hi <%= String(w.name || '').trim().split(/\s+/)[0] %>, just reaching out to introduce ourselves and see if we can help with anything."></label>
+    <label>Follow-up in days (with Mark contacted)<input name="follow_up_days" type="number" min="1" max="365"></label>
+    <button class="btn" type="submit" name="action" value="worklist-call">Log a call</button>
+    <button class="btn-ghost" type="submit" name="action" value="worklist-text">Save text draft</button>
+    <button class="btn-ghost" type="submit" name="action" value="worklist-contacted">Mark contacted</button>
+    <button class="link" type="submit" name="action" value="worklist-skip">Skip</button>
+  </form>
+  <% } else { %><p class="note">Nobody is waiting on this list.</p><% } %>
+</section>
+<% } %>
+
+<% if (x.filterError) { %><p class="flash" role="alert"><%= x.filterError %></p><% } %>
+<div class="list-toolbar">
+  <details class="pill-menu">
+    <summary class="pill-btn">Filters<% const nf = Object.keys(x.filters.applied).filter(k => k !== 'search' && k !== 'field').length; if (nf) { %> <span class="count-pill"><%= nf %></span><% } %></summary>
+    <div class="pill-pop">
+  <form class="inputs" method="get" action="<%= base %>">
+    <%- hidden %><% if (x.activeList) { %><input type="hidden" name="list" value="<%= x.activeList.id %>"><% } %>
+    <% if (x.sort) { %><input type="hidden" name="sort" value="<%= x.sort.key %>:<%= x.sort.dir %>"><% } %><input type="hidden" name="size" value="<%= x.paging.size %>">
+    <input type="hidden" name="search" value="<%= x.filters.search %>"><% if (x.filters.applied.regex) { %><input type="hidden" name="regex" value="1"><% } %>
+    <label>Tag<input type="text" name="tag" value="<%= x.filters.tag %>" placeholder="<%= tr('customer') %>" list="crm-tags"></label>
+    <datalist id="crm-tags"><% x.tagsAll.forEach(t => { %><option value="<%= t.tag %>"><% }) %></datalist>
+    <label>Company<select name="company_id"><option value="">Any</option><% x.companies.forEach(c => { %><option value="<%= c.id %>" <%= x.filters.applied.company_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+    <label>Contact type<select name="contact_type"><option value="">Any</option><% x.contactTypes.system.concat(x.contactTypes.custom).forEach(t => { %><option value="<%= t %>" <%= x.filters.applied.contact_type === t ? 'selected' : '' %>><%= t %></option><% }) %></select></label>
+    <label>Owner<select name="owner"><option value="">Anyone</option><option value="none" <%= x.filters.applied.owner === 'none' ? 'selected' : '' %>>Nobody</option><% x.owners.forEach(u => { %><option value="<%= u.id %>" <%= String(x.filters.applied.owner) === String(u.id) ? 'selected' : '' %>><%= u.name || u.email %></option><% }) %></select></label>
+    <label>Opportunity<select name="deal"><option value="">Any</option><option value="open" <%= x.filters.applied.deal === 'open' ? 'selected' : '' %>>Has an open one</option><option value="none" <%= x.filters.applied.deal === 'none' ? 'selected' : '' %>>None</option></select></label>
+    <label>Added from<input type="date" name="created_from" value="<%= x.filters.applied.created_from || '' %>"></label>
+    <label>Show<select name="archived"><option value="">Active</option><option value="true" <%= x.filters.archived ? 'selected' : '' %>>Archived</option></select></label>
+    <label>Health<select name="health"><option value="">Any</option><option value="high" <%= x.filters.applied.health === 'high' ? 'selected' : '' %>>High (80 and up)</option><option value="mid" <%= x.filters.applied.health === 'mid' ? 'selected' : '' %>>Mid (50 to 79)</option><option value="low" <%= x.filters.applied.health === 'low' ? 'selected' : '' %>>Low (under 50)</option><option value="unscored" <%= x.filters.applied.health === 'unscored' ? 'selected' : '' %>>Not scored yet</option></select></label>
+    <details <%= x.advGroups.length ? 'open' : '' %>><summary>Advanced filters (dates, birthday and age, do not disturb, numbers, linked records)</summary>
+      <%- include('../partials/contact-adv-filters.ejs', { x }) %>
+    </details>
+    <button class="btn-ghost" type="submit">Apply filters</button>
+  </form>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="save-list">
+    <% Object.entries(x.filters.applied).forEach(([k, v]) => { if (k === 'field' || k === 'adv') return; const name = k === 'tags_all' ? 'tag' : k; [].concat(v).forEach(one => { %><input type="hidden" name="<%= name %>" value="<%= one === true ? '1' : one %>"><% }) }) %>
+    <% if (x.advGroups.length) { %><input type="hidden" name="adv" value="<%= JSON.stringify(x.advGroups) %>"><% } %>
+    <% if (x.activeList && !x.activeList.system) { %><input type="hidden" name="list_id" value="<%= x.activeList.id %>"><% } %>
+    <label><%= x.activeList && !x.activeList.system ? 'Update smart list' : 'Save these filters as a smart list' %><input name="name" required maxlength="80" value="<%= x.activeList && !x.activeList.system ? x.activeList.name : '' %>"></label>
+    <button class="btn-ghost" type="submit">Save list</button>
+  </form>
+  <% if (x.activeList && !x.activeList.system) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="delete-list"><input type="hidden" name="list_id" value="<%= x.activeList.id %>"><button class="link" type="submit">Delete this smart list</button></form><% } %>
+    </div>
+  </details>
+  <details class="pill-menu">
+    <summary class="pill-btn">Columns</summary>
+    <div class="pill-pop pill-pop-cols">
+      <form method="post" action="<%= base %>" class="inputs" data-columns-form><%- hidden %><input type="hidden" name="action" value="save-list-prefs"><input type="hidden" name="list_columns" value="">
+        <div class="col-picker"><% x.allColumns.filter(c => !c.locked).concat(x.objectColumns).forEach(c => { %><label><input type="checkbox" name="list_columns" value="<%= c.key %>" <%= x.userPrefs.list_columns.includes(c.key) ? 'checked' : '' %>> <%= c.label %></label><% }) %></div>
+        <label>Rows per page<select name="page_size"><% x.paging.sizes.forEach(n => { %><option value="<%= n %>" <%= x.userPrefs.page_size === n ? 'selected' : '' %>><%= n %></option><% }) %></select></label>
+        <button class="btn-ghost" type="submit">Save my columns</button>
+      </form>
+    </div>
+  </details>
+  <span class="count-pill"><%= x.total %> Contact<%= x.total === 1 ? '' : 's' %></span>
+  <form class="list-search contact-list-search" method="get" action="<%= base %>" role="search" aria-label="<%= tr('Contacts') %>">
+    <% for (const [name, value] of new URLSearchParams(x.keepQs)) { if (!['search', 'regex'].includes(name)) { %><input type="hidden" name="<%= name %>" value="<%= value %>"><% } } %>
+    <label class="filter-text"><%- icon('search', 14) %><input type="search" name="search" value="<%= x.filters.search %>" placeholder="<%= tr('Search contacts') %>" aria-label="<%= tr('Search contacts') %>" data-search-focus></label>
+    <% if (x.regexAllowed) { %><label class="check"><input type="checkbox" name="regex" value="1" <%= x.regexOn ? 'checked' : '' %>> Regex</label><% } %>
+    <button class="btn-ghost" type="submit">Search</button>
+  </form>
+  <details class="pill-menu pill-right"><summary class="pill-btn">More</summary><div class="pill-pop pill-pop-menu">
+    <a class="btn-ghost" href="/crm/export/contacts.csv?project=<%= pid %><%= x.filters.archived ? '&status=archived' : '' %>" title="Every <%= x.filters.archived ? 'archived' : 'active' %> contact, with a status column">Export</a>
+    <a class="btn-ghost" href="/crm/export/contacts.csv?project=<%= pid %>&status=all" title="<%= tr('Active, archived and merged contacts, with a status column') %>">Export all</a>
+    <a class="btn-ghost" href="/crm/export/contacts.csv?project=<%= pid %>&extra=1" title="<%= tr('Adds birthday and every other email and phone, the columns the import reads') %>">Export with other emails and phones</a>
+  </div></details>
+</div>
+
+
+<details class="drawer" <%= x.adding ? 'open' : '' %>>
+  <summary><%= tr('Add a contact') %></summary>
+  <a class="drawer-scrim" href="<%= base %>?project=<%= pid %>" aria-label="<%= tr('Close') %>"></a><div class="drawer-body"><a class="drawer-x" href="<%= base %>?project=<%= pid %>" aria-label="<%= tr('Close') %>">&times;</a><h3>Add a contact</h3>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="create">
+    <% x.addFields.forEach(key => { %><%- include('../partials/contact-field.ejs', { key, x, value: '' }) %><% }) %>
+    <label>Picture<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-photo-file="#add-photo-data"><input type="hidden" name="photo_data" id="add-photo-data"></label>
+    <%- include('../partials/contact-extras-inputs.ejs', { emails: [], phones: [], makeMain: false }) %>
+    <button class="btn" type="submit">Save contact</button>
+  </form>
+</div>
+</details>
+
+
+<details class="drawer" <%= x.importPreview || x.importing ? 'open' : '' %>>
+  <summary>Import (CSV)</summary>
+  <a class="drawer-scrim" href="<%= base %>?project=<%= pid %>" aria-label="<%= tr('Close') %>"></a><div class="drawer-body"><a class="drawer-x" href="<%= base %>?project=<%= pid %>" aria-label="<%= tr('Close') %>">&times;</a><h3><%= tr('Import contacts or deals (CSV)') %></h3>
+  <%- include('../partials/import-w14.ejs', { x, base, pid, hidden }) %>
+  <p><a href="<%= base %>?project=<%= pid %>&tab=imports">Import history</a></p>
+</div>
+</details>
+
+<% if (x.total === 0 && !Object.keys(x.filters.applied).length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: tr('No contacts yet'), hint: 'Add a contact, import a CSV, or share a form and leads will land here.', primary: { label: '+ Add contact', href: base + '?project=' + pid + '&add=1' }, secondary: { label: 'Import', href: base + '?project=' + pid + '&import=1' } } }) %>
+<% } else if (x.total === 0) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No contacts match these filters', hint: 'Change or clear the filters to see more contacts.', primary: { label: 'Clear filters', href: base + '?project=' + pid }, secondary: x.activeList ? { label: 'Open the list without extra filters', href: base + '?project=' + pid + '&list=' + x.activeList.id } : null } }) %>
+<% } else { %>
+<section class="table-block">
+  <form method="post" action="<%= base %>">
+  <%- hidden %><input type="hidden" name="action" value="bulk">
+  <div class="table-head"><h3><%= x.activeList ? x.activeList.name : (x.labels ? x.labels.contacts.plural : 'Contacts') %> <span class="count mono"><%= x.total %></span></h3>
+    <div class="bulk-bar">
+      <select name="op" aria-label="<%= tr('Bulk action') %>"><option value="add-tag">Add tag</option><option value="remove-tag">Remove tag</option><option value="add-task">Add task</option><option value="archive">Archive</option><option value="restore">Restore</option><option value="add-to-workflow">Add to workflow</option><option value="email">Email (draft)</option><% if (x.canManage) { %><option value="delete">Delete</option><% } %></select>
+      <input name="subject" maxlength="200" placeholder="<%= tr('email subject') %>" aria-label="<%= tr('Email subject') %>">
+      <input name="body" maxlength="10000" placeholder="<%= tr('email message') %>" aria-label="<%= tr('Email message') %>">
+      <input type="hidden" name="confirm" value="">
+      <select name="workflow_id" aria-label="<%= tr('Workflow') %>"><option value="">Workflow</option><% (x.workflows || []).forEach(w => { %><option value="<%= w.id %>"><%= w.name %></option><% }) %></select>
+      <input name="tag" maxlength="50" placeholder="<%= tr('tag') %>" aria-label="<%= tr('Tag') %>">
+      <input name="title" maxlength="160" placeholder="<%= tr('task') %>" aria-label="<%= tr('Task') %>">
+      <button class="btn-ghost" type="submit" onclick="var f=this.form,o=f.elements.op.value;if(o==='delete'){if(!window.confirm('Delete the ticked contacts? You can review and restore deleted contacts in the Restore tab.'))return false;f.elements.confirm.value='1';}else{f.elements.confirm.value='';}">Apply to selected</button>
+    </div>
+  </div>
+  <% const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+     const sortHead = (key, rawLabel) => { const label = esc(rawLabel); const col = x.allColumns.find(c => c.key === key); const cur = x.sort && x.sort.key === key ? x.sort.dir : null;
+       if (!col || !col.sort) return '<th>' + label + '</th>';
+       const p = new URLSearchParams(x.keepQs); p.delete('sort'); p.delete('page'); p.set('sort', key + ':' + (cur === 'asc' ? 'desc' : 'asc'));
+       return '<th' + (cur ? ' aria-sort="' + (cur === 'asc' ? 'ascending' : 'descending') + '"' : '') + '><a class="sort-link" href="' + base + '?' + p.toString().replace(/&/g, '&amp;') + '" title="Sort by ' + label.toLowerCase() + '">' + label + (cur ? (cur === 'asc' ? ' &#9650;' : ' &#9660;') : '') + '</a></th>'; }; %>
+  <div class="table-wrap"><table class="data crm-contacts-table">
+    <thead><tr><th scope="col">Select</th><%- sortHead('name', 'Name') %><% x.showCols.forEach(col => { %><%- sortHead(col.key, col.label) %><% }) %></tr></thead>
+    <tbody>
+      <% x.contacts.forEach(c => { %><tr>
+        <td><input type="checkbox" name="ids" value="<%= c.id %>" aria-label="Select <%= c.name %>"></td>
+        <td class="col-name"><a href="<%= listUrl(c.id) %>"><% if (Number(c.has_photo)) { %><img class="avatar-img" src="/crm/contact-photo/<%= c.id %>?project=<%= pid %>" alt="" loading="lazy"><% } else { %><span class="avatar" aria-hidden="true"><%= String(c.display_name || c.name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() %></span><% } %><%= c.display_name || c.name %></a></td>
+        <% x.showCols.forEach(col => { %><td<%- col.key === 'added' ? ' class="mono"' : col.key === 'phone' ? ' class="col-phone"' : '' %>><%
+          if (col.key === 'status') { const stl = (x.statuses.find(st => st.status_key === c.status_key) || {}).label || c.status_key; %><span class="chip chip-muted"><%= stl %></span><%
+          } else if (col.key === 'email') { %><%= c.email || '' %><%
+          } else if (col.key === 'phone') { %><%= fmtPhone(c.phone || c.phone_mobile) %><%
+          } else if (col.key === 'city') { %><%= [c.city, c.state].filter(Boolean).join(', ') %><%
+          } else if (col.key === 'company') { %><%= c.company_name || c.company %><%
+          } else if (col.key === 'tags') { %><%- include('../partials/tag-chips.ejs', { tags: c.tags, colors: x.tagColors, href: base + '?project=' + pid + '&tag=' }) %><%
+          } else if (col.key === 'source') { if (c.source === 'Google LSA') { %><a class="chip chip-muted" href="<%= base %>?project=<%= pid %>&tag=lsa" title="<%= tr('From Google Local Services Ads') %>">LSA</a><% } else { %><%= c.source %><% }
+          } else if (col.key === 'owner') { %><%= c.owner_name || '' %><%
+          } else if (col.key === 'type') { %><%= c.contact_type %><%
+          } else if (col.key === 'birthday') { %><%= c.birthday_str || '' %><%
+          } else if (col.key === 'age') { %><%= c.age == null ? '' : c.age %><%
+          } else if (col.key === 'deals') { %><%= c.open_deals %><%
+          } else if (col.key === 'health') { %><%= c.health_score == null ? '—' : c.health_score + '%' %><%
+          } else if (col.key === 'added') { %><%= fmt(c.created_at, 'date') %><%
+          } else if (/^object:/.test(col.key)) { %><%= ((c.assoc || {})[col.key] || []).join(', ') %><% } %></td><% }) %></tr><% }) %>
+    </tbody>
+  </table></div>
+  </form>
+  <% const pg = x.paging; const pageHref = (n) => { const p = new URLSearchParams(x.keepQs); p.delete('size'); p.set('size', String(pg.size)); p.set('page', String(n)); return base + '?' + p.toString().replace(/&/g, '&amp;'); };
+     const shown = []; for (let n = 1; n <= pg.pages; n++) if (n === 1 || n === pg.pages || Math.abs(n - pg.page) <= 2) shown.push(n); %>
+  <nav class="paging" aria-label="<%= tr('Pages') %>">
+    <span class="note">Showing <%= x.offset + 1 %>-<%= Math.min(x.total, x.offset + x.contacts.length) %> of <%= x.total %></span>
+    <% if (pg.page > 1) { %><a href="<%- pageHref(pg.page - 1) %>" rel="prev">Previous</a><% } %>
+    <% let prevN = 0; shown.forEach(n => { if (n - prevN > 1) { %><span aria-hidden="true">&hellip;</span><% } prevN = n; %><% if (n === pg.page) { %><span class="page-now" aria-current="page"><%= n %></span><% } else { %><a href="<%- pageHref(n) %>"><%= n %></a><% } }) %>
+    <% if (pg.page < pg.pages) { %><a href="<%- pageHref(pg.page + 1) %>" rel="next">Next</a><% } %>
+    <form class="size-form" method="get" action="<%= base %>"><%- hidden %>
+      <% for (const [k, v] of new URLSearchParams(x.keepQs)) { if (k === 'project' || k === 'size') continue; %><input type="hidden" name="<%= k %>" value="<%= v %>"><% } %>
+      <label>Rows per page <select name="size" onchange="this.form.submit()"><% pg.sizes.forEach(n => { %><option value="<%= n %>" <%= n === pg.size ? 'selected' : '' %>><%= n %></option><% }) %></select></label><noscript><button class="btn-ghost" type="submit">Go</button></noscript>
+    </form>
+  </nav>
+</section>
+<% } %>
+
+
+<%# 105: contact workflow, lead sources and display-name format (owner / admin) %>
+<details class="panel" <%= x.saved === 'create-status' || x.saved === 'create-source' || x.saved === 'seed-sources' || x.saved === 'save-settings' || x.openSources ? 'open' : '' %> id="lead-sources"><summary>Contact workflow, lead sources and display name</summary>
+  <p class="note">Statuses run Lead → Contacted → Appointment Set → Estimate Sent → Customer, with Lost and Inactive at the end. Rename, reorder or hide them here; new contacts start as Lead.</p>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Status</th><th>Key</th><th>Kind</th><th>Order</th><th>Shown</th><% if (x.canManage) { %><th></th><% } %></tr></thead><tbody>
+    <% x.statuses.forEach(st => { %><tr><td><%= st.label %></td><td class="mono"><%= st.status_key %></td><td><%= st.kind %></td><td class="mono"><%= st.position %></td><td><%= st.archived_at ? 'Hidden' : 'Yes' %></td>
+      <% if (x.canManage) { %><td><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="update-status"><input type="hidden" name="status_id" value="<%= st.id %>"><input name="label" value="<%= st.label %>" maxlength="60" aria-label="<%= tr('Label') %>"><select name="kind" aria-label="<%= tr('Kind') %>"><% ['open','won','lost'].forEach(k => { %><option value="<%= k %>" <%= k === st.kind ? 'selected' : '' %>><%= k %></option><% }) %></select><input type="number" name="position" value="<%= st.position %>" min="0" max="999" aria-label="<%= tr('Order') %>" style="width:4.5em"><input type="hidden" name="archived" value="0"><label><input type="checkbox" name="archived" value="1" <%= st.archived_at ? 'checked' : '' %>> Hidden</label><button class="btn-ghost" type="submit">Save</button></form></td><% } %>
+    </tr><% }) %>
+  </tbody></table></div>
+  <% if (x.canManage) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="create-status"><label>New status<input name="label" required maxlength="60" placeholder="<%= tr('Needs inspection') %>"></label><label>Kind<select name="kind"><option value="open">open</option><option value="won">won</option><option value="lost">lost</option></select></label><button class="btn-ghost" type="submit">Add status</button></form>
+  <h4>Lead sources</h4>
+  <ul class="inline-list"><% x.leadSources.forEach(l => { %><li><%= l.name %><%= l.archived_at ? ' (hidden)' : '' %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="archive-source"><input type="hidden" name="source_id" value="<%= l.id %>"><input type="hidden" name="archived" value="<%= l.archived_at ? '0' : '1' %>"><button class="link" type="submit"><%= l.archived_at ? 'show' : 'hide' %></button></form></li><% }) %></ul>
+  <% if (x.leadSources.length === 0) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="seed-sources"><p class="note">No lead sources yet.</p><button class="btn-ghost" type="submit" data-seed-lead-sources>Add standard sources</button> <small class="muted">Referral, Website, Google, Facebook, Door knocking, Yard sign, Repeat customer, Insurance, Home show, Angi, Nextdoor, Yelp, Other, Unknown. Added only when you click.</small></form><% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="create-source"><label>New lead source<input name="name" required maxlength="60" placeholder="<%= tr('Yard sign') %>"></label><button class="btn-ghost" type="submit">Add source</button></form>
+  <h4>Display name</h4>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-settings">
+    <label>Format<select name="display_name_format"><% x.nameFormats.forEach(f => { %><option value="<%= f %>" <%= f === x.settings.display_name_format ? 'selected' : '' %>><%= { first_last: 'First Last', last_first: 'Last, First', company_first: 'Company – Name' }[f] %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit">Save</button>
+  </form>
+  <% } else { %><p class="note">Lead sources: <%= x.leadSources.filter(l => !l.archived_at).map(l => l.name).join(', ') || 'none yet' %>. Only an owner or admin can change these lists.</p><% } %>
+</details>
+<%- include('../partials/contact-settings.ejs', { x, base, pid, hidden }) %>
+
+<% if (x.selected) { const c = x.selected; const idx = x.contacts.findIndex(k => Number(k.id) === Number(c.id)); const prevC = idx > 0 ? x.contacts[idx - 1] : null; const nextC = idx >= 0 && idx < x.contacts.length - 1 ? x.contacts[idx + 1] : null; %>
+<nav class="record-nav" aria-label="<%= tr('Contact records') %>"><a class="record-back" href="<%= listUrl() %>">&lsaquo; Back to contacts</a>
+  <% if (prevC) { %><a href="<%= listUrl(prevC.id) %>" data-contact-prev title="<%= tr('Previous contact (left arrow)') %>">&larr; <%= prevC.display_name || prevC.name %></a><% } %>
+  <% if (nextC) { %><a href="<%= listUrl(nextC.id) %>" data-contact-next title="<%= tr('Next contact (right arrow)') %>"><%= nextC.display_name || nextC.name %> &rarr;</a><% } %></nav>
+<section class="panel contact-record">
+  <h3><% if (c.has_photo) { %><img class="contact-photo" src="/crm/contact-photo/<%= c.id %>?project=<%= pid %>" alt=""> <% } %><%= c.name %><% if (c.source === 'Google LSA' || (c.tags || []).includes('lsa')) { %> <a class="chip chip-muted" href="<%= base %>?project=<%= pid %>&tag=lsa" title="<%= tr('From Google Local Services Ads') %>">LSA</a><% } %></h3>
+  <% if (c.external_lead_source || c.external_source === 'ghl') { %><p class="note"><% if (c.external_source === 'ghl') { %><span class="chip chip-muted">GHL</span> <% } %><% if (c.external_lead_source) { %>GoHighLevel lead source: <%= c.external_lead_source %>.<% } %></p><% } %>
+  <div class="contact-sections">
+  <% x.sections.forEach(sec => { %>
+  <% if (sec === 'details') { %>
+  <section data-section="details">
+    <% (x.intakeAttribution || []).forEach(fields => { %><%- include('../partials/intake-attribution.ejs', { fields }) %><% }) %>
+  <%# 105: status strip + "New job from this contact" %>
+  <div class="row">
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="set-status"><input type="hidden" name="contact_id" value="<%= c.id %>">
+      <label>Status <select name="status_key"><% x.statuses.filter(st => !st.archived_at || st.status_key === c.status_key).forEach(st => { %><option value="<%= st.status_key %>" <%= st.status_key === c.status_key ? 'selected' : '' %>><%= st.label %></option><% }) %></select></label>
+      <button class="btn-ghost" type="submit">Set status</button>
+    </form>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="new-job"><input type="hidden" name="contact_id" value="<%= c.id %>"><button class="btn" type="submit">+ New job from this contact</button></form>
+    <% if (typeof apps !== 'undefined' && apps && apps.has && apps.has('concierge')) { %><a class="btn-ghost" href="/concierge/refer?project=<%= pid %>&contact_id=<%= c.id %>">Refer this move</a><% } %>
+  </div>
+  <% if (x.contactBooking) { %>
+  <details><summary>Schedule an appointment</summary>
+    <% if (x.contactBooking.calendars.length) { %>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %>
+      <input type="hidden" name="action" value="book-contact"><input type="hidden" name="contact_id" value="<%= c.id %>"><input type="hidden" name="request_key" value="<%= x.contactBooking.key %>">
+      <label>Calendar<select name="calendar_id" required><% x.contactBooking.calendars.forEach(k => { %><option value="<%= k.id %>"><%= k.name %> (<%= k.timezone %>)</option><% }) %></select></label>
+      <label>Date<input type="date" name="date" required></label>
+      <label>Start time<input type="time" name="start_time" step="300" required></label>
+      <label>End time<input type="time" name="end_time" step="300" required></label>
+      <label>Title<input name="title" maxlength="160"></label><button class="btn" type="submit">Book appointment</button>
+    </form>
+    <% } else { %><p>No active appointment calendars are available. <a href="/crm/calendars?project=<%= pid %>">Open calendars</a></p><% } %>
+  </details><% } %>
+  <%- include('../partials/followers.ejs', { followers: x.selectedFollowers, members: x.owners, idName: 'contact_id', idValue: c.id, base, hidden, max: x.followerMax }) %>
+  <% if (x.enrollmentsOn) { %><p class="note">Workflow enrollments: <strong><%= x.enrollments || 0 %></strong><% if (x.enrollments) { %> · <a href="/crm/workflows?project=<%= pid %>&tab=contact&contact_id=<%= c.id %>">See every workflow this contact entered</a><% } %></p><% } %>
+  <% if ((x.aiActions || []).length) { %>
+  <div class="panel" data-contact-ai><h4>AI help for this contact</h4>
+    <p class="note">Works from this contact's record only. Drafts are saved to the conversation — nothing is sent.</p>
+    <div class="row">
+      <% x.aiActions.forEach(a => { %><form method="post" action="<%= base %>" class="inline"><%- hidden %><input type="hidden" name="action" value="contact-ai"><input type="hidden" name="contact_id" value="<%= c.id %>"><input type="hidden" name="ai_action" value="<%= a.key %>"><button class="btn-ghost" type="submit" title="<%= a.blurb %>"><%= a.label %></button></form><% }) %>
+    </div>
+    <% if (x.aiResult) { const r = x.aiResult; %>
+      <% if (r.status === 'drafted') { %><p class="note">Draft saved to this contact's email conversation. <a href="/crm/conversations?project=<%= pid %>">Open conversations</a> to review and send.</p><pre class="ai-text"><%= r.text %></pre>
+      <% } else if (r.status === 'ok') { %><pre class="ai-text"><%= r.text %></pre>
+      <% } else if (r.status === 'held') { %><p class="note"><%= r.reason %></p><% } %>
+    <% } %>
+  </div>
+  <% } %>
+  <form method="post" action="<%= base %>" class="inputs" data-contact-form <%- x.config.autosave ? 'data-autosave' : '' %>>
+    <%- hidden %><input type="hidden" name="action" value="update"><input type="hidden" name="contact_id" value="<%= c.id %>"><input type="hidden" name="revision" value="<%= c.revision %>">
+    <% x.detailFields.forEach(key => { const v = key === 'birthday' ? c.birthday_str : c[key]; %><%- include('../partials/contact-field.ejs', { key, x, value: v }) %><% }) %>
+    <button class="btn" type="submit">Save</button> <span class="autosave-status" data-autosave-status role="status"><%= x.config.autosave ? 'Changes save automatically.' : '' %></span>
+  </form>
+  <% if (c.address_line) { %><p class="note">Address: <%= c.address_line %></p><% } %>
+  <form method="post" action="<%= base %>">
+    <%- hidden %><input type="hidden" name="action" value="archive"><input type="hidden" name="contact_id" value="<%= c.id %>"><input type="hidden" name="archived" value="<%= c.archived_at ? '0' : '1' %>">
+    <button class="btn-ghost" type="submit"><%= c.archived_at ? 'Restore contact' : 'Archive contact' %></button>
+  </form>
+  <%# Move to project (2026-11-25): owner/admin only; the server checks again. Preview first, then confirm. %>
+  <% if (x.canManage && x.moveTargets && x.moveTargets.length) { %><details data-move-project<%= x.movePlan ? ' open' : '' %>><summary class="link">Move to project</summary>
+    <p class="note">Moves this contact with its opportunities, jobs, Instant Estimator submissions, tasks, Job Log and notes to another project of this workspace. Nothing is merged, deleted or sent.</p>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="move-project-preview"><input type="hidden" name="contact" value="<%= c.id %>"><input type="hidden" name="contact_id" value="<%= c.id %>">
+      <label>Project<select name="target_project_id" required><% x.moveTargets.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label>
+      <label>Stage for its opportunities<select name="stage_id"><option value="">(pick one)</option><% x.moveTargets.forEach(t => { %><optgroup label="<%= t.name %>"><% t.stages.forEach(st => { %><option value="<%= st.id %>"><%= st.label %></option><% }) %></optgroup><% }) %></select></label>
+      <button class="btn-ghost" type="submit">Preview the move</button></form>
+    <% if (x.movePlan) { const mp = x.movePlan; %><div data-move-plan>
+      <p><strong>Preview:</strong> <%= mp.source_project.name %> &rarr; <%= mp.target_project.name %><% if (mp.stage) { %>, stage <%= mp.stage.pipeline %> / <%= mp.stage.name %><% } %>. <%= mp.noop ? 'Already moved: nothing to do.' : '' %></p>
+      <ul class="inline-list"><% Object.entries(mp.counts).forEach(([k, v]) => { %><li><%= k.replace('_', ' ') %>: <%= v %></li><% }) %></ul>
+      <% if (mp.blockers.length) { %><p class="note">Nothing can move until these are settled:</p><ul><% mp.blockers.forEach(b => { %><li class="danger"><%= b.message %></li><% }) %></ul><% } %>
+      <% if (mp.warnings.length) { %><ul><% mp.warnings.forEach(w => { %><li class="note"><%= w.message %></li><% }) %></ul><% } %>
+      <% if (!mp.blockers.length && !mp.noop) { %><form method="post" action="<%= base %>" data-confirm="Move these records to <%= mp.target_project.name %>?" onsubmit="return window.confirm(this.dataset.confirm)"><%- hidden %><input type="hidden" name="action" value="move-project"><input type="hidden" name="contact_id" value="<%= c.id %>"><input type="hidden" name="target_project_id" value="<%= mp.target_project.id %>"><input type="hidden" name="stage_id" value="<%= mp.stage ? mp.stage.id : '' %>"><button class="btn" type="submit">Move to <%= mp.target_project.name %></button></form><% } %>
+    </div><% } %>
+  </details><% } %>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>" onsubmit="return window.confirm('Delete this contact? Its tasks and unsigned estimates go, its deals are archived and its history stays in the activity log. A contact with a job, invoice, payment or signed estimate stays: archive it instead.')"><%- hidden %><input type="hidden" name="action" value="delete-contact"><input type="hidden" name="contact_id" value="<%= c.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit">Delete contact</button></form><% } %><%# r12-crm BUG-057 %>
+  </section>
+  <% } else if (sec === 'extras') { const xe = x.readExtraList(c.extra_emails).map(e => e.value), xp = x.readExtraList(c.extra_phones); %>
+  <section data-section="extras">
+    <h4>Picture, other emails and phone numbers</h4>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-extras"><input type="hidden" name="contact_id" value="<%= c.id %>">
+      <label>Picture<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-photo-file="#photo-data-<%= c.id %>"><input type="hidden" name="photo_data" id="photo-data-<%= c.id %>"></label>
+      <% if (c.has_photo) { %><label class="check"><input type="checkbox" name="remove_photo" value="1"> Remove the picture</label><% } %>
+      <%- include('../partials/contact-extras-inputs.ejs', { emails: xe, phones: xp, makeMain: true }) %>
+      <button class="btn-ghost" type="submit">Save</button>
+    </form>
+  </section>
+  <% } else if (sec === 'profile') { %>
+  <section data-section="profile">
+  <%- include('../partials/contact-profile.ejs', { x, base, pid, hidden, c }) %>
+  </section>
+  <% } else if (sec === 'portal') { %>
+  <% if (x.memberPortal) { const mp = x.memberPortal; %>
+  <section data-section="portal">
+    <h4>Member portal access</h4>
+    <p class="note"><%= mp.member ? (mp.member.status === 'active' ? 'This contact is a portal member. Sign-in links are made on Memberships, Members.' : 'This portal member is blocked.') : 'Not a portal member yet. Granting an offer or adding a community makes them one. Nothing is emailed.' %></p>
+    <% if (mp.offers.length) { %>
+    <form method="post" action="/crm/memberships" class="inputs"><%- hidden %><input type="hidden" name="action" value="contact-grant-offer"><input type="hidden" name="contact_id" value="<%= c.id %>">
+      <label>Offer<select name="offer_id"><% mp.offers.forEach(o => { %><option value="<%= o.id %>"><%= o.title %></option><% }) %></select></label>
+      <button class="btn-ghost" type="submit">Grant offer</button>
+    </form>
+    <% } else { %><p class="note">No active offers yet. Make one on Memberships, Offers.</p><% } %>
+    <% if (mp.groups.length) { %>
+    <form method="post" action="/crm/memberships" class="inputs"><%- hidden %><input type="hidden" name="action" value="contact-add-group"><input type="hidden" name="contact_id" value="<%= c.id %>">
+      <label>Community<select name="group_id"><% mp.groups.forEach(g => { %><option value="<%= g.id %>"><%= g.title %></option><% }) %></select></label>
+      <button class="btn-ghost" type="submit">Add to community</button>
+    </form>
+    <% } %>
+  </section>
+  <% } %>
+  <% } else if (sec === 'journey') { %>
+  <%- include('../partials/journey-stepper.ejs', { stepper: x.journey || null }) %>
+  <% } else if (sec === 'jobs') { %>
+  <section data-section="jobs">
+  <h4>Jobs</h4>
+  <% if (!x.jobs.length) { %><p class="note">No jobs yet for this contact.</p><% } else { %>
+  <ul class="inline-list"><% x.jobs.forEach(j => { %><li><a class="mono" href="/field/job?project=<%= pid %>&job=<%= j.id %>"><%= j.job_code %></a> <%= j.status %><%= j.type ? ' · ' + j.type : '' %><%= j.address ? ' · ' + j.address : '' %></li><% }) %></ul>
+  <% } %>
+  </section>
+  <% } else if (sec === 'tasks') { %>
+  <section data-section="tasks">
+  <h4>Tasks <span class="count mono"><%= (x.selectedTasks || []).length %></span></h4>
+  <% if (!(x.selectedTasks || []).length) { %><p class="note">No tasks yet for this contact.</p><% } else { %>
+  <ul class="inline-list"><% (x.selectedTasks || []).forEach(t => { %><li><a href="/crm/tasks?project=<%= pid %>&task=<%= t.id %>"><%= t.title %></a> <span class="chip chip-muted"><%= t.priority %></span> <%= t.completed_at ? 'Done' : 'Open' %><% if (t.due_at) { %> · due <%= fmt(t.due_at, 'date') %><% } %><% if (t.assignee_names || t.assignee_name) { %> · <%= t.assignee_names || t.assignee_name %><% } %></li><% }) %></ul>
+  <% } %>
+  <p><a class="btn-ghost" href="/crm/tasks?project=<%= pid %>&add=1">+ Add task</a></p>
+  </section>
+  <% } else if (sec === 'related') { %>
+  <section data-section="related">
+  <h4>Related contacts</h4>
+  <ul class="inline-list"><% x.relations.forEach(rl => { %><li><a href="<%= base %>?project=<%= pid %>&contact=<%= rl.related_contact_id %>"><%= rl.related_name %></a><%= rl.relation ? ' (' + rl.relation + ')' : '' %> <span class="mono"><%= rl.related_phone || rl.related_email || '' %></span> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="remove-relation"><input type="hidden" name="relation_id" value="<%= rl.id %>"><input type="hidden" name="contact_id" value="<%= c.id %>"><button class="link" type="submit">remove</button></form></li><% }) %></ul>
+  <% if (x.pickable.length) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="add-relation"><input type="hidden" name="contact_id" value="<%= c.id %>">
+    <label>Contact<select name="related_contact_id"><% x.pickable.forEach(p => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %></select></label>
+    <label>Relation<input name="relation" maxlength="60" placeholder="<%= tr('spouse, tenant, adjuster, referred by') %>"></label>
+    <button class="btn-ghost" type="submit">Link contact</button>
+  </form>
+  <% } %>
+  </section>
+  <% } else if (sec === 'company') { %>
+  <section data-section="company">
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="set-company"><input type="hidden" name="contact_id" value="<%= c.id %>">
+    <label>Company record<select name="company_id"><option value="">None</option><% x.companies.forEach(co => { %><option value="<%= co.id %>" <%= c.company_id === co.id ? 'selected' : '' %>><%= co.name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit">Link company</button>
+  </form>
+  </section>
+  <% } else if (sec === 'fields') { %>
+  <section data-section="fields">
+  <% if (x.fields.length) { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="save-fields"><input type="hidden" name="contact_id" value="<%= c.id %>">
+    <%- include('../partials/crm-field-inputs.ejs', { fields: x.fields, values: x.selectedFields, recordId: c.id }) %>
+    <button class="btn-ghost" type="submit">Save fields</button>
+  </form>
+  <% } %>
+  </section>
+  <% } else if (sec === 'tags') { %>
+  <section data-section="tags">
+  <h4>Tags</h4>
+  <form method="post" action="<%= base %>" class="tag-editor" data-tag-editor>
+    <%- hidden %><input type="hidden" name="action" value="save-tags"><input type="hidden" name="contact_id" value="<%= c.id %>">
+    <p class="card-tags"><%- include('../partials/tag-chips.ejs', { tags: c.tags, colors: x.tagColors }) %></p>
+    <div class="tag-pick"><% const have = new Set(c.tags); x.tagsAll.forEach(t => { %><label><input type="checkbox" name="tags" value="<%= t.tag %>" <%= have.has(t.tag) ? 'checked' : '' %>> <%= t.tag %></label><% }) %></div>
+    <label>Add tags (comma separated)<input name="tags" value="" maxlength="400" placeholder="<%= tr('new tag, another') %>"></label>
+    <div data-tag-bar><button class="btn" type="submit">Apply</button> <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&contact=<%= c.id %>" data-tag-cancel>Cancel</a></div>
+  </form>
+  </section>
+  <% } else if (sec === 'invoices') { %>
+  <section data-section="invoices">
+    <h4>Invoices and subscriptions</h4>
+    <% if (x.canMoney) { %><p class="row"><a class="btn-ghost" href="/crm/payments?project=<%= pid %>&tab=invoices&add=1&contact_id=<%= c.id %>">+ New invoice</a> <a class="btn-ghost" href="/crm/payments?project=<%= pid %>&tab=estimates&add=1&contact_id=<%= c.id %>">+ New estimate</a> <a class="btn-ghost" href="/crm/payments?project=<%= pid %>&tab=subscriptions&contact_id=<%= c.id %>">+ New subscription</a></p>
+    <% } else { %><p class="note">Your role cannot see money, so invoices and subscriptions are hidden.</p><% } %>
+    <% if (x.canMoney) { %><%- include('../partials/pay-panel-w61.ejs', { pay: x.contactPayments, pid, contactId: c.id }) %><% } %><%# W6.1 D-A6-021 %>
+  </section>
+  <% } else if (sec === 'calls') { %>
+  <section data-section="calls">
+  <h4>Calls</h4>
+  <%- include('../partials/crm-call-form.ejs', { base: base, hidden: hidden, contactId: c.id, dispositions: x.dispositions, callJobs: (x.jobs || []).filter(jb => Number(jb.contact_id) === Number(c.id)) }) %>
+  <% if ((x.selectedCalls || []).length) { %><ul class="inline-list"><% x.selectedCalls.forEach(k => { %><li><span class="mono"><%= fmt(k.called_at, 'datetime') %></span> · <%= k.direction === 'inbound' ? 'Incoming' : 'Outgoing' %> · <%= k.disposition || 'No outcome' %><%= Number(k.duration_sec) ? ' · ' + (Number(k.duration_sec) / 60).toFixed(1) + ' min' : '' %><%= k.note ? ' · ' + k.note : '' %><%= k.job_code ? ' · ' + k.job_code : '' %></li><% }) %></ul><% } %>
+  </section>
+  <% } else if (sec === 'notes') { %>
+  <section data-section="notes">
+  <% const noteTypeLabels = x.noteTypeLabels || { general: 'General' }; %>
+  <h4>Notes</h4>
+  <form method="post" action="<%= base %>">
+    <%- hidden %><input type="hidden" name="action" value="add-note"><input type="hidden" name="contact_id" value="<%= c.id %>">
+    <div class="row"><button type="button" class="btn-ghost" data-note-tool="b" aria-label="<%= tr('Bold') %>"><b>B</b></button><button type="button" class="btn-ghost" data-note-tool="i" aria-label="<%= tr('Italic') %>"><i>I</i></button><button type="button" class="btn-ghost" data-note-tool="u" aria-label="<%= tr('Underline') %>"><u>U</u></button></div>
+    <textarea name="body" rows="3" maxlength="<%= x.noteMax %>" required placeholder="Type @Name to notify a teammate."></textarea>
+    <div class="row jn107-note-opts"><label>Type<select name="note_type"><% Object.entries(noteTypeLabels).forEach(([key, label]) => { %><option value="<%= key %>"><%= label %></option><% }) %></select></label>
+    <label><input type="checkbox" name="is_private" value="1"> Private (only you and owners/admins)</label></div>
+    <button class="btn" type="submit">Add note</button>
+  </form>
+  <ul class="inline-list"><% x.notes.forEach(n => { %><li><span class="mono"><%= fmtLocal(n.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></span> <%= n.author || '' %><% if (n.note_type && n.note_type !== 'general') { %> <span class="chip chip-muted"><%= Object.hasOwn(noteTypeLabels, n.note_type) ? noteTypeLabels[n.note_type] : String(n.note_type).replaceAll('_', ' ') %></span><% } %><% if (n.is_private) { %> <span class="chip chip-warn">private</span><% } %><% if (x.noteColors && n.label_color) { %> <span class="chip" style="border-left:6px solid <%= ({red:'#c0392b',orange:'#d9822b',yellow:'#c9a400',green:'#2e8b57',blue:'#2f6fb5',purple:'#7b4fa3',gray:'#777'})[n.label_color] || '#777' %>"><%= n.label_color %></span><% } %>: <%- x.noteHtml(n.body).html || "" %><% if (x.canManage || n.actor_id === (typeof auth !== 'undefined' && auth && auth.user ? auth.user.id : -1)) { %> <details style="display:inline"><summary class="link">edit</summary><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="update-note"><input type="hidden" name="contact_id" value="<%= c.id %>"><input type="hidden" name="note_id" value="<%= n.id %>"><label>Note<textarea name="body" rows="2" maxlength="<%= x.noteMax %>" required><%= n.body %></textarea></label><button class="btn-ghost" type="submit">Save note</button></form></details><% } %><% if (x.noteColors && (x.canManage || n.actor_id === (typeof auth !== 'undefined' && auth && auth.user ? auth.user.id : -1))) { %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="set-note-label"><input type="hidden" name="contact_id" value="<%= c.id %>"><input type="hidden" name="note_id" value="<%= n.id %>"><select name="color" aria-label="<%= tr('Label colour') %>" onchange="this.form.submit()"><option value="">no label</option><% x.noteColors.forEach(col => { %><option value="<%= col %>"<%= n.label_color === col ? ' selected' : '' %>><%= col %></option><% }) %></select></form><% } %><% if (x.canManage) { %> <form method="post" action="<%= base %>" style="display:inline" onsubmit="return window.confirm('Delete this note? This cannot be undone.')"><%- hidden %><input type="hidden" name="action" value="delete-note"><input type="hidden" name="contact_id" value="<%= c.id %>"><input type="hidden" name="note_id" value="<%= n.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit">delete</button></form><% } %></li><% }) %></ul>
+  </section>
+  <% } else if (sec === 'feed') { %>
+  <section data-section="feed">
+  <%# 105: one timeline for the contact: record changes, notes, tasks, appointments and the Job Log of their jobs %>
+  <h4>Timeline <span class="count mono"><%= x.feed.length %></span></h4>
+  <form class="inputs" method="get" action="<%= base %>"><%- hidden %><input type="hidden" name="contact" value="<%= c.id %>">
+    <% if (x.relations.length) { %><label>Activity for<select name="feed_contact">
+      <option value="<%= c.id %>"><%= c.name || c.email %></option>
+      <% x.relations.forEach(rl => { %><option value="<%= rl.related_contact_id %>" <%= Number(rl.related_contact_id) === x.feedContactId ? 'selected' : '' %>><%= rl.related_name || rl.related_email %><%= rl.relation ? ' (' + rl.relation + ')' : '' %></option><% }) %>
+    </select></label><% } %>
+    <label>Show<select name="feed"><option value="">Everything</option><% x.feedKinds.forEach(k => { %><option value="<%= k %>" <%= x.feedKind === k ? 'selected' : '' %>><%= { activity: 'Record changes', note: 'Notes', task: 'Tasks', appointment: 'Appointments', job: 'Job Log', deal: 'Opportunities', proposal: 'Proposals', invoice: 'Invoices and payments', message: 'Messages', form: 'Form submissions', contract: 'Contracts', manual: 'Manual actions' }[k] || k %></option><% }) %></select></label>
+    <label>Search<input type="search" name="feed_q" value="<%= x.feedSearch %>"></label>
+    <button class="btn-ghost" type="submit">Filter</button>
+  </form>
+  <% if (!x.feed.length) { %><p class="note">Nothing in the feed yet.</p><% } else { %>
+  <div class="table-wrap" data-timeline><table class="data"><thead><tr><th>When (ET)</th><th>What</th><th>Detail</th><th>Who</th></tr></thead><tbody>
+    <% x.feed.forEach(f => { %><tr><td class="mono"><%= f.when_et %></td><td><span class="chip chip-muted"><%= f.kind %></span> <%= f.title %></td><td><%= f.text %><% if (f.job_id) { %> <a href="/field/job?project=<%= pid %>&job=<%= f.job_id %>">open job</a><% } %></td><td><%= f.who %></td></tr><% }) %>
+  </tbody></table></div>
+  <% } %>
+  </section>
+  <% } else if (sec === 'summary') { %>
+  <section data-section="summary">
+  <h4>Summary</h4>
+  <% const sm = x.contactSummary; const sc = sm ? (typeof sm.source_counts === 'string' ? JSON.parse(sm.source_counts || '{}') : (sm.source_counts || {})) : null; %>
+  <% if (sm) { %>
+  <p><%= sm.body %></p>
+  <p class="note">Written <%= fmt(sm.created_at, 'datetime') %><% if (sm.model) { %> · <%= sm.model %><% } %> · built from <%= sc.notes || 0 %> notes, <%= sc.messages || 0 %> messages, <%= sc.activities || 0 %> record changes, <%= sc.tasks || 0 %> tasks and <%= sc.opportunities || 0 %> opportunities on this contact.</p>
+  <% } else { %><p class="note">No summary yet. Generate one and it is written from this contact's own notes, messages, activity, tasks and opportunities — nothing from anywhere else.</p><% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="summarize"><input type="hidden" name="contact_id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= sm ? 'Regenerate summary' : 'Generate summary' %></button></form>
+  <% if (x.contactHealth) { %><p class="note">Record health: <strong><%= x.contactHealth.score %>%</strong><% if (x.contactHealth.missing && x.contactHealth.missing.length) { %> — missing <%= x.contactHealth.missing.map(m => m.label.toLowerCase()).join(', ') %>.<% } %></p><% } %>
+  </section>
+  <% } %>
+  <% }) %>
+  </div>
+</section>
+<% } %>
+
+
+<details class="panel"><summary>Recent CRM activity</summary>
+  <ul class="inline-list"><% x.activity.forEach(a => { %><li><span class="mono"><%= fmtLocal(a.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></span> <%= a.action %>: <%= a.detail %></li><% }) %></ul>
+</details>
+<% } %>
+<% } %>
+<script src="<%= asset('/static/crm-contacts.js') %>" defer></script>
+<script type="module" src="<%= asset('/static/address-autocomplete.js') %>"></script>
+<%- include('../partials/tool-foot.ejs') %>

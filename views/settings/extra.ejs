@@ -1,0 +1,135 @@
+<%# Lane 15 (304, 307): Domains, Lead scoring, Tracking script, Labs, WhatsApp. Logic: src/routes/settings-extra.js. Every value is escaped. %>
+<div class="page-head"><div><p class="crumbs"><%= tr('Settings') %></p><h1><%= title %></h1></div></div>
+<% if (message) { %><p class="flash"><%= message %></p><% } %>
+<% if (error) { %><p class="error"><%= error %></p><% } %>
+<% if (['scoring','tracking','whatsapp'].includes(slug)) { %>
+  <% if (!current) { %><section class="panel"><p><%= tr('Create a project first.') %></p></section><% } else { %>
+  <form method="get" class="row"><label><%= tr('Business') %><select name="project" onchange="this.form.submit()"><% choices.forEach(function (p) { %><option value="<%= p.id %>" <%= p.id === current.id ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label></form>
+  <% } %>
+<% } %>
+
+<% if (slug === 'domains') { %>
+<section class="panel">
+  <p class="muted"><%= tr('Connect an address you own. A TXT record proves it. Pointing the address at RankHub (a CNAME and a certificate) is done where the address is hosted and by the platform operator; verifying here does not change your DNS.') %></p>
+  <form method="post" action="/settings/domains" class="stack"><label><%= tr('Address') %><input name="domain" placeholder="www.example.com" required></label>
+    <label><%= tr('Used for') %><select name="purpose"><option value="site">Website</option><option value="email">Email sending</option><% if (isAgency) { %><option value="app">App and sign-in page</option><% } %></select></label>
+    <button class="btn" type="submit"><%= tr('Add address') %></button></form>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Address') %></th><th><%= tr('Use') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+  <% domains.forEach(function (d) { %><tr><td class="mono"><%= d.domain %></td><td><%= d.purpose %></td><td><%= d.verified_at ? 'Verified' : (d.last_check_note || 'Not checked yet') %></td><td>
+    <form method="post" action="/settings/domains/<%= d.id %>/verify" style="display:inline"><button class="btn-ghost" type="submit"><%= tr('Check') %></button></form>
+    <form method="post" action="/settings/domains/<%= d.id %>/delete" style="display:inline"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form>
+    <% if (!d.verified_at) { %><br><small class="mono"><%= tr('TXT _rankhub-verify.') %><%= d.domain %> = <%= d.verify_token %></small><% } %></td></tr><% }) %>
+  <% if (!domains.length) { %><tr><td colspan="4" class="empty-row"><%= tr('No addresses yet.') %></td></tr><% } %>
+</tbody></table></div></section>
+<% } %>
+
+<% if (slug === 'scoring' && current) { %>
+<section class="panel">
+  <p class="muted"><%= tr('Each rule adds or removes points. A contact has the total of the rules it matches. Scores change only when you press Recalculate; nothing is sent to anyone.') %></p>
+  <form method="post" action="/settings/scoring" class="stack"><input type="hidden" name="project" value="<%= current.id %>">
+    <label><%= tr('Name') %><input name="name" maxlength="80" required></label>
+    <label><%= tr('When the contact') %><select name="kind"><% Object.keys(KINDS).forEach(function (k) { %><option value="<%= k %>"><%= KINDS[k].label %></option><% }) %></select></label>
+    <label><%= tr('Field key (only for "Custom field equals")') %><input name="match_key" maxlength="40"></label>
+    <label><%= tr('Value (tag, source, stage name or field value)') %><input name="match_value" maxlength="120"></label>
+    <label><%= tr('Points (negative lowers the score)') %><input name="points" type="number" min="-100" max="100" required></label>
+    <button class="btn" type="submit"><%= tr('Add rule') %></button></form>
+  <form method="post" action="/settings/scoring/recalculate"><input type="hidden" name="project" value="<%= current.id %>"><button class="btn" type="submit"><%= tr('Recalculate all scores') %></button></form>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Rule') %></th><th><%= tr('When') %></th><th class="num"><%= tr('Points') %></th><th></th></tr></thead><tbody>
+  <% rules.forEach(function (r) { %><tr><td><%= r.name %></td><td><%= KINDS[r.kind] ? KINDS[r.kind].label : r.kind %> <%= r.match_key ? r.match_key + ' = ' : '' %><%= r.match_value %></td><td class="num"><%= r.points %></td>
+    <td><form method="post" action="/settings/scoring/<%= r.id %>/delete"><input type="hidden" name="project" value="<%= current.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form></td></tr><% }) %>
+  <% if (!rules.length) { %><tr><td colspan="4" class="empty-row"><%= tr('No rules yet.') %></td></tr><% } %>
+</tbody></table></div></section>
+<% if (top.length) { %><section class="panel"><h3><%= tr('Highest scores') %></h3><ol><% top.forEach(function (c) { %><li><%= c.name %> <%= c.company ? '(' + c.company + ')' : '' %>: <%= c.lead_score %></li><% }) %></ol></section><% } %>
+<% } %>
+
+<% if (slug === 'tracking' && current) { %>
+<% if (!tracking) { %>
+<section class="panel"><p><%= tr('Put one line of code on your own website to see page views and to catch the forms people fill in there.') %></p>
+  <form method="post" action="/settings/tracking/on"><input type="hidden" name="project" value="<%= current.id %>"><button class="btn" type="submit"><%= tr('Turn on tracking') %></button></form></section>
+<% } else { %>
+<section class="panel">
+  <p><%= tr('Paste this just before the closing') %> &lt;<%= tr('/head') %>&gt; <%= tr('tag of your website:') %></p>
+  <code class="block mono"><%= tag %></code>
+  <p class="muted"><%= tr('Last 30 days:') %> <%= counts.pageview || 0 %> <%= tr('page views,') %> <%= counts.form || 0 %> <%= tr('form submissions. Passwords, card numbers and ID numbers are never stored. A form with an email or phone creates a contact (source external_form).') %></p>
+  <form method="post" action="/settings/tracking" class="stack"><input type="hidden" name="project" value="<%= current.id %>">
+    <label><input type="radio" name="enabled" value="1" <%= Number(tracking.enabled) ? 'checked' : '' %>> <%= tr('On') %></label>
+    <label><input type="radio" name="enabled" value="0" <%= Number(tracking.enabled) ? '' : 'checked' %>> <%= tr('Off') %></label>
+    <label><input type="radio" name="create_contacts" value="1" <%= Number(tracking.create_contacts) ? 'checked' : '' %>> <%= tr('Make contacts from forms') %></label>
+    <label><input type="radio" name="create_contacts" value="0" <%= Number(tracking.create_contacts) ? '' : 'checked' %>> <%= tr('Only record them') %></label>
+    <label><%= tr('Only these sites may report (comma list, empty = any site)') %><input name="allowed_origins" value="<%= tracking.allowed_origins %>"></label>
+    <button class="btn" type="submit"><%= tr('Save') %></button></form>
+  <form method="post" action="/settings/tracking/token" onsubmit="return window.confirm('Make a new script address? The old tag stops working.')"><input type="hidden" name="project" value="<%= current.id %>"><button class="btn-ghost" type="submit"><%= tr('New script address') %></button></form>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When') %></th><th><%= tr('What') %></th><th><%= tr('Page') %></th><th><%= tr('Result') %></th></tr></thead><tbody>
+  <% events.forEach(function (e) { %><tr><td><%= fmt(e.created_at, 'date') %></td><td><%= e.kind %></td><td><%= e.page_url %></td><td><%= e.contact_name ? 'Contact: ' + e.contact_name : '' %> <%= e.note %></td></tr><% }) %>
+  <% if (!events.length) { %><tr><td colspan="4" class="empty-row"><%= tr('Nothing received yet.') %></td></tr><% } %>
+</tbody></table></div></section>
+<% } %>
+<% } %>
+
+<% if (slug === 'labs') { %>
+<section class="panel"><p class="muted"><%= tr('Switches for things that are still being tried or that not everyone wants.') %></p>
+  <% labs.forEach(function (l) { %><form method="post" action="/settings/labs" class="row"><input type="hidden" name="key" value="<%= l.key %>"><strong><%= l.title %></strong> <span class="muted"><%= l.body %></span>
+    <input type="hidden" name="on" value="<%= l.on ? 0 : 1 %>"><button class="btn-ghost" type="submit"><%= l.on ? 'Turn off' : 'Turn on' %></button></form><% }) %></section>
+<% } %>
+
+<% if (slug === 'whatsapp' && current) { %>
+<%# 2026-10-31 (GHL parity S-399 WhatsApp quick start, GHL-030/031): connect a Meta WhatsApp Business number, paste the webhook into Meta, sync templates, switch on. Logic: src/crm/whatsapp.js. %>
+<section class="panel wa-status">
+  <p><span class="pill <%= st.connected ? 'ok' : '' %>"><%= st.connected ? 'Connected' : 'Not connected' %></span>
+    <% if (st.connected) { %><strong><%= st.verified_name || st.business_name %></strong> <span class="mono"><%= st.display_number %></span> <span class="muted"><%= tr('(number ID') %> <%= st.phone_number_id %><%= tr(', account') %> <%= st.waba_id %>)</span><% } else { %><span class="muted"><%= tr('WhatsApp messages stay drafts until a WhatsApp Business number is connected.') %></span><% } %></p>
+  <p class="muted"><%= tr('Sending:') %> <strong><%= st.gate.on ? 'on' : 'off' %></strong><% if (!st.gate.on) { %> (<%= st.gate.reason %>)<% } %><%= tr('. A free-form message goes within 24 hours of the contact\'s last WhatsApp message; after that, pick an approved template in the inbox.') %></p>
+</section>
+
+<section class="panel"><h3><%= tr('1. Connect your WhatsApp Business number') %></h3>
+  <p class="muted"><%= tr('In Meta for Developers open your app, add the WhatsApp product, and under') %> <strong><%= tr('WhatsApp') %> &gt; <%= tr('API setup') %></strong> <%= tr('copy the phone number ID and the WhatsApp Business account ID. The access token is a system user token with') %> <code><%= tr('whatsapp_business_messaging') %></code> <%= tr('and') %> <code><%= tr('whatsapp_business_management') %></code><%= tr('. The app secret (App settings') %> &gt; <%= tr('Basic) lets RankHub check that each webhook really came from Meta.') %></p>
+  <form method="post" action="/settings/whatsapp/connect" class="stack" autocomplete="off"><input type="hidden" name="project" value="<%= current.id %>">
+    <label><%= tr('Phone number ID') %><input name="phone_number_id" inputmode="numeric" maxlength="40" autocomplete="off" required></label>
+    <label><%= tr('WhatsApp Business account ID') %><input name="waba_id" inputmode="numeric" maxlength="40" autocomplete="off" required></label>
+    <label><%= tr('Access token') %><input name="access_token" type="password" maxlength="1024" autocomplete="new-password" required></label>
+    <label><%= tr('App secret (optional, needed for the webhook)') %><input name="app_secret" type="password" maxlength="64" autocomplete="new-password"></label>
+    <div class="row"><button class="btn" type="submit"><%= st.connected ? 'Replace the connection' : 'Connect' %></button>
+    <% if (st.connected) { %><button class="btn-ghost" type="submit" formaction="/settings/whatsapp/disconnect" formnovalidate onclick="return window.confirm('Disconnect WhatsApp? Drafts are kept; nothing more is sent.')"><%= tr('Disconnect') %></button><% } %></div>
+  </form>
+</section>
+
+<section class="panel"><h3><%= tr('2. Tell Meta where to send messages') %></h3>
+  <p class="muted"><%= tr('In the app\'s') %> <strong><%= tr('WhatsApp') %> &gt; <%= tr('Configuration') %></strong> <%= tr('page set the webhook and subscribe to the') %> <code><%= tr('messages') %></code> <%= tr('field.') %> <%= st.has_app_secret ? '' : 'Save the app secret above first; without it RankHub refuses every webhook post.' %></p>
+  <p><%= tr('Callback URL') %> <code class="block mono"><%= st.hook_url %></code></p>
+  <p><%= tr('Verify token') %> <code class="block mono"><%= st.hook_token %></code></p>
+</section>
+
+<section class="panel"><h3><%= tr('3. Message templates') %></h3>
+  <p class="muted"><%= tr('Templates are written and approved in Meta\'s WhatsApp Manager. Sync pulls them here with their status; only approved ones can be sent.') %><%= st.last_sync_at ? ' Last sync: ' + fmt(st.last_sync_at, 'date') + '.' : '' %></p>
+  <form method="post" action="/settings/whatsapp/sync-templates"><input type="hidden" name="project" value="<%= current.id %>"><button class="btn" type="submit" <%= st.connected ? '' : 'disabled' %>><%= tr('Sync templates from Meta') %></button></form>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Template') %></th><th><%= tr('Language') %></th><th><%= tr('Type') %></th><th><%= tr('Status') %></th><th><%= tr('Text') %></th><th></th></tr></thead><tbody>
+  <% templates.forEach(function (t) { %><tr><td class="mono"><%= t.name %></td><td><%= t.language %></td><td><%= t.category %></td><td><%= t.status %></td><td><%= t.body %></td>
+    <td><form method="post" action="/settings/whatsapp/templates/<%= t.id %>/delete" style="display:inline"><input type="hidden" name="project" value="<%= current.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td></tr><% }) %>
+  <% if (!templates.length) { %><tr><td colspan="6" class="empty-row"><%= tr('No templates yet. Sync from Meta, or record one below.') %></td></tr><% } %>
+</tbody></table></div></section>
+<section class="panel"><details><summary><%= tr('Record a template by hand') %></summary>
+  <form method="post" action="/settings/whatsapp/templates" class="stack"><input type="hidden" name="project" value="<%= current.id %>">
+    <label><%= tr('Name (lowercase, underscores)') %><input name="name" maxlength="80" required></label>
+    <label><%= tr('Language') %><input name="language" value="en_US" maxlength="10"></label>
+    <label><%= tr('Type') %><select name="category"><option>utility</option><option>marketing</option><option>auth</option></select></label>
+    <label><%= tr('Status at WhatsApp') %><select name="status"><% WA_STATUSES.forEach(function (s) { %><option><%= s %></option><% }) %></select></label>
+    <label><%= tr('Text') %><textarea name="body" maxlength="1024" rows="3" required></textarea></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save template') %></button></form></details>
+</section>
+
+<section class="panel"><h3><%= tr('4. Switch it on') %></h3>
+  <ul class="muted">
+    <li><%= tr('Operator:') %> <%= st.operator_enabled ? 'WhatsApp is enabled on this server.' : 'CRM_WHATSAPP_ENABLED is not set on this server; drafts are kept.' %></li>
+    <li><%= tr('Workspace:') %> <%= st.live ? 'WhatsApp is live.' : 'WhatsApp is not live yet.' %> <a href="/crm/phone?project=<%= current.id %>&tab=switches"><%= tr('Phone') %> &gt; <%= tr('Switches') %></a></li>
+    <li><%= tr('Consent: a contact needs recorded WhatsApp consent, or must have messaged you first (a reply inside 24 hours).') %></li>
+  </ul>
+  <form method="post" action="/settings/whatsapp" class="stack"><input type="hidden" name="project" value="<%= current.id %>">
+    <label><input type="checkbox" name="enabled" value="1" <%= Number(wa.enabled) ? 'checked' : '' %>> <%= tr('Use WhatsApp for this business') %></label>
+    <label><%= tr('Number shown to customers') %><input name="display_number" maxlength="40" value="<%= wa.display_number %>"></label>
+    <label><%= tr('Business name shown') %><input name="business_name" maxlength="120" value="<%= wa.business_name %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save') %></button></form>
+</section>
+<% } %>

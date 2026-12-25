@@ -1,0 +1,27 @@
+<%- include('_style') %>
+<% const pid = project.id; const money = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }); const when = (ms, tz) => { const o = { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }; try { return new Date(ms).toLocaleString('en-US', { ...o, timeZone: tz || 'America/New_York' }); } catch (e) { return new Date(ms).toLocaleString('en-US', { ...o, timeZone: 'America/New_York' }); } }; %>
+<div class="mk">
+  <h1><%= project.name %></h1>
+  <% if (vm.money_view) { %>
+  <div class="kpis">
+    <div class="card kpi"><span><%= tr('Open pipeline') %></span><b><%= money(vm.pipeline.value_cents) %></b><small><%= vm.pipeline.open_deals %> <%= tr('open deal') %><%= vm.pipeline.open_deals === 1 ? '' : 's' %></small></div>
+    <div class="card kpi"><span><%= tr('Unpaid invoices') %></span><b><%= money(vm.unpaid.balance_cents) %></b><small><%= vm.unpaid.invoices %> <%= tr('invoice') %><%= vm.unpaid.invoices === 1 ? '' : 's' %></small></div>
+  </div>
+  <% } %>
+  <div class="tiles" aria-label="<%= tr('Quick actions') %>">
+    <% vm.tiles.forEach(t => { %><a class="tile" href="<%= t.path %>?project=<%= pid %>"><strong><%= t.label %></strong><small><%= t.hint %></small></a><% }) %>
+  </div>
+  <section class="card" aria-label="<%= tr('Next 24 hours') %>">
+    <h2><%= tr('Next 24 hours') %></h2>
+    <% if (!vm.appointments.length) { %><p><%= tr('No appointments in the next 24 hours.') %></p><% } %>
+    <% vm.appointments.forEach(a => { %><div class="row"><a href="/crm/mobile/appointments/<%= a.id %>?project=<%= pid %>"><%= a.title %> <%= tr('with') %> <%= a.contact_name %></a><span><%= when(a.start_ms, a.timezone) %></span></div><% }) %>
+    <p><%= vm.tasks_due %> <%= tr('task') %><%= vm.tasks_due === 1 ? '' : 's' %> <%= tr('due today or earlier.') %></p>
+  </section>
+  <details class="card"><summary><%= tr('Choose your tiles') %></summary>
+    <form method="post" action="/crm/mobile/pins">
+      <input type="hidden" name="project" value="<%= pid %>">
+      <% vm.all_tiles.forEach(t => { %><label class="row"><span><%= t.label %></span><input type="checkbox" name="tiles" value="<%= t.key %>" <%= vm.tiles.some(x => x.key === t.key) ? 'checked' : '' %>></label><% }) %>
+      <button class="btn" type="submit"><%= tr('Save tiles') %></button>
+    </form>
+  </details>
+</div>

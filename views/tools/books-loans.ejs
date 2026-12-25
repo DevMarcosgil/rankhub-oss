@@ -1,0 +1,62 @@
+<%- include('../partials/page-head.ejs') %>
+<%
+  const x = vm.extra || {};
+  const loan = x.selected;
+  const here = `/books/loans?project=${x.pid}`;
+  const formUrl = loan ? `${here}&loan_id=${loan.id}` : here;
+  const isPrint = typeof printMode !== 'undefined' && printMode;
+  const action = loan ? 'edit-loan' : 'add-loan';
+  const retry = vm.statusCode && query.action === action;
+  const field = (name, fallback) => retry && query[name] != null ? query[name] : fallback;
+  const dollars = (cents) => cents == null ? '' : (cents / 100).toFixed(2);
+  const frequencies = { weekly: 'Weekly', biweekly: 'Every two weeks', monthly: 'Monthly' };
+  const saved = new Map([['add-loan', 'Loan recorded.'], ['edit-loan', 'Loan saved.'], ['archive-loan', 'Loan archived.']]).get(query.saved);
+%>
+<% if (vm.flash) { %>
+  <p class="flash<%= vm.statusCode ? ' error' : '' %>" role="<%= vm.statusCode ? 'alert' : 'status' %>"><%= vm.flash %></p>
+<% } else if (saved) { %>
+  <p class="flash" role="status"><%= saved %></p>
+<% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+  <%- include('../partials/kpis.ejs') %>
+  <%- include('../partials/tables.ejs') %>
+  <% if (x.perms?.books_edit && !isPrint) { %>
+    <section class="panel" id="loan-editor" aria-labelledby="loan-editor-title">
+      <h2 id="loan-editor-title"><%= loan ? 'Edit loan' : 'Record a loan' %></h2>
+      <p class="small muted"><%= tr('Update payments made to recalculate the remaining balance.') %></p>
+      <form method="post" action="<%= formUrl %>#loan-editor" class="inputs">
+        <input type="hidden" name="action" value="<%= action %>">
+        <% if (loan) { %><input type="hidden" name="loan_id" value="<%= loan.id %>"><% } %>
+        <label><%= tr('Loan name') %><input name="name" value="<%= field('name', loan?.name) %>" maxlength="120" required></label>
+        <label><%= tr('Lender') %><input name="lender" value="<%= field('lender', loan?.lender) %>" maxlength="120"></label>
+        <label><%= tr('Principal ($)') %><input name="principal" inputmode="decimal" value="<%= field('principal', dollars(loan?.principal_cents)) %>" required></label>
+        <label><%= tr('Annual interest rate (%)') %><input type="number" name="rate_percent" min="0" max="100" step="0.01" value="<%= field('rate_percent', loan?.rate_percent) %>" required></label>
+        <label><%= tr('Payment ($)') %><input name="payment" inputmode="decimal" value="<%= field('payment', dollars(loan?.payment_cents)) %>" required></label>
+        <label><%= tr('Payment frequency') %>
+          <select name="frequency">
+            <% x.frequencies.forEach(frequency => { %>
+              <option value="<%= frequency %>" <%= field('frequency', loan?.frequency || 'monthly') === frequency ? 'selected' : '' %>><%= frequencies[frequency] %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label><%= tr('First payment date') %><input type="date" name="start_date" value="<%= field('start_date', loan?.start_date) %>" required></label>
+        <label><%= tr('Payments made') %><input type="number" name="payments_made" min="0" max="1200" step="1" value="<%= field('payments_made', loan?.payments_made ?? 0) %>" required></label>
+        <button class="btn" type="submit"><%= loan ? 'Save changes' : 'Record loan' %></button>
+        <% if (loan) { %><a class="btn-ghost" href="<%= here %>"><%= tr('Cancel') %></a><% } %>
+      </form>
+      <% if (loan) { %>
+        <details>
+          <summary><%= tr('Archive loan') %></summary>
+          <p class="small muted"><%= tr('This removes') %> <%= loan.name %> <%= tr('from the loan list.') %></p>
+          <form method="post" action="<%= formUrl %>" class="inputs">
+            <input type="hidden" name="action" value="archive-loan">
+            <input type="hidden" name="loan_id" value="<%= loan.id %>">
+            <button class="btn-ghost" type="submit"><%= tr('Archive loan') %></button>
+          </form>
+        </details>
+      <% } %>
+    </section>
+  <% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

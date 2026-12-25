@@ -1,0 +1,54 @@
+<%# W1.6: ownership transfer (D-A1-130), support access (D-A1-132), log in as history (D-A1-127). Logic: src/access-w16.js. Every value is escaped. %>
+<div class="page-head"><div><p class="crumbs"><%= tr('Settings') %></p><h1><%= tr('Security') %></h1><p class="blurb"><%= tr('Who owns this workspace, who may borrow access to it, and a record of every time someone logged in as another user.') %></p></div></div>
+<% if (message) { %><p class="flash"><%= message %></p><% } %>
+<% if (error) { %><p class="error"><%= error %></p><% } %>
+
+<% if (typeof showPlatform !== 'undefined' && showPlatform) { %>
+  <p><a class="btn" href="/account/platform"><%= tr('Platform support') %></a></p>
+<% } %>
+<section class="panel narrow" id="ownership">
+  <h3><%= tr('Transfer ownership') %></h3>
+  <% if (isOwner) { %>
+  <p class="muted"><%= tr('There is always exactly one owner. Pick an active person who has verified their email, type your password, and ownership moves to them in one step. You become an admin.') %></p>
+  <form method="post" action="/settings/security/transfer-ownership" class="stack" onsubmit="return window.confirm('Hand over ownership of this workspace? You will become an admin and cannot undo this yourself.')">
+    <label><%= tr('New owner') %><select name="new_owner_id" required><option value="">Choose a person</option>
+      <% people.filter(function (p) { return p.role !== 'owner' && Number(p.home) === Number(auth.workspace.id) && p.email_verified_at; }).forEach(function (p) { %><option value="<%= p.id %>"><%= p.name || p.email %> (<%= p.email %>, <%= p.role %>)</option><% }) %></select></label>
+    <label><%= tr('Your password') %><input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn" type="submit"><%= tr('Transfer ownership') %></button>
+  </form>
+  <% } else { %><p class="muted"><%= tr('Only the workspace owner can transfer ownership.') %></p><% } %>
+</section>
+
+<section class="panel narrow" id="support-access">
+  <h3><%= tr('Support access') %></h3>
+  <% if (!supportOn) { %>
+  <p class="muted"><%= tr('Off. This installation has no support logins configured, so nobody outside your team can be let in.') %></p>
+  <% } else { %>
+  <p class="muted"><%= tr('Off unless you switch it on. A support login you name gets the access level you choose, only for the hours you choose, and you can end it at any time. Each grant is written to the audit log.') %></p>
+  <% if (supportLogins.length) { %>
+  <form method="post" action="/settings/security/support/grant" class="stack">
+    <label><%= tr('Support login') %><select name="user_id" required><% supportLogins.forEach(function (u) { %><option value="<%= u.id %>"><%= u.name || u.email %> (<%= u.email %>)</option><% }) %></select></label>
+    <label><%= tr('Access level') %><select name="level"><% levels.forEach(function (l) { %><option value="<%= l %>"<%= l === 'viewer' ? ' selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label><%= tr('For how many hours (1 to') %> <%= maxHours %>)<input type="number" name="hours" min="1" max="<%= maxHours %>" value="<%= defaultHours %>" required></label>
+    <label><%= tr('Why (optional)') %><input name="reason" maxlength="200"></label>
+    <button class="btn" type="submit"><%= tr('Grant support access') %></button>
+  </form>
+  <% } else { %><p class="muted"><%= tr('No support login is available to name yet.') %></p><% } %>
+  <% } %>
+  <% if (grants.length) { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Support login') %></th><th><%= tr('Level') %></th><th><%= tr('Status') %></th><th><%= tr('Expires') %></th><th><%= tr('Granted by') %></th><th></th></tr></thead><tbody>
+    <% grants.forEach(function (g) { %><tr><td><%= g.grantee_email %></td><td><%= g.level %></td><td><%= g.status %></td><td><%= fmt(g.expires_at, 'date') %></td><td><%= g.granted_by_email || '' %></td>
+      <td><% if (g.status === 'active') { %><form method="post" action="/settings/security/support/<%= g.id %>/revoke"><button class="btn-ghost" type="submit"><%= tr('Revoke now') %></button></form><% } %></td></tr><% }) %>
+  </tbody></table></div>
+  <% } %>
+</section>
+
+<section class="panel" id="login-as-history">
+  <h3><%= tr('Logged in as another user') %></h3>
+  <p class="muted"><%= tr('An owner or admin can log in as someone with a lower role from Settings') %> &gt; <%= tr('Members. It lasts') %> <%= actingMinutes %> <%= tr('minutes at most, a bar stays on every page, and each start and stop is recorded here.') %></p>
+  <% if (acting.length) { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Who') %></th><th><%= tr('Acted as') %></th><th><%= tr('Started') %></th><th><%= tr('Ended') %></th><th><%= tr('How it ended') %></th></tr></thead><tbody>
+    <% acting.forEach(function (a) { %><tr><td><%= a.actor_email %></td><td><%= a.target_email %></td><td><%= fmt(a.started_at, 'date') %></td><td><%= a.ended_at ? fmt(a.ended_at, 'date') : (Number(a.open) ? 'still open' : 'expired') %></td><td><%= a.ended_reason || '' %></td></tr><% }) %>
+  </tbody></table></div>
+  <% } else { %><p class="muted"><%= tr('Nobody has logged in as another user.') %></p><% } %>
+</section>

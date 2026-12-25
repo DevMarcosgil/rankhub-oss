@@ -1,0 +1,76 @@
+<%# Estimate page header (W06/W07): name, status, review and export controls. Existing write actions remain POST forms.
+    Params: E { est, x, pid, base, locked, canEdit, hm, hid, query }. %>
+<% const { est, x, pid, base, locked, hm, hid, tab } = E; const mayEdit = !!x.can_edit;
+   const kinds = (x.vocabulary && x.vocabulary.kinds) || ['structure', 'emergency', 'contents'];
+   const pdf = !hm && x.pdf_url; const xlsx = !hm && x.xlsx_url; const xml = !hm && x.xml_url;
+   const gla = x.gla_url && x.gla && x.gla.total_sf > 0; const packet = x.packet_url; %>
+<div class="panel est-head">
+  <h2><%= est.name %> <span class="chip"><%= est.kind %></span> <span class="chip <%= locked ? 'chip-warn' : 'chip-muted' %>"><%= locked ? 'locked' : 'in progress' %></span> <small class="muted"><%= tr('revision') %> <%= est.revision %></small></h2>
+  <% if (x.job) { %><p class="muted"><%= tr('Job') %> <a href="/field/job?project=<%= pid %>&job=<%= x.job.id %>"><%= x.job.job_code %></a><%= x.job.customer_name ? ' · ' + x.job.customer_name : '' %><%= x.job.address ? ' · ' + x.job.address : '' %></p><% } %>
+  <% if (!locked && mayEdit) { %><p class="muted"><%= tr('Review the audit before locking this estimate. Locking only makes this copy read-only.') %></p><% } %>
+  <div class="row est-actions">
+    <% if (locked && pdf) { %><a class="btn" href="<%= pdf %>"><%= tr('Download PDF') %></a><% } %>
+    <% if (!locked && tab !== 'audit') { %><a class="btn<%= mayEdit ? '' : '-ghost' %>" href="<%= base + '&tab=audit' %>"><%= tr('Review audit') %></a><% } %>
+    <% if (mayEdit && !locked) { %>
+    <form method="post" action="/field/estimate" class="est-inline"><%- hid('lock') %><button class="<%= tab === 'audit' ? 'btn' : 'btn-ghost' %>" type="submit"><%= tr('Lock estimate') %></button></form>
+    <% } else if (mayEdit && locked) { %>
+    <form method="post" action="/field/estimate" class="est-inline"><%- hid('revision-create') %><button class="<%= pdf ? 'btn-ghost' : 'btn' %>" type="submit"><%= tr('Make a revision') %></button></form>
+    <% } %>
+    <% if (!locked && pdf) { %><a class="btn-ghost" href="<%= pdf %>"><%= tr('Download PDF') %></a><% } %>
+    <% if (!hm) { %><a class="btn-ghost" href="/field/estimate/<%= est.id %>/claim-packet?project=<%= pid %>"><%= tr('Build insurance packet') %></a><% } %>
+    <a class="btn-ghost" href="/field/estimates?project=<%= pid %>&job=<%= est.job_id %>"><%= tr('Back to estimates') %></a>
+  </div>
+  <div class="est-secondary-actions">
+  <% if (xlsx || gla || packet || xml) { %>
+  <details class="est-exports"><summary class="btn-ghost"><%= tr('More reports and exports') %></summary>
+    <% if (xlsx || gla || packet) { %>
+    <p><strong><%= tr('RankHub reports') %></strong></p>
+    <ul>
+      <% if (xlsx) { %><li><a href="<%= xlsx %>"><%= tr('Download spreadsheet') %></a> <span class="muted"><%= tr('Line items and totals for review.') %></span></li><% } %>
+      <% if (gla) { %><li><a href="<%= x.gla_url %>"><%= tr('Square footage report') %></a> <span class="muted"><%= tr('Area measured from the floor sketches.') %></span></li><% } %>
+      <% if (packet) { %><li><a href="<%= packet %>"><%= tr('Download photo packet') %></a> <span class="muted"><%= tr('Room plans, sizes, and photos for review.') %></span></li><% } %>
+    </ul>
+    <% } %>
+    <% if (xml) { %>
+    <p><strong><%= tr('Compatibility preview') %></strong></p>
+    <p><a href="<%= xml %>" aria-describedby="est-xml-limit"><%= tr('Download XML preview for Cotality') %></a></p>
+    <p id="est-xml-limit" class="muted"><%= tr('Cotality Estimate 8.6 rejected a test import. This preview is not ready for import and does not carry the sketch drawing. RankHub reports are not Xactimate ESX or Cotality FML files.') %></p>
+    <% } else { %>
+    <p class="muted"><%= tr('RankHub reports are not Xactimate ESX or Cotality FML files.') %></p>
+    <% } %>
+  </details>
+  <% } %>
+  <details><summary class="btn-ghost"><%= tr('More estimate actions') %></summary>
+    <div class="row est-actions">
+      <a class="btn-ghost" href="/field/claim-totals?project=<%= pid %>&job=<%= est.job_id %>"><%= tr('Claim totals') %></a>
+      <a class="btn-ghost" href="/field/trades?project=<%= pid %>"><%= tr('Trades') %></a>
+      <% if (mayEdit && locked) { %>
+      <form method="post" action="/field/estimate" class="est-inline"><%- hid('unlock') %><button class="btn-ghost" type="submit"><%= tr('Unlock estimate') %></button></form>
+      <% } %>
+    </div>
+  </details>
+  <% if (mayEdit && !locked) { %>
+  <details class="est-rename"><summary class="btn-ghost"><%= tr('Rename or change kind') %></summary>
+    <form method="post" action="/field/estimate" class="inputs"><%- hid('rename') %>
+      <label><%= tr('Name') %><input name="name" value="<%= est.name %>" maxlength="120" required></label>
+      <label><%= tr('Kind') %><select name="kind" aria-label="<%= tr('Estimate kind') %>"><% kinds.forEach(k => { %><option value="<%= k %>"<%= k === est.kind ? ' selected' : '' %>><%= k.charAt(0).toUpperCase() + k.slice(1) %></option><% }) %></select></label>
+      <button class="btn" type="submit"><%= tr('Save name') %></button>
+    </form>
+  </details>
+  <details class="est-delete"><summary class="btn-ghost"><%= tr('Delete estimate') %></summary>
+    <form method="post" action="/field/estimate" class="inputs" data-rh-confirm="Delete this estimate with all its areas and lines? This cannot be undone."><%- hid('delete') %>
+      <p class="muted"><%= tr('Removes the estimate, its areas and its lines. A locked estimate must be unlocked first.') %></p>
+      <button class="btn btn-danger" type="submit"><%= tr('Delete this estimate') %></button>
+    </form>
+  </details>
+  <% } %>
+  <% if (mayEdit) { %>
+  <details class="est-start-new"><summary class="btn-ghost"><%= tr('Start a new estimate') %></summary>
+    <%- include('./est-start-form.ejs', { pid, jobId: est.job_id, jobs: [], canEdit: mayEdit }) %>
+  </details>
+  <% } %>
+  </div>
+  <% if (locked) { %><p class="muted"><%= tr('Locked and read-only. Unlock it to change this copy, or make a revision (a new draft under this one).') %></p>
+  <% } else if (!mayEdit) { %><p class="muted"><%= tr('Changing an estimate needs the money.edit permission.') %></p><% } %>
+  <% if (hm) { %><p class="muted"><%= x.money_note %></p><% } %>
+</div>

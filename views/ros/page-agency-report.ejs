@@ -1,0 +1,183 @@
+<%- include('../partials/ros-native-head.ejs', {pageTitle: tr('Search performance report')}) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-agency-report.css') %>">
+<script defer src="<%= asset('/static/ros-agency-report.js') %>"></script>
+<%
+  const {project,keywords,competitors,territories,maps,crawl,optimizer,tools,basis} = report;
+  const number = value => value == null ? '—' : Number(value).toLocaleString('en-US',{maximumFractionDigits:2});
+  const signed = value => value == null ? '—' : (value > 0 ? '+' : '') + number(value);
+  const quantity = (n,singular,plural) => number(n) + ' ' + (n === 1 ? singular : (plural || singular + 's'));
+  const rank = value => value == null ? '—' : '#' + value;
+%>
+<article class="agency" aria-labelledby="report-heading">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'grow-reports', active: 'report', projectId }) %>
+  <header>
+    <p class="agency-label"><%= tr('RankHub · Search performance report') %></p>
+    <h1 id="report-heading"><%= project.name %></h1>
+    <p class="agency-note"><%= project.domain || 'Domain pending' %> <%= tr('· Prepared') %> <time datetime="<%= report.generated_at %>"><%= report.generated_at.slice(0,10) %></time> <%= tr('UTC') %></p>
+    <div class="agency-links">
+      <button type="button" class="ros-btn ros-btn-primary" data-print-report><%= tr('Print or save PDF') %></button>
+      <a href="<%= report.href %>&amp;format=json" download="search-performance-<%= projectId %>.json"><%= tr('Download data') %></a>
+      <% if (showLaunch) { %><a href="/ros/grow/launch?project=<%= projectId %>"><%= tr('Launch plan') %></a><% } %>
+    </div>
+    <p class="agency-note agency-screen"><%= tr('Uses saved data at no charge. New checks may use credits.') %></p>
+  </header>
+  <% if(report.prelaunch?.queries.length){ const plan=report.prelaunch; %>
+    <section>
+      <h2><%= tr('Before launch ·') %> <%= plan.area %></h2>
+      <p><%= plan.researched %> <%= tr('of') %> <%= plan.total %> <%= tr('ideas researched.') %> <%= plan.basis %></p>
+      <ul>
+        <% for(const q of plan.queries){ %>
+          <li><strong><%= q.term %></strong> · <%= q.intent %> ·
+            <%= q.observed ? q.observed+' · '+(q.volume===null?'Volume unknown':number(q.volume)+' per month') : 'Needs research' %>
+          </li>
+        <% } %>
+      </ul>
+    </section>
+  <% } %>
+  <dl class="agency-stats">
+    <div><dt><%= tr('Searches checked') %></dt><dd><%= number(keywords.measured) %> <small><%= tr('of') %> <%= number(keywords.total) %></small></dd></div>
+    <div><dt><%= tr('In the top 10') %></dt><dd><%= number(keywords.measured ? keywords.top10 : null) %></dd></div>
+    <div><dt><%= tr('Ranks 4 to 20') %></dt><dd><%= number(keywords.measured ? keywords.opportunities : null) %></dd></div>
+    <div><dt><%= tr('Site health') %></dt><dd><%= crawl?.health_score == null ? '—' : number(crawl.health_score) + '%' %></dd></div>
+  </dl>
+  <section>
+    <h2><%= tr('What to do next') %></h2>
+    <ol class="agency-next">
+      <% for (const action of report.actions) { %>
+        <li>
+          <h3><%= action.title %></h3>
+          <p><%= action.why %></p>
+          <a href="<%= action.href %>"><%= action.label %> →</a>
+        </li>
+      <% } %>
+    </ol>
+  </section>
+
+  <section>
+    <h2><%= tr('Competitor movement') %></h2>
+    <p class="agency-note"><%= basis.competitors %> <%= tr('A dash means there is no comparable figure. Search visibility is measured across') %> <%= quantity(keywords.with_results, 'saved result list') %>.</p>
+    <% if (!competitors.length) { %><p><%= tr('No competitors recorded. Add a domain to your watchlist or save a search check to see who ranks.') %></p><% } %>
+    <% if (competitors.length < report.competitor_total) { %><p><%= tr('Showing') %> <%= competitors.length %> <%= tr('of') %> <%= report.competitor_total %> <%= tr('domains.') %></p><% } %>
+    <% for (const [i, c] of competitors.entries()) { %>
+      <article class="agency-row">
+        <h3><%= c.score != null ? (i+1) + '. ' : '' %><%= c.domain %> <small><%= c.watched ? 'Watched' : 'Search rival' %></small></h3>
+        <% if (c.score != null) { %>
+          <p><strong><%= c.score %> <%= tr('points') %></strong> <%= tr('· Top 10 for') %> <%= quantity(c.top10_count, 'search', 'searches') %> <%= tr('· Average rank') %> <%= rank(c.avg_position) %></p>
+          <% const example = c.territories[0]; %>
+          <p class="agency-note"><%= tr('Ranked') %> <%= rank(example.rank) %> <%= tr('for “') %><%= example.keyword %>” · <%= example.location %> · <%= example.device %> · <%= example.observed_on %></p>
+        <% } %>
+        <% if (c.trend.length) { %>
+          <table>
+            <caption><%= tr('Estimated organic traffic · Last saved') %> <%= c.fetched_at.slice(0,10) %></caption>
+            <thead><tr><th scope="col"><%= tr('Month') %></th><th scope="col"><%= tr('Visits') %></th><th scope="col"><%= tr('Change') %></th><th scope="col"><%= tr('Keywords') %></th></tr></thead>
+            <tbody>
+              <% for (const t of c.trend) { %>
+                <tr>
+                  <th scope="row"><%= t.month %></th>
+                  <td><%= number(t.organic_etv) %></td>
+                  <td><%= signed(t.etv_change) %><% if (t.etv_change_pct != null) { %> <small>(<%= signed(t.etv_change_pct) %>%)</small><% } %></td>
+                  <td><%= number(t.organic_count) %><% if (t.count_change != null) { %> <small>(<%= signed(t.count_change) %>)</small><% } %></td>
+                </tr>
+              <% } %>
+            </tbody>
+          </table>
+        <% } else if (c.watched) { %>
+          <p class="agency-note"><%= tr('No monthly estimate saved for this domain.') %></p>
+        <% } %>
+        <% if (c.discoveries.length) { %>
+          <p><strong><%= tr('New sitemap pages first seen') %></strong> · <%= c.discoveries.map(d => d.month + ' (' + number(d.new_pages) + ')').join(' · ') %></p>
+          <p class="agency-note"><%= tr('Discovery dates exclude the initial scan. A missing month may have no scan.') %></p>
+        <% } %>
+      </article>
+    <% } %>
+    <div class="agency-links">
+      <a href="<%= tools.competitors %>"><%= tr('Manage watchlist →') %></a>
+      <% if (showMarket) { %><a href="/ros/grow/market?project=<%= projectId %>"><%= tr('Monthly reports →') %></a><% } %>
+    </div>
+  </section>
+
+  <section>
+    <h2><%= tr('Where you can compete') %></h2>
+    <% if (!territories.length) { %>
+      <p><%= tr('Track a service in a city or ZIP you can actually serve. Compare the first search results before expanding to the next area.') %></p>
+    <% } %>
+    <% if (territories.length < report.territory_total) { %><p><%= tr('Showing') %> <%= territories.length %> <%= tr('of') %> <%= report.territory_total %> <%= tr('locations.') %></p><% } %>
+    <% for (const territory of territories) { %>
+      <article class="agency-row">
+        <h3><%= territory.location %></h3>
+        <% if (!territory.measured) { %><p><%= tr('Waiting for the first position check.') %></p><% } else { %>
+          <p><%= tr('Your site reached the top 10 in') %> <strong><%= territory.top10 %> <%= tr('of') %> <%= territory.measured %></strong> <%= tr('checked searches.') %></p>
+          <% if (territory.leaders.length) { %>
+            <p class="agency-note"><%= tr('Leaders by search visibility') %></p>
+            <ol>
+              <% for (const row of territory.leaders) { %>
+                <li><%= row.domain %><%= row.ours ? ' (you)' : '' %> · <%= row.score %> <%= tr('points · Average') %> <%= rank(row.avg_position) %></li>
+              <% } %>
+            </ol>
+          <% } %>
+          <% for (const gap of territory.gaps) { %>
+            <p><strong>“<%= gap.keyword %>”</strong> · <%= gap.leader %> <%= tr('at') %> <%= rank(gap.leader_rank) %><%= tr(', you') %> <%= gap.position ? 'at ' + rank(gap.position) : 'outside the recorded results' %></p>
+            <p class="agency-note"><%= gap.device %> · <%= gap.observed_on %></p>
+          <% } %>
+        <% } %>
+      </article>
+    <% } %>
+    <h3><%= tr('Map visibility') %></h3>
+    <% if (!maps.length) { %><p><%= tr('No saved map measurements yet. A grid checks where your business appears across a service area.') %></p><% } else { %>
+      <p class="agency-note"><%= basis.maps %></p>
+      <% for (const grid of maps) { %>
+        <article class="agency-row">
+          <h3><%= grid.label ? grid.label + ' · ' : '' %><%= grid.keyword %></h3>
+          <p class="agency-note"><%= grid.observed_on %> · <%= quantity(grid.cells, 'point') %> · <%= grid.depth === 'top3' ? 'Top three' : 'Top twenty' %> <%= tr('results') %></p>
+          <% if (!grid.ours) { %><p><%= tr('Your business was absent from the saved listings.') %></p><% } %>
+          <% for (const result of [grid.ours,...grid.leaders].filter(Boolean)) { %>
+            <p><strong><%= result.business %></strong> · <%= result.visibility %><%= tr('% visibility · Top three at') %> <%= quantity(result.top3, 'point') %></p>
+          <% } %>
+        </article>
+      <% } %>
+    <% } %>
+    <a href="<%= tools.maps %>"><%= tr('Open map rank →') %></a>
+  </section>
+
+  <section>
+    <h2><%= tr('Search positions') %></h2>
+    <p class="agency-note"><%= basis.keywords %></p>
+    <% if (keywords.measured) { %><p><%= keywords.improved %> <%= tr('improved ·') %> <%= keywords.declined %> <%= tr('declined') %></p><% } %>
+    <% if (!keywords.total) { %><p><%= tr('No tracked searches yet.') %></p><% } else { %>
+      <table class="agency-keywords">
+        <caption><%= keywords.items.length %> <%= tr('of') %> <%= keywords.total %> <%= tr('searches · Ranks 4 to 20 first') %></caption>
+        <thead><tr><th scope="col"><%= tr('Search') %></th><th scope="col"><%= tr('Rank') %></th><th scope="col"><%= tr('Previous') %></th><th scope="col"><%= tr('Change') %></th></tr></thead>
+        <tbody>
+          <% for (const item of keywords.items) { %>
+            <tr>
+              <th scope="row"><%= item.keyword %><small><%= item.location %> · <%= item.device %></small></th>
+              <td><%= item.position ? rank(item.position) : (item.observed_on ? 'Outside' : 'Pending') %><small><%= item.observed_on %></small></td>
+              <td><%= rank(item.previous) %><small><%= item.previous_on %></small></td>
+              <td><%= signed(item.change) %></td>
+            </tr>
+          <% } %>
+        </tbody>
+      </table>
+    <% } %>
+    <a href="<%= tools.tracker %>"><%= tr('Open position tracking →') %></a>
+  </section>
+
+  <section>
+    <h2><%= tr('Website health and fixes') %></h2>
+    <% if (!crawl) { %><p><%= tr('No completed crawl yet.') %></p><% } else { %>
+      <p><strong><%= crawl.pages_crawled %> <%= tr('pages crawled') %></strong> · <%= crawl.observed_on %></p>
+      <p><%= quantity(crawl.errors,'error') %> · <%= quantity(crawl.warnings,'warning') %> · <%= quantity(crawl.notices,'notice') %></p>
+      <% for (const fix of optimizer.actions) { %>
+        <article class="agency-row">
+          <h3><%= fix.title %></h3>
+          <p><%= fix.why %></p>
+          <p class="agency-note"><%= fix.step %></p>
+        </article>
+      <% } %>
+    <% } %>
+    <% if (optimizer.states.length) { %><p><%= tr('Saved fixes ·') %> <%= optimizer.states.map(s => number(s.count) + ' ' + s.state).join(' · ') %></p><% } %>
+    <p class="agency-note"><%= basis.optimizer %></p>
+    <div class="agency-links"><a href="<%= tools.audit %>"><%= tr('Site audit →') %></a><a href="<%= tools.optimizer %>"><%= tr('SEO optimizer →') %></a></div>
+  </section>
+</article>
+<%- include('../partials/ros-native-foot.ejs') %>

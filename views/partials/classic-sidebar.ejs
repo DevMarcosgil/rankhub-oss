@@ -1,0 +1,111 @@
+<aside class="rail" aria-label="<%= tr('Workspace navigation') %>" id="classic-navigation">
+  <nav class="iconrail" aria-label="<%= tr('Workflow shortcuts') %>">
+    <ul class="toolkits">
+      <% workflows.forEach(group => { const link = group.links.find(item => item.current) || group.links[0]; %>
+        <li><a class="tk<%= group.current ? ' active' : '' %>" href="<%= link.href %>" title="<%= tr(group.title) %>"<%- group.current ? ' aria-current="page"' : '' %>><%- icon(group.icon) %><span><%= tr(group.title) %></span></a></li>
+      <% }) %>
+    </ul>
+    <ul class="toolkits rail-bottom">
+      <% if (isAdmin) { %><li><a class="tk" href="/settings" title="<%= tr('Settings') %>"><%- icon('settings') %><span><%= tr('Settings') %></span></a></li><% } %>
+      <li><button type="button" class="tk collapse" data-rail-collapse aria-label="<%= tr('Expand menu') %>" aria-expanded="false" aria-controls="classic-sidebar" title="<%= tr('Expand menu') %>"><%- icon('collapse') %></button></li>
+    </ul>
+  </nav>
+  <div class="toolcol" id="classic-sidebar">
+    <div class="classic-side-head">
+      <details class="acct-switch">
+        <summary aria-label="<%= curProject ? tr('Switch project') + ', ' + curProject.name : tr('Choose project') %>">
+          <span class="classic-project-mark"><%- icon('local', 17) %></span>
+          <span class="acct-text"><span class="acct-city"><%= tr('Active project') %></span><span class="acct-name"><%= curProject ? curProject.name : tr('No project yet') %></span></span>
+          <%- icon('updown', 14) %>
+        </summary>
+        <div class="menu">
+          <% if (projList.length) { %>
+          <form action="/projects/select" method="post" class="acct-list" aria-label="<%= tr('Choose project') %>">
+            <input type="hidden" name="back" value="<%= projectReturn %>">
+            <% projList.forEach(p => { const active = Number(curProject?.id) === Number(p.id); %>
+              <button type="submit" name="project" value="<%= p.id %>" class="<%= active ? 'active' : '' %>"<%- active ? ' aria-current="true"' : '' %>><strong><%= p.name %></strong><span><%= p.domain %><%= cityOf(p) ? ' · ' + cityOf(p) : '' %></span></button>
+            <% }) %>
+          </form>
+          <% } %>
+          <a class="menu-foot" href="/projects/new"><%- icon('plus', 14) %> <%= tr('New project') %></a>
+        </div>
+      </details>
+      <button type="button" class="icon-btn classic-collapse" data-rail-collapse aria-label="<%= tr('Collapse menu') %>" aria-expanded="true" aria-controls="classic-sidebar" title="<%= tr('Collapse menu') %>"><%- icon('collapse', 16) %></button>
+    </div>
+    <div class="sections">
+      <nav class="classic-workflows" aria-label="<%= tr('Workflows') %>">
+        <%- include('classic-workflows.ejs', { workflows }) %>
+      </nav>
+      <% if (typeof gamesSection!=='undefined' && gamesSection && trainingTools.length) { const gamesUrl=trainingTools[0].route; %>
+        <nav class="classic-tool-nav" aria-label="<%= tr('Games') %>">
+          <p class="toolcol-title"><%= tr('Games') %></p>
+          <ul><% for(const [label,suffix] of [['Quick challenges','&tab=challenges'],['My path','&tab=path'],['Workbooks','&tab=print'],['Coming soon','#coming-soon']]) { %>
+            <li><a href="<%= gamesUrl+suffix %>"><%= tr(label) %></a></li>
+          <% } %></ul>
+        </nav>
+      <% } else if (isSettings) { %>
+        <nav class="classic-tool-nav" aria-label="<%= tr('Settings') %>">
+          <p class="toolcol-title"><%= tr('Settings') %></p>
+          <ul><% settingsPages.forEach(p => { const href = p.href || '/settings/' + p.slug; const active = isAt(href); %>
+            <li><a class="<%= active ? 'active' : '' %>" href="<%= href %>"<%- active ? ' aria-current="page"' : '' %>><%= tr(p.title) %></a></li>
+          <% }) %></ul>
+        </nav>
+      <% } else if (railToolkits.length) { %>
+        <nav class="classic-tool-nav" aria-label="<%= tr('App tools') %>">
+          <p class="toolcol-title"><%= tr(appLabels[app] || 'Tools') %></p>
+          <% railToolkits.forEach(tk => {
+            const here = currentToolkit?.key === tk.key;
+            const groups = tk.sections.map(group => ({ ...group, tools: group.tools.filter(t => canOpen(tk, t)) })).filter(group => group.tools.length);
+            if (!groups.length) return;
+          %>
+            <% if (railToolkits.length > 1) { %><details class="classic-nav-group classic-toolkit"<%= here ? ' open' : '' %>><summary><%- icon(toolkitIcons[tk.key] || tk.key, 16) %><span><%= tr(tk.title) %></span><%- icon('chevron', 14) %></summary><% } %>
+            <% groups.forEach(group => { %>
+              <details class="classic-nav-group classic-tool-section"<%= here && group.tools.some(t => curTool?.slug === t.slug) ? ' open' : '' %>>
+                <summary><span><%= tr(group.title) %></span><%- icon('chevron', 14) %></summary>
+                <ul>
+                  <% group.tools.forEach(t => {
+                    const baseHref = toolPath(tk.key, t.slug);
+                    const active = isAt(baseHref);
+                    const href = tk.key === 'harness' && curProject ? `${baseHref}?project=${encodeURIComponent(String(curProject.id))}` : baseHref;
+                    const navAlerts = tk.key === 'books' && t.slug === 'alerts' && typeof booksAlerts === 'function' && curProject ? booksAlerts(curProject.id) : 0;
+                  %>
+                    <li><a class="<%= active ? 'active' : '' %>" href="<%= href %>"<%- active ? ' aria-current="page"' : '' %>><%= tr(t.title) %><% if (navAlerts > 0) { %> <span class="nav-badge" data-books-alerts="<%= navAlerts %>" aria-label="<%= navAlerts %> open alerts"><%= navAlerts %></span><% } %></a><% if (t.needsSend && !sendOn) { %><span class="chip-sending-off"><%= tr('sending off') %></span><% } %></li>
+                  <% }) %>
+                </ul>
+              </details>
+            <% }) %>
+            <% if (railToolkits.length > 1) { %></details><% } %>
+          <% }) %>
+        </nav>
+      <% } %>
+      <% if (app === 'pm' && apps.has('pm')) { const _pmPid = curProject ? encodeURIComponent(String(curProject.id)) : ''; const _pmQ = _pmPid ? `?project=${_pmPid}` : ''; %>
+        <nav class="classic-hub-links" aria-label="<%= tr('Property operations') %>">
+          <p class="toolcol-title"><%= tr('Property reviews') %></p>
+          <ul>
+            <li><a href="/pm/home<%= _pmQ %>"<%- isAt('/pm/home') ? ' aria-current="page"' : '' %>><%= tr('PM Home') %></a></li>
+            <li><a href="/pm/owner-review<%= _pmQ %>"<%- isAt('/pm/owner-review') ? ' aria-current="page"' : '' %>><%= tr('Owner Review') %></a></li>
+            <li><a href="/pm/rent-review<%= _pmQ %>"<%- isAt('/pm/rent-review') ? ' aria-current="page"' : '' %>><%= tr('Rent Review') %></a></li>
+            <li><a href="/pm/rent-comparison<%= _pmQ %>"<%- isAt('/pm/rent-comparison') ? ' aria-current="page"' : '' %>><%= tr('Rent Comparison') %></a></li>
+            <li><a href="/pm/installments<%= _pmQ %>"<%- isAt('/pm/installments') ? ' aria-current="page"' : '' %>><%= tr('Installments') %></a></li>
+          </ul>
+        </nav>
+      <% } %>
+      <% if (curProject) { const _sidePid = encodeURIComponent(String(curProject.id)); %>
+        <nav class="classic-hub-links" aria-label="<%= tr('Connected hubs') %>">
+          <p class="toolcol-title"><%= tr('Hubs & studios') %></p>
+          <ul>
+            <% if (apps.has('field') && (typeof companycamProEnabled === 'undefined' || companycamProEnabled)) { %><li><a href="/cam?project=<%= _sidePid %>"<%- isAt('/cam') ? ' aria-current="page"' : '' %>><%= tr('FieldCam Pro') %></a></li><% } %>
+            <% if (apps.has('field')) { %><li><a href="/ros/operations?project=<%= _sidePid %>"<%- isAt('/ros/operations') ? ' aria-current="page"' : '' %>><%= tr('Operations & Shelf') %></a></li><% } %>
+            <li><a href="/ros/office-ai?project=<%= _sidePid %>"<%- isAt('/ros/office-ai') ? ' aria-current="page"' : '' %>><%= tr('Office, Flows & AI') %></a></li>
+          </ul>
+        </nav>
+      <% } %>
+      <%- include('classic-training.ejs',{position:'sidebar'}) %>
+    </div>
+    <nav class="classic-side-foot" aria-label="<%= tr('Workspace settings') %>">
+      <% if (isAdmin) { %><a href="/setup<%= curProject ? '?project=' + curProject.id : '' %>"><%- icon('plus', 17) %><span><%= tr('Setup') %></span></a><% } %>
+      <% if (isAdmin) { %><a href="/settings"<%- isSettings ? ' aria-current="page"' : '' %>><%- icon('settings', 17) %><span><%= tr('Settings') %></span></a><% } %>
+      <a href="<%= helpHref %>"><%- icon('help', 17) %><span><%= tr('Help') %></span></a>
+    </nav>
+  </div>
+</aside>

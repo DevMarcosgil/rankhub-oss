@@ -1,0 +1,41 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const fl = x.filter || {}; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<p class="muted"><%= tr('Who holds each key, sign, rider, lockbox, keypad and remote, and since when. Never type a lockbox or door code here: RankHub stores none.') %></p>
+<form method="get" action="/pm/keys" class="inputs" data-form="filter">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Status') %> <select name="status"><option value="active">In, out and lost</option><option value="all" <%= fl.status === 'all' ? 'selected' : '' %>>All</option><% x.statuses.forEach(k => { %><option value="<%= k %>" <%= fl.status === k ? 'selected' : '' %>><%= x.status_labels[k] %></option><% }) %></select></label>
+  <label><%= tr('Kind') %> <select name="kind"><option value="">Every kind</option><% x.kinds.forEach(k => { %><option value="<%= k %>" <%= fl.kind === k ? 'selected' : '' %>><%= x.kind_labels[k] %></option><% }) %></select></label>
+  <label><%= tr('Property') %> <select name="property_id"><option value="">Every property</option><option value="0" <%= String(fl.property_id) === '0' ? 'selected' : '' %>>Office stock</option><% x.properties.forEach(pr => { %><option value="<%= pr.id %>" <%= String(pr.id) === String(fl.property_id) ? 'selected' : '' %>><%= pr.name %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+</form>
+<%- include('../partials/tables.ejs') %>
+<% if (p.properties_edit) { %>
+<% const movable = x.assets.filter(a => a.status === 'in' || a.status === 'out'); if (movable.length) { %>
+<h2><%= tr('Hand out') %></h2>
+<form method="post" action="/pm/keys" class="inputs" data-form="move-out">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="move"><input type="hidden" name="move" value="out">
+  <label><%= tr('Item') %> <select name="asset_id"><% movable.forEach(a => { %><option value="<%= a.id %>" <%= a.id === x.asset_id ? 'selected' : '' %>><%= a.kind_label %> · <%= a.label %><% if (a.serial) { %> (<%= a.serial %>)<% } %><% if (a.holder) { %> · with <%= a.holder %><% } %></option><% }) %></select></label>
+  <label><%= tr('To a teammate') %> <select name="to_user_id"><option value="">None</option><% x.users.forEach(u => { %><option value="<%= u.id %>"><%= u.name || u.email %></option><% }) %></select></label>
+  <label><%= tr('Or a contact') %> <select name="to_contact_id"><option value="">None</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <label><%= tr('Or a name') %> <input name="to_text" maxlength="160"></label>
+  <label><%= tr('Going to') %> <select name="property_id"><option value="">Its own property</option><% x.properties.forEach(pr => { %><option value="<%= pr.id %>"><%= pr.name %></option><% }) %></select></label>
+  <label><%= tr('Note') %> <input name="note" maxlength="300" placeholder="<%= tr('No codes') %>"></label>
+  <button class="btn" type="submit"><%= tr('Hand out') %></button>
+</form>
+<% } %>
+<h2><%= tr('Add to the inventory') %></h2>
+<form method="post" action="/pm/keys" class="inputs" data-form="add">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="add">
+  <label><%= tr('Kind') %> <select name="kind" required><% x.kinds.forEach(k => { %><option value="<%= k %>"><%= x.kind_labels[k] %></option><% }) %></select></label>
+  <label><%= tr('Label') %> <input name="label" maxlength="80" required placeholder="<%= tr('Front door, Yard sign 1') %>"></label>
+  <label><%= tr('Serial (optional)') %> <input name="serial" maxlength="60"></label>
+  <label><%= tr('Property') %> <select name="property_id"><option value="">Office stock</option><% x.properties.forEach(pr => { %><option value="<%= pr.id %>"><%= pr.name %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Add') %></button>
+</form>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

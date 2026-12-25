@@ -1,0 +1,43 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = c => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const cell = (col, v) => v == null || v === '' ? '—' : col.kind === 'money' ? money(v) : col.kind === 'bool' ? (v ? 'yes' : 'no') : col.kind === 'datetime' ? new Date(v).toISOString().slice(0, 16).replace('T', ' ') : String(v);
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<nav class="subtabs" aria-label="<%= tr('Report pages') %>"><a href="/field/report-builder?project=<%= pid %>"><%= tr('Reports') %></a><a class="active" href="/field/dashboard-mine?project=<%= pid %>"><%= tr('My Dashboard') %></a><a href="/field/commissions?project=<%= pid %>"><%= tr('Commissions') %></a><a href="/field/export?project=<%= pid %>"><%= tr('Data export') %></a></nav>
+<% if (!x.widgets.length) { %><div class="panel"><p class="muted"><%= tr('Your dashboard is empty. Add up to') %> <%= x.max %> <%= tr('widgets below from any saved report: a count tile, a sum tile, or its top 10 rows. Only you see this page\'s layout.') %></p></div><% } %>
+<div class="dash-widgets">
+<% x.widgets.forEach((w, i) => { %>
+<div class="panel dash-widget dash-<%= w.kind %>">
+  <h3><a href="/field/report-builder?project=<%= pid %>&report=<%= w.report_id %>"><%= w.report_name %></a></h3>
+  <% if (w.state !== 'ok') { %><p class="muted"><%= w.message %></p>
+  <% } else if (w.kind === 'top10') { %>
+  <div class="table-scroll"><table><thead><tr><% w.columns.forEach(c => { %><th><%= c.label %></th><% }) %></tr></thead><tbody>
+  <% w.rows.forEach(r => { %><tr><% w.columns.forEach((c, ci) => { %><td class="<%= c.kind === 'money' || c.kind === 'number' ? 'mono' : '' %>"><% if (ci === 0 && r._link) { %><a href="<%= r._link %><%= r._link.includes('?') ? '&' : '?' %>project=<%= pid %>"><%= cell(c, r[c.key]) %></a><% } else { %><%= cell(c, r[c.key]) %><% } %></td><% }) %></tr><% }) %>
+  </tbody></table></div><p class="muted"><%= w.rows.length %> <%= tr('of') %> <%= w.total %> <%= tr('rows') %></p>
+  <% } else { %><p class="dash-value mono"><%= w.money ? money(w.value) : w.value %></p><p class="muted"><%= w.kind_label %></p><% } %>
+  <div class="row">
+    <% if (i > 0) { %><form method="post" action="/field/dashboard-mine"><%- hidden('move-widget') %><input type="hidden" name="widget_id" value="<%= w.id %>"><input type="hidden" name="dir" value="up"><button class="btn-ghost" type="submit" aria-label="<%= tr('Move up') %>">↑</button></form><% } %>
+    <% if (i < x.widgets.length - 1) { %><form method="post" action="/field/dashboard-mine"><%- hidden('move-widget') %><input type="hidden" name="widget_id" value="<%= w.id %>"><input type="hidden" name="dir" value="down"><button class="btn-ghost" type="submit" aria-label="<%= tr('Move down') %>">↓</button></form><% } %>
+    <form method="post" action="/field/dashboard-mine"><%- hidden('remove-widget') %><input type="hidden" name="widget_id" value="<%= w.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form>
+  </div>
+</div>
+<% }) %>
+</div>
+<% if (x.widgets.length < x.max) { %>
+<div class="panel">
+  <h3><%= tr('Add a widget') %></h3>
+  <% if (!x.reports.length) { %><p class="muted"><%= tr('No saved reports yet.') %> <a href="/field/report-builder?project=<%= pid %>"><%= tr('Open Report Builder') %></a> <%= tr('to add the preset reports or save your own.') %></p><% } %>
+  <form method="post" action="/field/dashboard-mine" class="inputs"><%- hidden('add-widget') %>
+    <label><%= tr('Report') %><select name="report_id" required><% x.reports.forEach(r => { %><option value="<%= r.id %>"><%= r.folder ? r.folder + ' / ' : '' %><%= r.name %></option><% }) %></select></label>
+    <label><%= tr('Show') %><select name="kind"><option value="count">Count of rows</option><option value="sum">Sum of a column</option><option value="top10">Top 10 rows</option></select></label>
+    <label><%= tr('Column to sum') %><select name="metric"><option value="">(for a sum tile)</option><% const seen = new Set(); Object.values(x.sum_fields).flat().forEach(f => { if (seen.has(f.key)) return; seen.add(f.key); %><option value="<%= f.key %>"><%= f.label %> (<%= f.key %>)</option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Add') %></button>
+  </form>
+  <p class="muted"><%= tr('A sum tile needs a money or number column of that report\'s record type; a column the report\'s type does not have is refused with a message.') %></p>
+</div>
+<% } %>
+<p class="muted"><%= tr('Source: RankHub records for this project, computed when this page loaded (') %><%= new Date().toISOString().slice(0, 16).replace('T', ' ') %> <%= tr('UTC) from each saved report\'s filters.') %></p>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

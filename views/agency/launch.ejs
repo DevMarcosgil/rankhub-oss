@@ -1,0 +1,119 @@
+<link rel="stylesheet" href="<%= asset('/static/agency-launch.css') %>">
+<div class="agency-launch">
+  <header>
+    <p class="crumbs"><a href="/agency"><%= tr('Agency') %></a> <%= tr('/ Setup') %></p>
+    <h1><%= brand.brand_name || 'Agency setup' %></h1>
+    <nav class="launch-nav" aria-label="<%= tr('Agency setup') %>"><a href="#setup"><%= tr('Get started') %></a><a href="#clients"><%= tr('Clients') %></a><a href="#policies"><%= tr('Trust and offers') %></a><a href="#audit"><%= tr('Audit') %></a></nav>
+    <% if (message) { %><p class="flash" role="status"><%= message %></p><% } %>
+    <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+    <% if (!eligible) { %><p><%= tr('Restore the Agency plan to open new accounts or prepare new releases. Existing public documents can still be withdrawn.') %></p><% } %>
+  </header>
+  <section class="panel" id="setup">
+    <p class="launch-label"><%= tr('Setup ·') %> <%= steps.filter(step => step.done).length %> <%= tr('of') %> <%= steps.length %></p>
+    <h2><%= tr('Prepare your first client') %></h2>
+    <p><%= tr('Clients inherit your saved brand. Verify a domain for the app and test its DNS and HTTPS routing before sharing links.') %></p>
+    <div class="launch-grid">
+      <% for (const step of steps) { %><div class="launch-step"><a href="/agency?tab=<%= step.tab %>"><%= step.label %></a><small><%= step.done ? 'Done' : 'Open' %></small></div><% } %>
+      <div class="launch-step"><a href="/agency?tab=rebilling"><%= tr('Review usage and charges') %></a><small><%= tr('Optional') %></small></div>
+    </div>
+  </section>
+  <section class="panel" id="clients">
+    <p class="launch-label"><%= tr('Intake') %> <%= paused ? 'paused' : 'open' %> · <%= clients.length %><%= limit ? ' of ' + limit : '' %> <%= tr('accounts') %></p>
+    <h2><%= tr('Client accounts') %></h2>
+    <p><%= tr('Creating an account grants the selected apps and records the plan. This form sends no invitation and collects no payment. Use') %> <a href="/agency?tab=sub-accounts"><%= tr('Sub-accounts') %></a> <%= tr('to invite at creation, assign staff, change plans or transfer an account.') %></p>
+    <% if (owner && eligible) { %>
+      <details>
+        <summary><%= paused ? 'Reopen intake' : 'Pause intake' %></summary>
+        <form method="post" action="/agency/launch/intake">
+          <input type="hidden" name="paused" value="<%= paused ? '0' : '1' %>">
+          <label class="launch-confirm"><input type="checkbox" name="confirm" value="1" required><%= tr('Change new account creation only. Current clients keep access and their billing stays unchanged.') %></label>
+          <button class="btn-ghost"><%= paused ? 'Reopen intake' : 'Pause intake' %></button>
+        </form>
+      </details>
+      <% if (!paused && brand.brand_name && plans.length && (!limit || clients.length < limit)) { %>
+        <details><summary><%= tr('Create an account under') %> <%= brand.brand_name %></summary>
+          <form action="/agency/launch/clients" method="post" class="stack">
+            <input name="request_id" type="hidden" value="<%= requestId %>">
+            <div class="launch-grid">
+              <label><%= tr('Client business') %><input name="childBrandName" required minlength="2" maxlength="191"></label>
+              <label><%= tr('Business website domain') %><input name="domain" placeholder="<%= tr('client.example.com') %>" required maxlength="190"></label>
+              <label><%= tr('Plan') %><select name="plan_id" required><option value="">Choose a plan</option>
+              <% for (const plan of plans) { %><option value="<%= plan.id %>"><%= plan.name %> · <%= plan.apps %><%= plan.snapshot_id ? ' · includes snapshot' : '' %></option><% } %>
+              </select></label>
+            </div>
+            <label class="launch-confirm"><input type="checkbox" name="confirm" value="1" required><%= tr('Create this workspace and apply the selected plan and any linked snapshot.') %></label>
+            <button class="btn"><%= tr('Create client account') %></button>
+          </form>
+        </details>
+      <% } else if (!paused && (!plans.length || !brand.brand_name)) { %>
+        <p class="muted"><%= tr('Save a brand name and an active plan to create a branded account here.') %></p>
+      <% } %>
+    <% } %>
+    <% if (clients.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Client') %></th><th><%= tr('Client access') %></th><th><%= tr('Plan') %></th><th><%= tr('Setup') %></th></tr></thead>
+      <tbody><% for (const client of clients) { %><tr>
+        <td><%= client.name %><%= client.transfer_pending ? ' · transfer pending' : '' %></td>
+        <td><%= client.has_owner ? 'Owner joined' : client.invited ? 'Invitation pending' : 'No client owner' %>
+        <% if (owner && eligible && !client.has_owner && !client.invited && !client.transfer_pending) { %>
+          <details><summary><%= tr('Invite owner') %></summary>
+            <form method="post" action="/agency/launch/clients/<%= client.id %>/invite" class="stack">
+              <label><%= tr('Owner email') %><input required type="email" name="owner_email" maxlength="191"></label>
+              <label class="launch-confirm"><input type="checkbox" required name="confirm" value="1"><%= tr('Email an owner access link for') %> <%= client.name %><%= tr('. It expires in seven days.') %></label>
+              <button class="btn-ghost"><%= tr('Send invitation') %></button>
+            </form>
+          </details>
+        <% } %></td>
+        <td><%= client.plan_name || 'No plan' %> <%= client.plan_status || '' %></td>
+        <td><%= client.snapshot_loaded ? 'Snapshot recorded' : 'No snapshot' %></td>
+      </tr><% } %></tbody>
+    </table></div><% } %>
+  </section>
+  <section class="panel" id="policies">
+    <h2><%= tr('Trust and offers') %></h2>
+    <p><%= tr('Templates are private prompts. Replace each bracketed section with reviewed wording. Have legal counsel check the terms and data agreement. Owner approval and public release are separate steps. Each release replaces the previous public edition on its original host.') %></p>
+    <p class="muted"><%= tr('An offer is informational. A notice expires after 24 hours. Never enter private customer details, access keys or internal ticket notes.') %></p>
+    <% for (const item of documents) { const rev = item.latest; const release = item.released; const prefix = '/agency/trust/' + item.kind; %>
+      <details class="policy-review" id="<%= item.kind %>">
+        <summary><%= item.title %> <small><%= !rev ? 'Template' : rev.withdrawn_at ? 'Withdrawn' : release?.id === rev.id ? (release.expired ? 'Expired' : 'Released') : rev.approved_at ? 'Approved privately' : 'Draft' %></small></summary>
+        <% if (release) { %>
+          <p><%= tr('Revision') %> <%= release.id %> · <%= release.expired ? 'Expired' : 'Released' %> <%= tr('on') %> <%= release.hostname %><%= item.path %><%= tr('. Public visibility also requires a verified domain and an eligible plan.') %></p>
+          <% if (owner) { %>
+            <form action="<%= prefix %>/withdraw" method="post">
+              <input type="hidden" name="revision" value="<%= release.id %>">
+              <label class="launch-confirm"><input type="checkbox" required name="confirm" value="1"><%= tr('Remove revision') %> <%= release.id %> <%= tr('from public view.') %></label>
+              <button class="btn-ghost"><%= tr('Withdraw public version') %></button>
+            </form>
+          <% } %>
+        <% } %>
+        <% if (rev) { %>
+          <p class="muted"><%= tr('Last saved revision') %> <%= rev.id %> · <%= rev.created_at.toISOString().slice(0,10) %></p>
+          <div class="launch-copy"><%= rev.body %></div>
+          <% if (owner && eligible && !rev.approved_at) { %>
+            <form action="<%= prefix %>/approve" method="post">
+              <input type="hidden" name="revision" value="<%= rev.id %>">
+              <label class="launch-confirm"><input type="checkbox" required name="confirm" value="1"><%= tr('I reviewed the saved text above and approve revision') %> <%= rev.id %>.</label>
+              <button class="btn-ghost"><%= tr('Approve privately') %></button>
+            </form>
+          <% } else if (owner && eligible && !rev.published_at) { %>
+            <% if (!domains.length) { %><p><%= tr('Verify an app domain before publication.') %></p><% } else { %>
+            <form action="<%= prefix %>/publish" method="post" class="stack">
+              <input type="hidden" name="revision" value="<%= rev.id %>">
+              <label><%= tr('Public destination') %><select name="domain_id" required><option value="">Choose a domain</option>
+              <% for (const d of domains) { %><option value="<%= d.id %>"><%= d.domain %><%= item.path %></option><% } %></select></label>
+              <label class="launch-confirm"><input type="checkbox" required name="confirm" value="1"><%= tr('Make revision') %> <%= rev.id %> <%= tr('visible to anyone on this domain now.') %></label>
+              <button class="btn"><%= tr('Publish approved revision') %></button>
+            </form>
+            <% } %>
+          <% } %>
+        <% } %>
+        <% if (eligible) { %>
+        <form method="post" action="<%= prefix %>/draft" class="stack">
+          <input name="previous" type="hidden" value="<%= rev?.id || 0 %>">
+          <label><%= tr('Private draft') %><textarea name="body" rows="10" required maxlength="24000"><%= rev?.body || item.template %></textarea></label>
+          <button class="btn-ghost"><%= tr('Save new draft') %></button>
+        </form>
+        <% } %>
+      </details>
+    <% } %>
+  </section>
+  <%- include('./audit-list.ejs', { path: '/agency/launch', exportEnabled: true }) %>
+</div>

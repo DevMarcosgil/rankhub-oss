@@ -1,0 +1,88 @@
+<%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Residential market comparison')}) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-market-benchmark.css') %>">
+<article class="mls-compare" aria-labelledby="benchmark-title">
+  <header>
+    <p class="ros-eyebrow"><%= tr('FlexMLS · Private report') %></p>
+    <h1 id="benchmark-title"><%= tr('Residential market comparison') %></h1>
+  </header>
+  <% if (issue) { %>
+    <section class="ros-card" role="alert">
+      <h2><%= tr('Comparison unavailable') %></h2>
+      <p><%= issue.message %></p>
+      <% if (issue.error==='connection' || issue.error==='access') { %>
+        <a class="ros-btn ros-btn-primary" href="/settings/connections?project=<%= projectId %>"><%= tr('Open project connections') %></a>
+      <% } %>
+    </section>
+  <% } else {
+    const [a,b]=report.markets;
+    const type={City:'City',CountyOrParish:'County',PostalCode:'ZIP'};
+    const units={inventory:'Inventory',price:'Prices',dom:'Days on market',absorption:'Absorption rate',ratio:'Price ratios',volume:'Sales and listing volume'};
+    const names=b?['A','B']:[report.month,a.rows[1].month];
+    const right=b?b.rows[0]:a.rows[1];
+    const highlights=['SoldListings','SoldMedianSoldPrice','ActiveListings','AverageDom'];
+  %>
+    <p class="mls-sub"><%= tr('12 months ending') %> <%= report.month %><%= tr('. RankHub does not save this report.') %></p>
+    <% if (report.partialMonth) { %>
+      <p class="mls-warning"><%= tr('The current month is still in progress. Figures may change as sales close.') %></p>
+    <% } %>
+    <section aria-label="<%= tr('Markets') %>" class="mls-places">
+      <% for (const [i,market] of report.markets.entries()) { %>
+        <div>
+          <h2><%= b ? names[i] + ' · ' : '' %><%= market.location %></h2>
+          <p><%= tr('Matched by FlexMLS ·') %> <%= type[market.type] %> · <%= market.matched %></p>
+          <% if (market.unavailable.length) { %>
+            <p class="mls-warning"><%= tr('Unavailable for this market ·') %> <%= market.unavailable.map(key=>units[key]).join(', ') %></p>
+          <% } %>
+        </div>
+      <% } %>
+    </section>
+    <section class="mls-section">
+      <h2><%= report.month %> <%= tr('at a glance') %></h2>
+      <p class="mls-sub"><%= b ? 'Differences show market A minus market B for the same month.' : 'Differences show the latest month minus the previous month.' %> <%= tr('A dash means a figure was unavailable.') %></p>
+      <div class="mls-vitals">
+        <% for (const key of highlights) { %>
+          <div>
+            <h3><%= fields[key][0] %></h3>
+            <dl>
+              <dt><%= names[0] %></dt><dd><%= format(a.rows[0][key],key) %></dd>
+              <dt><%= names[1] %></dt><dd><%= format(right[key],key) %></dd>
+              <dt><%= tr('Difference') %></dt><dd><%= format(report.comparison[key],key,true) %></dd>
+            </dl>
+          </div>
+        <% } %>
+      </div>
+    </section>
+
+    <section class="mls-section">
+      <h2><%= tr('Monthly figures') %></h2>
+      <p class="mls-sub"><%= tr('Choose a measure for the full year. Price ratios are percentages. Their differences use percentage points (pp). The absorption rate uses FlexMLS units.') %></p>
+      <% for (const [key, [label]] of Object.entries(fields)) { %>
+        <details <%= key==='SoldListings'?'open':'' %>>
+          <summary><%= label %></summary>
+          <table>
+            <caption><%= label %> · <%= b?'A and B by month':'Monthly values' %></caption>
+            <thead>
+              <tr>
+                <th scope="col"><%= tr('Month') %></th>
+                <th scope="col"><%= b?'A':'Value' %></th>
+                <% if (b) { %><th scope="col">B</th><% } %>
+              </tr>
+            </thead>
+            <tbody>
+              <% for (const [i,row] of a.rows.entries()) { %>
+                <tr>
+                  <th scope="row"><%= row.month %></th>
+                  <td><%= format(row[key],key) %></td>
+                  <% if(b) { %><td><%= format(b.rows[i][key],key) %></td><% } %>
+                </tr>
+              <% } %>
+            </tbody>
+          </table>
+        </details>
+      <% } %>
+    </section>
+    <p class="mls-sub"><%= tr('FlexMLS reports residential sales and inventory for the matched market. Your drawn territory may have different boundaries. These figures cannot establish an individual company’s sales or market share. Follow your MLS agreement when using them.') %></p>
+  <% } %>
+  <a class="ros-btn ros-btn-primary" href="<%= backHref %>"><%= tr('Back to real estate territories') %></a>
+</article>
+<%- include('../partials/ros-native-foot.ejs') %>

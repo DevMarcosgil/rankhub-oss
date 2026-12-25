@@ -1,0 +1,52 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Books › Bank › Rules (Books PR 4): categorisation rules, first match by priority. A rule suggests a category on the review
+    queue; with Auto-add (owner only) a matching line is added at import. "Test (90 days)" is a dry run that writes nothing. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const P = x.perms || {}; const e = x.edit; const f = x.form || (e ? { id: e.id, name: e.name, contains: e.contains, direction: e.direction, amount_min: e.amount_min_cents ? (e.amount_min_cents / 100).toFixed(2) : '', amount_max: e.amount_max_cents ? (e.amount_max_cents / 100).toFixed(2) : '', account_id: String(e.account_id), bank_account_id: String(e.bank_account_id), priority: e.priority, auto_add: e.auto_add ? '1' : '' } : {}); const t = x.test; const money = c => (Number(c) < 0 ? '-' : '') + '$' + (Math.abs(Number(c)) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<div class="panel">
+  <% if (!x.rules.length) { %><p class="muted"><%= tr('No rules yet. A rule such as "text contains SHELL, money out, category Fuel" saves picking the category line by line.') %></p><% } else { %>
+  <table><thead><tr><th class="num"><%= tr('Priority') %></th><th><%= tr('Name') %></th><th><%= tr('Text') %></th><th><%= tr('Direction') %></th><th><%= tr('Amount') %></th><th><%= tr('Category') %></th><th><%= tr('Bank') %></th><th><%= tr('Auto-add') %></th><th class="num"><%= tr('Open lines') %></th><th></th></tr></thead><tbody>
+  <% x.rules.forEach(r => { %><tr data-rule="<%= r.id %>" class="<%= r.active ? '' : 'muted' %>"><td class="num"><%= r.priority %></td><td><%= r.name %></td><td><%= r.contains %></td><td><%= r.direction %></td>
+    <td class="mono"><%= r.amount_min_cents ? money(r.amount_min_cents) : '' %><%= (r.amount_min_cents || r.amount_max_cents) ? ' to ' : '' %><%= r.amount_max_cents ? money(r.amount_max_cents) : (r.amount_min_cents ? 'any' : '') %></td>
+    <td><%= r.account_number %> <%= r.account_name %></td><td><%= r.bank_name || 'all' %></td><td><%= r.auto_add ? 'yes' : '' %></td><td class="num"><%= r.open_lines %></td>
+    <td><% if (P.books_edit) { %><a class="btn-ghost" href="/books/bank-rules?project=<%= pid %>&edit=<%= r.id %>"><%= tr('Edit') %></a>
+      <form method="post" action="/books/bank-rules?project=<%= pid %>" style="display:inline"><input type="hidden" name="action" value="delete-rule"><input type="hidden" name="id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form><% } %></td></tr>
+  <% }) %>
+  </tbody></table>
+  <% if (P.books_edit) { %><form method="post" action="/books/bank-rules?project=<%= pid %>"><input type="hidden" name="action" value="apply-rules"><button class="btn-ghost" type="submit"><%= tr('Refresh suggestions on new lines') %></button> <span class="small"><%= tr('Suggestions only; nothing is posted.') %></span></form><% } %>
+  <% } %>
+</div>
+<% if (P.books_edit) { %>
+<form method="post" action="/books/bank-rules?project=<%= pid %>" class="panel" data-rule-form>
+  <h3><%= f.id ? 'Edit rule' : 'New rule' %></h3>
+  <% if (f.id) { %><input type="hidden" name="id" value="<%= f.id %>"><% } %>
+  <div class="inputs">
+    <label><%= tr('Name') %> <input name="name" maxlength="120" value="<%= f.name || '' %>"></label>
+    <label><%= tr('Text contains') %> <input name="contains" maxlength="120" value="<%= f.contains || '' %>" placeholder="<%= tr('SHELL') %>"></label>
+    <label><%= tr('Direction') %> <select name="direction"><% [['any', 'Money in or out'], ['out', 'Money out'], ['in', 'Money in']].forEach(o => { %><option value="<%= o[0] %>" <%= (f.direction || 'any') === o[0] ? 'selected' : '' %>><%= o[1] %></option><% }) %></select></label>
+    <label><%= tr('Smallest amount') %> <input name="amount_min" value="<%= f.amount_min || '' %>" inputmode="decimal" size="8"></label>
+    <label><%= tr('Largest amount') %> <input name="amount_max" value="<%= f.amount_max || '' %>" inputmode="decimal" size="8"></label>
+    <label><%= tr('Category') %> <select name="account_id"><option value="">Pick an account</option><% x.categories.forEach(a => { %><option value="<%= a.id %>" <%= String(f.account_id) === String(a.id) ? 'selected' : '' %>><%= a.number %> <%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Bank account') %> <select name="bank_account_id"><option value="0">All</option><% x.banks.forEach(b => { %><option value="<%= b.id %>" <%= String(f.bank_account_id) === String(b.id) ? 'selected' : '' %>><%= b.name %></option><% }) %></select></label>
+    <label><%= tr('Priority') %> <input name="priority" value="<%= f.priority || 100 %>" size="5" inputmode="numeric"></label>
+    <% if (x.may_auto_add) { %><label><input type="checkbox" name="auto_add" value="1" <%= f.auto_add === '1' ? 'checked' : '' %>> <%= tr('Auto-add: post matching lines at import (owner only; they still show under Added and can be undone)') %></label><% } %>
+  </div>
+  <button class="btn" type="submit" name="action" value="save-rule"><%= tr('Save rule') %></button>
+  <button class="btn-ghost" type="submit" name="action" value="test-rule"><%= tr('Test on the last') %> <%= x.test_days %> <%= tr('days') %></button>
+  <span class="small"><%= tr('Lower priority numbers are tried first. The text is matched as plain letters, not a pattern. The test writes nothing.') %></span>
+</form>
+<% } %>
+<% if (t) { %>
+<div class="panel" data-rule-test>
+  <h3><%= tr('Test:') %> <%= t.from %> <%= tr('to') %> <%= t.to %></h3>
+  <p><%= tr('This rule matches') %> <strong><%= t.count %></strong> <%= tr('of the') %> <%= t.lines_checked %> <%= tr('imported lines in that window; it would win on') %> <strong><%= t.wins %></strong><% if (t.beaten) { %> <%= tr('and') %> <strong><%= t.beaten %></strong> <%= tr('would still go to a higher-priority rule') %><% } %>.</p>
+  <% if (t.matches.length) { %><table><thead><tr><th><%= tr('Date') %></th><th><%= tr('Payee') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Status') %></th><th><%= tr('Result') %></th></tr></thead><tbody>
+  <% t.matches.forEach(m => { %><tr><td><%= m.posted_on %></td><td><%= m.payee %></td><td class="num mono"><%= money(m.amount_cents) %></td><td><%= m.status %></td><td><%= m.wins ? 'this rule wins' : 'taken by "' + m.beaten_by.name + '"' %></td></tr><% }) %></tbody></table>
+  <% if (t.truncated) { %><p class="small"><%= tr('Showing the first 100.') %></p><% } %><% } %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

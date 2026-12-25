@@ -1,0 +1,93 @@
+<% const [kind,basis]=form.method.split('-');
+   const descriptions={
+    even:'The bill is divided by total leased days. Two full-month leases have equal shares.',
+    people:'Each share uses residents multiplied by leased days. Verify the count of tenants and occupants, especially after moves.',
+    area:'Each share uses area multiplied by leased days. Enter total rentable area including vacant units so the owner retains vacancy costs.',
+    meter:'Enter each unit’s actual usage for these dates in the same units, up to three decimals. Subtract the previous reading first.',
+    share:'Enter the agreed percentage for this whole period, including any proration. The owner retains the remainder.',
+    sales:'Each lease owes its rate on sales above the breakpoint. Use zero if the percentage applies to all sales.'
+   };
+   const weights={people:'Residents',area:'Leased area (sq ft)',meter:'Meter usage',share:'Lease share (%)'};
+   const estimates=form.history.filter(h=>h.method.startsWith('estimate-')&&h.status!=='void'&&Number(h.balance_cents)>0);
+%>
+<p><%= form.name %> · <%= form.start %> <%= tr('to') %> <%= form.end %> · <%= form.days %> <%= tr('days') %></p>
+<section class="pmo-panel">
+  <h2><%= methods[form.method] %></h2>
+  <p><%= descriptions[basis||kind] %></p>
+  <% if(!form.leases.length){ %>
+    <p class="pmo-alert"><%= tr('No active, notice or ended leases overlap these dates. Try another period or check lease dates.') %></p>
+    <div class="pmo-actions">
+      <a class="pmo-button" href="<%= base %>"><%= tr('Change dates') %></a>
+      <a href="/pm/leases?project=<%= projectId %>"><%= tr('Check leases') %></a>
+    </div>
+  <% }else{ %>
+    <% if(kind==='cam'){ %>
+      <p class="pmo-good"><%= tr('Use the same cost group as your estimates. Matching posted estimates count automatically. Enter any other amounts already billed separately.') %></p>
+      <% for(const h of estimates){ %>
+        <a class="pmo-row" href="<%= base+'&batch='+h.id %>">
+          <span><%= h.category %> · <%= h.source_ref %> <%= tr('· Lease #') %><%= h.lease_id %></span>
+          <span><%= money(h.balance_cents) %> · <%= h.status %></span>
+        </a>
+      <% } %>
+    <% } %>
+    <form method="post" action="<%= base %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <% for(const key of ['property','start','end','method','roster']){ %>
+        <input type="hidden" name="<%= key %>" value="<%= form[key] %>">
+      <% } %>
+      <div class="pmo-grid">
+        <label><%= tr('Unique bill or worksheet reference') %>
+          <input name="ref" required maxlength="100" placeholder="<%= tr('e.g. Plaza 2026-04') %>">
+          <small><%= tr('Use the same reference for retries to prevent duplicates.') %></small>
+        </label>
+        <label><%= tr('Cost group shown on invoices') %>
+          <input name="category" required maxlength="80" placeholder="<%= kind==='sales'?'Retail rent':kind==='utility'?'Water':'Building maintenance' %>" list="recovery-groups">
+          <datalist id="recovery-groups"><% for(const group of new Set(form.history.map(h=>h.category))){ %><option value="<%= group %>"></option><% } %></datalist>
+        </label>
+        <% if(kind!=='sales'){ %>
+          <label><%= kind==='estimate'?'Estimated cost':'Actual cost' %> ($)<input name="total" required inputmode="decimal" placeholder="0.00"></label>
+          <label><%= tr('Costs excluded from the split ($)') %><input name="exclude" inputmode="decimal" placeholder="0.00"></label>
+        <% } %>
+        <% if(basis==='area'){ %>
+          <label><%= tr('Total rentable area (sq ft)') %><input name="building" required inputmode="numeric" value="<%= form.building??'' %>"></label>
+        <% } %>
+        <label><%= tr('Draft charge due date') %><input type="date" name="due" min="<%= form.start %>" value="<%= form.end>today?form.end:today %>" required></label>
+      </div>
+      <h2><%= tr('Choose leases') %></h2>
+      <p><%= tr('Only selected leases participate. Check each agreement and enter its maximum charge for this period. Leave the cap blank if there is no limit. Excess costs stay with the owner.') %></p>
+      <% for(const l of form.leases){ %>
+        <fieldset>
+          <legend><%= tr('Unit') %> <%= l.unit %> <%= tr('· Lease #') %><%= l.id %></legend>
+          <% if(!l.payer){ %>
+            <p class="pmo-alert"><%= tr('A billing tenant is missing.') %> <a href="/pm/lease?project=<%= projectId %>&amp;id=<%= l.id %>"><%= tr('Review lease') %></a></p>
+          <% }else{ %>
+            <label class="pmr-check">
+              <input type="checkbox" name="pick_<%= l.id %>" value="1" <%= kind==='sales'?'':'checked' %>>
+              <%= tr('Include') %> <%= l.tenant %>
+            </label>
+            <p><%= l.first %> <%= tr('to') %> <%= l.last %> · <%= l.days %> <%= tr('days ·') %> <%= l.status %></p>
+            <div class="pmo-grid">
+              <% if(kind==='sales'){ %>
+                <label><%= tr('Reported sales ($)') %><input name="sales_<%= l.id %>" inputmode="decimal"></label>
+                <label><%= tr('Breakpoint ($)') %><input name="break_<%= l.id %>" inputmode="decimal"></label>
+                <label><%= tr('Rent rate (%)') %><input name="rate_<%= l.id %>" inputmode="decimal"></label>
+              <% }else if(weights[basis]){ %>
+                <label><%= weights[basis] %><input name="weight_<%= l.id %>" inputmode="<%= ['area','people'].includes(basis)?'numeric':'decimal' %>"
+                  value="<%= basis==='area'?(l.sqft??''):basis==='people'?l.people:'' %>"></label>
+              <% } %>
+              <label><%= tr('Period cap ($)') %><input name="cap_<%= l.id %>" inputmode="decimal" placeholder="<%= tr('No cap') %>"></label>
+              <% if(kind==='cam'){ %>
+                <label><%= tr('Other estimates already billed ($)') %><input name="prior_<%= l.id %>" inputmode="decimal" placeholder="0.00"></label>
+              <% } %>
+            </div>
+          <% } %>
+        </fieldset>
+      <% } %>
+      <p><%= tr('Save the calculations for review. This step creates no charges.') %></p>
+      <div class="pmo-actions">
+        <button class="pmo-button pmo-primary" name="action" value="review"><%= tr('Save and review split') %></button>
+        <a href="<%= base %>"><%= tr('Start over') %></a>
+      </div>
+    </form>
+  <% } %>
+</section>

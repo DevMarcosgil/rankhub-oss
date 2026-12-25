@@ -1,0 +1,81 @@
+<%- include('../partials/page-head.ejs') %>
+<% const ex = vm.extra || {}; const isPrint = typeof printMode !== 'undefined' && printMode; %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<style>
+  .snip-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 14px; }
+  @media (max-width: 900px) { .snip-grid { grid-template-columns: minmax(0, 1fr); } }
+  .snip { font-family: Arial, Helvetica, sans-serif; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; background: var(--surface); overflow: hidden; }
+  .snip .s-url { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+  .snip .s-title { font-size: 20px; line-height: 1.3; color: var(--accent); margin: 4px 0 3px; white-space: nowrap; }
+  .snip.mobile .s-title { white-space: normal; }
+  .snip .s-desc { font-size: 14px; line-height: 1.58; color: var(--ink); }
+  .snip .s-desc b { font-weight: 700; }
+  .snip-desktop { max-width: 652px; }
+  .snip.mobile { max-width: 360px; }
+  .meter { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+  .meter .cut { color: var(--warn); }
+  .meter .fits { color: var(--good); }
+  .sim-form textarea { width: 100%; }
+  .sim-form label { flex: 1 1 260px; }
+</style>
+<section class="panel">
+  <h3><%= tr('Edit the snippet') %></h3>
+  <form class="row sim-form" method="get" action="<%= toolPath(toolkit.key, tool.slug) %>">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <input type="hidden" name="url" value="<%= input.url %>">
+    <label><%= tr('Title') %> <span class="mono" data-count="title"></span><input type="text" name="title" id="sim-title" value="<%= ex.title %>" maxlength="300" placeholder="<%= tr('Flat Roof Repair in Lexington, KY | Acme Roofing') %>"></label>
+    <label><%= tr('Displayed URL') %><input type="text" name="surl" id="sim-url" value="<%= ex.shownUrl %>" placeholder="https://example.com/flat-roof-repair/"></label>
+    <label><%= tr('Query to bold (optional)') %><input type="text" name="keyword" id="sim-kw" value="<%= ex.keyword %>" placeholder="<%= tr('flat roof repair') %>"></label>
+    <label style="flex-basis:100%"><%= tr('Description') %> <span class="mono" data-count="description"></span><textarea name="description" id="sim-desc" rows="3" maxlength="1000" placeholder="<%= tr('One or two sentences that tell the searcher what the page answers.') %>"><%= ex.description %></textarea></label>
+    <% if (!isPrint) { %><button class="btn" type="submit"><%= tr('Save as link') %></button><span class="note"><%= tr('The previews update as you type. Saving only puts the text in the address bar so you can share it.') %></span><% } %>
+  </form>
+</section>
+<div class="snip-grid">
+  <section class="panel">
+    <h3><%= tr('Desktop') %></h3>
+    <div class="snip snip-desktop" id="snip-desktop">
+      <div class="s-url" data-f="url"><%= ex.crumb %></div>
+      <div class="s-title" data-f="title"><%- ex.html.dTitle %></div>
+      <div class="s-desc" data-f="desc"><%- ex.html.dDesc %></div>
+    </div>
+    <p class="meter" data-meter="desktop"><%= tr('Title') %> <span class="<%= ex.desktop.title.truncated ? 'cut' : 'fits' %>"><%= Math.round(ex.desktop.title.fullWidth) %> / <%= ex.desktop.title.limit %> <%= tr('px') %></span> <%= tr('· description') %> <span class="<%= ex.desktop.description.truncated ? 'cut' : 'fits' %>"><%= Math.round(ex.desktop.description.fullWidth) %> / <%= ex.desktop.description.limit %> <%= tr('px') %></span></p>
+  </section>
+  <section class="panel">
+    <h3><%= tr('Mobile') %></h3>
+    <div class="snip mobile" id="snip-mobile">
+      <div class="s-url" data-f="url"><%= ex.crumb %></div>
+      <div class="s-title" data-f="title"><%- ex.html.mTitle %></div>
+      <div class="s-desc" data-f="desc"><%- ex.html.mDesc %></div>
+    </div>
+    <p class="meter" data-meter="mobile"><%= tr('Title') %> <span class="<%= ex.mobile.title.truncated ? 'cut' : 'fits' %>"><%= Math.round(ex.mobile.title.fullWidth) %> / <%= ex.mobile.title.limit %> <%= tr('px') %></span> <%= tr('· description') %> <span class="<%= ex.mobile.description.truncated ? 'cut' : 'fits' %>"><%= Math.round(ex.mobile.description.fullWidth) %> / <%= ex.mobile.description.limit %> <%= tr('px') %></span></p>
+  </section>
+</div>
+<% if (!isPrint) { %>
+<script>
+(function () {
+<%- ex.script %>
+  var $ = function (id) { return document.getElementById(id); };
+  var t = $('sim-title'), d = $('sim-desc'), u = $('sim-url'), k = $('sim-kw');
+  if (!t || !d) return;
+  function cls(m) { return m.truncated ? 'cut' : 'fits'; }
+  function paint(dev) {
+    var m = measureSnippet({ title: t.value, description: d.value }, dev);
+    var box = $('snip-' + dev);
+    box.querySelector('[data-f=url]').textContent = breadcrumb(u.value);
+    box.querySelector('[data-f=title]').innerHTML = boldTerms(m.title.text, '');
+    box.querySelector('[data-f=desc]').innerHTML = boldTerms(m.description.text, k.value);
+    document.querySelector('[data-meter=' + dev + ']').innerHTML = 'Title <span class="' + cls(m.title) + '">' + Math.round(m.title.fullWidth) + ' / ' + m.title.limit + ' px</span> · description <span class="' + cls(m.description) + '">' + Math.round(m.description.fullWidth) + ' / ' + m.description.limit + ' px</span>';
+    return m;
+  }
+  function all() {
+    var m = paint('desktop'); paint('mobile');
+    document.querySelector('[data-count=title]').textContent = '(' + m.title.chars + ' chars)';
+    document.querySelector('[data-count=description]').textContent = '(' + m.description.chars + ' chars)';
+  }
+  [t, d, u, k].forEach(function (el) { el.addEventListener('input', all); });
+  all();
+})();
+</script>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

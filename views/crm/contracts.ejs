@@ -1,0 +1,137 @@
+<%# r13-crm GHL #31: contract templates, contracts signed on this device, completion certificate
+    (handler: src/tools/crm-email.js, store + PDFs: src/crm/contracts.js). W6.3 (src/crm/contract-w63.js): send for signature by email, text or link, the signer's page /ct/<token>, files, library, settings. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const w = x.w63 || {}; const base = '/crm/contracts'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.result && vm.result.link) { %><section class="panel" data-made-link><h3><%= tr('Signing link') %></h3><p><%= tr('Copy it now: it is shown once and is never stored. Links already sent keep working until they end.') %></p><p class="mono" style="word-break:break-all"><%= vm.result.link %></p><p class="note"><%= tr('Works until') %> <%= vm.result.expires_on %>.</p></section><% } %>
+<% if (x.w64d) { %><%- include('contracts-w64d.ejs', { part: 'links', x, base, pid, hidden, k: null }) %><% } %>
+<% if (x.tab === 'settings') { const st = w.settings || {}; const modes = String(st.sign_modes || 'draw,type').split(','); %>
+  <section class="panel"><h3><%= tr('Signing settings') %></h3>
+  <% if (!x.canManage) { %><p class="note"><%= tr('Only an owner or admin can change these.') %></p><% } %>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-doc-settings">
+    <label><%= tr('Signature types the signer may use') %><select name="sign_modes"><option value="draw,type" <%= modes.length === 2 ? 'selected' : '' %>>Draw or type (the signer picks)</option><option value="draw" <%= modes.length === 1 && modes[0] === 'draw' ? 'selected' : '' %>>Draw only</option><option value="type" <%= modes.length === 1 && modes[0] === 'type' ? 'selected' : '' %>>Type only</option></select></label>
+    <label><%= tr('Signing link works for (days, 1 to 90)') %><input name="expiry_days" type="number" min="1" max="90" value="<%= st.expiry_days %>" style="width:6em"></label>
+    <label><%= tr('Warn the signer and the team this many days before it ends (0 = no warning)') %><input name="expiry_warn_days" type="number" min="0" max="14" value="<%= st.expiry_warn_days %>" style="width:6em"></label>
+    <label>After the signer signs, send them to this web address (optional, https://)<input name="redirect_url" type="url" maxlength="500" value="<%= st.redirect_url %>" placeholder="https://example.com/thank-you" style="width:24em"></label>
+    <label><input type="checkbox" name="notify_received" value="1" <%= Number(st.notify_received) ? 'checked' : '' %>> <%= tr('Tell the team when the signer opens the contract') %></label>
+    <label><input type="checkbox" name="notify_signed" value="1" <%= Number(st.notify_signed) ? 'checked' : '' %>> <%= tr('Tell the team when it is signed') %></label>
+    <fieldset><legend><%= tr('Who is told (nobody picked = the owners and admins)') %></legend><% (w.team || []).forEach(u => { %><label><input type="checkbox" name="alert_user_ids" value="<%= u.id %>" <%= String(st.alert_user_ids || '').split(',').includes(String(u.id)) ? 'checked' : '' %>> <%= u.name || u.email %></label> <% }) %></fieldset>
+    <p class="note"><%= tr('Wording. Leave a box empty to use the built-in text. You can use') %> <span class="mono"><% (w.vars || []).forEach(v => { %>{<%= v %>} <% }) %></span><%= tr('. Nothing is sent from this page.') %></p>
+    <label><%= tr('Email subject') %><input name="email_subject" maxlength="200" value="<%= st.email_subject %>" placeholder="<%= (w.builtin || {}).email_subject %>"></label>
+    <label><%= tr('Email message') %><textarea name="email_body" rows="6" maxlength="4000" placeholder="<%= (w.builtin || {}).email_body %>"><%= st.email_body %></textarea></label>
+    <label><%= tr('Text message') %><input name="sms_body" maxlength="500" value="<%= st.sms_body %>" placeholder="<%= (w.builtin || {}).sms_body %>"></label>
+    <label><%= tr('Expiry warning subject') %><input name="warn_subject" maxlength="200" value="<%= st.warn_subject %>" placeholder="<%= (w.builtin || {}).warn_subject %>"></label>
+    <label><%= tr('Expiry warning message') %><textarea name="warn_body" rows="5" maxlength="4000" placeholder="<%= (w.builtin || {}).warn_body %>"><%= st.warn_body %></textarea></label>
+    <button class="btn" type="submit" <%= x.canManage ? '' : 'disabled' %>><%= tr('Save settings') %></button>
+  </form>
+  <p class="note"><%= tr('Email goes out only while Outbound email is on in Settings. A text stays a draft until texting is switched on and connected. A contact who opted out is never written to.') %></p></section>
+<% } else if (x.tab === 'library') { %>
+  <section class="panel"><h3><%= tr('Content library') %></h3>
+  <p class="note"><%= tr('Reusable blocks of contract text. Put') %> <span class="mono">{{block:Name}}</span> <%= tr('in a template and the block\'s text is filled in when a contract is made. A block cannot hold another block.') %></p>
+  <% if (!(w.blocks || []).length) { %><p class="note"><%= tr('No blocks yet.') %></p><% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Text') %></th><th><%= tr('Status') %></th><% if (x.canManage) { %><th></th><% } %></tr></thead><tbody>
+  <% w.blocks.forEach(b => { %><tr><td class="mono">{{block:<%= b.name %>}}</td><td><%= String(b.body).slice(0, 120) %><%= String(b.body).length > 120 ? '...' : '' %></td><td><%= b.archived_at ? 'archived' : 'active' %></td>
+    <% if (x.canManage) { %><td><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="save-block"><input type="hidden" name="block_id" value="<%= b.id %>"><input type="hidden" name="name" value="<%= b.name %>"><input type="hidden" name="body" value="<%= b.body %>"><input type="hidden" name="archived" value="<%= b.archived_at ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= b.archived_at ? 'Restore' : 'Archive' %></button></form></td><% } %></tr><% }) %></tbody></table></div><% } %>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-block">
+    <label><%= tr('Name') %><input name="name" required maxlength="80" placeholder="<%= tr('Payment terms') %>"></label>
+    <label><%= tr('Text') %><textarea name="body" rows="5" required maxlength="5000"></textarea></label>
+    <button class="btn" type="submit"><%= tr('Save block') %></button></form><% } else { %><p class="note"><%= tr('Only an owner or admin can change the library.') %></p><% } %></section>
+<% } else if (x.tab === 'templates') { %>
+  <p class="note"><%= tr('Templates use merge fields:') %> <span class="mono">{{contact.name}} {{contact.first_name}} {{contact.email}} {{contact.phone}} {{contact.company}}</span><%= tr(', your contact custom fields as') %> <span class="mono">{{contact.key}}</span> <%= tr('and custom values as') %> <span class="mono">{{custom.key}}</span><%= tr(', and the contact\'s deal as') %> <span class="mono">{{deal.title}} {{deal.value}} {{deal.stage}} {{deal.id}}</span><%= tr('. Library blocks go in as') %> <span class="mono">{{block:Name}}</span><%= tr('. They are filled once, when a contract is made.') %></p>
+  <% if (x.canManage) { const ed = x.editing ? x.templates.find(t => t.id === x.editing) : null; %>
+  <details class="panel" <%= ed || !x.templates.length ? 'open' : '' %>><summary><%= ed ? 'Edit template' : 'New contract template' %></summary>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-template"><% if (ed) { %><input type="hidden" name="template_id" value="<%= ed.id %>"><% } %>
+      <label><%= tr('Name') %><input name="name" required maxlength="120" value="<%= ed ? ed.name : 'Service agreement' %>"></label>
+      <label><%= tr('Category') %><input name="category" maxlength="40" value="<%= ed ? ed.category : 'Service agreement' %>"></label>
+      <label><%= tr('Contract text') %><textarea name="body" rows="14" required maxlength="50000"><%= ed ? ed.body : x.sample %></textarea></label>
+      <label><%= tr('Signature types') %><select name="sign_modes"><% const tm = ed ? String(ed.sign_modes || '') : ''; %><option value="" <%= tm === '' ? 'selected' : '' %>>Use the Settings default</option><option value="draw,type" <%= tm === 'draw,type' ? 'selected' : '' %>>Draw or type</option><option value="draw" <%= tm === 'draw' ? 'selected' : '' %>>Draw only</option><option value="type" <%= tm === 'type' ? 'selected' : '' %>>Type only</option></select></label>
+      <label><%= tr('Signing link works for (days, blank = Settings default)') %><input name="expiry_days" type="number" min="1" max="90" value="<%= ed && ed.expiry_days ? ed.expiry_days : '' %>" style="width:6em"></label>
+      <button class="btn" type="submit"><%= tr('Save template') %></button>
+    </form>
+    <% if (ed) { %><h4><%= tr('Files on this template') %></h4><p class="note"><%= tr('Each contract made from it carries these files; the signer can download them. Up to 5 files, 10 MB each (pdf, images, Office documents).') %></p>
+      <ul><% (w.templateFiles || []).forEach(f => { %><li><a href="/crm/contract-files/<%= f.id %>?project=<%= pid %>"><%= f.filename %></a>
+        <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="remove-template-file"><input type="hidden" name="file_id" value="<%= f.id %>"><input type="hidden" name="template_id" value="<%= ed.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></li><% }) %></ul>
+      <form method="post" action="/crm/contract-files?project=<%= pid %>" enctype="multipart/form-data" class="inputs"><input type="hidden" name="template_id" value="<%= ed.id %>"><label><%= tr('Attach a file') %><input type="file" name="file" required></label><button class="btn-ghost" type="submit"><%= tr('Attach') %></button></form><% } %>
+  </details>
+  <% } %>
+  <% if (!x.templates.length) { %><p class="note"><%= tr('No contract templates yet.') %></p><% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Template') %></th><th><%= tr('Category') %></th><th><%= tr('Updated') %></th><th><%= tr('Status') %></th><% if (x.canManage) { %><th></th><% } %></tr></thead><tbody>
+  <% x.templates.forEach(t => { %><tr><td><%= t.name %></td><td><%= t.category %></td><td class="mono"><%= fmt(t.updated_at, 'date') %></td><td><%= t.archived_at ? 'archived' : 'active' %></td>
+    <% if (x.canManage) { %><td><a href="<%= base %>?project=<%= pid %>&tab=templates&edit=<%= t.id %>"><%= tr('edit') %></a>
+      <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="archive-template"><input type="hidden" name="template_id" value="<%= t.id %>"><input type="hidden" name="archived" value="<%= t.archived_at ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= t.archived_at ? 'Restore' : 'Archive' %></button></form><% if (x.docTemplateClone) { %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="clone-template"><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Copy') %></button></form><% } %></td><% } %></tr><% }) %>
+  </tbody></table></div>
+  <% } %>
+  <% if (x.w64d) { %><%- include('contracts-w64d.ejs', { part: 'share', x, base, pid, hidden, k: null }) %><% } %>
+<% } else { %>
+  <% if (x.canEdit) { const active = x.templates.filter(t => !t.archived_at); %>
+  <details class="panel" <%= !x.contracts.length && active.length ? 'open' : '' %>><summary><%= tr('New contract') %></summary>
+    <% if (!active.length) { %><p class="note"><%= tr('Make a contract template first') %><%= x.canManage ? '' : ' (an owner or admin does that)' %>. <a href="<%= base %>?project=<%= pid %>&tab=templates"><%= tr('Templates') %></a></p>
+    <% } else { %>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="create-contract">
+      <label><%= tr('Template') %><select name="template_id" required><% active.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label>
+      <label><%= tr('Contact') %><select name="contact_id"><option value="">None</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>" <%= String(query.contact_id || '') === String(c.id) ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+      <label>Deal for {{deal.*}} (optional; the contact's one open deal is used when there is only one)<select name="opportunity_id"><option value="">None</option><% (w.deals || []).forEach(d => { %><option value="<%= d.id %>"><%= d.title %> (<%= d.contact_name %>)</option><% }) %></select></label>
+      <label><%= tr('Title (optional)') %><input name="title" maxlength="200"></label>
+      <button class="btn" type="submit"><%= tr('Prepare contract') %></button>
+    </form>
+    <% } %>
+  </details>
+  <% } %>
+  <% if (x.selected) { const k = x.selected; %>
+  <section class="panel" data-contract="<%= k.id %>">
+    <h3><%= k.title %> <span class="chip <%= k.status === 'signed' ? 'chip-good' : k.status === 'void' || (x.docDeclinedList && k.declined_at) ? 'chip-bad' : 'chip-muted' %>"><%= x.docDeclinedList && k.declined_at ? 'declined' : k.status %></span></h3>
+    <p class="small"><%= tr('Prepared') %> <span class="mono"><%= fmt(k.created_at, 'datetime') %></span> <%= tr('· document SHA-256') %> <span class="mono" style="word-break:break-all"><%= k.doc_sha256 %></span></p>
+    <p class="row"><a class="btn-ghost" href="/crm/contracts/<%= k.id %>/contract.pdf?project=<%= pid %>"><%= tr('Contract PDF') %></a><% if (k.status === 'signed') { %> <a class="btn-ghost" href="/crm/contracts/<%= k.id %>/certificate.pdf?project=<%= pid %>"><%= tr('Certificate PDF') %></a><% } %></p>
+    <details><summary><%= tr('Contract text') %></summary><div style="white-space:pre-wrap"><%= k.body %></div></details>
+    <% if (k.status === 'draft' && x.canEdit) { %>
+    <% const several = !!(x.w64d && (x.w64d.signers || []).length); /* lane A D-A1-144: with several signers, each signs from their own link, in order */ %>
+    <h4><%= tr('Send for signature') %></h4>
+    <% if (several) { %><p class="note" data-several-signers><%= tr('This contract has several signers. Make each signer\'s own link under Signers; sending by email or text and signing on this device are for one signer.') %></p><% } else { %>
+    <p class="note"><%= tr('The signer opens their own page, reads this contract and signs by') %> <%= String(k.sign_modes || 'draw,type').split(',').join(' or ') %>. <%= k.sent_at ? 'Last sent ' + fmt(k.sent_at, 'datetime') + (k.expires_at ? ', link works until ' + fmt(k.expires_at, 'date') : '') + '.' : 'Not sent yet.' %></p>
+    <form method="post" action="<%= base %>" class="inputs" data-send-form><%- hidden %><input type="hidden" name="action" value="send-contract"><input type="hidden" name="contract_id" value="<%= k.id %>">
+      <label><%= tr('Send by') %><select name="channel"><option value="email">Email</option><option value="sms">Text message</option><option value="link">Just make a link (I will send it)</option></select></label>
+      <button class="btn" type="submit"><%= tr('Send') %></button></form><% } %>
+    <% if ((w.links || []).length) { %><table class="data"><thead><tr><th><%= tr('Link') %></th><th><%= tr('Sent by') %></th><th><%= tr('Ends') %></th><th><%= tr('Opened') %></th><th><%= tr('Status') %></th></tr></thead><tbody><% w.links.forEach(l => { %><tr><td class="mono">...<%= l.token_hint %></td><td><%= l.channel %></td><td class="mono"><%= fmt(l.expires_at, 'date') %></td><td><%= l.view_count %></td><td><%= l.revoked_at ? 'turned off' : Number(l.is_expired) ? 'expired' : 'open' %></td></tr><% }) %></tbody></table>
+      <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="revoke-links"><input type="hidden" name="contract_id" value="<%= k.id %>"><button class="btn-ghost" type="submit"><%= tr('Turn off every link') %></button></form><% } %>
+    <h4><%= tr('Files on this contract') %></h4>
+    <ul><% (w.files || []).forEach(f => { %><li><a href="/crm/contract-files/<%= f.id %>?project=<%= pid %>"><%= f.filename %></a>
+      <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="remove-contract-file"><input type="hidden" name="file_id" value="<%= f.id %>"><input type="hidden" name="contract_id" value="<%= k.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></li><% }) %></ul>
+    <form method="post" action="/crm/contract-files?project=<%= pid %>" enctype="multipart/form-data" class="inputs"><input type="hidden" name="contract_id" value="<%= k.id %>"><label><%= tr('Attach a file') %><input type="file" name="file" required></label><button class="btn-ghost" type="submit"><%= tr('Attach') %></button></form>
+    <% if (!several) { %>
+    <h4><%= tr('Sign on this device') %></h4>
+    <p class="note"><%= tr('Hand the device to the signer. Their drawn signature, typed name, the time, a fingerprint of their IP address and their browser are recorded with the SHA-256 of the contract PDF above.') %></p>
+    <% const km = String(k.sign_modes || 'draw,type').split(','); const devFields = hidden + '<input type="hidden" name="action" value="sign"><input type="hidden" name="contract_id" value="' + k.id + '"><p><label>Signer email (optional)<br><input name="signer_email" type="email" maxlength="190"></label></p>'; %>
+    <% if (km.includes('draw')) { %><%- include('../public/sign.ejs', { mode: 'pad', post: base, fields: devFields, typed: '', button: 'Sign contract' }) %><% } %>
+    <% if (km.includes('type')) { %><form method="post" action="<%= base %>" data-device-type-form><%- devFields %><p><label><%= tr('Type the signer\'s full name') %><br><input name="typed_name" required minlength="2" maxlength="120"></label></p><p><label><input type="checkbox" name="agree" value="1" required> <%= tr('I agree that this typed name is my electronic signature on this document.') %></label></p><button class="btn<%= km.includes('draw') ? '-ghost' : '' %>" type="submit"><%= tr('Sign with a typed name') %></button></form><% } %>
+    <% } %>
+    <% } %>
+    <% if (x.w64d) { %><%- include('contracts-w64d.ejs', { part: 'signers', x, base, pid, hidden, k }) %><% } %>
+    <% if (x.cert) { const c = x.cert; %>
+    <h4><%= tr('Certificate of completion') %></h4>
+    <div class="table-wrap"><table class="data" data-certificate><tbody>
+      <tr><th><%= tr('Signer') %></th><td><%= c.signer_name %><%= c.signer_email ? ' <' + c.signer_email + '>' : '' %></td></tr>
+      <tr><th><%= tr('Signed (UTC)') %></th><td class="mono"><%= c.signed_at %></td></tr>
+      <tr><th><%= tr('Prepared (UTC)') %></th><td class="mono"><%= c.created_at %></td></tr>
+      <tr><th><%= tr('Document SHA-256') %></th><td class="mono" style="word-break:break-all"><%= c.doc_sha256 %></td></tr>
+      <tr><th><%= tr('IP fingerprint') %></th><td class="mono" style="word-break:break-all"><%= c.signer_ip_hash %></td></tr>
+      <tr><th><%= tr('Browser') %></th><td><%= c.signer_user_agent %></td></tr>
+    </tbody></table></div>
+    <% } %>
+    <% if (x.w64d) { %><%- include('contracts-w64d.ejs', { part: 'timeline', x, base, pid, hidden, k }) %><% } %>
+    <% if (x.canManage && k.status !== 'void') { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="void"><input type="hidden" name="contract_id" value="<%= k.id %>"><button class="btn-ghost" type="submit"><%= tr('Void contract') %></button></form><% } %>
+  </section>
+  <% } %>
+  <% if (!x.contracts.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'No contracts yet', hint: 'Make a template (service agreement), then prepare a contract for a contact and sign it on this device.', primary: x.canManage ? { label: 'Templates', href: base + '?project=' + pid + '&tab=templates' } : null, secondary: null } }) %>
+  <% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data">
+    <thead><tr><th><%= tr('Contract') %></th><th><%= tr('Contact') %></th><th><%= tr('Status') %></th><th><%= tr('Signer') %></th><th><%= tr('Prepared') %></th></tr></thead>
+    <tbody><% x.contracts.forEach(k => { %><tr><td><a href="<%= base %>?project=<%= pid %>&contract=<%= k.id %>"><%= k.title %></a></td><td><%= k.contact_name || '' %></td><td><%= k.decline_label ? 'declined: ' + k.decline_label.toLowerCase() : k.status %></td><td><%= k.signer_name || '' %></td><td class="mono"><%= fmt(k.created_at, 'date') %></td></tr><% }) %></tbody>
+  </table></div></section>
+  <% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

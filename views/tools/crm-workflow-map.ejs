@@ -1,0 +1,81 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/workflow-map'; const pid = project ? project.id : ''; %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') {
+  const map = x.map; const graph = x.graph;
+  const names = new Map([...(map.linked || []), ...map.nodes].map(n => [n.id, n.name]));
+  const nameOf = id => names.get(id) || '(unavailable)';
+  const outsBy = new Map(); const insBy = new Map();
+  for (const e of map.edges) {
+    if (!outsBy.has(e.from)) outsBy.set(e.from, []);
+    outsBy.get(e.from).push(e);
+    if (e.from !== e.to && !e.to_missing) {
+      if (!insBy.has(e.to)) insBy.set(e.to, []);
+      insBy.get(e.to).push(e);
+    }
+  }
+%>
+<p class="blurb"><%= tr('Inspect named workflow links before changing an automation. This read-only map shows draft definitions, not past enrollments or the published version. Broad removal rules such as “all workflows” are not drawn. The diagram is automatic; layouts are not saved.') %></p>
+<form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Search') %><input name="search" value="<%= x.search %>" maxlength="80"></label>
+  <label><%= tr('Status') %><select name="status"><option value="">All</option><% ['published','draft','paused'].forEach(s => { %><option value="<%= s %>"<%= x.status === s ? ' selected' : '' %>><%= s %></option><% }) %></select></label>
+  <label><input type="checkbox" name="linked" value="1"<%= x.linked ? ' checked' : '' %>> <%= tr('Only workflows with links') %></label>
+  <% if (graph?.focus) { %>
+    <label><%= tr('Focus workflow') %><select name="focus"><% graph.options.forEach(n => { %>
+      <option value="<%= n.id %>"<%= n.id === graph.focus.id ? ' selected' : '' %>><%= n.folder ? n.folder + ' · ' : '' %><%= n.name %></option>
+    <% }) %></select></label>
+  <% } %>
+  <button class="btn-ghost" type="submit"><%= tr('Apply filters and focus') %></button>
+</form>
+<% if (graph?.focus) { const f = graph.focus; %>
+<section class="panel stack" aria-labelledby="wf-map-heading">
+  <h2 id="wf-map-heading"><%= tr('Links for') %> <%= f.name %></h2>
+  <p><strong><%= f.folder || 'No folder' %></strong> · <%= f.status %></p>
+  <% if (graph.omittedOptions) { %><p class="note"><%= tr('Search by name or folder to focus any of the') %> <%= graph.omittedOptions %> <%= tr('other matching workflows.') %></p><% } %>
+  <% if (graph.incoming.length || graph.outgoing.length) { %>
+  <p class="note" id="wf-map-guide"><%= tr('Arrows run from the workflow containing the step to its target. Dashed arrows mean all steps on that link are off. “Outside filter” is a workflow you can view. Scroll the diagram on narrow screens or read the connection list below.') %></p>
+  <div role="region" aria-label="<%= tr('Scrollable workflow diagram') %>" tabindex="0" style="overflow:auto;max-height:30rem;border:1px solid var(--line, #cbd5e1);border-radius:.5rem">
+    <svg role="img" aria-labelledby="wf-map-title wf-map-description" width="<%= graph.width %>" height="<%= graph.height %>" viewBox="0 0 <%= graph.width %> <%= graph.height %>" style="display:block;max-width:none">
+      <title id="wf-map-title">Workflow connections for <%= f.name %></title>
+      <desc id="wf-map-description"><%= tr('Incoming and outgoing named steps for the focused workflow; equivalent text follows the diagram.') %></desc>
+      <defs><marker id="wf-map-direction" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#64748b" stroke-width="1.8"/></marker></defs>
+      <g font-size="12" font-weight="700" text-anchor="middle" fill="currentColor">
+        <text x="130" y="28"><%= tr('Incoming') %></text>
+        <text x="416" y="28"><%= tr('Focused workflow') %></text>
+        <text x="702" y="28"><%= tr('Outgoing') %></text>
+      </g>
+      <% [...graph.incoming, ...graph.outgoing].forEach(n => { %>
+      <path d="<%= n.path %>" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="<%= n.allOff ? '4 4' : 'none' %>" marker-end="url(#wf-map-direction)"/>
+      <% }) %>
+      <% [f, ...graph.incoming, ...graph.outgoing].forEach(n => { const focused = n === f; %>
+      <g>
+        <title><%= n.name %><%= n.linked ? ' — outside filter' : '' %><%= n.detail ? ' — ' + n.detail : '' %></title>
+        <rect x="<%= n.x %>" y="<%= n.y %>" width="<%= graph.boxWidth %>" height="<%= graph.boxHeight %>" rx="8" fill="<%= focused ? '#dbeafe' : '#f8fafc' %>" stroke="<%= focused ? '#2563eb' : '#94a3b8' %>" stroke-width="<%= focused ? 2 : 1 %>" stroke-dasharray="<%= n.linked || n.unavailable ? '4 3' : 'none' %>"/>
+        <text x="<%= n.x + 12 %>" y="<%= n.y + 22 %>" fill="#172c4c" font-size="13" font-weight="700"><%= n.label %></text>
+        <text x="<%= n.x + 12 %>" y="<%= n.y + 40 %>" fill="#334155" font-size="11"><%= n.detail %><%= n.linked ? ' · filtered' : '' %></text>
+      </g>
+      <% }) %>
+    </svg>
+  </div>
+  <% if (graph.omittedIncoming || graph.omittedOutgoing) { %><p class="note"><%= tr('The diagram omits') %> <%= graph.omittedIncoming %> <%= tr('incoming and') %> <%= graph.omittedOutgoing %> <%= tr('outgoing neighbors. Their individual links remain in the workflow tables below.') %></p><% } %>
+  <details>
+    <summary><%= tr('Read the diagram as a list') %></summary>
+    <ul>
+      <% graph.incoming.forEach(n => { %><li><%= tr('Incoming from') %> <%= n.name %><%= n.linked ? ' (outside filter)' : '' %>: <%= n.detail %>.</li><% }) %>
+      <% graph.outgoing.forEach(n => { %><li><%= tr('Outgoing to') %> <%= n.name %><%= n.linked ? ' (outside filter)' : '' %>: <%= n.detail %>.</li><% }) %>
+    </ul>
+  </details>
+  <% } else { %><p><%= tr('No named incoming or outgoing links for this workflow.') %></p><% } %>
+</section>
+<% } else { %><p><%= tr('No workflows match these filters. Try another name, folder, or status.') %></p><% } %>
+<% const folders = [...new Set(map.nodes.map(n => n.folder))]; folders.forEach(f => { %>
+<section class="table-block"><div class="table-head"><h3><%= f || 'No folder' %></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Workflow') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Enrolled') %></th><th><%= tr('Adds or removes') %></th><th><%= tr('Fed by') %></th></tr></thead>
+  <tbody><% map.nodes.filter(n => n.folder === f).forEach(n => { %><tr>
+    <td><%= n.name %></td><td><%= n.status %></td><td class="num mono"><%= n.enrolled %></td>
+    <td><% const outs = outsBy.get(n.id) || []; if (!outs.length) { %><span class="muted"><%= tr('no links') %></span><% } outs.forEach(e => { %><div><%= e.kind === 'add' ? 'adds to' : 'removes from' %> <%= e.to_missing ? '(missing workflow or unavailable)' : nameOf(e.to) %> <span class="muted small"><%= tr('step') %> <%= e.step %><%= e.disabled ? ', turned off' : '' %></span></div><% }) %></td>
+    <td><% const ins = insBy.get(n.id) || []; if (!ins.length) { %><span class="muted"><%= tr('none') %></span><% } ins.forEach(e => { %><div><%= nameOf(e.from) %></div><% }) %></td>
+  </tr><% }) %></tbody></table></div></section>
+<% }) %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

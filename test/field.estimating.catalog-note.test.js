@@ -1,0 +1,76 @@
+// Catalog comment and image shown on an estimate line. Empty stays empty. No price is invented.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+process.env.FILE_STORAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rh-cat-note-'));
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { dbAvailable, resetTables } from './helpers.js';
+import { harness } from './r13-field.fixture.js';
+import { seedRoofr } from './field.roofr3.fixture.js';
+import { toRestCall } from '../src/api/mcp-tools.js';
+
+const ok = await dbAvailable();
+const { buildApp } = await import('../src/app.js');
+const { q, closePool } = await import('../src/db.js');
+const { createWorkspaceWithOwner, signSession, hashPassword } = await import('../src/auth.js');
+const team = await import('../src/field/team.js');
+const catalog = await import('../src/field/catalog.js');
+let app; let H;
+before(async () => { assert.ok(ok, 'test database must be available'); app = await buildApp({ logger: false }); H = harness(app, { q, createWorkspaceWithOwner, signSession, hashPassword, team }); });
+after(async () => { await app?.close(); await closePool(); fs.rmSync(process.env.FILE_STORAGE_DIR, { recursive: true, force: true }); });
+beforeEach(resetTables);
+
+test('a catalog comment shows on the line, an empty comment stays empty, and another company cannot read the image', async () => {
+  const t = await H.tenant('cat-note@example.com');
+  const f = await seedRoofr(t);
+  const made = await t.must('catalog', { action: 'create', name: 'Cap note', type: 'material', measure_key: 'ridge_ft', coverage: '1', unit: 'lf' });
+  const page = await t.html(`/field/catalog?project=${t.projectId}&item=${made.id}`);
+  assert.match(page, /id="catalog-note"/);
+  assert.match(page, /name="catalog_comment"/);
+  assert.match(page, /name="catalog_image"/);
+  const saved = await t.must('catalog', { action: 'catalog-note', catalog_id: made.id, catalog_comment: 'Order the ridge cap' });
+  assert.equal(saved.catalog_comment, 'Order the ridge cap');
+  assert.equal(saved.has_image, false);
+  const cleared = await t.must('catalog', { action: 'catalog-note', catalog_id: made.id, catalog_comment: '' });
+  assert.equal(cleared.catalog_comment, null);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const withImage = await catalog.saveCatalogNote(t.scope, { catalog_id: made.id, comment: 'Order the ridge cap', upload: { upload: true, filename: 'dot.png', mimetype: 'image/png', buffer: png } });
+  assert.equal(withImage.has_image, true);
+  assert.equal(withImage.catalog_comment, 'Order the ridge cap');
+  const started = await t.b.post(`/field/estimates?project=${t.projectId}`, { action: 'create', job_id: f.job.id, name: 'Claim', kind: 'structure' });
+  const id = Number((String(started.headers.location || '').match(/[?&]id=(\d+)/) || [])[1]);
+  const rev = (await q('SELECT revision FROM field_estimates WHERE id=?', [id]))[0].revision;
+  await t.must('estimate', { action: 'item-from-catalog', id, revision: rev, catalog_id: made.id });
+  const html = await t.html(`/field/estimate?project=${t.projectId}&id=${id}`);
+  assert.match(html, /Catalog comment: Order the ridge cap/);
+  assert.match(html, new RegExp(`/field/catalog-image/${made.id}`));
+  const img = await t.b.get(`/field/catalog-image/${made.id}?project=${t.projectId}`);
+  assert.equal(img.statusCode, 200);
+  assert.equal(img.headers['content-type'], 'image/png');
+  const other = await H.tenant('cat-note-other@example.com');
+  const denied = await other.b.get(`/field/catalog-image/${made.id}?project=${other.projectId}`);
+  assert.equal(denied.statusCode, 404);
+  assert.ok(toRestCall('field_catalog_note', { catalog_id: made.id, catalog_comment: 'x' }).local?.isError);
+});
+
+test('the catalog-note API can set an image from base64, and clear_image still removes it', async () => {
+  const t = await H.tenant('cat-note-set@example.com');
+  const made = await t.must('catalog', { action: 'create', name: 'Cap image', type: 'material', measure_key: 'ridge_ft', coverage: '1', unit: 'lf' });
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const saved = await t.must('catalog', { action: 'catalog-note', catalog_id: made.id, filename: 'dot.png', content_base64: png });
+  assert.equal(saved.has_image, true);
+  const img = await t.b.get(`/field/catalog-image/${made.id}?project=${t.projectId}`);
+  assert.equal(img.statusCode, 200);
+  assert.equal(img.headers['content-type'], 'image/png');
+  const both = await t.b.post(`/field/catalog?project=${t.projectId}`, { action: 'catalog-note', catalog_id: made.id, clear_image: '1', content_base64: png, filename: 'dot.png' });
+  assert.equal(both.statusCode, 400);
+  const cleared = await t.must('catalog', { action: 'catalog-note', catalog_id: made.id, clear_image: '1' });
+  assert.equal(cleared.has_image, false);
+  const missing = await t.b.get(`/field/catalog-image/${made.id}?project=${t.projectId}`);
+  assert.equal(missing.statusCode, 404);
+  const call = toRestCall('field_catalog_note', { confirm: true, catalog_id: made.id, filename: 'dot.png', content_base64: png });
+  assert.equal(call.local?.isError, undefined);
+  assert.equal(call.body.params.content_base64, png);
+  assert.ok(toRestCall('field_catalog_note', { catalog_id: made.id, content_base64: png }).local?.isError);
+});

@@ -1,0 +1,53 @@
+<% const goals=person.training.growth || {};
+   const options=Object.keys(skills).filter(key=>key!==wf.skill && !goals[key]);
+%>
+<details>
+  <summary><%= tr('Cross-training ·') %> <%= Object.keys(goals).length %> <%= tr('additional skills') %></summary>
+  <p><%= tr('Agree on a new responsibility. Verify each demonstration in person. A sign-off records internal training only. Check any required licenses or credentials separately.') %></p>
+  <% if (!person.ready) { %><p><%= tr('Verify a handoff for the main role before recording new skill checks.') %></p><% } %>
+  <% for (const [skill,goal] of Object.entries(goals)) { const level=goal.history.length; %>
+    <div class="hp-option">
+      <p class="hp-kicker"><%= skills[skill][0] %></p>
+      <h3><%= levels[level] %></h3>
+      <p><%= skills[skill][1] %></p>
+      <% if (level<3) { %>
+        <p class="<%= goal.due<live.date?'hp-warning':'' %>"><%= tr('Target ·') %> <%= goal.due %></p>
+      <% } %>
+      <% for (const [idx,item] of goal.history.entries()) { %>
+        <p><%= levels[idx+1] %> · <%= item.date %> <%= tr('· Owner #') %><%= item.by %></p>
+      <% } %>
+      <% if (person.ready && level<3) { %>
+        <form action="<%= postUrl %>" method="post">
+          <%- include('./hiring-action.ejs',{op:'advance'}) %>
+          <input type="hidden" name="skill" value="<%= skill %>">
+          <input type="hidden" name="level" value="<%= level+1 %>">
+          <button class="hp-button"><%= tr('Verify ·') %> <%= levels[level+1] %></button>
+        </form>
+      <% } %>
+      <% if (person.ready) { %>
+        <details>
+          <summary><%= tr('Restart this skill') %></summary>
+          <form class="hp-form" action="<%= postUrl %>" method="post">
+            <%- include('./hiring-action.ejs',{op:'repeat'}) %>
+            <input type="hidden" name="skill" value="<%= skill %>">
+            <label><%= tr('New target date') %><input type="date" name="due" min="<%= live.date %>" required></label>
+            <button class="hp-outline"><%= tr('Clear current skill checks and restart') %></button>
+          </form>
+        </details>
+      <% } %>
+    </div>
+  <% } %>
+  <% if (person.ready && options.length) { %>
+    <form class="hp-form" action="<%= postUrl %>" method="post">
+      <%- include('./hiring-action.ejs',{op:'learn'}) %>
+      <div class="hp-grid">
+        <label><%= tr('Next skill') %><select name="skill" required>
+          <option value="">Choose a skill</option>
+          <% for (const key of options) { %><option value="<%= key %>"><%= skills[key][0] %></option><% } %>
+        </select></label>
+        <label><%= tr('Target for teaching a teammate') %><input type="date" name="due" min="<%= live.date %>" required></label>
+      </div>
+      <button class="hp-button"><%= tr('Set development goal') %></button>
+    </form>
+  <% } %>
+</details>

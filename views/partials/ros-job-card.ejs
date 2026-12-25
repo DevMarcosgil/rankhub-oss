@@ -1,0 +1,75 @@
+<%# Jobs App: 390px Phone-First Job Card with Star Toggle & 1-Tap Next Step (Strict CSP) %>
+<article
+  class="ros-card"
+  data-ros-job-card="true"
+  data-starred="<%= job.starred ? 'true' : 'false' %>"
+  data-search-text="<%= [job.job_code, job.title, job.customer_name, job.address].filter(Boolean).join(' ') %>">
+  <div class="ros-page-header">
+    <div>
+      <h3 class="ros-card-title">
+        <a href="/ros/jobs/<%= job.id %>?project=<%= projectId %>"><%= job.job_code || (tr('Job') + ' #' + job.id) %> &mdash; <%= job.title || tr('Untitled Job') %></a>
+      </h3>
+      <p class="ros-page-subtitle"><span data-ros-customer-name><%= job.customer_name || tr('No customer yet') %></span><% if (job.address) { %> &middot; <%= job.address %><% } %></p>
+    </div>
+    <% if (typeof canEditJobs === 'undefined' || canEditJobs) { %>
+    <button
+      type="button"
+      class="ros-secondary-btn"
+      data-ros-star-toggle
+      data-job-id="<%= job.id %>"
+      data-project-id="<%= projectId %>"
+      data-starred="<%= job.starred ? '1' : '0' %>"
+      aria-pressed="<%= job.starred ? 'true' : 'false' %>"
+      aria-label="<%= tr('Star job') %>">
+      <%= tr(job.starred ? 'Starred' : 'Star') %>
+    </button>
+    <% } %>
+  </div>
+
+  <p><% if (typeof canMoney === 'undefined' || canMoney) { %><strong><%= tr(job.amount_display || 'Not priced') %></strong> &middot; <% } %><span data-ros-job-status><%= tr(job.stage_label || job.stage) %></span></p>
+
+  <div class="ros-header-actions">
+    <a class="ros-secondary-btn" href="/ros/jobs/<%= job.id %>?project=<%= projectId %>"><%= tr('Open Job') %></a>
+    <button type="button" class="ros-secondary-btn" data-ros-peek-toggle aria-expanded="false"><%= tr('Peek') %></button>
+    <% if ((typeof canEditJobs === 'undefined' || canEditJobs) && nextStep && nextStep.can_advance) { %>
+      <%- include('./ros-job-action.ejs', { step: nextStep, jobId: job.id, project: projectId }) %>
+    <% } %>
+  </div>
+
+  <div class="ros-peek" data-ros-peek hidden>
+    <p class="ros-peek-about"><%= job.description || tr('No description on this job yet.') %></p>
+    <div class="ros-peek-rows">
+      <% if (job.type) { %><p class="ros-muted"><%= tr('Type: ') %><%= job.type %></p><% } %>
+      <% if (job.address) { %><p class="ros-muted"><%= tr('Address: ') %><%= job.address %></p><% } %>
+      <% if (job.phone) { %><p class="ros-muted"><%= tr('Phone: ') %><a href="tel:<%= String(job.phone).replace(/[^\d+]/g, '') %>"><%= job.phone %></a></p><% } %>
+      <% if (job.scheduled_date) { %><p class="ros-muted"><%= tr('Scheduled: ') %><%= job.scheduled_date %></p><% } %>
+    </div>
+    <% if ((typeof canEditJobs === 'undefined' || canEditJobs) && typeof statuses !== 'undefined' && statuses && statuses.length) { %>
+      <form class="ros-status-form" data-ros-status-form data-job-id="<%= job.id %>" data-project-id="<%= projectId %>">
+        <label class="ros-field">
+          <span><%= tr('Status') %></span>
+          <select class="ros-input" name="status" data-ros-status-select>
+            <% statuses.forEach(function (s) { %>
+              <option value="<%= s %>"<%= s === job.status ? ' selected' : '' %>><%= s %></option>
+            <% }); %>
+          </select>
+        </label>
+        <input type="hidden" name="expected_status" data-ros-status-expected value="<%= job.status || '' %>">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= tr('Move') %></button>
+        <div class="ros-status-banner" data-ros-status-banner hidden role="status"></div>
+      </form>
+    <% } %>
+    <% if (typeof canEditJobs === 'undefined' || canEditJobs) { %>
+      <form class="ros-stack" data-ros-note-form data-job-id="<%= job.id %>" data-project-id="<%= projectId %>">
+        <label class="ros-label"><%= tr('Add a note') %>
+          <textarea name="body" class="ros-input" rows="2" placeholder="<%= tr('Gate code, shingle color, ladder access...') %>"></textarea>
+        </label>
+        <p class="ros-muted"><%= tr('Start a note with "Muse:" and Muse will act on it.') %></p>
+        <button type="submit" class="ros-btn ros-btn-secondary"><%= tr('Save Note') %></button>
+        <div class="ros-status-banner" data-ros-note-status hidden role="status"></div>
+      </form>
+      <%- include('./ros-job-customer-form.ejs', { jobId: job.id, projectId: projectId }) %>
+      <%- include('./ros-job-danger-buttons.ejs', { jobId: job.id, projectId: projectId }) %>
+    <% } %>
+  </div>
+</article>

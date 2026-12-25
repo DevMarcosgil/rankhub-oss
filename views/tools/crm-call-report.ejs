@@ -1,0 +1,27 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/call-report'; const pid = project ? project.id : ''; const label = Object.fromEntries(x.allColumns || []); %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Period') %><select name="range"><% x.ranges.forEach(r => { %><option value="<%= r %>" <%= x.range === r ? 'selected' : '' %>><%= { '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', '1y': 'Last year' }[r] %></option><% }) %></select></label>
+  <label><%= tr('Calls') %><select name="direction"><option value="">All calls</option><option value="inbound" <%= x.direction === 'inbound' ? 'selected' : '' %>>Incoming</option><option value="outbound" <%= x.direction === 'outbound' ? 'selected' : '' %>>Outgoing</option></select></label>
+  <label><%= tr('Outcome') %><select name="outcome"><option value="">Any</option><option value="none" <%= x.outcome === 'none' ? 'selected' : '' %>>No outcome</option><% x.outcomes.forEach(o => { %><option value="<%= o.id %>" <%= String(o.id) === String(x.outcome) ? 'selected' : '' %>><%= o.label %></option><% }) %></select></label>
+  <details><summary><%= tr('Columns') %></summary><% x.allColumns.forEach(([k, l]) => { %><label><input type="checkbox" name="columns" value="<%= k %>" <%= x.columns.includes(k) ? 'checked' : '' %>> <%= l %></label> <% }) %></details>
+  <button class="btn-ghost" type="submit"><%= tr('Show') %></button>
+</form>
+<p class="note"><%= x.rep.recordings %></p>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs', { tableOffset: 0 }) %>
+<% if (!x.page.total) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No calls in this period', hint: 'Log a call from a contact (Contacts > Call Log) and it shows here.', primary: { label: 'Open the call log', href: '/crm/contacts?project=' + pid + '&tab=calls' }, secondary: null } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-head"><h3><%= tr('Calls') %> <span class="count mono"><%= x.page.total %></span></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><% x.columns.forEach(c => { %><th><%= label[c] %></th><% }) %></tr></thead>
+  <tbody><% x.page.rows.forEach(r => { %><tr><% x.columns.forEach(c => { %><td><% if (c === 'contact') { %><a href="/crm/contacts?project=<%= pid %>&contact=<%= r.contact_id %>"><%= r.contact %></a><% } else { %><%= r[c] %><% } %></td><% }) %></tr><% }) %></tbody>
+</table></div></section>
+<% if (x.page.pages > 1) { const q = (p) => base + '?project=' + pid + '&range=' + x.range + '&direction=' + x.direction + '&outcome=' + x.outcome + '&columns=' + x.columns.join(',') + '&page=' + p; %>
+<p><% if (x.page.page > 1) { %><a href="<%= q(x.page.page - 1) %>"><%= tr('‹ Previous') %></a> · <% } %><%= tr('Page') %> <%= x.page.page %> <%= tr('of') %> <%= x.page.pages %><% if (x.page.page < x.page.pages) { %> · <a href="<%= q(x.page.page + 1) %>"><%= tr('Next ›') %></a><% } %></p>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

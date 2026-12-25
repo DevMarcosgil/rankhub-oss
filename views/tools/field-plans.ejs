@@ -1,0 +1,151 @@
+<%- include('../partials/page-head.ejs') %>
+<%# r13 field (round 13, track 4): maintenance plans / recurring jobs (Jobber core, Roofr #10) and recurring invoice
+    drafts (GHL #30). Logic in src/field/plans.js, tool in src/tools/field-dispatch.js. Phone first: plans and visits
+    are stacked cards, no wide tables. Invoice lines and amounts show only with money.view; changing them needs money.edit. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.plan;
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`;
+   const usd = c => c == null ? '' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const etDay = v => v ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(v)).replace(',', '') : '';
+   const ruleFields = (pre) => `
+     <label>Repeats<select name="${pre}freq">${x.freqs.map(f => `<option value="${f}"${f === 'MONTHLY' ? ' selected' : ''}>${x.freq_labels[f]}</option>`).join('')}</select></label>
+     <label>Every<input name="${pre}interval" type="number" min="1" max="52" value="1" inputmode="numeric"></label>`; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<p class="note"><%= x.note %></p>
+<nav class="subtabs" aria-label="<%= tr('Related pages') %>">
+  <a href="/field/plans?project=<%= pid %>" <%- !p ? 'class="active"' : '' %>><%= tr('All plans') %></a>
+  <a href="/field/calendar?project=<%= pid %>&kind=visit&view=agenda"><%= tr('Plan visits on the Calendar') %></a>
+  <a href="/field/dispatch?project=<%= pid %>"><%= tr('Dispatch Calendar') %></a>
+  <a href="/field/work-orders?project=<%= pid %>"><%= tr('Work orders') %></a>
+</nav>
+
+<% if (p) { %>
+<section class="panel r13-plan" aria-label="Plan <%= p.id %>">
+  <h3><%= p.name %> <span class="chip <%= p.active ? 'chip-good' : 'chip-muted' %>"><%= p.active ? 'Active' : 'Paused' %></span></h3>
+  <p><a class="mono" href="/field/job?project=<%= pid %>&job=<%= p.job_id %>"><%= p.job_code %></a><% if (p.customer_name) { %> · <%= p.customer_name %><% } %><% if (p.address) { %> · <%= p.address %><% } %></p>
+  <dl class="kv">
+    <dt><%= tr('Repeats') %></dt><dd><%= p.rule_text %> <small class="mono muted"><%= p.rrule %></small></dd>
+    <dt><%= tr('From') %></dt><dd><%= p.start_date %> <%= tr('at') %> <%= p.visit_time %> <%= tr('ET,') %> <%= p.duration_minutes %> <%= tr('min') %></dd>
+    <dt><%= tr('Filled ahead') %></dt><dd><%= p.horizon_weeks %> <%= tr('weeks') %></dd>
+    <dt><%= tr('Work orders') %></dt><dd><%= p.make_work_orders ? `A draft work order per visit${p.crew_name ? ' for ' + p.crew_name : ' (no crew yet)'}` : 'None' %></dd>
+    <% if (p.instructions) { %><dt><%= tr('Instructions') %></dt><dd><%= p.instructions %></dd><% } %>
+  </dl>
+  <% if (x.can_edit) { %>
+  <div class="row">
+    <form method="post" action="/field/plans"><%- hidden('generate') %><input type="hidden" name="plan_id" value="<%= p.id %>"><button class="btn-ghost" type="submit" <%= p.active ? '' : 'disabled' %>><%= tr('Fill visits now') %></button></form>
+    <form method="post" action="/field/plans"><%- hidden(p.active ? 'pause-plan' : 'resume-plan') %><input type="hidden" name="plan_id" value="<%= p.id %>"><button class="btn-ghost" type="submit"><%= p.active ? 'Pause plan' : 'Resume plan' %></button></form>
+  </div>
+  <details><summary class="link"><%= tr('Edit plan') %></summary>
+    <form method="post" action="/field/plans" class="inputs"><%- hidden('update-plan') %><input type="hidden" name="plan_id" value="<%= p.id %>"><input type="hidden" name="revision" value="<%= p.revision %>">
+      <label><%= tr('Name') %><input name="name" value="<%= p.name %>" maxlength="120" required></label>
+      <label><%= tr('Repeat rule (RRULE)') %><input name="rrule" value="<%= p.rrule %>" maxlength="400" required class="mono"></label>
+      <label><%= tr('Start date') %><input type="date" name="start_date" value="<%= p.start_date %>" required></label>
+      <label><%= tr('Visit time (ET)') %><input type="time" name="visit_time" value="<%= p.visit_time %>" required></label>
+      <label><%= tr('Visit length (minutes)') %><input type="number" name="duration_minutes" min="15" max="1440" value="<%= p.duration_minutes %>" inputmode="numeric"></label>
+      <label><%= tr('Weeks ahead') %><input type="number" name="horizon_weeks" min="1" max="52" value="<%= p.horizon_weeks %>" inputmode="numeric"></label>
+      <label><input type="checkbox" name="make_work_orders" value="1" <%= p.make_work_orders ? 'checked' : '' %>> <%= tr('Draft work order per visit') %></label>
+      <label><%= tr('Crew') %><select name="crew_id"><option value="">No crew</option><% (x.crews || []).forEach(c => { %><option value="<%= c.id %>" <%= c.id === p.crew_id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+      <label><%= tr('Instructions') %><textarea name="instructions" rows="2" maxlength="5000"><%= p.instructions %></textarea></label>
+      <p class="note"><%= tr('Changing the rule, start, time or length replaces only the future visits nobody has touched. Skipped, moved, confirmed and done visits stay.') %></p>
+      <button class="btn" type="submit"><%= tr('Save plan') %></button>
+    </form>
+  </details>
+  <% } %>
+</section>
+
+<section class="panel" aria-label="<%= tr('Visits') %>">
+  <h3><%= tr('Visits') %></h3>
+  <% if (!p.visits.length) { %><p class="muted"><%= tr('No visits yet') %><%= p.active ? '. Fill visits now, or wait for the next run (about every six hours).' : ' (the plan is paused).' %></p><% } %>
+  <ul class="r13-visits stack-list">
+  <% p.visits.forEach(v => { %>
+    <li id="visit-<%= v.id %>" class="r13-visit <%= v.status === 'skipped' ? 'muted' : '' %>">
+      <strong class="mono"><%= v.date %> <%= v.time %></strong> <span class="chip <%= v.status === 'done' ? 'chip-good' : v.status === 'skipped' ? 'chip-muted' : '' %>"><%= v.status_label %></span><% if (v.moved) { %> <span class="chip chip-warn" title="Moved from <%= v.occurrence_date %>"><%= tr('moved from') %> <%= v.occurrence_date %></span><% } %><% if (v.work_order_id) { %> <a class="chip" href="/field/work-orders?project=<%= pid %>&wo=<%= v.work_order_id %>"><%= tr('WO #') %><%= v.work_order_id %><%= v.wo_status ? ' ' + v.wo_status : '' %></a><% } %><% if (v.note) { %> <small class="muted"><%= v.note %></small><% } %>
+      <% if (x.can_edit) { %>
+      <div class="row">
+        <% if (v.status === 'skipped') { %>
+          <form method="post" action="/field/plans"><%- hidden('restore-visit') %><input type="hidden" name="plan_id" value="<%= p.id %>"><input type="hidden" name="visit_id" value="<%= v.id %>"><button class="btn-ghost" type="submit"><%= tr('Put back') %></button></form>
+        <% } else if (v.status !== 'done') { %>
+          <form method="post" action="/field/plans"><%- hidden('skip-visit') %><input type="hidden" name="plan_id" value="<%= p.id %>"><input type="hidden" name="visit_id" value="<%= v.id %>"><button class="btn-ghost" type="submit"><%= tr('Skip') %></button></form>
+          <form method="post" action="/field/plans"><%- hidden('visit-status') %><input type="hidden" name="plan_id" value="<%= p.id %>"><input type="hidden" name="visit_id" value="<%= v.id %>"><input type="hidden" name="status" value="<%= v.status === 'confirmed' ? 'done' : 'confirmed' %>"><button class="btn-ghost" type="submit"><%= v.status === 'confirmed' ? 'Mark done' : 'Confirm' %></button></form>
+          <details class="r13-move"><summary class="link"><%= tr('Move') %></summary>
+            <form method="post" action="/field/plans" class="inputs"><%- hidden('move-visit') %><input type="hidden" name="plan_id" value="<%= p.id %>"><input type="hidden" name="visit_id" value="<%= v.id %>">
+              <label><%= tr('Date') %><input type="date" name="date" value="<%= v.date %>" required></label>
+              <label><%= tr('Time (ET)') %><input type="time" name="time" value="<%= v.time %>" required></label>
+              <button class="btn-ghost" type="submit"><%= tr('Move this visit') %></button>
+            </form>
+          </details>
+        <% } %>
+      </div>
+      <% } %>
+    </li>
+  <% }) %>
+  </ul>
+</section>
+
+<% if (x.money_view) { %>
+<section class="panel" aria-label="<%= tr('Recurring invoices') %>">
+  <h3><%= tr('Recurring invoice drafts') %></h3>
+  <p class="note"><%= tr('Draft invoices on their own schedule, made up to') %> <%= x.lead_days %> <%= tr('days before each date. They are never issued or sent from here; issue one on Payments when it is right. Approving needs money.edit.') %></p>
+  <% if (p.invoicing) { %><p><strong><%= p.invoice_rule_text %></strong> · <%= usd(p.invoice_total_cents) %> <%= tr('before tax · due in') %> <%= p.invoice_due_days %> <%= tr('days') %></p><% } else { %><p class="muted"><%= tr('Off for this plan.') %></p><% } %>
+  <% if ((p.invoices || []).length) { %>
+  <ul class="stack-list">
+    <% p.invoices.forEach(i => { %><li><strong class="mono"><%= i.occurrence_date %></strong> <span class="chip"><%= i.status %></span> <span class="mono"><%= usd(i.total_cents) %></span>
+      <% if (i.document_id) { %> <a href="/field/payments?project=<%= pid %>&tab=invoices&doc=<%= i.document_id %>"><%= tr('Open draft') %></a><% } %>
+      <% if (i.approved_at) { %> <span class="chip chip-good"><%= tr('approved') %><%= i.approved_by ? ' by ' + i.approved_by : '' %></span><% } else if (x.money_edit && i.document_id) { %>
+        <form method="post" action="/field/plans" style="display:inline"><%- hidden('approve-invoice') %><input type="hidden" name="plan_id" value="<%= p.id %>"><input type="hidden" name="invoice_id" value="<%= i.id %>"><button class="btn-ghost" type="submit"><%= tr('Approve') %></button></form><% } %></li><% }) %>
+  </ul>
+  <% } %>
+  <% if (x.money_edit) { const lines = (p.invoice_lines || []).concat([{}, {}]).slice(0, Math.max(3, (p.invoice_lines || []).length + 1)); %>
+  <details><summary class="link"><%= p.invoicing ? 'Change recurring invoices' : 'Set up recurring invoices' %></summary>
+    <form method="post" action="/field/plans" class="inputs"><%- hidden('set-invoice') %><input type="hidden" name="plan_id" value="<%= p.id %>">
+      <label><%= tr('Invoice rule (RRULE; blank = off)') %><input name="invoice_rrule" value="<%= p.invoice_rrule || '' %>" maxlength="400" class="mono" placeholder="<%= tr('FREQ=MONTHLY;BYMONTHDAY=1') %>"></label>
+      <label><%= tr('Title') %><input name="invoice_title" value="<%= p.invoice_title %>" maxlength="160" placeholder="<%= p.name %>"></label>
+      <label><%= tr('Due in (days)') %><input name="invoice_due_days" type="number" min="0" max="120" value="<%= p.invoice_due_days %>" inputmode="numeric"></label>
+      <% lines.forEach((l, i) => { %><fieldset><legend><%= tr('Line') %> <%= i + 1 %></legend>
+        <label><%= tr('Description') %><input name="line_description_<%= i %>" value="<%= l.description || '' %>" maxlength="500"></label>
+        <label><%= tr('Quantity') %><input name="line_quantity_<%= i %>" value="<%= l.quantity || '1' %>" inputmode="decimal"></label>
+        <label><%= tr('Unit price ($)') %><input name="line_price_<%= i %>" value="<%= l.unit_price_cents != null ? (Number(l.unit_price_cents) / 100).toFixed(2) : '' %>" inputmode="decimal"></label></fieldset><% }) %>
+      <button class="btn" type="submit"><%= tr('Save recurring invoices') %></button>
+    </form>
+  </details>
+  <% } %>
+</section>
+<% } %>
+<% } %>
+
+<section class="panel" aria-label="<%= tr('Plans') %>">
+  <h3><%= tr('Plans') %> <a class="btn-ghost" href="/field/plans?project=<%= pid %>&format=csv&table=0"><%= tr('Export CSV') %></a></h3>
+  <% if (!x.plans.length) { %><p class="muted"><%= tr('No maintenance plans yet') %><%= x.job_filter ? ' on this job' : '' %>.</p><% } %>
+  <ul class="stack-list">
+  <% x.plans.forEach(pl => { %><li><a href="/field/plans?project=<%= pid %>&plan=<%= pl.id %>"><strong><%= pl.name %></strong></a> <span class="chip <%= pl.active ? '' : 'chip-muted' %>"><%= pl.active ? 'Active' : 'Paused' %></span><br>
+    <span class="mono"><%= pl.job_code %></span><% if (pl.customer_name) { %> · <%= pl.customer_name %><% } %> · <%= pl.rule_text %> <%= tr('at') %> <%= pl.visit_time %><br>
+    <small class="muted"><%= pl.upcoming %> <%= tr('upcoming') %><%= pl.next_at ? ' · next ' + etDay(pl.next_at) + ' ET' : '' %><%= x.money_view && pl.invoicing ? ' · invoice drafts on' : '' %></small></li><% }) %>
+  </ul>
+</section>
+
+<% if (x.can_edit) { %>
+<details class="panel" id="new-plan" <%= !x.plans.length || (query && query.new) ? 'open' : '' %>><summary><%= tr('New maintenance plan') %></summary>
+  <form method="post" action="/field/plans" class="inputs"><%- hidden('create-plan') %>
+    <label><%= tr('Job (the property)') %><select name="job_id" required><option value="">Pick a job</option><% x.jobs.forEach(j => { %><option value="<%= j.id %>" <%= String(j.id) === String(x.job_filter) ? 'selected' : '' %>><%= j.job_code %><%= j.customer_name ? ' · ' + j.customer_name : '' %><%= j.address ? ' · ' + j.address : '' %></option><% }) %></select></label>
+    <label><%= tr('Name') %><input name="name" maxlength="120" required placeholder="<%= tr('Quarterly roof inspection') %>"></label>
+    <%- ruleFields('') %>
+    <fieldset><legend><%= tr('On (weekly)') %></legend><% x.weekdays.forEach(d => { %><label><input type="checkbox" name="byday" value="<%= d %>"> <%= d %></label><% }) %></fieldset>
+    <label><%= tr('Day of month (monthly)') %><input name="bymonthday" type="number" min="1" max="31" inputmode="numeric"></label>
+    <label><%= tr('Number of visits (blank = no end)') %><input name="count" type="number" min="1" max="500" inputmode="numeric"></label>
+    <label><%= tr('Ends on (blank = no end)') %><input name="until" type="date"></label>
+    <label><%= tr('Start date') %><input type="date" name="start_date" value="<%= x.today %>" required></label>
+    <label><%= tr('Visit time (ET)') %><input type="time" name="visit_time" value="09:00" required></label>
+    <label><%= tr('Visit length (minutes)') %><input type="number" name="duration_minutes" min="15" max="1440" value="120" inputmode="numeric"></label>
+    <label><%= tr('Weeks ahead') %><input type="number" name="horizon_weeks" min="1" max="52" value="8" inputmode="numeric"></label>
+    <label><input type="checkbox" name="make_work_orders" value="1"> <%= tr('Draft work order per visit') %></label>
+    <label><%= tr('Crew') %><select name="crew_id"><option value="">No crew</option><% (x.crews || []).forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('Instructions') %><textarea name="instructions" rows="2" maxlength="5000"></textarea></label>
+    <details><summary class="link"><%= tr('Advanced: type the repeat rule') %></summary><label><%= tr('RRULE') %><input name="rrule" maxlength="400" class="mono" placeholder="<%= tr('FREQ=MONTHLY;INTERVAL=3') %>"></label><p class="note"><%= tr('When filled, this wins over the fields above.') %></p></details>
+    <button class="btn" type="submit"><%= tr('Make plan') %></button>
+  </form>
+</details>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

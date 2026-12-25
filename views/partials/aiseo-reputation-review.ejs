@@ -1,0 +1,92 @@
+<% if (phase === 'fields') { %>
+  <fieldset>
+    <legend><%= tr('Review sample and response dates') %></legend>
+    <div class="inputs">
+      <label><%= tr('Sample start') %> <input type="date" name="repStart" value="<%= fields.repStart || '' %>"></label>
+      <label><%= tr('Sample end') %> <input type="date" name="repEnd" value="<%= fields.repEnd || '' %>"></label>
+      <label><%= tr('Response check date') %> <input type="date" name="repAsOf" value="<%= fields.repAsOf || '' %>"></label>
+    </div>
+    <p><%= tr('Paste one tab-separated row per observed review. Columns are review ID, platform,') %> <code><%= tr('ours') %></code> <%= tr('or competitor business name, review date, stars (1–5), reply date if any, public review text if available, and evidence reference. Leave an empty column for missing reply dates or text.') %></p>
+    <label><%= tr('Observed reviews') %> <textarea name="reviewLog" rows="9" maxlength="48000" spellcheck="false"><%= fields.reviewLog || '' %></textarea></label>
+    <label><input type="checkbox" name="comparable" value="1" <%= fields.comparable === '1' ? 'checked' : '' %>> <%= tr('The businesses were sampled with the same method, date range and platforms.') %></label>
+  </fieldset>
+  <details>
+    <summary><%= tr('Prepare a neutral review request') %></summary>
+    <p><%= tr('Use the same eligibility rules and post-job timing for everyone. Keep the invitation optional and free of incentives. Google asks merchants to leave review content to the customer. Yelp asks businesses to avoid soliciting reviews.') %></p>
+    <p><a href="https://support.google.com/contributionpolicy/answer/7400114"><%= tr('Google review policy') %></a> · <a href="https://www.yelp-support.com/article/Don-t-Ask-for-Reviews?l=en_US"><%= tr('Yelp review guidance') %></a></p>
+    <div class="inputs">
+      <label><%= tr('Platform') %> <select name="askPlatform"><option value="">Choose a platform</option><% for (const name of ['Google', 'Yelp', 'Facebook', 'BBB', 'Nextdoor', 'Apple Maps', 'Other']) { %><option <%= fields.askPlatform === name ? 'selected' : '' %>><%= name %></option><% } %></select></label>
+      <label><%= tr('Actual service') %> <input name="askService" maxlength="120" value="<%= fields.askService || '' %>"></label>
+      <label><%= tr('Town') %> <input name="askTown" maxlength="120" value="<%= fields.askTown || '' %>"></label>
+      <label><%= tr('Reviewed policy reference (for other platforms)') %> <input name="askPolicy" maxlength="400" value="<%= fields.askPolicy || '' %>"></label>
+    </div>
+    <label><input type="checkbox" name="askEligible" value="1" <%= fields.askEligible === '1' ? 'checked' : '' %>> <%= tr('The job is complete and the customer is eligible under the same rule applied regardless of feedback.') %></label>
+  </details>
+  <details>
+    <summary><%= tr('Prepare a dispute review') %></summary>
+    <label><%= tr('Review reference') %> <input name="disputeRef" maxlength="400" value="<%= fields.disputeRef || '' %>"></label>
+    <label><%= tr('Evidence of the concern') %> <input name="disputeEvidence" maxlength="600" value="<%= fields.disputeEvidence || '' %>"></label>
+    <label><%= tr('Specific policy checked') %> <input name="disputePolicy" maxlength="400" value="<%= fields.disputePolicy || '' %>"></label>
+    <label><%= tr('Internal owner') %> <input name="disputeOwner" maxlength="120" value="<%= fields.disputeOwner || '' %>"></label>
+  </details>
+  <details>
+    <summary><%= tr('Prepare proof for approved channels') %></summary>
+    <p><%= tr('Record permission before reusing a review or its identifying details. Treat the original review, optional approved photo and publication rights as separate evidence.') %></p>
+    <label><%= tr('Exact public quote') %> <textarea name="assetQuote" rows="3" maxlength="600"><%= fields.assetQuote || '' %></textarea></label>
+    <label><%= tr('Review reference') %> <input name="assetSource" maxlength="400" value="<%= fields.assetSource || '' %>"></label>
+    <label><%= tr('Permission record') %> <input name="assetPermission" maxlength="400" value="<%= fields.assetPermission || '' %>"></label>
+    <label><%= tr('Channels covered, separated with | (site, video, social)') %> <input name="assetChannels" maxlength="40" value="<%= fields.assetChannels || '' %>"></label>
+    <label><%= tr('Warranty name, if applicable') %> <input name="warrantyName" maxlength="120" value="<%= fields.warrantyName || '' %>"></label>
+    <label><%= tr('Current warranty terms reference') %> <input name="warrantySource" maxlength="400" value="<%= fields.warrantySource || '' %>"></label>
+  </details>
+<% } else if (result) { %>
+  <% if (result.errors.length) { %>
+    <div role="alert"><h3><%= tr('Check these fields') %></h3><ul><% for (const error of result.errors) { %><li><%= error %></li><% } %></ul></div>
+  <% } %>
+  <% if (result.own.count || result.competitors.length) { %>
+    <h3><%= tr('Observed ratings and coverage') %></h3>
+    <p><%= result.start %> <%= tr('to') %> <%= result.end %><%= tr('. Counts describe the reviews in your sample. Theme counts include favorable and critical mentions and use the text available.') %></p>
+    <% if (result.competitors.length && result.comparison === 'separate-samples') { %><p><%= tr('Read these samples separately. Check the same platforms, time window and sampling method before comparing rates.') %></p><% } %>
+    <% for (const group of [{ business: 'This business', ...result.own }, ...result.competitors].filter(item => item.count)) { %>
+      <details open>
+        <summary><%= group.business %> — <%= group.count %> <%= tr('reviews,') %> <%= group.average %> <%= tr('average rating') %></summary>
+        <p><%= tr('Ratings by star:') %> <%= group.stars.map((count, index) => (index + 1) + '★ ' + count).join(' · ') %></p>
+        <p><%= tr('Monthly observations:') %> <%= group.months.map(({ month, count }) => month + ' ' + count).join(' · ') %></p>
+        <p><%= tr('Platforms:') %> <%= group.platforms.map(({ platform, count }) => platform + ' ' + count).join(' · ') %></p>
+        <% if (group.textCount) { %>
+          <ul><% for (const { theme, count } of group.themes) { %><li><%= theme %> <%= tr('in') %> <%= count %> <%= tr('of') %> <%= group.textCount %> <%= tr('reviews with text') %></li><% } %></ul>
+        <% } %>
+      </details>
+    <% } %>
+  <% } %>
+  <% if (result.complaints.length) { %>
+    <h3><%= tr('Responses to reviews of three stars or fewer') %></h3>
+    <ul><% for (const item of result.complaints) { %><li><%= item.platform %> · <%= item.id %> · <%= item.day %> · <%= item.status.replaceAll('-', ' ') %><%= item.replyDay ? ' on ' + item.replyDay : '' %></li><% } %></ul>
+  <% } %>
+  <% if (result.ask) { %>
+    <h3><%= tr('Review request for') %> <%= result.ask.platform %></h3>
+    <p><%= result.ask.reason %></p>
+    <% if (result.ask.draft) { %><label><%= tr('Request draft') %> <textarea rows="3" readonly><%= result.ask.draft %></textarea></label><% } %>
+  <% } %>
+  <% if (result.dispute) { %>
+    <h3><%= tr('Dispute review') %></h3>
+    <% if (result.dispute.reason) { %><p><%= result.dispute.reason %></p><% } else { %>
+      <p><%= result.dispute.review %> <%= tr('· Assigned to') %> <%= result.dispute.owner %></p>
+      <ol><% for (const step of result.dispute.steps) { %><li><%= step %></li><% } %></ol>
+    <% } %>
+  <% } %>
+  <% if (result.testimonial) { %>
+    <h3><%= tr('Testimonial reuse') %></h3>
+    <% if (result.testimonial.reason) { %><p><%= result.testimonial.reason %></p><% } else { %>
+      <blockquote><%= result.testimonial.quote %></blockquote><p><%= tr('Channels covered:') %> <%= result.testimonial.channels.join(', ') %>. <%= result.testimonial.notes %></p>
+    <% } %>
+  <% } %>
+  <% if (result.warranty) { %>
+    <h3><%= tr('Warranty evidence') %></h3>
+    <p><%= result.warranty.status === 'needs-evidence' ? 'Record the warranty name and current terms before using a claim.' : 'Check that the intended claim matches the current approved terms for ' + result.warranty.name + ' (' + result.warranty.source + ').' %></p>
+  <% } %>
+  <% if (result.own.count || result.competitors.length || result.ask || result.dispute || result.testimonial || result.warranty) { %>
+    <label for="aiseo-review-copy"><%= tr('Copy the review summary to your project records') %></label>
+    <textarea id="aiseo-review-copy" rows="8" readonly><%= result.copyJson %></textarea>
+  <% } %>
+<% } %>

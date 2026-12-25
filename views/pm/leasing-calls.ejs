@@ -1,0 +1,181 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-leasing-calls.css') %>">
+<div class="pmo pm-leasing-calls" data-pm-leasing-calls>
+  <nav class="pmo-top" aria-label="<%= tr('Call navigation') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <a href="/pm/applications?project=<%= projectId %>"><%= tr('Rental applications') %></a>
+    <% if(card){ %><a href="<%= base %>"><%= tr('All guest cards') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Staff only ·') %> <%= today %> <%= tr('Eastern') %></p>
+  <h1><%= tr('Leasing calls') %></h1>
+  <p><%= tr('Record conversations and plan follow-up by guest card. Phone numbers stay masked. Saving a log never places a call. Live callbacks require a separate confirmation and an enabled CRM phone line.') %></p>
+  <% if(!card){ %>
+    <nav class="pmo-actions" aria-label="<%= tr('Call queue') %>">
+      <% for(const [key,label] of Object.entries({open:'Open inquiries',callbacks:'Callback tasks',...(admin?{review:'Check callback results'}:{}),history:'Closed and drafted'})){ %>
+        <a class="pmo-button <%= filter===key?'pmo-primary':'' %>" href="<%= base+'&list='+key %>" <% if(filter===key){ %>aria-current="page"<% } %>><%= label %></a>
+      <% } %>
+    </nav>
+    <% if(filter==='review'){ %>
+      <p><%= tr('Review outstanding requests, including closed cards. A carrier status alone cannot confirm that the guest spoke with staff.') %></p>
+    <% }else{ %>
+      <p><%= tr('Check permission before returning a call. Review open requests before scheduling another attempt.') %></p>
+    <% } %>
+    <div class="pmo-panel pmo-list">
+      <% if(!rows.length){ %>
+        <p><%= tr('No matching guest cards.') %> <a href="/pm/applications?project=<%= projectId %>"><%= tr('Review or open an inquiry') %></a></p>
+      <% } %>
+      <% for(const row of rows){ %>
+        <a class="pmo-row" href="<%= base+'&card='+row.id %>">
+          <span><b><%= row.name %> <%= tr('· Unit') %> <%= row.label %></b>
+            <small><%= tr('Guest card #') %><%= row.id %> · <%= stages[row.stage] %></small>
+            <% if(row.review_needed&&admin){ %><small class="pmo-alert"><%= tr('Check callback result') %></small><% } %>
+            <small><%= tr('Calls logged ·') %> <%= row.n %></small>
+          </span>
+          <span><%= row.follow_up_on?steps[row.next_step]:'View history' %>
+            <% if(row.follow_up_on){ %><small class="<%= fmtDate(row.follow_up_on)<today?'pmo-urgent':'' %>"><%= fmtDate(row.follow_up_on) %></small><% } %>
+          </span>
+        </a>
+      <% } %>
+    </div>
+    <div class="pmo-actions">
+      <% if(page>1){ %><a class="pmo-button" href="<%= base+'&list='+filter+'&page='+(page-1) %>"><%= tr('Previous') %></a><% } %>
+      <% if(more){ %><a class="pmo-button" href="<%= base+'&list='+filter+'&page='+(page+1) %>"><%= tr('Next') %></a><% } %>
+    </div>
+  <% }else{ %>
+    <h2><%= card.name %> <%= tr('· Unit') %> <%= card.label %></h2>
+    <p><%= tr('Guest card #') %><%= card.id %> · <%= stages[card.stage] %> · <%= card.masked||'No phone on file' %></p>
+    <a href="/pm/applications?project=<%= projectId %>&amp;card=<%= card.id %>"><%= tr('Open the guest card') %></a>
+    <% if(saved){ %><p class="pmo-good" role="status"><%= tr('Call history updated.') %></p><% } %>
+    <% if(declined){ %><p class="pmo-alert"><%= tr('Do not call. Permission was withdrawn. Update the CRM contact’s communication preferences separately.') %></p><% } %>
+    <%- include('callback-reviews.ejs') %>
+    <% if(!card.closed){ %>
+      <% if(canRestore){ %><p><%= tr('To record renewed permission, link an incoming CRM call that began after the withdrawal. Confirm the guest spoke with you and gave fresh permission.') %></p>
+      <% }else if(!allowed){ %><p class="pmo-alert"><%= tr('Callback scheduling needs a CRM manager, an active contact matching the guest email and phone, and a clear do-not-disturb check.') %></p>
+      <% }else if(card.next_step==='call'&&card.follow_up_on){ %><p><%= tr('Current follow-up ·') %> <%= fmtDate(card.follow_up_on) %></p><% } %>
+      <% if(due){ %>
+        <section class="pmo-panel">
+          <h2><%= tr('Return today’s call') %></h2>
+          <% if(lines.length){ %>
+            <p><%= tr('CRM calls the guest first, then connects the staff phone. This uses a business number with recording off. Carrier charges may apply.') %></p>
+            <form method="post" action="<%= base %>">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="card" value="<%= card.id %>">
+              <input type="hidden" name="revision" value="<%= card.revision %>">
+              <label><%= tr('Business line') %><select name="line" required>
+                <% for(const item of lines){ %><option value="<%= item.id %>"><%= item.label %></option><% } %>
+              </select></label>
+              <label class="plc-check"><input name="confirm" type="checkbox" required value="1"> <%= tr('I confirmed the guest’s current permission, local calling hours and the staff phone. Call now.') %></label>
+              <button class="pmo-button pmo-primary" name="action" value="bridge"><%= tr('Place one live call') %></button>
+            </form>
+          <% }else{ %>
+            <p><%= tr('Calling is off or no eligible line is available. Have an administrator enable leasing callbacks and set a voice line to forward to staff with recording off.') %></p>
+          <% } %>
+          <a href="/crm/phone?project=<%= projectId %>&amp;tab=calls"><%= tr('Check CRM phone activity') %></a>
+        </section>
+      <% } %>
+      <% const drafts=sessions.filter(item=>item.hasDraft); if(drafts.length&&!preview){ %>
+        <details class="pmo-panel">
+          <summary><%= tr('Review CRM transcript') %></summary>
+          <p><%= tr('Use an existing Voice AI transcript for a matching call. This opens a draft for review. It sends no audio and saves nothing.') %></p>
+          <form method="post" action="<%= base %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="card" value="<%= card.id %>">
+            <input type="hidden" name="revision" value="<%= card.revision %>">
+            <label><%= tr('Conversation') %><select name="session" required>
+              <% for(const item of drafts){ %><option value="<%= item.id %>"><%= item.label %></option><% } %>
+            </select></label>
+            <label class="plc-check"><input name="consent" type="checkbox" value="1" required> <%= tr('I verified permission to record, transcribe and review this conversation.') %></label>
+            <button class="pmo-button" name="action" value="preview"><%= tr('Review an excerpt') %></button>
+          </form>
+        </details>
+      <% } %>
+      <section class="pmo-panel">
+        <h2><%= preview?'Review and save a call':'Log a call' %></h2>
+        <form method="post" action="<%= base %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="card" value="<%= card.id %>">
+          <input type="hidden" name="revision" value="<%= card.revision %>">
+          <% if(preview){ %>
+            <p><%= preview.label %></p>
+            <input type="hidden" name="from_session" value="<%= preview.id %>">
+            <input type="hidden" name="session" value="<%= preview.id %>">
+            <a href="<%= base+'&card='+card.id %>"><%= tr('Discard the draft') %></a>
+          <% }else if(canLink){ %>
+            <label><%= tr('CRM call session ID (optional)') %>
+              <input name="session" inputmode="numeric" list="pm-ended-calls" autocomplete="off">
+              <datalist id="pm-ended-calls"><% for(const item of sessions){ %>
+                <option value="<%= item.id %>"><%= item.label %></option>
+              <% } %></datalist>
+              <small><%= tr('Choose a recent call or enter its ID from') %> <a href="/crm/phone?project=<%= projectId %>&amp;tab=calls"><%= tr('CRM phone activity') %></a><%= tr('. The session replaces the direction, date and duration below. Audio stays in CRM.') %></small>
+            </label>
+          <% } %>
+          <div class="pmo-grid">
+            <% if(!preview){ %>
+            <label><%= tr('Direction') %><select name="direction"><option value="inbound"><%= tr('Incoming') %></option><option value="outbound"><%= tr('Outgoing') %></option></select></label>
+            <label><%= tr('Call date') %><input name="day" type="date" value="<%= today %>" min="<%= fmtDate(card.created_on) %>" max="<%= today %>" required></label>
+            <label><%= tr('Duration (minutes)') %><input name="minutes" type="number" value="0" min="0" max="1440" required></label>
+            <% } %>
+            <label><%= tr('Outcome') %><select name="outcome" required><option value=""><%= tr('Choose an outcome') %></option>
+              <% for(const [k,v] of Object.entries(outcomes)){ %><option value="<%= k %>"><%= v %></option><% } %>
+            </select></label>
+            <label><%= tr('Callback permission') %><select name="permission">
+              <% for(const [k,v] of Object.entries(permissions)){ if(k==='allowed'&&!allowed&&!canRestore) continue; %><option value="<%= k %>"><%= v %></option><% } %>
+            </select></label>
+            <% if(allowed&&!pending){ %><label><%= tr('Next callback (optional)') %><input type="date" name="callback" min="<%= today %>"></label><% } %>
+            <% if(canRestore&&!pending){ %><details><summary><%= tr('Guest requested a new callback') %></summary>
+              <label><%= tr('Callback after renewed permission') %><input type="date" name="callback" min="<%= today %>"></label>
+            </details><% } %>
+          </div>
+          <p><%= tr('Logging a call clears the old callback reminder. Choosing “Do not call” blocks callbacks and clears matching saved excerpts across this business.') %></p>
+          <% if(allowed||canRestore){ %>
+            <p><%= tr('Choose Permission verified only after speaking with the guest. Enter the call duration or link a completed CRM session.') %></p>
+            <label class="plc-check"><input type="checkbox" name="attest" value="1"> <%= tr('I verified current callback permission separately from the application.') %></label>
+          <% } %>
+          <% if(admin&&allowed){ %>
+            <details <%= preview?'open':'' %>>
+              <summary><%= preview?'Review the Voice AI draft':'Attach a reviewed transcript excerpt' %></summary>
+              <% if(preview){ %><p><%= tr('Only the first 1,200 characters are shown. Automatic masking is incomplete. Edit this down before saving.') %></p><% } %>
+              <p><%= tr('Keep only relevant leasing details. Remove names, addresses, contact details, financial data and protected personal characteristics.') %></p>
+              <label><%= preview?'Edited excerpt':'Excerpt (optional)' %><textarea name="transcript" rows="<%= preview?8:4 %>" maxlength="1200" <%= preview?'required':'' %>><%= preview?preview.text:'' %></textarea></label>
+              <label class="plc-check"><input name="consent" type="checkbox" value="1"> <%= tr('I verified all required permissions for recording, transcription and retention.') %></label>
+              <label class="plc-check"><input name="reviewed" type="checkbox" value="1"> <%= tr('I checked accuracy and removed sensitive material.') %></label>
+            </details>
+          <% } %>
+          <button class="pmo-button pmo-primary" name="action" value="log"><%= tr('Save call log') %></button>
+        </form>
+      </section>
+    <% } %>
+    <h2><%= tr('Recent history') %></h2>
+    <% if(!calls.length){ %><p><%= tr('No calls logged yet.') %></p><% } %>
+    <% for(const c of calls){ %>
+      <section class="pmo-panel">
+        <h2><%= handoffs[c.outcome]||outcomes[c.outcome]||'Call permission withdrawn' %></h2>
+        <p><%= fmtDate(c.called_on) %> <%= tr('· Staff #') %><%= c.created_by %> · <%= permissions[c.permission] %></p>
+        <% if(c.direction==='bridge'){ %>
+          <% if(c.reviewed_at){ %>
+            <p data-reviewed-bridge><%= decisions[c.bridge_result] %> <%= tr('· Checked by staff #') %><%= c.reviewed_by %> <%= tr('on') %> <%= businessTime(c.reviewed_at) %> <%= tr('Eastern') %></p>
+          <% }else{ %>
+            <p><%= tr('Review required. Verify the result in CRM before calling again. Log a completed conversation separately.') %></p>
+          <% } %>
+        <% }else if(c.direction!=='privacy'){ %>
+          <p><%= c.direction==='inbound'?'Incoming':'Outgoing' %> · <%= c.duration_sec %> <%= tr('seconds ·') %> <%= c.linked?'Linked CRM session':'Manual entry' %></p>
+        <% } %>
+        <% if(c.callback_on){ %><p><%= tr('Callback requested for') %> <%= fmtDate(c.callback_on) %> <%= tr('when logged.') %></p><% } %>
+        <% if(c.excerpt){ %><details><summary><%= tr('Reviewed transcript excerpt') %></summary><p><%= c.excerpt %></p></details><% } %>
+      </section>
+    <% } %>
+    <details>
+      <summary><%= tr('Withdraw permission and clear excerpts') %></summary>
+      <form method="post" action="<%= base %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="card" value="<%= card.id %>">
+        <input type="hidden" name="revision" value="<%= card.revision %>">
+        <p><%= tr('Remove this reminder and saved excerpts. Block future callbacks for this number across this business until the guest gives fresh permission on each card. Update CRM preferences and recordings separately.') %></p>
+        <label class="plc-check"><input type="checkbox" name="confirm" required value="1"> <%= tr('I verified the withdrawal and retention requirements.') %></label>
+        <button class="pmo-button" name="action" value="withdraw"><%= tr('Record withdrawal') %></button>
+      </form>
+    </details>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

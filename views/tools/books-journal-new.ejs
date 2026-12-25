@@ -1,0 +1,37 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const body = x.body || {}; const today = new Date().toISOString().slice(0, 10); %>
+<% if (vm.flash && vm.statusCode) { %><p class="flash error"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (!x.perms.books_edit) { %><p class="muted"><%= tr('Posting a journal entry needs books.edit.') %></p><% } else { %>
+<form method="post" action="/books/journal-new?project=<%= pid %><%= x.editing ? `&edit=${x.editing.id}` : "" %>" class="panel">
+  <input type="hidden" name="action" value="post-entry">
+  <% if (x.editing) { %><input type="hidden" name="replaces" value="<%= x.editing.id %>">
+  <p data-editing><%= tr('Editing entry') %> <a href="/books/journal-entry?project=<%= pid %>&id=<%= x.editing.id %>">#<%= x.editing.id %></a><%= tr('. Saving reverses it on its own date (') %><%= x.editing.entry_date %><%= tr(') and posts this corrected entry, linked to it.') %></p><% } %>
+  <div class="inputs">
+    <label><%= tr('Date') %> <input type="date" name="entry_date" value="<%= body.entry_date || today %>" required></label>
+    <label><%= tr('Memo') %> <input name="memo" maxlength="255" value="<%= body.memo || '' %>"></label>
+  </div>
+  <div class="table-wrap" style="overflow-x:auto">
+  <table><thead><tr><th><%= tr('Account') %></th><th><%= tr('Debit') %></th><th><%= tr('Credit') %></th><th><%= tr('Basis') %></th><th><%= tr('Memo') %></th></tr></thead><tbody>
+  <% for (let i = 0; i < x.rows; i++) { const sel = String(body[`line_account_${i}`] || ''); const bs = body[`line_basis_${i}`] || 'both'; %>
+    <tr>
+      <td><select name="line_account_<%= i %>"><option value="">—</option><% x.accounts.forEach(a => { %><option value="<%= a.id %>" <%= String(a.id) === sel ? 'selected' : '' %>><%= a.number %> <%= a.name %></option><% }) %></select></td>
+      <td><input name="line_debit_<%= i %>" inputmode="decimal" size="10" value="<%= body[`line_debit_${i}`] || '' %>"></td>
+      <td><input name="line_credit_<%= i %>" inputmode="decimal" size="10" value="<%= body[`line_credit_${i}`] || '' %>"></td>
+      <td><select name="line_basis_<%= i %>"><% ['both', 'accrual', 'cash'].forEach(b => { %><option value="<%= b %>" <%= bs === b ? 'selected' : '' %>><%= b %></option><% }) %></select></td>
+      <td><input name="line_memo_<%= i %>" maxlength="255" value="<%= body[`line_memo_${i}`] || '' %>"></td>
+    </tr>
+  <% } %>
+  </tbody></table>
+  </div>
+  <% if (x.closing_date) { %>
+    <p class="small"><%= tr('The books are closed through') %> <%= x.closing_date %>.<% if (x.perms.books_close) { %> <%= tr('To post on or before it, give a reason (logged on Books › Close):') %></p>
+    <div class="inputs"><label><%= tr('Reason') %> <input name="override_reason" maxlength="255" value="<%= body.override_reason || '' %>"></label></div><% } else { %> <%= tr('Only books.close can post on or before it.') %></p><% } %>
+  <% } %>
+  <p class="small"><%= tr('Debits must equal credits on the accrual basis (accrual + both lines) and on the cash basis (cash + both lines).') %></p>
+  <button class="btn" type="submit"><%= x.editing ? "Save the correction" : "Post" %></button>
+</form>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

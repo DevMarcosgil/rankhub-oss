@@ -1,0 +1,66 @@
+<%# Sub bid portal (/share/bid/<token>, migration 246). Public, no login. Shows this sub's package and its own bid only: no street address,
+    no customer name, no other sub, no other bid. Logic: src/field/sub-bids.js, route: src/routes/field-sub-bids.js. %>
+<link rel="stylesheet" href="<%= asset('/static/skin-field.css') %>">
+<% if (missing) { %>
+<section class="gp"><header class="gp-head"><h1>This link is not available</h1>
+<p class="gp-sub">It may have been replaced or turned off. Ask the person who sent it for a new one.</p></header></section>
+<% } else { const p = pkg; const dollars = c => (c == null ? '' : (c / 100).toFixed(2)); const b = bid; %>
+<section class="gp">
+  <header class="gp-head">
+    <p class="gp-brand"><%= business %></p>
+    <h1><%= p.title %></h1>
+    <p class="gp-sub"><% if (p.trade) { %><%= p.trade %> &middot; <% } %><% if (job.type) { %><%= job.type %> &middot; <% } %><% if (job.city) { %><%= job.city %><% } else { %>Location given at the job walk<% } %></p>
+  </header>
+  <% if (notice) { %><p class="flash"><%= notice %></p><% } %>
+  <% if (error) { %><p class="flash flash-error" role="alert"><%= error %></p><% } %>
+
+  <div class="panel">
+    <h2>Dates</h2>
+    <dl class="kv"><dt>Bids due</dt><dd><%= p.due_text || 'No date set' %></dd><dt>Job walk</dt><dd><%= p.walk_text || 'None scheduled' %></dd><dt>Your status</dt><dd><span class="chip"><%= invite.status_label %></span></dd></dl>
+    <% if (!accepting && closed_reason) { %><p class="note"><%= closed_reason %></p><% } %>
+    <% if (invite.status === 'awarded') { %><p class="note"><strong>You were awarded this package.</strong> The office will contact you about the schedule.</p><% } %>
+    <% if (invite.status === 'not_awarded') { %><p class="note">This package went to another bidder. Thank you for your time.</p><% } %>
+  </div>
+
+  <% if (p.description) { %><div class="panel"><h2>What we need</h2><p style="white-space:pre-wrap"><%= p.description %></p></div><% } %>
+  <% if (p.how_to) { %><div class="panel"><h2>How we want it done</h2><p style="white-space:pre-wrap"><%= p.how_to %></p></div><% } %>
+  <% if (p.terms) { %><div class="panel"><h2>Terms</h2><p style="white-space:pre-wrap"><%= p.terms %></p></div><% } %>
+
+  <% if (photos.length || documents.length) { %><div class="panel">
+    <h2>Photos and files</h2>
+    <% if (photos.length) { %><p class="row"><% photos.forEach(ph => { %><a href="/share/bid/<%= token %>/photo/<%= ph.id %>" target="_blank" rel="noopener"><img src="/share/bid/<%= token %>/photo/<%= ph.id %>" alt="<%= ph.caption || 'Job photo' %>" loading="lazy" style="width:120px;height:90px;object-fit:cover;border-radius:6px"></a> <% }) %></p><% } %>
+    <% if (documents.length) { %><ul class="portal-list"><% documents.forEach(d => { %><li><a href="/share/bid/<%= token %>/doc/<%= d.id %>"><%= d.name %></a></li><% }) %></ul><% } %>
+  </div><% } %>
+
+  <% if (accepting) { %>
+  <div class="panel">
+    <h2>Will you bid?</h2>
+    <form method="post" action="/share/bid/<%= token %>/respond" class="stack">
+      <label>If you decline, a short reason helps us (optional)<input name="reason" maxlength="500" value="<%= invite.decline_reason %>"></label>
+      <div class="row"><button class="btn" type="submit" name="intent" value="will_bid">I intend to bid</button> <button class="btn-ghost" type="submit" name="intent" value="declined">I decline</button></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>Your bid</h2>
+    <form method="post" action="/share/bid/<%= token %>/bid" class="stack">
+      <input type="hidden" name="has_lines" value="1">
+      <label>Base bid (US dollars) *<input name="base_bid" inputmode="decimal" required placeholder="12500.00" value="<%= b ? dollars(b.base_bid_cents) : '' %>"></label>
+      <fieldset><legend>Scope: tick what your base bid includes</legend>
+        <% items.filter(i => i.kind === 'base').forEach(i => { %><label class="check"><input type="checkbox" name="inc_<%= i.id %>" value="1" <%= !b || (i.line && i.line.included) ? 'checked' : '' %>> <%= i.label %></label>
+        <% }) %>
+        <p class="muted">Unticked lines are shown to the office as left out of your price.</p>
+      </fieldset>
+      <% const alts = items.filter(i => i.kind === 'alternate'); if (alts.length) { %><fieldset><legend>Alternates: tick the ones you price, then type the amount to add (or a minus to deduct)</legend>
+        <% alts.forEach(i => { %><div class="row"><label class="check"><input type="checkbox" name="alt_<%= i.id %>" value="1" <%= i.line && i.line.included ? 'checked' : '' %>> <%= i.label %></label>
+          <input name="altp_<%= i.id %>" inputmode="decimal" aria-label="Amount for <%= i.label %>" placeholder="1500 or -300" value="<%= i.line && i.line.included ? dollars(i.line.price_cents) : '' %>" style="max-width:9rem"></div>
+        <% }) %></fieldset><% } %>
+      <label>Lead time (days until you can start)<input name="lead_time_days" inputmode="numeric" maxlength="3" value="<%= b && b.lead_time_days != null ? b.lead_time_days : '' %>" style="max-width:9rem"></label>
+      <label>Notes, exclusions or questions<textarea name="note" rows="3" maxlength="2000"><%= b ? b.note : '' %></textarea></label>
+      <button class="btn" type="submit"><%= b ? 'Send a new bid' : 'Send my bid' %></button>
+    </form>
+    <% if (b) { %><p class="muted">You sent a bid of <strong><%= money(b.base_bid_cents) %></strong><% if (b.revision > 1) { %> (version <%= b.revision %>)<% } %>. Sending again replaces it.</p><% } %>
+  </div>
+  <% } else if (b) { %><div class="panel"><h2>Your bid</h2><p>You sent a bid of <strong><%= money(b.base_bid_cents) %></strong>.</p></div><% } %>
+</section>
+<% } %>

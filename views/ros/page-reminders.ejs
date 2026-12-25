@@ -1,0 +1,108 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s); %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Check-In Reminders') }) %>
+<div class="ros-page" data-ros-page="maintenance-reminders" data-brand-key="<%= brandKey || 'default' %>">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'repeat-visits', active: 'reminders', projectId }) %>
+  <header class="ros-page-head ros-screen-header">
+    <div>
+      <h1><%= ct('Post-Job Check-In Reminders') %></h1>
+      <p class="ros-sub"><%= ct('Set a 6, 12, or 24-month follow-up after finishing a job so past customers call you first.') %></p>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-secondary" href="/ros/customers<%= qs %>"><%= ct('Customers') %></a>
+    </div>
+  </header>
+
+  <% if (view.flash) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= tr(view.flash) %></div>
+  <% } %>
+  <% if (view.error) { %>
+    <div class="ros-alert-banner" role="alert"><%= tr(view.error) %></div>
+  <% } %>
+
+  <section class="ros-kpi-grid" aria-label="<%= ct('Check-in reminder counts') %>">
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Ready to Check In Today') %></span>
+      <strong><%= view.due_count %></strong>
+    </div>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Scheduled Reminders') %></span>
+      <strong><%= view.reminders.length %></strong>
+    </div>
+  </section>
+
+  <section class="ros-card" aria-label="<%= ct('Schedule a maintenance check-in reminder') %>">
+    <h2><%= ct('+ Schedule a Customer Check-In') %></h2>
+    <form class="ros-form-grid" method="post" action="/ros/reminders<%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>">
+      <label class="ros-field">
+        <span><%= ct('Customer') %></span>
+        <select class="ros-input" name="customer_id" required>
+          <option value=""><%= ct('Choose a customer...') %></option>
+          <% (view.customers || []).forEach((c) => { %>
+            <option value="<%= c.id %>"><%= c.name %></option>
+          <% }) %>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Completed Job (Optional)') %></span>
+        <select class="ros-input" name="job_id">
+          <option value=""><%= ct('Any / General Customer Check-In') %></option>
+          <% (view.jobs || []).forEach((j) => { %>
+            <option value="<%= j.id %>"><%= j.label %></option>
+          <% }) %>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('When Should We Remind You?') %></span>
+        <select class="ros-input" name="interval_months">
+          <% (view.interval_options || []).forEach((opt) => { %>
+            <option value="<%= opt.months %>" <%= opt.months === 12 ? 'selected' : '' %>><%= ct(opt.label) %></option>
+          <% }) %>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('What Are You Checking On?') %></span>
+        <input class="ros-input" type="text" name="topic" maxlength="120" value="annual roof & gutter check" placeholder="<%= ct('e.g., annual roof & gutter check') %>">
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Save Reminder') %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="ros-section" aria-label="<%= ct('Scheduled check-in reminders') %>">
+    <h2><%= ct('Upcoming & Due Check-Ins') %> (<%= view.reminders.length %>)</h2>
+    <% if (!view.reminders.length) { %>
+      <div class="ros-empty-card">
+        <p class="ros-card-title"><%= ct('No check-in reminders scheduled yet.') %></p>
+        <p class="ros-sub"><%= ct('Pick a customer above after wrapping up a job to schedule a friendly check-in message.') %></p>
+      </div>
+    <% } else { %>
+      <div class="ros-card-stack">
+        <% view.reminders.forEach((item, idx) => { %>
+          <article class="ros-card">
+            <div class="ros-row-between">
+              <div>
+                <strong><%= item.customer_name %></strong>
+                <p class="ros-sub"><%= item.topic %><% if (item.job_code) { %> &middot; <%= item.job_code %><% } %> &middot; <%= ct('Check in on') %> <%= item.remind_on %></p>
+              </div>
+              <% if (item.is_due) { %>
+                <span class="ros-pill-warn"><%= ct('Ready Now') %></span>
+              <% } %>
+            </div>
+            <pre class="ros-pre" id="reminder-sms-<%= idx %>"><%= item.sms_text %></pre>
+            <div class="ros-action-row">
+              <% if (item.sms_href) { %>
+                <a class="ros-btn ros-btn-primary" href="<%= item.sms_href %>"><%= ct('Send Check-In Text') %></a>
+              <% } %>
+              <% if (item.sms_text) { %>
+                <button type="button" class="ros-btn ros-btn-secondary" data-ros-copy="#reminder-sms-<%= idx %>"><%= ct('Copy Text') %></button>
+              <% } %>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

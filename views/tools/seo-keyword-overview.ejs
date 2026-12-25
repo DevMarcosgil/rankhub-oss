@@ -1,0 +1,93 @@
+<% const x = vm.extra || {}; const base = toolPath(toolkit.key, tool.slug); const isBulk = x.tab === 'bulk'; const pr = x.prices || {}; const plan = x.plan || { blocks: [], total: 0 }; const o = x.opts || {}; const noForm = Object.assign({}, tool, { inputs: [] }); %>
+<%- include('../partials/page-head.ejs', { tool: noForm }) %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<% if (typeof printMode === 'undefined' || !printMode) { %>
+<% if (!isBulk) { %>
+<form class="kw-form" method="get" action="<%= base %>">
+  <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+  <input type="hidden" name="f" value="1">
+  <div class="row">
+    <label><%= tr('Keyword') %><input type="text" name="keyword" value="<%= input.keyword %>" placeholder="<%= tr('roof repair richmond ky') %>"></label>
+    <label><%= tr('Location') %><select name="location"><% locations.forEach(l => { %><option value="<%= l.code %>" <%= input.location === l.code ? 'selected' : '' %>><%= l.short %></option><% }) %></select></label>
+    <label><%= tr('Device') %><select name="device"><option value="desktop" <%= input.device === 'desktop' ? 'selected' : '' %>>Desktop</option><option value="mobile" <%= input.device === 'mobile' ? 'selected' : '' %>>Mobile</option></select></label>
+  </div>
+  <div class="row">
+    <label class="check"><input type="checkbox" checked disabled> <%= tr('Keyword metrics + live top 10 and ads') %><%- include('../partials/price-hint.ejs', { usd: (pr.overview || 0) + (pr.serp || 0) }) %></label>
+    <label class="check"><input type="checkbox" name="ideas" value="1" data-price="<%= pr.ideas %>" <%= o.ideas ? 'checked' : '' %>> <%= tr('Keyword ideas preview') %><%- include('../partials/price-hint.ejs', { usd: pr.ideas, prefix: '+' }) %></label>
+    <label class="check"><input type="checkbox" name="global" value="1" data-price="<%= pr.global %>" <%= o.global ? 'checked' : '' %>> <%= tr('Global volume by country') %><%- include('../partials/price-hint.ejs', { usd: pr.global, prefix: '+' }) %><%= showPrices(auth) ? ', cached 30 days' : '' %></label>
+  </div>
+  <div class="row">
+    <button class="btn" type="submit" name="run" value="1" data-run-base="<%= ((pr.overview || 0) + (pr.serp || 0)).toFixed(4) %>"><%= tr('Run') %><% if (showPrices(auth)) { %> <%= tr('(about $') %><span data-run-total><%= ((pr.overview || 0) + (pr.serp || 0) + (o.ideas ? (pr.ideas || 0) : 0)).toFixed(3) %></span>)<% } %></button>
+    <button class="btn-ghost" type="submit"><%= tr('Show what is cached') %><%= showPrices(auth) ? ' ($0)' : '' %></button>
+    <p class="price-line"><%= tr('List-price estimates. Blocks already cached are free; the footer shows the real cost after a run.') %></p>
+  </div>
+</form>
+<% } else { %>
+<form class="kw-form" method="get" action="<%= base %>">
+  <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+  <input type="hidden" name="f" value="1"><input type="hidden" name="tab" value="bulk">
+  <div class="row">
+    <label style="flex:1 1 420px"><%= tr('Keywords (up to 100, one per line or comma separated)') %><textarea name="bulk" placeholder="<%= tr('roof repair richmond ky, metal roof cost') %>"><%= x.bulkText || '' %></textarea></label>
+    <label><%= tr('Location') %><select name="location"><% locations.forEach(l => { %><option value="<%= l.code %>" <%= input.location === l.code ? 'selected' : '' %>><%= l.short %></option><% }) %></select></label>
+  </div>
+  <div class="row">
+    <button class="btn" type="submit" name="run" value="1"><%= tr('Run') %><%- include('../partials/price-hint.ejs', { usd: pr.bulk || 0.02 }) %> <%= tr('for the whole list') %></button>
+    <button class="btn-ghost" type="submit"><%= tr('Show what is cached') %><%= showPrices(auth) ? ' ($0)' : '' %></button>
+    <p class="price-line"><%= x.parsed ? x.parsed.keywords.length : 0 %> <%= tr('keyword(s) parsed. One Labs call covers the list; the same list is free for 7 days.') %></p>
+  </div>
+</form>
+<% } %>
+<% } %>
+<%- include('../partials/volume-switch.ejs') %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && !isBulk) { %>
+<section class="summary-card">
+  <h3 style="margin:0"><%= x.keyword %></h3>
+  <% if (x.prescription) { %><p class="presc"><%= x.prescription.line %></p><% } %>
+  <% if (x.globalSplit) { %>
+  <p class="note" style="margin-top:10px"><strong><%= tr('Global volume:') %></strong>
+    <% if (x.globalTotal != null) { %><span class="mono"><%= fmt(x.globalTotal, 'int') %></span> <%= tr('across the six countries measured') %><% } else { %><%= tr('not fully measured (tick "Global volume by country" and Run)') %><% } %></p>
+  <ul class="split-list"><% x.globalSplit.forEach(c => { %><li><%= c.short %> <span class="mono"><%= c.volume === undefined ? '—' : fmt(c.volume, 'int') %></span></li><% }) %></ul>
+  <% } %>
+</section>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/charts.ejs') %>
+<% if (vm.state === 'ok' && !isBulk && x.ideas) { const id = x.ideas; %>
+<section class="panel">
+  <h3><%= tr('Keyword ideas') %> <a class="btn-ghost" style="float:right" href="<%= x.explorerHref %>"><%= tr('View all in Keyword Magic Tool') %></a></h3>
+  <div class="rail-panel" style="grid-template-columns: repeat(3, 1fr)">
+    <div>
+      <p><strong><%= tr('Variations') %></strong> <span class="mono"><%= fmt(id.variations.count, 'int') %></span> <span class="muted"><%= tr('· top') %> <%= id.variations.sampleSize %> <%= tr('total') %> <%= fmt(id.variations.volume, 'int') %><%= tr('/mo') %></span></p>
+      <ul class="split-list" style="flex-direction:column"><% id.variations.top.forEach(r => { %><li><a href="<%= r.href %>"><%= r.keyword %></a> <span class="mono"><%= fmt(r.volume, 'int') %> <%= tr('· KD') %> <%= r.kd == null ? '—' : r.kd %></span></li><% }) %></ul>
+    </div>
+    <div>
+      <p><strong><%= tr('Questions') %></strong> <span class="mono"><%= id.questions.count %></span> <span class="muted"><%= tr('in the top') %> <%= id.variations.sampleSize %></span></p>
+      <ul class="split-list" style="flex-direction:column"><% id.questions.top.forEach(r => { %><li><a href="<%= r.href %>"><%= r.keyword %></a> <span class="mono"><%= fmt(r.volume, 'int') %></span></li><% }) %><% if (!id.questions.top.length) { %><li class="muted"><%= tr('none in this sample; the Explorer Questions tab makes a dedicated call') %></li><% } %></ul>
+    </div>
+    <div>
+      <p><strong><%= tr('Clusters') %></strong></p>
+      <ul class="split-list" style="flex-direction:column"><% id.groups.forEach(g => { %><li><%= g.name %> <span class="mono"><%= g.size %> · <%= fmt(g.volume, 'int') %><%= tr('/mo') %></span> <span class="muted"><%= g.intentMix.slice(0, 2).map(m => m.intent + ' ' + m.pct + '%').join(', ') %></span></li><% }) %></ul>
+    </div>
+  </div>
+</section>
+<% } %>
+<% if (plan.blocks.length) { %>
+<details class="panel"<%= vm.state === 'ok' ? '' : ' open' %>>
+  <summary><%= tr('What Run fetches and what it costs') %></summary>
+  <table class="data"><thead><tr><th><%= tr('Block') %></th><th><%= tr('Source call') %></th><th><%= tr('Status') %></th></tr></thead><tbody>
+    <% plan.blocks.forEach(b => { %><tr><td><%= b.label %></td><td class="mono"><%= b.endpoint %></td><td><%= b.status %></td></tr><% }) %>
+  </tbody></table>
+</details>
+<% } %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>
+<script>
+(function () {
+  var form = document.querySelector('.kw-form'); if (!form) return;
+  var btn = form.querySelector('[data-run-base]'); if (!btn) return;
+  var total = btn.querySelector('[data-run-total]'); if (!total) return;
+  function update() { var t = parseFloat(btn.getAttribute('data-run-base')) || 0; form.querySelectorAll('input[data-price]:checked').forEach(function (c) { t += parseFloat(c.getAttribute('data-price')) || 0; }); total.textContent = t.toFixed(3); }
+  form.addEventListener('change', update); update();
+})();
+</script>

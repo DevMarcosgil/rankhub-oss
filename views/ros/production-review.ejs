@@ -1,0 +1,258 @@
+<% if(!classicTraining){ %><%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Production efficiency')}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/production-review.css') %>">
+<%
+const { filters:f, summary:s, total, page, pages, pageSize } = report;
+const path = '/ros/grow/production';
+const home = path+'?project='+projectId;
+const link = (changes={}) => {
+  const params = new URLSearchParams({project:projectId});
+  for (const [key,value] of Object.entries({...f,page:1,...changes})) {
+    if (value!=='' && !(key==='page' && value===1)) params.set(key,value);
+  }
+  return path+'?'+params;
+};
+const jobLink = id => classicTraining ? '/field/job?project='+projectId+'&job='+id : '/ros/jobs/'+id+'?project='+projectId;
+const board = (classicTraining ? '/field/board' : '/ros/jobs')+'?project='+projectId;
+const number = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+const fmt = value => value===null ? '—' : number.format(value);
+const hours = value => value===null ? '—' : fmt(value/60)+' h';
+const age = value => value===null ? '—' : fmt(value)+' d';
+const rate = (n,d) => d ? Math.round(n/d*100)+'%' : '—';
+const change = s.completed-s.previous;
+const dates = new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'});
+const date = iso => iso ? dates.format(new Date(iso+'T00:00Z')) : '—';
+const peak = Math.max(...report.daily.map(day=>day.count),1);
+const views = [
+  ['all','All jobs',s.active+s.completed],['blocked','Blocked',s.blocked],['overrun','Past build end',s.overrun],
+  ['late','Overdue tasks',s.late],['stalled','Stalled',s.stalled],['unplanned','No start date',s.unplanned],
+  ['completed','Completed',s.completed],
+];
+const focus = views.find(([key])=>key===f.view)[1];
+const risk = views.slice(1,-1).find(([key])=>s[key]);
+const next = {
+  blocked:'Check open blockers before advancing these jobs.',
+  overrun:'Confirm the finish date or reschedule the remaining work.',
+  late:'Review overdue tasks and assign the next step.',
+  stalled:'Check what is keeping these jobs in one stage.',
+  unplanned:'Set a build start to make the crew schedule visible.',
+};
+const planMessage = j => {
+  if(j.estimateState==='ambiguous') return 'Multiple current estimates. No plan selected.';
+  if(j.estimateState==='draft') return 'The current estimate is still a draft.';
+  if(j.estimateState==='incomplete') return 'Plan withheld. '+j.estimatedLines+' of '+j.estimateLines+' item lines verified. Review quantities, hours and totals.';
+  return 'No internal estimate recorded.';
+};
+%>
+<div class="production-review">
+  <header class="pr-top">
+    <div><p class="pr-eyebrow"><%= project.name %> <%= tr('· Field operations') %></p>
+      <h1><%= tr('Production efficiency') %></h1>
+      <p><%= tr('Active work today and jobs completed from') %> <%= date(report.from) %> <%= tr('through') %> <%= date(report.asOf) %>.</p>
+    </div>
+    <a class="pr-button" <% if(classicTraining){ %>data-allow-classic="true"<% } %> href="<%= board %>"><%= tr('Job board') %> <span aria-hidden="true">→</span></a>
+  </header>
+
+  <form method="get" action="<%= path %>" class="pr-controls" aria-label="<%= tr('Filter production') %>">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <input type="hidden" name="view" value="<%= f.view %>">
+    <label><%= tr('Completions') %>
+      <select name="days"><% for(const d of [7,30,90,180,365]){ %>
+        <option value="<%= d %>" <%= d===f.days?'selected':'' %>>Last <%= d %> days</option>
+      <% } %></select>
+    </label>
+    <% for(const [key,label] of [['crew','Crew'],['rep','Sales rep'],['source','Lead source'],['type','Job type']]){ %>
+      <label><%= label %>
+        <select name="<%= key %>">
+          <option value="">All</option>
+          <% for(const value of report.options[key]){ %>
+            <option value="<%= value %>" <%= value===f[key]?'selected':'' %>><%= value %></option>
+          <% } %>
+        </select>
+      </label>
+    <% } %>
+    <label><%= tr('Stalled after (days)') %>
+      <input type="number" inputmode="numeric" required min="1" max="365" name="staleDays" value="<%= f.staleDays %>">
+    </label>
+    <button class="pr-button pr-primary" type="submit"><%= tr('Apply') %></button>
+    <a class="pr-reset" href="<%= home %>"><%= tr('Reset') %></a>
+  </form>
+
+  <section aria-label="<%= tr('Production highlights') %>" class="pr-metrics">
+    <div><h2><%= tr('Active jobs') %></h2><strong><%= fmt(s.active) %></strong>
+      <p><%= fmt(s.blocked) %> <%= tr('blocked ·') %> <%= fmt(s.overrun) %> <%= tr('past build end') %></p>
+    </div>
+    <div><h2><%= tr('Completed') %></h2><strong><%= fmt(s.completed) %></strong>
+      <p><%= change>0?'+':'' %><%= fmt(change) %> <%= tr('vs.') %> <%= s.previous %> <%= tr('in the prior') %> <%= f.days %> <%= tr('days') %></p>
+    </div>
+    <div><h2><%= tr('Median cycle') %></h2><strong><%= age(s.cycleDays) %></strong>
+      <p><%= tr('Contract to finish ·') %> <%= s.cycleTracked %> <%= tr('of') %> <%= s.completed %> <%= tr('jobs') %></p>
+    </div>
+    <div><h2><%= tr('By build end') %></h2><strong><%= rate(s.onTime,s.endTracked) %></strong>
+      <p><%= s.onTime %> <%= tr('of') %> <%= s.endTracked %> <%= tr('with an end date') %></p>
+    </div>
+  </section>
+  <% if(risk){ %>
+    <aside class="pr-focus">
+      <div><b><%= risk[1] %> · <%= risk[2] %></b><p><%= next[risk[0]] %></p></div>
+      <a href="<%= link({view:risk[0]}) %>#pr-jobs"><%= tr('Review jobs') %> <span aria-hidden="true">↓</span></a>
+    </aside>
+  <% } %>
+
+  <div class="pr-columns">
+    <section class="pr-panel">
+      <p class="pr-eyebrow"><%= tr('Open work') %></p>
+      <h2><%= tr('Time in stage') %></h2>
+      <% if(!s.active){ %>
+        <p><%= tr('No sold or in-progress jobs match these filters.') %></p>
+      <% }else{ %>
+        <p><%= s.stalled %> <%= tr('jobs have stayed in one stage for') %> <%= f.staleDays %> <%= tr('days or more. Stage age is recorded for') %> <%= s.stageTracked %> <%= tr('of') %> <%= s.active %>.</p>
+        <ul class="pr-stages">
+          <% for(const stage of report.stages){ %>
+            <li><div class="pr-between"><b><%= stage.label %></b><span><%= stage.stalled %> <%= tr('stalled of') %> <%= stage.active %></span></div>
+              <progress max="<%= stage.active %>" value="<%= stage.stalled %>" aria-label="<%= stage.label %> stalled share"></progress>
+              <p><%= tr('Median') %> <%= age(stage.medianDays) %> <%= tr('· Oldest') %> <%= age(stage.oldestDays) %> · <%= stage.blocked %> <%= tr('blocked') %></p>
+            </li>
+          <% } %>
+        </ul>
+        <p><%= s.lateTasks %> <%= tr('of') %> <%= s.openTasks %> <%= tr('open tasks are overdue.') %></p>
+      <% } %>
+    </section>
+    <section class="pr-panel">
+      <p class="pr-eyebrow"><%= tr('Finished work') %></p>
+      <h2><%= tr('Daily completions') %></h2>
+      <% if(!s.completed){ %>
+        <p><%= tr('No completed jobs here in') %> <%= f.days %> <%= tr('days. Try a longer period or reset the filters.') %></p>
+      <% }else{ %>
+        <p><%= fmt(s.perDay) %> <%= tr('jobs per calendar day · Peak') %> <%= peak %></p>
+        <figure>
+          <svg viewBox="0 0 600 148" preserveAspectRatio="none" role="img" aria-label="Completed jobs per day from <%= report.from %> to <%= report.asOf %>. Daily counts follow.">
+            <% for(const y of [4,74,144]){ %><path d="M0 <%= y %>H600" class="pr-grid"/><% } %>
+            <% for(const [i,day] of report.daily.entries()){ if(day.count){ const step=600/f.days, h=day.count*140/peak; %>
+              <rect x="<%= step*i+step*.08 %>" y="<%= 144-h %>" width="<%= step*.84 %>" height="<%= h %>" rx="<%= Math.min(3,step/8) %>"><title><%= day.date %> · <%= day.count %></title></rect>
+            <% }} %>
+          </svg>
+          <figcaption class="pr-between"><span><%= date(report.from) %></span><span><%= date(report.asOf) %></span></figcaption>
+        </figure>
+        <details><summary><%= tr('Days with completions') %></summary>
+          <ul class="pr-days"><% for(const day of report.daily){ if(day.count){ %>
+            <li class="pr-between"><time datetime="<%= day.date %>"><%= date(day.date) %></time><b><%= day.count %></b></li>
+          <% }} %></ul>
+        </details>
+        <p><%= tr('Finished jobs logged') %> <b><%= hours(s.minutes) %></b> <%= tr('in total.') %> <%= s.timeTracked %> <%= tr('of') %> <%= s.completed %> <%= tr('have time records.') %></p>
+      <% } %>
+      <% if(s.undated){ %><p class="pr-note"><%= s.undated %> <%= tr('closed jobs have no completion date or a future date. They are excluded from both periods.') %></p><% } %>
+    </section>
+  </div>
+
+  <% if(report.crews.length){ %>
+    <section class="pr-panel">
+      <h2><%= tr('Crew throughput') %></h2>
+      <p><%= tr('Compare completions with the previous') %> <%= f.days %> <%= tr('days. Select a crew to narrow the whole report.') %></p>
+      <ul class="pr-crews">
+        <% for(const c of report.crews){ %>
+          <li>
+            <h3><% if(c.label){ %><a href="<%= link({crew:c.label,view:'all'}) %>"><%= c.label %> <span aria-hidden="true">→</span></a><% }else{ %><%= tr('Unassigned') %><% } %></h3>
+            <dl>
+              <div><dt><%= tr('Active') %></dt><dd><%= c.active %></dd></div>
+              <div><dt><%= tr('Stalled') %></dt><dd><%= c.stalled %></dd></div>
+              <div><dt><%= tr('Completed') %></dt><dd><%= c.completed %></dd></div>
+              <div><dt><%= tr('Prior') %></dt><dd><%= c.previous %></dd></div>
+              <div><dt><%= tr('Jobs/day') %></dt><dd><%= fmt(c.perDay) %></dd></div>
+              <div><dt><%= tr('Median cycle') %></dt><dd><%= age(c.cycleDays) %></dd></div>
+              <div><dt><%= tr('Logged') %></dt><dd><%= hours(c.minutes) %></dd></div>
+            </dl>
+          </li>
+        <% } %>
+      </ul>
+    </section>
+  <% } %>
+
+  <section class="pr-panel" id="pr-jobs">
+    <div class="pr-between">
+      <div><p class="pr-eyebrow"><%= tr('Job review') %></p><h2><%= focus %> · <%= total %></h2></div>
+      <a class="pr-button" download href="<%= link({format:'csv'}) %>"><%= tr('Download CSV') %> <span aria-hidden="true">↓</span></a>
+    </div>
+    <p><%= tr('These views filter the job list and its CSV. The download includes every matching page.') %></p>
+    <p><%= tr('Across all views,') %> <%= s.estimatedJobs %> <%= tr('of') %> <%= s.active+s.completed %> <%= tr('jobs have a verified internal labor plan.') %> <%= s.estimateCompared %> <%= tr('also have logged time.') %></p>
+    <nav aria-label="<%= tr('Job list') %>" class="pr-tabs">
+      <% for(const [key,label,n] of views){ %><a href="<%= link({view:key}) %>#pr-jobs"<% if(key===f.view){ %> aria-current="page"<% } %>><%= label %> <b><%= n %></b></a><% } %>
+    </nav>
+    <% if(!total){ %>
+      <div class="pr-empty"><h3><%= tr('No matching jobs') %></h3>
+        <p><%= s.active+s.completed ? 'Try another view or widen the filters.' : 'A sold job appears here when it enters production. Mark a job complete with a finish date to track delivery.' %></p>
+        <a href="<%= home %>"><%= tr('Reset filters') %></a> · <a <% if(classicTraining){ %>data-allow-classic="true"<% } %> href="<%= board %>"><%= tr('Open job board') %></a>
+      </div>
+    <% } %>
+    <ol class="pr-jobs" start="<%= (page-1)*pageSize+1 %>">
+      <% for(const j of report.rows){ %>
+        <li>
+          <div class="pr-job">
+            <h3><a data-job="<%= j.id %>" <% if(classicTraining){ %>data-allow-classic="true"<% } %> href="<%= jobLink(j.id) %>"><%= j.code || 'Job '+j.id %> <span aria-hidden="true">→</span></a></h3>
+            <p><%= j.stage %> · <%= j.crew || 'Unassigned' %><%= j.type?' · '+j.type:'' %></p>
+            <div class="pr-flags">
+              <% for(const [key,label] of views.slice(1,-1)){ if(j[key]){ %><span><%= label %></span><% }} %>
+              <% if(j.onTime===false){ %><span><%= tr('Finished after build end') %></span><% } %>
+            </div>
+          </div>
+          <dl>
+            <div><dt><%= j.completed?'Cycle':'In stage' %></dt><dd><%= age(j.completed?j.cycleDays:j.stageDays) %></dd></div>
+            <div><dt><%= tr('Planned') %></dt><dd><%= hours(j.estimatedMinutes) %></dd></div>
+            <div><dt><%= tr('Logged') %></dt><dd><%= hours(j.minutes) %></dd></div>
+            <div><dt><%= tr('Tasks open') %></dt><dd><%= j.openTasks %></dd></div>
+            <div><dt><%= tr('Overdue') %></dt><dd><%= j.lateTasks %></dd></div>
+            <div><dt><%= tr('Blockers') %></dt><dd><%= j.blockers %></dd></div>
+          </dl>
+          <% if(j.estimateState==='locked'){ %>
+            <p class="pr-plan">
+              <b><%= tr('Internal estimate #') %><%= j.estimateId %> · <%= hours(j.estimatedMinutes) %> <%= tr('planned') %></b>
+              <% if(j.estimateDeltaMinutes===null){ %> <%= tr('· No logged time yet.') %>
+              <% }else if(j.estimateDeltaMinutes===0){ %> <%= tr('· Logged time matches the plan.') %>
+              <% }else{ %> · <%= hours(Math.abs(j.estimateDeltaMinutes)) %> <%= j.estimateDeltaMinutes>0?'above':'below' %> <%= tr('plan') %><%= j.completed?'':' so far' %>.
+              <% } %>
+              <%= j.estimatedLines %> <%= tr('of') %> <%= j.estimateLines %> <%= tr('item lines verified.') %>
+            </p>
+          <% } %>
+          <% if(j.referenceMinutes!==null){ %>
+            <p class="pr-reference">
+              <b><%= tr('Typical labor ·') %> <%= hours(j.referenceMinutes) %></b> <%= tr('median across') %> <%= j.laborSample %> <%= tr('other') %> <%= j.type %> <%= tr('jobs.') %>
+              <% if(j.laborDeltaMinutes===null){ %><%= tr('No logged time to compare.') %>
+              <% }else if(j.laborDeltaMinutes===0){ %><%= tr('Logged time matches the median.') %>
+              <% }else{ %><%= hours(Math.abs(j.laborDeltaMinutes)) %> <%= j.laborDeltaMinutes>0?'above':'below' %> <%= tr('the median') %><%= j.completed?'':' so far' %>.
+              <% } %>
+            </p>
+          <% } %>
+          <details><summary><%= tr('Job dates, source and labor coverage') %></summary>
+            <dl><% for(const [key,label] of [['contract','Contract'],['start','Build start'],['end','Build end'],['finished','Completed']]){ %>
+              <div><dt><%= label %></dt><dd><%= date(j[key]) %></dd></div>
+            <% } %>
+              <div><dt><%= tr('Sales rep') %></dt><dd><%= j.rep||'—' %></dd></div>
+              <div><dt><%= tr('Lead source') %></dt><dd><%= j.source||'—' %></dd></div>
+            </dl>
+            <% if(j.estimateState!=='locked'){ %><p class="pr-reference"><b><%= tr('Internal labor plan') %></b> · <%= planMessage(j) %></p><% } %>
+            <% if(j.referenceMinutes===null){ %>
+              <p class="pr-reference"><%= j.type ? 'Labor comparison needs three other completed jobs of this type with recorded time. This selection has '+j.laborSample+'.' : 'Add a job type to compare logged labor with similar jobs.' %></p>
+            <% } %>
+          </details>
+        </li>
+      <% } %>
+    </ol>
+    <% if(pages>1){ %>
+      <nav aria-label="<%= tr('Job pages') %>" class="pr-between pr-pagination">
+        <% if(page>1){ %><a class="pr-button" rel="prev" href="<%= link({page:page-1}) %>#pr-jobs"><%= tr('Previous') %></a><% } %>
+        <span><%= tr('Page') %> <%= page %> <%= tr('of') %> <%= pages %></span>
+        <% if(page<pages){ %><a class="pr-button" rel="next" href="<%= link({page:page+1}) %>#pr-jobs"><%= tr('Next') %></a><% } %>
+      </nav>
+    <% } %>
+  </section>
+  <details class="pr-panel pr-method">
+    <summary><%= tr('How these numbers work') %></summary>
+    <p><%= tr('Dates use Eastern time. The active list includes all sold, scheduled and in-progress jobs, even older contracts. Archived, deleted, merged, canceled and sample jobs are excluded. Stage age counts full 24-hour periods since the last stage change.') %></p>
+    <p><%= tr('Completed includes finished, invoiced and paid jobs with a completion date in the selected period. The prior period starts') %> <%= date(report.priorFrom) %> <%= tr('and ends the day before') %> <%= date(report.from) %><%= tr('. The current crew assignment gets credit for each job. Jobs per day uses every calendar day in the period.') %></p>
+    <p><%= tr('Cycles measure days from contract to completion. The build end is the current date recorded on the job. Missing or reversed dates are omitted from the affected comparisons. Logged time sums stopped timers across the life of each job. A dash means there is no usable record.') %></p>
+    <p><%= tr('Planned hours come from one locked internal estimate. A lock records an internal plan and says nothing about customer approval. Each current item must have positive quantity and hours per unit, and recomputed values must agree with the saved totals. Credits, provisional items and conditional lines prevent a reliable total.') %></p>
+    <p><%= tr('A new revision supersedes its parent, even while in draft. If multiple estimates or parallel revisions are current, planned hours stay blank. Logged time and the historical comparison remain available separately.') %></p>
+    <p><%= tr('Typical labor is the median time logged on at least three other completed jobs of the same type in this period and selection. Use it as a reference when planning. Job size, scope and incomplete timers can change the comparison.') %></p>
+    <p><%= tr('Open tasks count top-level tasks. Overdue means due before today. A blocker can be a blocking task or a separate open stage rule, including rules for a specific stage. A job can appear in multiple attention lists.') %></p>
+  </details>
+</div>
+<% if(!classicTraining){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

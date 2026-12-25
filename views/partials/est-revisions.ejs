@@ -1,0 +1,93 @@
+<%# Revision tree & Supplement / Baseline Line-Diff Comparison.
+    Params: E { est, x, pid, base, hm, usd }. %>
+<% const { est, x, pid, base, hm, usd } = E;
+   const rev = x.revisions;
+   const cmp = !hm ? x.compare : null;
+   const siblings = (x.siblings || []);
+   const signedUsd = (c) => { const n = Number(c || 0); return (n > 0 ? '+' : '') + usd(n); };
+   if (!rev && !cmp) return; %>
+<% if (rev) { %>
+<div class="panel">
+  <h3><%= tr('Revisions') %></h3>
+  <div class="row est-actions">
+    <a class="btn-ghost<%= rev.mode === 'separate' ? ' active' : '' %>" href="<%= base %>&rev=separate"><%= tr('Separate') %></a>
+    <a class="btn-ghost<%= rev.mode === 'merged' ? ' active' : '' %>" href="<%= base %>&rev=merged"><%= tr('Merged') %></a>
+  </div>
+  <% if (rev.mode === 'separate') { %><p class="muted"><%= tr('Each revision keeps its own totals. They are not added together.') %></p><% } %>
+  <% if (rev.mode === 'merged') { %><p class="muted"><%= tr('A revision starts as a full copy, so the current result is each copy that has no newer copy under it. Two branches are not added together.') %></p><% } %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Estimate') %></th><th><%= tr('Status') %></th><% if (!hm) { %><th><%= tr('RCV') %></th><th><%= tr('Net claim') %></th><% } %><th></th></tr></thead>
+  <tbody><% (rev.sections || []).forEach((s) => { %>
+    <tr>
+      <td><%= s.name %><% if (s.id === est.id) { %> <span class="chip"><%= tr('this one') %></span><% } %><% if (s.parent_id) { %> <span class="muted"><%= tr('under #') %><%= s.parent_id %></span><% } %></td>
+      <td><%= s.status %></td>
+      <% if (!hm) { %><td><%= usd(s.totals && s.totals.rcv_cents) %></td><td><%= usd(s.totals && s.totals.net_claim_cents) %></td><% } %>
+      <td><% if (s.id !== est.id) { %><a href="<%= base.replace(/id=\d+/, 'id=' + s.id) %>&rev=<%= rev.mode %>"><%= tr('Open') %></a><% if (!hm) { %> · <a href="<%= base %>&compare=<%= s.id %>#estimate-compare"><%= tr('Compare') %></a><% } %><% } %></td>
+    </tr>
+  <% }) %></tbody></table></div>
+  <% if (!hm && rev.total) { %><p><strong><%= tr('Total RCV') %> <%= usd(rev.total.rcv_cents) %></strong> <%= tr('· Net claim') %> <%= usd(rev.total.net_claim_cents) %></p><% } %>
+  <% if (!hm && rev.mode === 'merged' && !rev.total) { %><p class="muted"><%= tr('More than one current copy. Open each one. Their totals stay separate.') %></p><% } %>
+  <% if (!hm && siblings.length) { %>
+  <form method="get" action="/field/estimate#estimate-compare" class="inputs est-grid-bar">
+    <input type="hidden" name="project" value="<%= Number(pid) %>">
+    <input type="hidden" name="id" value="<%= Number(est.id) %>">
+    <label><%= tr('Compare against another estimate on this job') %>
+      <select name="compare" aria-label="<%= tr('Baseline estimate to compare') %>">
+        <% siblings.forEach((sib) => { %><option value="<%= sib.id %>"<%= cmp && Number(cmp.base_estimate?.id) === Number(sib.id) ? ' selected' : '' %>><%= sib.name %> (#<%= sib.id %> · <%= sib.status %>)</option><% }) %>
+      </select>
+    </label>
+    <button class="btn-ghost" type="submit"><%= tr('Compare scope') %></button>
+  </form>
+  <% } %>
+</div>
+<% } %>
+<% if (!hm && x.compare_error) { %><p class="flash flash-bad" role="status"><%= x.compare_error %></p><% } %>
+<% if (cmp && cmp.summary) { %>
+<div class="panel" id="estimate-compare">
+  <h3><%= tr('Supplement comparison') %></h3>
+  <p class="muted"><%= tr('Current:') %> <strong><%= cmp.target_estimate.name %> (#<%= cmp.target_estimate.id %>)</strong> <%= tr('vs baseline:') %> <strong><%= cmp.base_estimate.name %> (#<%= cmp.base_estimate.id %>)</strong></p>
+  <p>
+    <span class="chip">+<%= cmp.counts.added %> <%= tr('added') %></span>
+    <span class="chip"><%= cmp.counts.changed %> <%= tr('changed') %></span>
+    <span class="chip">-<%= cmp.counts.removed %> <%= tr('removed') %></span>
+    <span class="chip chip-muted"><%= cmp.counts.unchanged %> <%= tr('unchanged') %></span>
+  </p>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th><%= tr('Metric') %></th><th class="num"><%= tr('Baseline') %></th><th class="num"><%= tr('Current') %></th><th class="num"><%= tr('Supplement delta') %></th></tr></thead>
+      <tbody>
+        <tr><td><%= tr('Replacement cost (RCV)') %></td><td class="num mono"><%= usd(cmp.summary.base_rcv_cents) %></td><td class="num mono"><%= usd(cmp.summary.target_rcv_cents) %></td><td class="num mono"><strong><%= signedUsd(cmp.summary.delta_rcv_cents) %></strong></td></tr>
+        <tr><td><%= tr('Depreciation') %></td><td class="num mono"><%= usd(cmp.summary.base_depreciation_cents) %></td><td class="num mono"><%= usd(cmp.summary.target_depreciation_cents) %></td><td class="num mono"><%= signedUsd(cmp.summary.delta_depreciation_cents) %></td></tr>
+        <tr><td><%= tr('Recoverable depreciation') %></td><td class="num mono"><%= usd(cmp.summary.base_recoverable_depreciation_cents) %></td><td class="num mono"><%= usd(cmp.summary.target_recoverable_depreciation_cents) %></td><td class="num mono"><%= signedUsd(cmp.summary.delta_recoverable_depreciation_cents) %></td></tr>
+        <tr><td><%= tr('Actual cash value (ACV)') %></td><td class="num mono"><%= usd(cmp.summary.base_acv_cents) %></td><td class="num mono"><%= usd(cmp.summary.target_acv_cents) %></td><td class="num mono"><%= signedUsd(cmp.summary.delta_acv_cents) %></td></tr>
+        <tr><td><%= tr('Net claim') %></td><td class="num mono"><%= usd(cmp.summary.base_net_claim_cents) %></td><td class="num mono"><%= usd(cmp.summary.target_net_claim_cents) %></td><td class="num mono"><strong><%= signedUsd(cmp.summary.delta_net_claim_cents) %></strong></td></tr>
+        <tr><td><%= tr('Net claim if depreciation recovered') %></td><td class="num mono"><%= usd(cmp.summary.base_net_if_recovered_cents) %></td><td class="num mono"><%= usd(cmp.summary.target_net_if_recovered_cents) %></td><td class="num mono"><%= signedUsd(cmp.summary.delta_net_if_recovered_cents) %></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <% if ((cmp.rows || []).length) { %>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th><%= tr('Change') %></th><th><%= tr('Area') %></th><th><%= tr('Description') %></th><th class="num"><%= tr('Baseline qty') %></th><th class="num"><%= tr('Current qty') %></th><th class="num"><%= tr('Delta qty') %></th><th class="num"><%= tr('Delta RCV') %></th></tr></thead>
+      <tbody>
+        <% cmp.rows.forEach((r) => { %>
+        <tr>
+          <td><span class="chip"><%= tr(r.status) %></span></td>
+          <td><%= r.area %></td>
+          <td><%= r.description %></td>
+          <td class="num mono"><%= r.base_quantity == null ? '—' : r.base_quantity + ' ' + r.unit %></td>
+          <td class="num mono"><%= r.target_quantity == null ? '—' : r.target_quantity + ' ' + r.unit %></td>
+          <td class="num mono"><%= (r.delta_quantity > 0 ? '+' : '') + r.delta_quantity %> <%= r.unit %></td>
+          <td class="num mono"><%= signedUsd(r.delta_rcv_cents) %></td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+  <p class="row est-actions">
+    <a class="btn-ghost" href="/field/estimate/<%= Number(est.id) %>.xlsx?project=<%= Number(pid) %>&compare=<%= Number(cmp.base_estimate.id) %>"><%= tr('Download supplement spreadsheet (.xlsx)') %></a>
+    <a class="btn-ghost" href="/field/estimate/<%= Number(est.id) %>.pdf?project=<%= Number(pid) %>&compare=<%= Number(cmp.base_estimate.id) %>"><%= tr('Download supplement PDF') %></a>
+    <a class="btn-ghost" href="<%= base %>"><%= tr('Close comparison') %></a>
+  </p>
+</div>
+<% } %>

@@ -1,0 +1,80 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`; %>
+
+<% if (x.created) { %>
+<div class="panel">
+  <h3><%= tr('Your new') %> <%= x.created.kind %> <%= tr('link') %></h3>
+  <p class="fs-link-url"><a href="<%= x.created.url %>" target="_blank" rel="noopener"><%= x.created.url %></a></p>
+  <p><button class="btn" type="button" data-fs-copy="<%= x.created.url %>"><%= tr('Copy link') %></button></p>
+  <% if (x.created.kind !== 'showcase') { %><p class="muted"><%= tr('Copy it now: this address is shown once. The list keeps only the last six characters (') %><code><%= x.created.token_hint %></code><%= tr('). To get a new address later, turn this link off and make another.') %></p><% } %>
+  <% if (x.created.script) { %><details open><summary><%= tr('Website widget') %></summary><input class="fs-link-url" readonly value="<%= x.created.script %>" size="48" onclick="this.select()">
+    <% if (x.created.map_script) { %><p class="muted"><%= tr('City list (no addresses):') %></p><input class="fs-link-url" readonly value="<%= x.created.map_script %>" size="48" onclick="this.select()"><% } %></details><% } %>
+</div>
+<% } %>
+
+<div class="panel">
+  <h3><%= tr('Pick a job') %></h3>
+  <form method="get" action="/field/share" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Job') %><select name="job"><option value="">No job (pick photos only)</option>
+      <% x.jobs.forEach(j => { %><option value="<%= j.id %>" <%= Number(x.job_id) === j.id ? 'selected' : '' %>><%= j.job_code %><%= j.address ? ' - ' + j.address : '' %></option><% }) %>
+    </select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Show this job\'s photos') %></button>
+  </form>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Make a share link') %></h3>
+  <form method="post" action="/field/share" class="stack"><%- hidden('create') %>
+    <% if (x.job_id) { %><input type="hidden" name="job_id" value="<%= x.job_id %>"><% } %>
+    <div class="inputs">
+      <label><%= tr('Kind') %><select name="kind" required>
+        <option value="gallery">Gallery: a fixed set of photos, with Download all</option>
+        <option value="timeline">Project timeline: live, every photo of the job by day</option>
+        <option value="guest">Guest access: customer can view, comment and upload</option>
+        <option value="showcase">Showcase: public story with before/after, listed on /showcase</option>
+      </select></label>
+      <label><%= tr('Title') %><input name="title" maxlength="160" placeholder="<%= tr('Smith roof, Richmond') %>"></label>
+      <label><%= tr('Expires (optional)') %><input type="date" name="expires_at"></label>
+      <label class="check"><input type="checkbox" name="allow_comment" value="1"> <%= tr('Allow comments (gallery, timeline, guest)') %></label>
+      <label class="check"><input type="checkbox" name="allow_upload" value="1"> <%= tr('Allow uploads (guest only)') %></label>
+    </div>
+    <% if (x.job_id && x.picker.length) { const pre = new Set(x.preselect); %>
+    <h4><%= tr('Photos for a gallery (showcase: leave all unchecked to show every photo of the job)') %></h4>
+    <div class="fs-pick">
+      <% x.picker.forEach(p => { %>
+      <label class="fs-pick-item"><img src="/api/v1/field/photos/<%= p.id %>/thumb?project=<%= pid %>" alt="" loading="lazy">
+        <span><input type="checkbox" name="photo_ids" value="<%= p.id %>" <%= pre.has(p.id) ? 'checked' : '' %>> #<%= p.id %> <span class="chip"><%= p.stage %></span></span>
+        <small class="muted"><%= p.caption || '' %></small></label>
+      <% }) %>
+    </div>
+    <% } else if (x.job_id) { %><p class="muted"><%= tr('This job has no photos yet.') %></p><% } else { %><p class="muted"><%= tr('Pick a job above to choose its photos. Galleries need photos; timeline, guest and showcase links need a job.') %></p><% } %>
+    <p><button class="btn" type="submit"><%= tr('Make link') %></button></p>
+  </form>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Links') %> <% if (x.job_id) { %><a class="btn-ghost" href="/field/share?project=<%= pid %>&job=<%= x.job_id %>&all=1"><%= tr('Show all jobs') %></a><% } %></h3>
+  <% if (!x.links.length) { %><p class="muted"><%= tr('No links yet.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Kind') %></th><th><%= tr('Title') %></th><th><%= tr('Status') %></th><th><%= tr('Views') %></th><th><%= tr('Expires') %></th><th><%= tr('Link') %></th><th></th></tr></thead><tbody>
+  <% x.links.forEach(l => { %><tr>
+    <td><%= l.kind %></td><td><%= l.title || '' %></td>
+    <td><span class="chip"><%= l.state %></span></td><td class="mono"><%= l.views %></td>
+    <td class="mono"><%= l.expires_at ? String(new Date(l.expires_at).toISOString()).slice(0, 10) : '' %></td>
+    <td><% if (l.state === 'live' && !l.url) { %><span class="muted"><%= tr('Address shown once when made (ends') %> <code><%= l.token_hint || '' %></code>)</span><% } %><% if (l.state === 'live' && l.url) { %><a href="<%= l.url %>" target="_blank" rel="noopener"><%= tr('Open') %></a> <button class="btn-ghost" type="button" data-fs-copy="<%= l.url %>"><%= tr('Copy link') %></button>
+      <% if (l.script) { %><details><summary><%= tr('Website widget') %></summary><p class="muted"><%= tr('Paste where the gallery should appear (optionally inside') %> <code>&lt;<%= tr('div id="rankhub-gallery"') %>&gt;</code>).</p><input class="fs-link-url" readonly value="<%= l.script %>" size="48" onclick="this.select()">
+        <% if (l.map_script) { %><p class="muted"><%= tr('City list (no addresses):') %></p><input class="fs-link-url" readonly value="<%= l.map_script %>" size="48" onclick="this.select()"><% } %></details><% } %>
+      <% } %></td>
+    <td><% if (l.state === 'live') { %><form method="post" action="/field/share" class="row" data-rh-confirm="Turn this link off? Anyone holding it will see a not-available page."><%- hidden('revoke') %><input type="hidden" name="id" value="<%= l.id %>"><% if (x.job_id) { %><input type="hidden" name="job" value="<%= x.job_id %>"><% } %><button class="btn-ghost" type="submit"><%= tr('Turn off') %></button></form><% } %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <p class="muted"><%= tr('Public pages show a city and the photos you chose, never a street address or a customer name. Galleries, timelines and guest pages are hidden from search engines; showcases are public and listed on') %> <a href="/showcase/<%= auth?.workspace?.id || '' %>"><%= tr('/showcase') %></a>.</p>
+</div>
+<% } %>
+<script src="<%= asset('/static/field-share.js') %>" defer></script>
+<%- include('../partials/tool-foot.ejs') %>

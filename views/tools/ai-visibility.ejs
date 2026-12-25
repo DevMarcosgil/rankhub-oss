@@ -1,0 +1,30 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% const m = vm.extra && vm.extra.mentions; const isPrint = typeof printMode !== 'undefined' && printMode; if (m) { %>
+<section class="panel">
+  <h3><%= tr('DataForSEO LLM mentions') %></h3>
+  <% if (m.needs) { %>
+    <div class="needs-card"><strong><%= tr('Needs a key.') %></strong> <%= tr('This block reads DataForSEO\'s stored AI answers for') %> <%= project.domain %><%= tr('. Requires') %> <code><%= m.needs %></code>.</div>
+  <% } else if (m.error) { %>
+    <p class="state state-error"><%= m.error %></p>
+  <% } else if (!m.ran) { %>
+    <p class="small"><%= tr('Counts how often') %> <strong><%= project.domain %></strong> <%= tr('appears in AI answers DataForSEO has already collected. No prompts of ours are run. One call') %><%- include('../partials/price-hint.ejs', { usd: m.priceUsd }) %><%= tr(', list price, cached 7 days. Location:') %> <strong><%= m.location || 'US' %></strong>.<% if (m.locationNote) { %> <%= m.locationNote %><% } %></p>
+    <% if (!isPrint) { %><form method="post" action="<%= m.runHref %>" class="row">
+      <input type="hidden" name="run" value="1">
+      <label class="small"><%= tr('Platform') %><select name="platform"><% Object.entries(m.platforms || {}).forEach(([k, v]) => { %><option value="<%= k %>" <%= m.platform === k ? 'selected' : '' %>><%= v %></option><% }) %></select></label>
+      <button class="btn" type="submit"><%= tr('Run') %><%- include('../partials/price-hint.ejs', { usd: m.priceUsd }) %></button>
+    </form>
+    <p class="small"><%= tr('ChatGPT data exists for the United States in English only (vendor docs). Google AI Overview data follows the location above.') %></p><% } %>
+  <% } else { %>
+    <p class="small"><strong><%= fmt(m.total, 'int') %></strong> <%= tr('stored answers mention') %> <%= project.domain %><%= tr('. Showing') %> <%= m.items.length %>, <%= m.ourSourceCount || 0 %> <%= tr('of them list') %> <%= project.domain %> <%= tr('as a source. Source DataForSEO ai_optimization/llm_mentions · fetched') %> <%= fmtLocal(m.fetchedAt, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %><% if (showPrices(typeof auth !== 'undefined' ? auth : null)) { %> <%= tr('· cost') %> <%= fmt(m.cost, 'usd') %><% } %><%= m.cached ? ' (cache)' : '' %>.</p>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Platform') %></th><th><%= tr('Question') %></th><th><%= tr('Answer (start)') %></th><th><%= tr('Sources') %></th><th><%= tr('Ours') %></th><th class="num"><%= tr('AI volume') %></th></tr></thead><tbody>
+      <% m.items.forEach(it => { %><tr><td><%= it.platform %></td><td><%= it.question %></td><td><%= it.answer %></td><td><%= it.sources %></td><td><%= it.ours %></td><td class="num mono"><%= it.volume == null ? '—' : fmt(it.volume, 'int') %></td></tr><% }) %>
+      <% if (!m.items.length) { %><tr><td colspan="6" class="empty-row"><%= tr('No stored answers mention this domain.') %></td></tr><% } %>
+    </tbody></table></div>
+  <% } %>
+</section>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

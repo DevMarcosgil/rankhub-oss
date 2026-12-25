@@ -1,0 +1,89 @@
+<%# Totals page layout (W21): every layout field in one form, one POST to the layout action. Money in dollars, percentages as typed.
+    Params: E { est, hid }. The form helper (src/field/estimating-form.js) builds the same layout object MCP sends. %>
+<% const { est, hid } = E; const lay = est.layout || {};
+   const dollars = (c) => (c == null || Number(c) === 0 ? '' : (Number(c) / 100).toFixed(2));
+   const v = (o) => (o == null ? '' : o);
+   const checked = (b) => (b ? ' checked' : '');
+   const sel = (a, b) => (a === b ? ' selected' : '');
+   const taxes = lay.taxes || []; const f = lay.factors || {}; const mc = lay.min_charges || {}; const ded = lay.deductible || {}; const dep = lay.depreciation || {}; const fin = lay.finalization || {};
+   const pad = (list, n) => (Array.isArray(list) ? list : []).concat(Array.from({ length: n }, () => ({})));
+   const ON = [['materials', 'Materials'], ['labor', 'Labor'], ['equipment', 'Equipment'], ['market', 'Market'], ['op', 'O&P']]; %>
+<form method="post" action="/field/estimate" class="inputs est-layout-form" id="layout-form">
+  <%- hid('layout', '<input type="hidden" name="l_form" value="1">') %>
+  <h3><%= tr('Totals page layout') %></h3>
+
+  <details class="est-sec"><summary><%= tr('Comments on this totals page') %></summary>
+    <label><%= tr('Comments') %><textarea name="l_comments" rows="3" maxlength="4000"><%= v(lay.comments) %></textarea></label>
+    <input type="hidden" name="l_print_comments" value="0">
+    <label><input type="checkbox" name="l_print_comments" value="1"<%- checked(lay.print_comments) %>> <%= tr('Print comments') %></label>
+  </details>
+
+  <details open class="est-sec"><summary><%= tr('Overhead and profit') %></summary>
+    <label><%= tr('Overhead %') %><input name="l_overhead" value="<%= v(lay.overhead_pct) %>" inputmode="decimal"></label>
+    <label><%= tr('Profit %') %><input name="l_profit" value="<%= v(lay.profit_pct) %>" inputmode="decimal"></label>
+    <label><input type="checkbox" name="l_cumulative_op" value="1"<%- checked(lay.cumulative_op) %>> <%= tr('Cumulative O') %>&amp;<%= tr('P (profit on top of overhead)') %></label>
+    <label><input type="checkbox" name="l_op_on_taxes" value="1"<%- checked(lay.op_on_taxes) %>> <%= tr('Charge O') %>&amp;<%= tr('P on taxes') %></label>
+  </details>
+
+  <details open class="est-sec"><summary><%= tr('Taxes (up to four)') %></summary>
+    <label><input type="checkbox" name="l_cumulative_taxes" value="1"<%- checked(lay.cumulative_taxes) %>> <%= tr('Cumulative taxes (each tax also applies to the earlier taxes)') %></label>
+    <table class="est-taxes"><thead><tr><th>#</th><th><%= tr('Name') %></th><th><%= tr('Rate %') %></th><% ON.forEach(([k, label]) => { %><th><%= label %></th><% }) %></tr></thead><tbody>
+    <% [1, 2, 3, 4].forEach((n) => { const tx = taxes[n - 1] || null; const on = (tx && tx.on) || {}; %>
+      <tr><td><%= n %></td><td><input name="l_tax<%= n %>_name" value="<%= tx ? tx.name : '' %>" maxlength="40" aria-label="Tax <%= n %> name"></td><td><input name="l_tax<%= n %>_rate" value="<%= tx ? tx.rate_pct : '' %>" inputmode="decimal" aria-label="Tax <%= n %> rate"></td>
+      <% ON.forEach(([k, label]) => { %><td><input type="checkbox" name="l_tax<%= n %>_on_<%= k %>" value="1"<%- checked(tx && on[k]) %> aria-label="Tax <%= n %> on <%= label %>"></td><% }) %></tr>
+    <% }) %>
+    </tbody></table>
+  </details>
+
+  <details class="est-sec"><summary><%= tr('Regional factors and waste') %></summary>
+    <label><%= tr('Materials factor %') %><input name="l_factor_materials" value="<%= v(f.materials) %>" inputmode="decimal" placeholder="100"></label>
+    <label><%= tr('Labor factor %') %><input name="l_factor_labor" value="<%= v(f.labor) %>" inputmode="decimal" placeholder="100"></label>
+    <label><%= tr('Equipment factor %') %><input name="l_factor_equipment" value="<%= v(f.equipment) %>" inputmode="decimal" placeholder="100"></label>
+    <label><%= tr('Market conditions factor %') %><input name="l_factor_market" value="<%= v(f.market) %>" inputmode="decimal" placeholder="100"></label>
+    <label><%= tr('Waste applies to') %><select name="l_waste_mode" aria-label="<%= tr('Waste mode') %>"><option value="materials_price"<%- sel(lay.waste_mode, 'materials_price') %>>The materials price</option><option value="quantity"<%- sel(lay.waste_mode, 'quantity') %>>The quantity</option></select></label>
+  </details>
+
+  <details class="est-sec"><summary><%= tr('Discounts') %></summary>
+    <table class="est-discounts"><thead><tr><th><%= tr('Before tax') %></th><th><%= tr('Flat ($)') %></th><th><%= tr('Percent') %></th><th><%= tr('Keep the flat amount') %></th></tr></thead><tbody>
+    <% pad((lay.discounts || {}).before_tax, 2).forEach((d) => { %><tr><td><input name="l_db_desc" value="<%= v(d.description) %>" aria-label="<%= tr('Discount before tax') %>"></td><td><input name="l_db_flat" value="<%= dollars(d.flat_cents) %>" inputmode="decimal" aria-label="<%= tr('Flat amount') %>"></td><td><input name="l_db_pct" value="<%= d.pct ? d.pct : '' %>" inputmode="decimal" aria-label="<%= tr('Percent') %>"></td><td><select name="l_db_persist" aria-label="<%= tr('Keep the flat amount') %>"><option value="">No</option><option value="1"<%- sel(d.persist ? '1' : '', '1') %>>Yes</option></select></td></tr><% }) %>
+    </tbody></table>
+    <table class="est-discounts"><thead><tr><th><%= tr('After tax') %></th><th><%= tr('Flat ($)') %></th><th><%= tr('Percent') %></th><th><%= tr('Keep the flat amount') %></th></tr></thead><tbody>
+    <% pad((lay.discounts || {}).after_tax, 2).forEach((d) => { %><tr><td><input name="l_da_desc" value="<%= v(d.description) %>" aria-label="<%= tr('Discount after tax') %>"></td><td><input name="l_da_flat" value="<%= dollars(d.flat_cents) %>" inputmode="decimal" aria-label="<%= tr('Flat amount') %>"></td><td><input name="l_da_pct" value="<%= d.pct ? d.pct : '' %>" inputmode="decimal" aria-label="<%= tr('Percent') %>"></td><td><select name="l_da_persist" aria-label="<%= tr('Keep the flat amount') %>"><option value="">No</option><option value="1"<%- sel(d.persist ? '1' : '', '1') %>>Yes</option></select></td></tr><% }) %>
+    </tbody></table>
+  </details>
+
+  <details class="est-sec"><summary><%= tr('Minimum charges') %></summary>
+    <label><input type="checkbox" name="l_mc_use" value="1"<%- checked(mc.use !== false) %>> <%= tr('Apply minimum charges') %></label>
+    <label><%= tr('Compare') %><select name="l_mc_mode" aria-label="<%= tr('Minimum charge mode') %>"><option value="total"<%- sel(mc.mode, 'total') %>>The line total</option><option value="component"<%- sel(mc.mode, 'component') %>>Each component</option></select></label>
+    <label><input type="checkbox" name="l_mc_op" value="1"<%- checked(mc.apply_op) %>> <%= tr('Charge O') %>&amp;<%= tr('P on the adjustment') %></label>
+  </details>
+
+  <details open class="est-sec"><summary><%= tr('Coverages') %></summary>
+    <table class="est-coverages"><thead><tr><th><%= tr('Key') %></th><th><%= tr('Name') %></th><th><%= tr('Type') %></th><th><%= tr('Under') %></th><th><%= tr('Limit ($)') %></th><th><%= tr('Deductible ($)') %></th><th><%= tr('Reserve ($)') %></th></tr></thead><tbody>
+    <% pad(lay.coverages, 2).forEach((c) => { %><tr><td><input name="l_cov_key" value="<%= v(c.key) %>" maxlength="40" aria-label="<%= tr('Coverage key') %>"></td><td><input name="l_cov_name" value="<%= v(c.name) %>" maxlength="80" aria-label="<%= tr('Coverage name') %>"></td><td><input name="l_cov_type" value="<%= v(c.type) %>" maxlength="40" aria-label="<%= tr('Coverage type') %>" placeholder="<%= tr('dwelling') %>"></td><td><input name="l_cov_parent" value="<%= v(c.parent_key) %>" maxlength="40" aria-label="<%= tr('Parent coverage') %>" placeholder="<%= tr('Parent key') %>"></td><td><input name="l_cov_limit" value="<%= dollars(c.limit_cents) %>" inputmode="decimal" aria-label="<%= tr('Limit') %>"></td><td><input name="l_cov_ded" value="<%= dollars(c.deductible_cents) %>" inputmode="decimal" aria-label="<%= tr('Deductible') %>"></td><td><input name="l_cov_reserve" value="<%= dollars(c.reserve_cents) %>" inputmode="decimal" aria-label="<%= tr('Reserve') %>"></td></tr><% }) %>
+    </tbody></table>
+    <label><input type="checkbox" name="l_apply_limits" value="1"<%- checked(lay.apply_limits) %>> <%= tr('Apply coverage limits (amounts over a limit come off the net claim)') %></label>
+  </details>
+
+  <details class="est-sec"><summary><%= tr('Deductible') %></summary>
+    <label><%= tr('Mode') %><select name="l_ded_mode" aria-label="<%= tr('Deductible mode') %>"><option value="auto"<%- sel(ded.mode, 'auto') %>>Automatic (each coverage's deductible, or the flat amount)</option><option value="none"<%- sel(ded.mode, 'none') %>>None</option><option value="manual"<%- sel(ded.mode, 'manual') %>>Manual per coverage</option></select></label>
+    <label><%= tr('Flat deductible ($, when no coverage is set)') %><input name="l_ded_flat" value="<%= dollars(ded.flat_cents) %>" inputmode="decimal"></label>
+    <table class="est-manual"><thead><tr><th><%= tr('Manual: coverage key') %></th><th><%= tr('Amount ($)') %></th></tr></thead><tbody>
+    <% pad(ded.manual, 2).forEach((m) => { %><tr><td><input name="l_dm_key" value="<%= v(m.coverage_key) %>" aria-label="<%= tr('Coverage key') %>"></td><td><input name="l_dm_amt" value="<%= dollars(m.amount_cents) %>" inputmode="decimal" aria-label="<%= tr('Amount') %>"></td></tr><% }) %>
+    </tbody></table>
+  </details>
+
+  <details class="est-sec"><summary><%= tr('Depreciation defaults') %></summary>
+    <label><%= tr('Maximum %') %><input name="l_dep_max" value="<%= dep.max_pct == null ? '100' : dep.max_pct %>" inputmode="decimal"></label>
+    <label><input type="checkbox" name="l_dep_recoverable" value="1"<%- checked(dep.recoverable !== false) %>> <%= tr('New lines default to recoverable depreciation') %></label>
+    <label><input type="checkbox" name="l_dep_hide_recoverable" value="1"<%- checked(dep.hide_recoverable_when_unused) %>> <%= tr('Hide the recoverable row when no line uses it') %></label>
+  </details>
+
+  <details class="est-sec"><summary><%= tr('Finalization') %></summary>
+    <label><%= tr('Mode') %><select name="l_fin_mode" aria-label="<%= tr('Finalization') %>"><option value="none"<%- sel(fin.mode, 'none') %>>Not finalized</option><option value="cash_settled"<%- sel(fin.mode, 'cash_settled') %>>Cash settled</option><option value="invoiced"<%- sel(fin.mode, 'invoiced') %>>Invoiced</option></select></label>
+    <label><%= tr('Reference') %><input name="l_fin_reference" value="<%= v(fin.reference) %>" maxlength="80"></label>
+    <label><%= tr('Date') %><input type="date" name="l_fin_date" value="<%= v(fin.date) %>"></label>
+  </details>
+
+  <button class="btn" type="submit"><%= tr('Save totals page') %></button>
+</form>

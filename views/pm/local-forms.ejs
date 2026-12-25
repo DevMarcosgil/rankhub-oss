@@ -1,0 +1,195 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-local-forms.css') %>">
+<%
+  const area=f=>f.city?f.city+', '+f.state:f.state+' statewide';
+  const place=l=>[l.city,l.state].filter(Boolean).join(', ')||'Location missing';
+  const selectedUrl=selected?base+'&lease='+selected.id+(proposal?'&proposal='+proposal.id:''):null;
+  const requiredField=key=>key.replace(/[{}]/g,'');
+  const fieldNames={property:'Property name',unit:'Unit label',address:'Street address',city:'City',state:'State',zip:'ZIP code',start:'Lease start date',end:'Lease end date',priorrent:'Previous monthly rent in USD',newrent:'Proposed monthly rent in USD',effective:'Effective date'};
+%>
+<div class="pmo" data-form-library>
+  <nav class="pmo-top" aria-label="<%= tr('Lease forms') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <a href="/pm/leases?project=<%= projectId %>"><%= tr('Manage leases') %></a>
+    <% if(canPrepare){ %><a href="/pm/renewal-desk?project=<%= projectId %>#review"><%= tr('Review proposals') %></a><% } %>
+    <% if(administer){ %><a href="#library"><%= tr('Manage templates') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Staff only') %></p>
+  <h1><%= title %></h1>
+  <p><%= tr('Choose a lease to find forms your business has reviewed for that location. Download an editable text draft for private review. This page never sends, signs or changes a lease.') %></p>
+  <% if(saved){ %>
+    <p role="status" class="pmo-good"><%= saved==='added'?'Template saved. Choose a lease to check the finished draft.':'Template retired. Previously downloaded drafts remain on staff devices.' %></p>
+  <% } %>
+  <section class="pmo-panel" aria-labelledby="find-forms">
+    <h2 id="find-forms"><%= tr('Choose a lease') %></h2>
+    <% if(!leases.length){ %>
+      <p><%= tr('No eligible leases are available to you.') %> <a href="/pm/leases?project=<%= projectId %>"><%= tr('Check your leases') %></a> <%= tr('or ask a manager about access.') %></p>
+    <% }else{ %>
+      <form method="get" action="/pm/local-forms#matches" class="pmo-controls">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <label><%= tr('Property, unit and lease') %>
+          <select name="lease" required>
+            <option value=""><%= tr('Select a lease') %></option>
+            <% for(const l of leases){ %>
+              <option value="<%= l.id %>" <%= selected?.id===l.id?'selected':'' %>>#<%= l.id %> · <%= l.property %> · <%= l.unit %> · <%= place(l) %> · <%= l.status %></option>
+            <% } %>
+          </select>
+        </label>
+        <button class="pmo-button pmo-primary"><%= tr('Find matching forms') %></button>
+      </form>
+    <% } %>
+  </section>
+  <% if(selected){ %>
+    <section class="pmo-panel" id="matches" aria-labelledby="forms-location">
+      <p class="pmo-kicker"><a href="/pm/lease?project=<%= projectId %>&amp;id=<%= selected.id %>"><%= tr('Lease #') %><%= selected.id %></a> · <%= selected.property %> · <%= selected.unit %></p>
+      <h2 id="forms-location"><%= place(selected) %></h2>
+      <p><%= tr('Matches use the property’s state and exact city, including statewide forms. Check local requirements, deadlines and delivery rules separately.') %></p>
+      <% if(proposal){ %>
+        <h3><%= tr('Rent increase proposal #') %><%= proposal.id %></h3>
+        <p><%= tr('From $') %><%= proposal.priorrent %> <%= tr('to $') %><%= proposal.newrent %> <%= tr('on') %> <%= proposal.effective %><%= tr('. Choose a notice below. Check that the final draft includes both amounts and the effective date.') %></p>
+      <% } %>
+      <% if(!matches.length){ %>
+        <p class="pmo-alert"><%= tr('No current') %> <%= proposal?'rent notices':'forms' %> <%= tr('match this location. Check the property’s state and city.') %>
+          <% if(canPrepare){ %><a href="/pm/renewal-desk?project=<%= projectId %>#review"><%= tr('Review proposals') %></a><% } %>
+    <% if(administer){ %><a href="#library"><%= tr('Check the template dates or add a reviewed form.') %></a>
+          <% }else{ %><%= tr('Ask an administrator to check the template dates or add a reviewed form.') %><% } %>
+        </p>
+      <% } %>
+      <% for(const f of matches){ %>
+        <a class="pmo-row" href="<%= selectedUrl+'&form='+f.id+'#preview' %>" <% if(preview?.form.id===f.id){ %>aria-current="true"<% } %>>
+          <span><b><%= f.title %></b><small><%= kinds[f.kind] %> · <%= area(f) %> <%= tr('· Version') %> <%= f.version %> <%= tr('· Through') %> <%= f.through %></small></span>
+          <span><%= tr('Preview') %></span>
+        </a>
+      <% } %>
+    </section>
+    <% if(preview){ const f=preview.form; %>
+      <section class="pmo-panel" id="preview" aria-labelledby="draft-title">
+        <p class="pmo-kicker"><%= tr('Private draft · Lease #') %><%= selected.id %> · <%= selected.property %> · <%= selected.unit %></p>
+        <h2 id="draft-title"><%= f.title %></h2>
+        <p><%= kinds[f.kind] %> · <%= area(f) %> <%= tr('· Version') %> <%= f.version %> · <%= f.starts %> <%= tr('through') %> <%= f.through %></p>
+        <p><%= tr('Review reference ·') %> <%= f.source %></p>
+        <% if(preview.missing.length){ %>
+          <div class="pmo-alert" role="alert">
+            <b><%= tr('Complete these fields before downloading') %></b>
+            <ul><% for(const key of preview.missing){ const name=requiredField(key); %><li><%= fieldNames[name]||name %></li><% } %></ul>
+            <% if(preview.missing.some(k=>noticeTokens.includes(k))){ %>
+              <p><%= tr('Start from a pending increase in Renewals and rent increases. A lease alone cannot fill a proposed price or date.') %></p>
+            <% } %>
+            <a href="/pm/lease?project=<%= projectId %>&amp;id=<%= selected.id %>"><%= tr('Check the lease and property records') %></a><%= tr(', then reopen the preview.') %>
+          </div>
+        <% } %>
+        <pre class="local-text" tabindex="0" role="region" aria-label="<%= tr('Draft text') %>"><%= preview.text %></pre>
+        <p><%= tr('Check every field. Complete names, amounts and other terms privately after download. Confirm the final wording with your reviewer before use.') %></p>
+        <div class="pmo-actions">
+          <% if(!preview.missing.length){ %><a download class="pmo-button pmo-primary" href="<%= selectedUrl+'&form='+f.id+'&download=1' %>"><%= tr('Download text draft') %></a><% } %>
+          <a href="#matches"><%= tr('Back to matching forms') %></a>
+        </div>
+      </section>
+    <% } %>
+  <% } %>
+  <% if(administer){ %>
+    <section class="pmo-panel" id="library" aria-labelledby="library-title">
+      <p class="pmo-kicker"><%= tr('Administration ·') %> <%= today %> <%= tr('Eastern') %></p>
+      <h2 id="library-title"><%= tr('Manage templates') %></h2>
+      <p><%= tr('Use only plain text your reviewer has approved for this business. Staff can prepare drafts during the review period. Publishing here adds a template to this private library.') %></p>
+      <% for(const f of [null,...library]){ const key=f?'version-'+f.id:'new-template'; %>
+        <details class="local-version" id="<%= key %>" <%= !f&&!library.length?'open':'' %>>
+          <summary>
+            <% if(f){ %>
+              <%= f.title %> <%= tr('· Version') %> <%= f.version %> · <%= f.status %>
+              <small><%= kinds[f.kind] %> · <%= area(f) %> · <%= f.starts %> <%= tr('through') %> <%= f.through %></small>
+            <% }else{ %><%= tr('Add a reviewed template') %><% } %>
+          </summary>
+          <% if(f){ %>
+            <p><%= tr('Review reference ·') %> <%= f.source %> <%= tr('· Added by staff #') %><%= f.created_by %></p>
+            <pre class="local-text" tabindex="0" role="region" aria-label="<%= tr('Original template text') %>"><%= f.body %></pre>
+          <% } %>
+          <% if(!f||f.status!=='Retired'){ %>
+            <% if(f){ %>
+              <details>
+                <summary><%= tr('Publish a new version') %></summary>
+                <p><%= tr('This replaces version') %> <%= f.version %> <%= tr('immediately. The title, type and location stay the same. Enter a fresh review reference and dates.') %></p>
+            <% } %>
+            <form class="pmo-stack" method="post" action="<%= base %>" autocomplete="off" <% if(!f){ %>data-form-publish<% }else{ %>data-form-replace="<%= f.id %>"<% } %>>
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <% if(f){ %>
+                <input type="hidden" name="previous" value="<%= f.id %>">
+                <% for(const name of ['title','kind','state','city']){ %>
+                  <input type="hidden" name="<%= name %>" value="<%= f[name] %>">
+                <% } %>
+              <% }else{ %>
+                <div class="pmo-grid">
+                  <label><%= tr('Template title') %><input name="title" required minlength="3" maxlength="90"></label>
+                  <label><%= tr('Type of form') %>
+                    <select name="kind" required>
+                      <option value=""><%= tr('Choose a type') %></option>
+                      <% for(const [code,label] of Object.entries(kinds)){ %><option value="<%= code %>"><%= label %></option><% } %>
+                    </select>
+                  </label>
+                  <label><%= tr('State') %>
+                    <select name="state" required>
+                      <option value=""><%= tr('Choose a state') %></option>
+                      <% for(const state of states){ %><option value="<%= state %>"><%= state %></option><% } %>
+                    </select>
+                  </label>
+                  <label><%= tr('City (optional)') %>
+                    <input name="city" maxlength="80" aria-describedby="city-help">
+                    <small id="city-help"><%= tr('Enter the exact city from the property record. Leave blank for statewide use.') %></small>
+                  </label>
+                </div>
+              <% } %>
+              <div>
+                <label for="<%= key %>-body"><%= tr('Reusable form text') %></label>
+                <p id="<%= key %>-help"><%= tr('Leave out resident names, personal information and individual lease terms. Copy any of these fields exactly to fill them from the selected lease. Use the end date only for leases with a fixed end date.') %></p>
+                <ul class="local-tokens">
+                  <% for(const token of tokens){ %>
+                    <li><code>{{<%= token %>}}</code> <%= fieldNames[token] %></li>
+                  <% } %>
+                </ul>
+                <p><%= tr('Rent increase notices only. These fields require a pending proposal. Amounts use two decimal places without a currency symbol.') %></p>
+                <ul class="local-tokens">
+                  <% for(const token of noticeTokens){ %><li><code>{{<%= token %>}}</code> <%= fieldNames[token] %></li><% } %>
+                </ul>
+                <textarea id="<%= key %>-body" aria-describedby="<%= key %>-help" rows="9" name="body" minlength="15" maxlength="32000" required><%= f?.body||'' %></textarea>
+                <small><%= tr('15 to 32,000 characters. Use plain text and only the fields above in double braces.') %></small>
+              </div>
+              <label><%= tr('Review reference') %>
+                <input name="source" required minlength="4" maxlength="180" placeholder="<%= tr('Review file or approval number') %>">
+                <small><%= tr('Staff can see this reference with the preview. Leave out confidential details.') %></small>
+              </label>
+              <fieldset>
+                <legend><%= tr('Approved dates') %></legend>
+                <p><%= tr('Both dates count. Include today,') %> <%= today %> <%= tr('Eastern.') %></p>
+                <div class="pmo-grid">
+                  <label><%= tr('Available from') %><input type="date" name="starts" required max="<%= today %>"></label>
+                  <label><%= tr('Available through') %><input type="date" name="through" required min="<%= today %>"></label>
+                </div>
+              </fieldset>
+              <label class="pmo-check"><input type="checkbox" name="confirm" value="1" required>
+                <span><%= tr('I verified the review, location and dates. I approve this text for staff use.') %></span>
+              </label>
+              <button class="pmo-button pmo-primary" name="action" value="publish"><%= f?'Publish replacement':'Publish to library' %></button>
+            </form>
+            <% if(f){ %>
+              </details>
+              <details>
+                <summary><%= tr('Retire this version') %></summary>
+                <form action="<%= base %>" method="post" class="pmo-stack" data-form-retire="<%= f.id %>">
+                  <input type="hidden" name="project" value="<%= projectId %>">
+                  <input type="hidden" name="id" value="<%= f.id %>">
+                  <p><%= tr('Staff will lose access to this version for new drafts. Previous downloads remain on their devices. Retirement is permanent.') %></p>
+                  <label class="pmo-check"><input name="confirm" type="checkbox" required value="1">
+                    <span><%= tr('I want to retire') %> <%= f.title %><%= tr(', version') %> <%= f.version %> <%= tr('for') %> <%= area(f) %>.</span>
+                  </label>
+                  <button class="pmo-button" name="action" value="retire"><%= tr('Retire version') %> <%= f.version %></button>
+                </form>
+              </details>
+            <% } %>
+          <% } %>
+        </details>
+      <% } %>
+    </section>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

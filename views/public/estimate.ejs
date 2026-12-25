@@ -1,0 +1,234 @@
+<%# Instant Estimator (/estimate/<token>, migration 258). Public and phone-first. Every value is escaped. A price range
+    shows only when the server sent result.price (all three gates held); otherwise the page says we will contact the homeowner. %>
+<link rel="stylesheet" href="<%= asset('/static/skin-field.css') %>">
+<%# R5b (migration 261): the owner's optional look and blocks (blocks.*, built in src/field/estimator-brand.js). Every one is off by
+    default and null when it has nothing to show. blocks.style holds only a re-validated #rrggbb pair. Styles are inline because the
+    embed page's CSP allows inline styles and no scripts. %>
+<% const b = blocks || {}; %>
+<style>
+.est-brand .btn{background:var(--est-brand);border-color:var(--est-brand);color:var(--est-brand-text)}
+.est-brand .gp-head h1{border-bottom:3px solid var(--est-brand);padding-bottom:6px}
+.est-extra h2{margin:0 0 8px;font-size:1.05rem}
+.est-team{list-style:none;margin:0;padding:0;display:grid;gap:6px}.est-team small{color:inherit;opacity:.75}
+.est-review{margin:0 0 10px;padding:0 0 10px;border-bottom:1px solid rgba(127,127,127,.25)}.est-review:last-child{border:0;margin:0;padding:0}
+.est-stars{letter-spacing:2px}
+.est-cards{display:grid;gap:12px}.est-card{border:1px solid rgba(127,127,127,.35);border-radius:8px;padding:12px}.est-card h3{margin:0 0 6px}.est-range{font-size:1.2rem;margin:0 0 6px}
+.est-numbers dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}.est-numbers dt{opacity:.75}.est-numbers dd{margin:0}
+.est-blur{filter:blur(6px);user-select:none;font-size:1.4rem;margin:4px 0}.est-check{display:flex;gap:8px;align-items:flex-start}
+.est-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}.est-photos img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px}
+.est-notice{font-size:1.5rem;line-height:1.35;font-weight:600;margin:0 0 14px}
+</style>
+<section class="gp portal<%= b.style ? ' est-brand' : '' %>"<% if (b.style) { %> style="<%= b.style %>"<% } %>>
+  <header class="gp-head">
+    <% if (brand) { %><p class="gp-brand"><%= brand %></p><% } %>
+    <h1>Get your roof estimate</h1>
+  </header>
+<% if (flow && String(flow.notice_text || '').trim()) { %><p class="est-notice"><%= flow.notice_text %></p><% } %>
+<% if (printCss) { %><style><%- printCss %></style><% } %>
+<% if (chosenDone) { %>
+  <div class="panel">
+    <h2>Thank you. Your proposal request is in.</h2>
+    <p>We received your request for <strong><%= chosenDone %></strong> and will be in touch.</p>
+  </div>
+<% } else if (result) { %>
+  <div class="panel">
+    <h2>Thank you. We have your request.</h2>
+    <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+    <% if (result.trace_path && !result.chosen) { %>
+    <div class="est-measure-choice">
+      <h3>Measure your roof</h3>
+      <p><a class="btn" href="<%= result.trace_path %>"<% if (result.trace_external) { %> target="_blank" rel="noopener"<% } %>>Measure your roof on the map</a> Draw it on the live satellite map with the same tool we use in RankHub — the most accurate way.</p>
+      <p><a class="btn-ghost" href="<%= result.auto_path %>">Auto-draw it — instant</a> We outline the buildings we find at your address.</p>
+      <% if (result.human_requested) { %>
+      <p><strong>Requested.</strong> A person will measure your roof and send your report.</p>
+      <% } else { %>
+      <form method="post" action="">
+        <input type="hidden" name="request_key" value="<%= result.request_key %>">
+        <input type="hidden" name="measure_request" value="1">
+        <button class="btn-ghost" type="submit">Request a person to do it</button>
+      </form>
+      <% } %>
+    </div>
+    <% } %>
+    <% const hasPricedCards = result.cards && result.cards.length;
+       const offerCards = hasPricedCards ? result.cards : (typeof catalog === 'undefined' ? [] : catalog); %>
+    <% if (result.price && !hasPricedCards) { %>
+    <p>Based on your roof, your estimate is between <strong><%= result.price.low %></strong> and <strong><%= result.price.high %></strong>.</p>
+    <p class="muted">This is a range, not a bid. We will call you to confirm the details and give you a firm price.</p>
+    <% } else if (!result.price && flow && String(flow.pending_text || '').trim()) { %>
+    <p class="est-pending"><%= flow.pending_text %></p>
+    <% } else if (!result.price) { %>
+    <p>We will contact you with your estimate.</p>
+    <% } %>
+    <% if (result.buildings) { %>
+      <h3>Buildings in your request</h3>
+      <p>Each roof uses its own slope and ground-floor area. A price range requires a rate for every building.</p>
+      <ul><% for (const item of result.buildings) { %>
+        <li><strong><%= item.name %></strong> · <%= item.label %> · <%= item.sqft ? item.footprint+' sq ft × '+item.factor+' ≈ '+item.sqft+' sq ft of roof' : 'Area pending' %></li>
+      <% } %></ul>
+      <% if (flow.typed_footprint && owner && !result.chosen) { %>
+        <details>
+          <summary>Correct dimensions or pitches</summary>
+          <form method="post" action="">
+            <input type="hidden" name="request_key" value="<%= result.request_key %>">
+            <input type="hidden" name="revise_buildings" value="1">
+            <input type="hidden" name="building_version" value="<%= result.building_version %>">
+            <% for (const item of result.buildings) { %>
+              <fieldset>
+                <legend><%= item.name %></legend>
+                <input type="hidden" name="structure_name" value="<%= item.name %>">
+                <label>Ground-floor square feet<input type="number" required name="structure_footprint" min="200" max="20000" value="<%= item.footprint || '' %>"></label>
+                <label>Pitch<select required name="structure_pitch">
+                  <% for (const p of pitchChoices) { %><option value="<%= p.value %>" <%= p.value===item.pitch?'selected':'' %>><%= p.label %></option><% } %>
+                </select></label>
+              </fieldset>
+            <% } %>
+            <label>Does any building have multiple stories?
+              <select name="stories"><option value="">Not sure</option><option value="1" <%= result.stories==='1'?'selected':'' %>>Single story</option><option value="2" <%= Number(result.stories)>=2?'selected':'' %>>Multiple stories</option></select></label>
+            <p>Recalculate all buildings using the current rates. The multiple-story rate applies to all roofing squares if enabled.</p>
+            <button class="btn" type="submit">Update this estimate</button>
+          </form>
+        </details>
+      <% } %>
+    <% } %>
+    <% if (offerCards.length) { %>
+    <p><%= hasPricedCards ? 'Here is a price range for each roof we can quote for your home.' : 'Choose a roof type to request a proposal.' %></p>
+    <% if (result.roof) { %>
+    <div class="est-numbers" id="est-numbers">
+      <h3>Your roof by the numbers</h3>
+      <dl>
+        <dt>Roof area</dt><dd><%= result.roof.sqft.toLocaleString('en-US') %> sq ft</dd>
+        <dt>Roofing squares</dt><dd><%= result.roof.squares %></dd>
+        <dt>Slope</dt><dd><%= result.roof.slope %></dd>
+      </dl>
+      <p class="muted"><%= result.roof.source %></p>
+    </div>
+    <% } %>
+    <div class="est-cards">
+    <% offerCards.forEach(function (c) { %>
+      <section class="est-card">
+        <h3><%= c.name %></h3>
+        <% if (c.low && c.high) { %><p class="est-range"><strong><%= c.low %></strong> to <strong><%= c.high %></strong></p><% } else if (!result.price) { %><p class="muted">No price yet. The range shows after a measured roof and prices this company typed.</p><% } %>
+        <% if (c.monthly_low) { %><p class="muted">About <%= c.monthly_low %> to <%= c.monthly_high %> a month with financing, if you qualify.<% if(result.financing){ %> Based on <%= result.financing.months %> months at <%= (result.financing.aprBp / 100).toFixed(2) %>% APR.<% } %></p><% } %>
+        <% if (c.description) { %><details><summary>View more</summary><p><%= c.description %></p></details><% } else { %><details><summary>View more</summary><p class="muted">No description has been typed for this roof.</p></details><% } %>
+        <% if (result.chosen === c.name) { %><p><strong>Proposal requested.</strong></p>
+        <% } else { %>
+        <form method="post" action="">
+          <input type="hidden" name="request_key" value="<%= result.request_key %>">
+          <% if (result.building_version) { %><input type="hidden" name="building_version" value="<%= result.building_version %>"><% } %>
+          <input type="hidden" name="material_choice" value="<%= c.name %>">
+          <button class="btn" type="submit">Request a free proposal</button>
+        </form>
+        <% } %>
+      </section>
+    <% }) %>
+    </div>
+    <% if (result.financing_url) { %><p><a href="<%= result.financing_url %>" rel="noopener noreferrer" target="_blank">See financing options</a></p><% } %>
+    <% if (hasPricedCards) { %><p class="muted">These are ranges, not a bid. We will call you to confirm the details and give you a firm price.</p><% } %>
+    <% } %>
+    <% if (result.measured) { %><p>Measured area: <%= result.measured.sqft %> sq ft (<%= result.measured.squares %> squares). This is not a bid.</p><% } %>
+    <% if (result.manual_path) { %><p><a href="<%= result.manual_path %>">Doesn't look right? Switch to manual</a></p><% } %>
+    <% if (result.pdf_path) { %><p><a href="<%= result.pdf_path %>" download="roof-estimate.pdf">Download the PDF</a></p><% } %>
+    <% if (result.docs_ready === false) { %><p class="muted">To receive your documents, we need your email and phone number on file.</p><% } %>
+  </div>
+<% } else { %>
+  <div class="panel">
+    <p>Tell us about your roof and we will get back to you with an estimate.</p>
+    <% if (error) { %><p class="error"><%= error %></p><% } %>
+    <form method="post" class="stack" id="estimate-form">
+      <input type="hidden" name="request_key" value="<%= requestKey %>">
+      <label>Property address<input name="address" required minlength="6" maxlength="255" value="<%= values.address || '' %>" autocomplete="street-address"<% if (!locals.embed) { %> data-address-autocomplete="page:address"<% } %>></label>
+      <p class="muted">To receive your documents — the estimate report — we need your email and phone number.</p>
+      <% if (owner) { %>
+      <div class="est-teaser" aria-hidden="true"><p class="est-blur">$ ••,••• to $ ••,•••</p></div>
+      <p class="muted">Add your contact details to see available ranges. If we need to check a measurement or price, we will contact you.</p>
+      <% } %>
+      <label>Your name<input name="name" required maxlength="160" value="<%= values.name || '' %>" autocomplete="name"></label>
+      <label>Email<input type="email" name="email" required maxlength="254" value="<%= values.email || '' %>" autocomplete="email"></label>
+      <label>Phone<%= flow && flow.require_phone ? ' *' : '' %><input name="phone" maxlength="40"<%= flow && flow.require_phone ? ' required' : '' %> value="<%= values.phone || '' %>" autocomplete="tel"></label>
+      <% if (flow && flow.terms_url) { %>
+      <label class="est-check"><input type="checkbox" name="terms" value="1" required> I agree to the <a href="<%= flow.terms_url %>" rel="noopener noreferrer" target="_blank">terms</a> *</label>
+      <% } %>
+      <% if (flow && flow.sms_consent_on) { %>
+      <label class="est-check"><input type="checkbox" name="sms" value="1"> You may text me about this estimate (optional)</label>
+      <% } %>
+      <% if (!owner) { %>
+      <label>Roof type
+        <select name="material"><option value="">Not sure</option>
+          <% Object.keys(materials).forEach(function (k) { %><option value="<%= k %>"<%= values.material===k?' selected':'' %>><%= materials[k] %></option><% }) %>
+        </select></label>
+      <% } %>
+      <fieldset>
+        <legend>Each building</legend>
+        <p class="muted">Pick a pitch for each building. Roof area, when you type a floor area, is that area times the slope factor shown beside the pitch. The factor comes from the rise of that band. Flat stays not offered until this company has typed a flat price. Nothing here is filled in for you.</p>
+        <% const fieldValues = (v) => Array.isArray(v) ? v : [v];
+           const names = fieldValues(values.structure_name);
+           const pitches = fieldValues(values.structure_pitch);
+           const areas = fieldValues(values.structure_footprint);
+           for (let i = 0; i < 8; i++) { %>
+        <% if (i > 0) { %><details<%= names[i] || pitches[i] || areas[i] ? ' open' : '' %>><summary>Add building <%= i + 1 %></summary><% } %>
+        <div class="est-structure">
+          <label>Building<input name="structure_name" maxlength="40" value="<%= names[i] || (i === 0 ? 'House' : '') %>"></label>
+          <label>Pitch
+            <select name="structure_pitch" aria-label="Pitch for building <%= i + 1 %>">
+              <% (typeof pitchChoices === 'undefined' ? [] : pitchChoices).forEach(function (p) { %><option value="<%= p.value %>"<%= pitches[i] === p.value ? ' selected' : '' %>><%= p.label %><%= p.factor != null ? ' · ×' + p.factor : '' %></option><% }) %>
+            </select></label>
+          <% if (i === 0 && flow && flow.typed_footprint) { %>
+          <input type="hidden" name="structure_footprint" value="">
+          <label>Ground-floor area, square feet (optional)<input name="footprint" inputmode="numeric" maxlength="6" pattern="[0-9,]{0,6}" value="<%= values.footprint || areas[i] || '' %>"></label>
+          <% } else { %>
+          <label>Ground-floor area, square feet (optional)<input name="structure_footprint" inputmode="numeric" maxlength="6" pattern="[0-9,]{0,6}" value="<%= areas[i] || '' %>"></label>
+          <% } %>
+        </div>
+        <% if (i > 0) { %></details><% } %>
+        <% } %>
+      </fieldset>
+      <label>Does any building have multiple stories?
+        <select name="stories"><option value="">Not sure</option><option value="1" <%= values.stories==='1'?'selected':'' %>>No, a single story</option><option value="2" <%= Number(values.stories)>=2?'selected':'' %>>Yes, multiple stories</option></select></label>
+      <p class="muted">A multiple-story answer adds an extra amount per square only when this company has typed one. If they have not, no surcharge is added.</p>
+      <% (typedQuestions || []).forEach(function (tq) { %>
+      <% if (tq.kind === 'choice') { %>
+      <label><%= tq.label %><%= tq.required ? ' *' : '' %>
+        <select name="qa_<%= tq.key %>"<%= tq.required ? ' required' : '' %>><option value="">Choose one</option><% tq.options.forEach(function (o) { %><option<%= values['qa_'+tq.key]===o?' selected':'' %>><%= o %></option><% }) %></select></label>
+      <% } else { %>
+      <label><%= tq.label %><%= tq.required ? ' *' : '' %><input name="qa_<%= tq.key %>" value="<%= values['qa_'+tq.key]||'' %>" maxlength="300"<%= tq.required ? ' required' : '' %>></label>
+      <% } %>
+      <% }) %>
+      <% (questions || []).forEach(function (label, i) { %>
+      <label><%= label %><input name="q_<%= i %>" value="<%= values['q_'+i]||'' %>" maxlength="500"></label>
+      <% }) %>
+      <div style="position:absolute;left:-10000px" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <button class="btn" type="submit"><%= owner ? 'Show my estimate' : 'Get my estimate' %></button>
+    </form>
+  </div>
+<% } %>
+<% if (b.team) { %>
+  <div class="panel est-extra" id="est-team"><h2>Your contact</h2>
+    <ul class="est-team"><% b.team.forEach(function (p) { %><li class="est-person"><% if (p.photo_url) { %><img src="<%= p.photo_url %>" alt="" width="72" height="72" style="object-fit:cover;border-radius:50%"><% } %><strong><%= p.name %></strong> <% if (p.role) { %><small><%= p.role %></small><% } %><% if (p.bio) { %><p><%= p.bio %></p><% } %></li><% }) %></ul>
+  </div>
+<% } %>
+<% if (b.booking) { %>
+  <div class="panel est-extra" id="est-booking"><h2>Schedule a free consultation</h2>
+    <% if (b.booking.embed) { %><p><span><%= b.booking.url %></span></p>
+    <% } else { %><p><a class="btn" href="<%= b.booking.path %>">Book a time</a></p><% } %>
+  </div>
+<% } %>
+<% if (b.reviews) { %>
+  <div class="panel est-extra" id="est-reviews"><h2>What customers say on Google</h2>
+    <% b.reviews.forEach(function (r) { %><blockquote class="est-review"><span class="est-stars" role="img" aria-label="<%= r.rating %> out of 5 stars"><%= '★'.repeat(r.rating) %></span><p><%= r.body %></p><footer>- <%= r.author %></footer></blockquote><% }) %>
+  </div>
+<% } %>
+<% if (locals.crrWarranty) { %><aside class="est-warranty">
+  <p><strong>Acme Roofing.</strong> GAF Certified.</p>
+  <p><strong>Acme Roofing.</strong> one-year craftsmanship warranty.</p>
+  <p><strong>GAF, the manufacturer.</strong> System Plus Limited Warranty on a Lifetime Roofing System with a 50-year Smart Choice Protection Period.</p>
+  <p class="muted">These are separate. This estimate does not register the manufacturer warranty.</p>
+</aside><% } %>
+<% if (b.showcase) { %>
+  <div class="panel est-extra" id="est-showcase"><h2><%= b.showcase.title %></h2>
+    <div class="est-photos"><% b.showcase.photos.forEach(function (p) { %><img src="<%= p.src %>" alt="<%= p.caption || 'Project photo' %>" loading="lazy"><% }) %></div>
+  </div>
+<% } %>
+</section>
+<%# Address suggestions (public/address-autocomplete.js). The embed page's CSP allows no scripts, so only the full page loads it. %>
+<% if (!locals.embed) { %><script type="module" src="<%= asset('/static/address-autocomplete.js') %>"></script><% } %>

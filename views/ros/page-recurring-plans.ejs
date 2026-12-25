@@ -1,0 +1,101 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s); %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Recurring Service Plans') }) %>
+<div class="ros-page" data-ros-page="recurring-plans" data-brand-key="<%= brandKey || 'default' %>">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'repeat-visits', active: 'recurring', projectId }) %>
+  <header class="ros-page-head ros-screen-header">
+    <div>
+      <h1><%= ct('Recurring Service Plans') %></h1>
+      <p class="ros-sub"><%= ct('Keep track of seasonal gutter cleanings, roof checkups, and repeat maintenance agreements.') %></p>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-secondary" href="/ros/customers<%= qs %>"><%= ct('Customers') %></a>
+    </div>
+  </header>
+
+  <% if (view.flash) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= view.flash %></div>
+  <% } %>
+  <% if (view.error) { %>
+    <div class="ros-alert-banner" role="alert"><%= view.error %></div>
+  <% } %>
+
+  <section class="ros-kpi-grid" aria-label="<%= ct('Recurring plan summary') %>">
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Visits Due Through') %> <%= view.through_date %></span>
+      <strong><%= view.due.due_count %></strong>
+    </div>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Active Customer Plans') %></span>
+      <strong><%= view.plans.length %></strong>
+    </div>
+  </section>
+
+  <section class="ros-card" aria-label="<%= ct('Add recurring service plan') %>">
+    <h2><%= ct('+ Start a Recurring Service Plan') %></h2>
+    <form class="ros-form-grid" method="post" action="/ros/recurring-plans<%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>">
+      <label class="ros-field">
+        <span><%= ct('Customer') %></span>
+        <select class="ros-input" name="customer_id" required>
+          <option value=""><%= ct('Choose a customer...') %></option>
+          <% (view.customers || []).forEach((c) => { %>
+            <option value="<%= c.id %>"><%= c.name %></option>
+          <% }) %>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Plan Name') %></span>
+        <input class="ros-input" type="text" name="title" maxlength="120" required placeholder="<%= ct('e.g., Fall & Spring Roof & Gutter Checkup') %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('How Often?') %></span>
+        <select class="ros-input" name="cadence">
+          <% (view.cadence_options || []).forEach((opt) => { %>
+            <option value="<%= opt.key %>" <%= opt.key === 'annual' ? 'selected' : '' %>><%= ct(opt.label) %></option>
+          <% }) %>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Next Visit Date') %></span>
+        <input class="ros-input" type="date" name="next_due_date" value="<%= view.through_date %>" required>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Price Per Visit ($, Leave Blank If Not Priced Yet)') %></span>
+        <input class="ros-input" type="number" name="price_dollars" step="0.01" min="0" placeholder="<%= ct('Not priced') %>">
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Save Service Plan') %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="ros-section" aria-label="<%= ct('All recurring plans') %>">
+    <h2><%= ct('Customer Service Plans') %> (<%= view.plans.length %>)</h2>
+    <% if (!view.plans.length) { %>
+      <div class="ros-empty-card">
+        <p class="ros-card-title"><%= ct('No recurring service plans yet.') %></p>
+        <p class="ros-sub"><%= ct('Add your first seasonal maintenance customer above so due visits show up automatically.') %></p>
+      </div>
+    <% } else { %>
+      <div class="ros-card-stack">
+        <% view.plans.forEach((plan) => { %>
+          <article class="ros-card">
+            <div class="ros-row-between">
+              <div>
+                <strong><%= plan.title %></strong>
+                <p class="ros-sub"><%= plan.customer_name %> &middot; <%= ['Monthly', 'Quarterly', 'Every 6 Months', 'Once a Year'].includes(plan.cadence_label) ? ct(plan.cadence_label) : plan.cadence_label %> &middot; <%= ct('Next visit') %> <%= plan.next_due_date %></p>
+              </div>
+              <div>
+                <strong><%= plan.price_display === 'Not priced' ? ct('Not priced') : plan.price_display %></strong>
+                <% if (plan.is_due) { %>
+                  <p><span class="ros-pill-warn"><%= ct('Visit Due') %></span></p>
+                <% } %>
+              </div>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

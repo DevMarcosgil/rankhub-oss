@@ -1,0 +1,54 @@
+<%#
+  RankHub ROS — App 6: Capture, Photos & Sketch Pro Hub Partial
+%>
+<% const cap = typeof captureHub !== 'undefined' && captureHub ? captureHub : { doors: [], unattached_tray: { items: [] }, job_options: [] }; %>
+<section class="ros-capture-hub" data-project-id="<%= cap.project_id || '' %>">
+  <header class="ros-screen-header">
+    <h1 class="ros-h1"><%= tr('Capture & Measure') %></h1>
+    <div class="ros-action-row">
+      <% if (typeof canOpenRelated === 'function' && canOpenRelated('/ros/capture/gallery')) { %>
+        <a class="ros-btn ros-btn-secondary" href="/ros/capture/gallery?project=<%= cap.project_id %>"><%= tr('Customer gallery') %></a>
+      <% } %>
+      <% if (canAttachDraft && (typeof canOpenRelated !== 'function' || canOpenRelated('/ros/capture/drafts'))) { %>
+        <a class="ros-btn ros-btn-secondary" href="/ros/capture/drafts?project=<%= cap.project_id %>"><%= tr('Unattached drafts') %></a>
+      <% } %>
+    </div>
+  </header>
+
+  <% if (cap.focus_job) { %>
+  <div class="ros-card" role="status">
+    <strong class="ros-card-title"><%= tr('Adding photos for') %> <%= cap.focus_job.label %></strong>
+    <p class="ros-muted"><%= tr('New photos open with this job picked. Drafts below are set to it too.') %></p>
+  </div>
+  <% } %>
+  <div class="ros-card-stack">
+    <% (cap.doors || []).forEach(function (d) { %>
+      <a class="ros-card ros-card-link ros-door-card" href="<%= d.href + (d.href.includes('?') ? '&' : '?') + 'project=' + cap.project_id %>">
+        <strong class="ros-card-title"><%= tr(d.label) %></strong>
+        <p class="ros-muted"><%= tr(d.subtitle) %></p>
+      </a>
+    <% }); %>
+  </div>
+
+  <% if (canAttachDraft && cap.unattached_tray && cap.unattached_tray.has_drafts) { %>
+    <div class="ros-card ros-drafts-tray">
+      <h2 class="ros-h2"><%= tr(cap.unattached_tray.count === 1 ? '1 photo or scan waiting for a job' : '{n} photos or scans waiting for a job', { n: cap.unattached_tray.count }) %></h2>
+      <p class="ros-muted"><%= tr('Pick a job so these photos show up on the right customer record.') %></p>
+      <div class="ros-card-stack">
+        <% cap.unattached_tray.items.forEach(function (item) { %>
+          <form class="ros-row-wrap" data-ros-attach-draft-form data-draft-id="<%= item.id || '' %>" data-project-id="<%= cap.project_id || '' %>">
+            <span class="ros-card-title"><%= item.label %></span>
+            <select required name="job_id" class="ros-input" aria-label="<%= tr('Choose a job for {name}', {name: item.label}) %>">
+              <option value=""><%= tr('Pick a job...') %></option>
+              <% (cap.job_options || []).forEach(function (j) { %>
+                <option value="<%= j.id %>"<%= cap.focus_job && Number(cap.focus_job.id) === Number(j.id) ? ' selected' : '' %>><%= j.label %></option>
+              <% }); %>
+            </select>
+            <button type="submit" class="ros-btn ros-btn-primary"><%= tr('Attach') %></button>
+          </form>
+        <% }); %>
+      </div>
+      <div class="ros-status-banner" data-ros-attach-status hidden role="status"></div>
+    </div>
+  <% } %>
+</section>

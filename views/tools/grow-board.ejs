@@ -1,0 +1,161 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const v = x.view || {}; const pid = project ? project.id : ''; const period = v.period || {}; const books = v.books || {}; const current = books.current; const deal = (v.sales || {}).current || {}; const receivables = v.receivables || {}; const items = v.items || []; const topicsList = (v.readiness || {}).topics || []; %>
+<% const money = (c) => c == null ? '—' : (String(c).startsWith('-') ? '−$' : '$') + (Math.abs(Number(c)) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const percent = (n) => n == null ? '—' : Number(n).toFixed(1) + '%'; %>
+<% const labels = { proposed: 'Proposed', approved: 'Approved', declined: 'Declined', deferred: 'Deferred', withdrawn: 'Withdrawn', completed: 'Completed', scheduled: 'Scheduled', recorded: 'Minutes recorded', cancelled: 'Cancelled', active: 'Active', retired: 'Term ended', due: 'Due', filed: 'Filed', review: 'In review', verified: 'Owner verified' }; %>
+<% const definitions = [
+  ['decision', 'Decisions', 'Propose a decision', 'Decision to make', 'Decision or review date'],
+  ['meeting', 'Meetings and minutes', 'Schedule a meeting', 'Meeting title', 'Meeting date'],
+  ['director', 'Directors', 'Add a director', 'Seat or role', 'Term end or review date'],
+  ['filing', 'Filing calendar', 'Add a filing', 'Filing and authority', 'Confirmed deadline'],
+  ['diligence', 'Buyer diligence', 'Assign a review', 'Topic', 'Review date'],
+]; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Business Health Board') %></h3>
+  <p class="muted"><%= tr('Private owner report') %> · <%= period.from %> <%= tr('to') %> <%= period.to %> · <%= tr('As of') %> <%= v.today %></p>
+  <form method="post" action="/grow/board" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="period">
+    <label><%= tr('Start date') %> <input type="date" name="from" required value="<%= period.from %>"></label>
+    <label><%= tr('End date') %> <input type="date" name="to" required value="<%= period.to %>"></label>
+    <label><%= tr('Accounting basis') %> <select name="basis">
+      <% for (const [value, label] of [['default', 'Use Books settings'], ['accrual', 'Accrual'], ['cash', 'Cash']]) { %><option value="<%= value %>" <%= period.basis === value ? 'selected' : '' %>><%= tr(label) %></option><% } %>
+    </select></label>
+    <label><%= tr('Compare with') %> <select name="compare">
+      <option value="prior_period" <%= period.compare === 'prior_period' ? 'selected' : '' %>><%= tr('Previous period') %></option>
+      <option value="prior_year" <%= period.compare === 'prior_year' ? 'selected' : '' %>><%= tr('Same dates last year') %></option>
+    </select></label>
+    <button class="btn" type="submit"><%= tr('Update report') %></button>
+  </form>
+  <p><strong><%= v.overdue || 0 %> <%= tr('overdue') %></strong> · <%= v.soon || 0 %> <%= tr('due within 30 days') %> ·
+  <a href="/ros/grow/board/calendar.ics?project=<%= pid %>"><%= tr('Export open meetings and filings (.ics)') %></a></p>
+</div>
+
+<div class="panel">
+  <h3><%= tr('For discussion') %></h3>
+  <% if ((v.questions || []).length) { %><ul><% for (const question of v.questions) { %><li><%= question %></li><% } %></ul>
+  <% } else { %><p class="muted"><%= tr('Review assumptions, staffing and upcoming cash commitments with the board.') %></p><% } %>
+  <h3><%= tr('Financial statements') %></h3>
+  <% if (current) { %>
+    <% for (const [label, lines] of [
+      ['Profit and loss', [['income', 'Income'], ['cogs', 'Direct costs'], ['gross', 'Gross profit'], ['grossMargin', 'Gross margin', percent], ['expenses', 'Expenses'], ['profit', 'Net income'], ['margin', 'Net margin', percent]]],
+      ['Cash flow', [['opening', 'Opening cash'], ['operating', 'Operations'], ['investing', 'Investing'], ['financing', 'Financing'], ['netChange', 'Net change'], ['closing', 'Closing cash']]],
+      ['Balance sheet', [['assets', 'Assets'], ['liabilities', 'Liabilities'], ['equity', 'Equity'], ['workingCapital', 'Working capital']]],
+    ]) { %>
+    <h4><%= tr(label) %></h4>
+    <table><thead><tr><th><%= tr('Measure') %></th><th><%= tr('Current') %></th><th><%= tr('Earlier') %></th></tr></thead>
+    <tbody><% for (const [key, name, display = money] of lines) { %><tr><th><%= tr(name) %></th><td><%= display(current[key]) %></td><td><%= display((books.prior || {})[key]) %></td></tr><% } %></tbody></table>
+    <% } %>
+  <% } else { %>
+    <p class="muted"><%= books.status === 'setup' ? tr('Finish setting up Books and backfill transactions to see financial statements.') : books.status === 'outside' ? tr('Choose a period on or after Books coverage starts.') : tr('Books reports are unavailable for this business or role.') %></p>
+  <% } %>
+  <h3><%= tr('Receivables today') %></h3>
+  <table><tbody>
+    <% for (const [label, key] of [['Open invoices', 'open'], ['Past due', 'overdue'], ['Over 30 days late', 'aged'], ['No due date', 'undated']]) { %><tr><th><%= tr(label) %></th><td><%= money(receivables[key]) %></td></tr><% } %>
+    <tr><th><%= tr('Invoiced this period') %></th><td><%= money(deal.billed) %> · <%= deal.invoices || 0 %> <%= tr('invoices') %> · <%= deal.customers || 0 %> <%= tr('customers') %></td></tr>
+  </tbody></table>
+  <% if ((deal.leading || []).length) { %><h4><%= tr('Customer concentration') %></h4>
+  <% for (const c of deal.leading) { %><p><%= c.name %> <small><%= money(c.billed) %></small> — <strong><%= percent(c.share) %></strong></p><% } %><% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Buyer earnings bridge') %></h3>
+  <p class="muted"><%= tr('Trailing 12 months') %> · <%= (v.trailing || {}).from %> <%= tr('to') %> <%= (v.trailing || {}).to %></p>
+  <% if ((v.trailing || {}).available) { %>
+  <form method="post" action="/grow/board">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="bridge">
+    <input type="hidden" name="from" value="<%= period.from %>"><input type="hidden" name="to" value="<%= period.to %>"><input type="hidden" name="basis" value="<%= period.basis %>"><input type="hidden" name="compare" value="<%= period.compare %>">
+    <% for (const [key, label] of (x.earningsInputs || [])) { %>
+    <label><%= tr(label) %> <input type="text" inputmode="decimal" pattern="[0-9]{1,12}([.][0-9]{1,2})?" maxlength="15" required name="<%= key %>" value="<%= v.bridge ? (Number(v.bridge.adjustments[key]) / 100) : '' %>"></label>
+    <% } %>
+    <label><%= tr('Sources and rationale') %> <textarea name="support" required maxlength="1500" rows="3"><%= v.bridge?.support || '' %></textarea></label>
+    <button class="btn" type="submit"><%= tr('Calculate earnings') %></button>
+  </form>
+  <% if (v.bridge) { %>
+    <p><%= tr('Accrual net income') %> <strong><%= money(v.bridge.net) %></strong> · <%= tr('EBITDA before normalization') %> <strong><%= money(v.bridge.ebitda) %></strong> · <%= tr('Estimated normalized EBITDA') %> <strong><%= money(v.bridge.normalized) %></strong></p>
+    <p class="muted"><%= tr('Planning scenario only. Books remains unchanged.') %></p>
+    <p><%= v.bridge.support %></p>
+  <% } %>
+  <% } else { %><p class="muted"><%= tr('The worksheet needs Books coverage for the full trailing 12 months through the earlier of the report end date or today.') %></p><% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Sale readiness') %></h3>
+  <p><%= tr('Owner evidence review') %> · <strong><%= (v.readiness || {}).verified || 0 %> <%= tr('of') %> <%= topicsList.length %> <%= tr('verified') %></strong></p>
+  <ul>
+  <% for (const topic of topicsList) { const item = items.find((i) => i.kind === 'diligence' && i.topic === topic.key); %>
+    <li><strong><%= tr(topic.title) %></strong> — <%= tr(topic.prompt) %> <% if (item) { %>· <%= labels[item.state] || item.state %> · <%= item.lead %><% } else { %>· <%= tr('Unassigned') %><% } %></li>
+  <% } %>
+  </ul>
+</div>
+
+<% for (const [kind, heading, addLabel, titleLabel, dueLabel] of definitions) { const group = items.filter((i) => i.kind === kind); const pendingTopics = topicsList.filter((t) => !items.some((r) => r.topic === t.key)); %>
+<div class="panel">
+  <h3><%= tr(heading) %></h3>
+  <% if (kind !== 'diligence' || pendingTopics.length) { %>
+  <form method="post" action="/grow/board">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="add-item">
+    <input type="hidden" name="kind" value="<%= kind %>"><input type="hidden" name="request_key" value="<%= x.newKey() %>">
+    <label><%= tr(titleLabel) %>
+      <% if (kind === 'diligence') { %><select name="topic" required><% for (const topic of pendingTopics) { %><option value="<%= topic.key %>"><%= tr(topic.title) %></option><% } %></select>
+      <% } else { %><input name="title" type="text" required maxlength="160"><% } %>
+    </label>
+    <label><%= tr('Responsible person') %> <input name="lead" type="text" required maxlength="100"></label>
+    <label><%= tr(dueLabel) %> <input name="due" type="date" required></label>
+    <% if (kind === 'filing') { %><label><%= tr('Repeat after filing') %> <select name="repeat"><option value="once"><%= tr('Do not repeat') %></option><option value="monthly"><%= tr('Monthly') %></option><option value="quarterly"><%= tr('Quarterly') %></option><option value="annually"><%= tr('Annually') %></option></select></label><% } %>
+    <% if (kind === 'decision') { %>
+    <label><%= tr('Alternative') %> <input name="alternative" type="text" maxlength="300"></label>
+    <label><%= tr('Stop condition') %> <input name="limit" type="text" maxlength="300"></label>
+    <label><%= tr('Measure of success') %> <input name="metric" type="text" maxlength="300"></label>
+    <label><%= tr('Check on') %> <input name="checkpoint" type="date"></label>
+    <label><%= tr('Votes for') %> <input name="votesFor" type="number" min="0"></label>
+    <label><%= tr('Votes against') %> <input name="votesAgainst" type="number" min="0"></label>
+    <label><%= tr('Abstained') %> <input name="abstain" type="number" min="0"></label>
+    <% } %>
+    <label><%= tr('Notes or evidence') %> <textarea name="note" rows="3" maxlength="4000" required></textarea></label>
+    <button class="btn" type="submit"><%= tr(addLabel) %></button>
+  </form>
+  <% } %>
+  <% if (!group.length) { %><p class="muted"><%= tr('No records added yet.') %></p><% } %>
+  <% for (const item of group) { %>
+  <article id="board-item-<%= item.id %>">
+    <h4>#<%= item.id %> · <%= item.title %></h4>
+    <p><strong><%= labels[item.state] || item.state %></strong> · <%= item.lead %> · <%= item.due %><%= item.repeat_cycle && item.repeat_cycle !== 'once' ? ' · ' + item.repeat_cycle : '' %><%= item.late ? ' · ' + tr('Overdue') : '' %></p>
+    <% if (item.brief) { const b = item.brief; %>
+    <p><strong><%= tr('Alternative') %></strong> · <%= b.alternative %></p>
+    <p><strong><%= tr('Stop condition') %></strong> · <%= b.limit %></p>
+    <p><strong><%= tr('Check on') %> <%= b.checkpoint %></strong> · <%= b.metric %></p>
+    <% if (b.votesFor != null) { %><p><%= tr('Reported vote') %> · <%= b.votesFor %> <%= tr('for') %> · <%= b.votesAgainst %> <%= tr('against') %> · <%= b.abstain %> <%= tr('abstained') %></p><% } %>
+    <% if (b.outcome) { %><p><strong><%= tr('Result') %></strong> · <%= b.outcome %></p><% } %>
+    <% } %>
+    <ol>
+    <% for (const row of (item.history || [])) { %><li><span class="muted"><%= labels[row.state] || row.state %> · <%= row.lead %> · <%= row.due %></span><br><%= row.note %></li><% } %>
+    </ol>
+    <% if ((item.choices || []).length) { %>
+    <form method="post" action="/grow/board">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="update-item">
+      <input type="hidden" name="id" value="<%= item.id %>"><input type="hidden" name="revision" value="<%= item.revision %>">
+      <label><%= tr('Next status') %> <select name="state" required>
+        <option value="<%= item.state %>"><%= labels[item.state] || item.state %> (<%= tr('no change') %>)</option>
+        <% for (const choice of item.choices) { %><option value="<%= choice %>"><%= labels[choice] || choice %></option><% } %>
+      </select></label>
+      <label><%= tr('Responsible person') %> <input name="lead" type="text" maxlength="100" value="<%= item.lead %>"></label>
+      <label><%= tr('Due date') %> <input name="due" type="date" value="<%= item.due %>"></label>
+      <% if (item.kind === 'decision') { %>
+      <label><%= tr('Alternative') %> <input name="alternative" type="text" maxlength="300" value="<%= item.brief?.alternative || '' %>"></label>
+      <label><%= tr('Stop condition') %> <input name="limit" type="text" maxlength="300" value="<%= item.brief?.limit || '' %>"></label>
+      <label><%= tr('Measure of success') %> <input name="metric" type="text" maxlength="300" value="<%= item.brief?.metric || '' %>"></label>
+      <label><%= tr('Check on') %> <input name="checkpoint" type="date" value="<%= item.brief?.checkpoint || '' %>"></label>
+      <label><%= tr('Result against the measure') %> <input name="outcome" type="text" maxlength="500"></label>
+      <% } %>
+      <label><%= tr('Notes or evidence') %> <textarea name="note" rows="3" maxlength="4000" required></textarea></label>
+      <button class="btn-ghost" type="submit"><%= tr('Update record') %></button>
+    </form>
+    <% } %>
+  </article>
+  <% } %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

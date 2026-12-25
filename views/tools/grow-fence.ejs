@@ -1,0 +1,56 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const f = x.fields || { count: '1' }; const pid = project ? project.id : ''; const base = '/grow/fence'; const count = Math.max(1, Math.min(Number(f.count) || 1, x.maxRuns || 24)); const result = x.result || null; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Fence Estimator') %></h3>
+  <p class="muted"><%= tr('Linear-foot, gate and corner takeoff with pricing. The math is the shared fence calculation the ROS page, the API and imports all use.') %></p>
+  <form method="post" action="<%= base %>">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <input type="hidden" name="count" value="<%= count %>">
+    <label><%= tr('Unit') %> <select name="unit"><option value="ft"<%= f.unit === 'ft' ? ' selected' : '' %>>ft</option><option value="m"<%= f.unit === 'm' ? ' selected' : '' %>>m</option></select></label>
+    <label><%= tr('Panel width') %> <input name="panelWidth" value="<%= f.panelWidth || '' %>"></label>
+    <label><%= tr('Spare %') %> <input name="wastePct" value="<%= f.wastePct || '' %>"></label>
+    <label><input type="checkbox" name="closed" value="1"<%= f.closed === '1' ? ' checked' : '' %>> <%= tr('Close the loop') %></label>
+    <table>
+      <thead><tr><th><%= tr('Run') %></th><th><%= tr('Label') %></th><th><%= tr('Length') %></th><th><%= tr('Gate width') %></th><th><%= tr('Gate start') %></th><th><%= tr('Shares previous post') %></th><th></th></tr></thead>
+      <tbody>
+      <% for (let i = 0; i < count; i++) { %><tr>
+        <td><%= i + 1 %></td>
+        <td><input name="label_<%= i %>" value="<%= f['label_' + i] || '' %>" maxlength="48"></td>
+        <td><input name="length_<%= i %>" value="<%= f['length_' + i] || '' %>"></td>
+        <td><input name="gateWidth_<%= i %>" value="<%= f['gateWidth_' + i] || '' %>"></td>
+        <td><input name="gateOffset_<%= i %>" value="<%= f['gateOffset_' + i] || '' %>"></td>
+        <td><input type="checkbox" name="joinPrevious_<%= i %>" value="1"<%= f['joinPrevious_' + i] === '1' ? ' checked' : '' %>></td>
+        <td><% if (count > 1) { %><button class="btn-ghost" type="submit" name="action" value="remove_<%= i %>"><%= tr('Remove') %></button><% } %></td>
+      </tr><% } %>
+      </tbody>
+    </table>
+    <h4><%= tr('Unit prices (optional, all four or none)') %></h4>
+    <% (x.priceNames || []).forEach(name => { %><label><%= tr(name) %> <input name="<%= name %>" value="<%= f[name] || '' %>"></label> <% }) %>
+    <p>
+      <button class="btn" type="submit" name="action" value="preview"><%= tr('Calculate') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="add"><%= tr('Add run') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="csv"><%= tr('Materials CSV') %></button>
+    </p>
+  </form>
+</div>
+<% if (result) { %>
+<div class="panel">
+  <h3><%= tr('Takeoff') %></h3>
+  <table>
+    <tbody>
+      <tr><td><%= tr('Panels') %></td><td><%= result.totals.panels %></td><td><%= tr('Spare panels') %></td><td><%= result.totals.sparePanels %></td></tr>
+      <tr><td><%= tr('Panels to order') %></td><td><%= result.totals.orderPanels %></td><td><%= tr('Posts') %></td><td><%= result.totals.posts %></td></tr>
+      <tr><td><%= tr('Gates') %></td><td><%= result.totals.gates %></td><td><%= tr('Fence length') %></td><td><%= result.totals.fenceLength %> <%= result.plan.unit %></td></tr>
+      <tr><td><%= tr('Gross length') %></td><td><%= result.totals.grossLength %> <%= result.plan.unit %></td><td><%= tr('Gate length') %></td><td><%= result.totals.gateLength %> <%= result.plan.unit %></td></tr>
+    </tbody>
+  </table>
+  <% if (result.costs) { %><p><%= tr('Materials') %>: <%= x.formatCents(result.costs.materialsCents) %> · <%= tr('Labor') %>: <%= x.formatCents(result.costs.laborCents) %> · <strong><%= tr('Total') %>: <%= x.formatCents(result.costs.totalCents) %></strong></p><% } %>
+  <% (x.sketches || []).forEach(sk => { %><p class="muted"><%= sk.label %> · <%= sk.length %> · <%= sk.segments %> · <%= sk.detail %></p><% }) %>
+  <% if (x.csvText) { %><h4><%= tr('Materials CSV') %></h4><pre><%= x.csvText %></pre><% } %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,67 @@
+<% const ros = typeof libView !== 'undefined' && libView === 'app';
+   const jobHref = vm.extra?.job?.id ? '/field/job?' + new URLSearchParams({ project: project.id, job: vm.extra.job.id }) : null; %>
+<% if (ros) { %><link rel="stylesheet" href="<%= asset('/static/ros-measure.css') %>"><section class="rm-flow"><a class="rm-back" href="<%= jobHref || ('/field/measure?project=' + (project?.id || '')) %>">‹ <%= jobHref ? 'Back to this job' : 'Measure' %></a><h1><%= tr('Report preview') %></h1><% } else { %><%- include('../partials/page-head.ejs') %><% } %>
+<%# Field > Measurements > Report preview (Roofr parity lane G, RX-w7-25..27, 29, 33). Logic: src/field/measure-pages.js, data:
+    src/tools/field-measure-preview.js. A tile per report, the selected report as an inline PDF, its versions, a Summary of the
+    finished reports, and a Proposal button that starts with a template picker. Every value is escaped. %>
+<% const x = vm.extra || {}; const pid = x.pid || ''; const m = x.measure; const j = x.job || {}; %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<p class="row"><a class="btn-ghost" href="<%= x.back %>"><%= tr('All measurements') %></a> <span class="mono"><%= j.job_code %></span> <span class="muted"><%= j.customer_name || '' %><%= j.address ? ' · ' + j.address : '' %></span>
+  <% if (x.maps_url) { %><a class="btn-ghost" href="<%= x.maps_url %>" target="_blank" rel="noopener noreferrer"><%= tr('View on Google Maps') %></a><% } %></p>
+<div class="g-preview">
+  <nav class="g-tiles" aria-label="<%= tr('Reports on this job') %>">
+    <% x.tiles.forEach(t => { %>
+    <a class="g-tile<%= t.selected ? ' g-on' : '' %>" href="<%= t.href %>"<%- t.selected ? ' aria-current="page"' : '' %>>
+      <strong><%= t.title %></strong>
+      <% if (t.kind === 'measure') { %><span><%= t.type %><%= t.squares != null ? ' · ' + t.squares + ' sq' : '' %></span><% } %>
+      <small class="muted"><%= t.note %></small>
+    </a>
+    <% }) %>
+  </nav>
+  <div class="g-main">
+  <% if (x.use_summary && x.summary) { %>
+    <div class="panel g-summary"><h3><%= tr('Summary of') %> <%= x.summary.count %> <%= tr('finished reports') %></h3>
+      <p class="muted"><%= tr('Reports') %> <%= x.summary.ids.map(i => '#' + i).join(', ') %> <%= tr('added together. Each report keeps its own PDF.') %></p>
+      <table class="data"><thead><tr><th><%= tr('Measure') %></th><th class="num"><%= tr('Total') %></th></tr></thead><tbody>
+      <% Object.keys(x.summary.totals).forEach(k => { %><tr><td><%= x.labels[k] || k %></td><td class="num"><%= x.summary.totals[k].toLocaleString('en-US') %></td></tr><% }) %>
+      </tbody></table>
+    </div>
+  <% } else if (m) { %>
+    <div class="panel">
+      <p class="row"><strong><%= tr('Report #') %><%= m.id %></strong> <span class="chip"><%= x.type_label %></span> <span class="chip"><%= m.status === 'final' ? 'Done' : 'Draft' %></span>
+        <% if (m.accuracy !== 'verified') { %><span class="chip"><%= tr('Unverified') %></span><% } %></p>
+      <p class="row">
+        <a class="btn-ghost" href="<%= x.urls.pdf %>" target="_blank" rel="noopener"><%= tr('Download PDF') %></a>
+        <a class="btn-ghost" href="<%= x.urls.csv %>"><%= tr('Download CSV') %></a>
+        <a class="btn-ghost" href="<%= x.urls.edit %>"><%= m.status === 'final' ? 'Open' : 'Edit' %></a>
+        <% if (m.status === 'final' && !m.import_meta) { %>
+        <form method="post" action="/field/measure" class="inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="copy"><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="measure_id" value="<%= m.id %>"><button class="btn-ghost" type="submit"><%= tr('Create new version') %></button></form>
+        <% } %>
+      </p>
+      <iframe class="g-pdf" src="<%= x.urls.pdf %>" title="Report <%= m.id %> as a PDF" loading="lazy"></iframe>
+      <noscript><p class="muted"><%= tr('The PDF viewer needs a browser that can show PDFs. Use Download PDF.') %></p></noscript>
+    </div>
+    <div class="panel g-proposal" id="g-proposal"><h3><%= tr('Proposal from this report') %></h3>
+      <% if (m.status !== 'final') { %><p class="muted"><%= tr('Mark the report done first. A proposal uses finished quantities.') %></p>
+      <% } else if (!x.templates.length) { %><p class="muted"><%= tr('No active proposal templates yet.') %> <a href="/field/templates?project=<%= pid %>"><%= tr('Make one') %></a>.</p>
+      <% } else { %>
+      <form method="post" action="/field/proposals" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="create-proposal"><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="measure_id" value="<%= m.id %>">
+        <label><%= tr('Choose a template') %><select name="template_id" required><% x.templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %> (<%= t.roof_kind %>)</option><% }) %></select></label>
+        <button class="btn" type="submit"><%= tr('Create proposal') %></button>
+        <small class="muted"><%= tr('The draft takes its quantities from this report. Nothing is sent to the customer.') %></small>
+      </form>
+      <% } %>
+    </div>
+    <div class="panel g-versions"><h3><%= tr('Versions') %></h3>
+      <ul class="portal-list"><% x.versions.forEach(v => { %><li><% if (v.current) { %><strong>#<%= v.id %></strong> <%= tr('(shown)') %><% } else { %><a class="mono" href="<%= v.href %>">#<%= v.id %></a><% } %> · <%= v.label %> · <%= v.status === 'final' ? 'Done' : 'Draft' %><%= v.squares != null ? ' · ' + v.squares + ' sq' : '' %> <small class="muted"><%= v.created_at ? new Date(v.created_at).toISOString().slice(0, 10) : '' %></small></li><% }) %></ul>
+    </div>
+    <% if (x.pitch_rows.length) { %><details class="g-pitch"><summary><%= tr('View pitch') %></summary>
+      <table class="data"><thead><tr><th><%= tr('Facet') %></th><th><%= tr('Pitch') %></th><th><%= tr('Source') %></th><th class="num"><%= tr('Sq ft') %></th></tr></thead><tbody><% x.pitch_rows.forEach(pr => { %><tr><td><%= pr.n %></td><td><%= pr.pitch == null ? 'not set' : pr.pitch + '/12' %></td><td><%= pr.source %></td><td class="num"><%= pr.area_sqft.toLocaleString('en-US') %></td></tr><% }) %></tbody></table></details><% } %>
+  <% } else { %><p class="muted"><%= tr('Pick a report on the left.') %></p><% } %>
+  </div>
+</div>
+<style>.g-preview{display:grid;grid-template-columns:minmax(180px,240px) 1fr;gap:16px}.g-tiles{display:grid;gap:8px;align-content:start}.g-tile{display:grid;gap:2px;padding:10px;border:1px solid var(--line-2);border-radius:8px;text-decoration:none;color:inherit}.g-tile.g-on{border-color:var(--accent,currentColor);box-shadow:inset 3px 0 0 var(--accent,currentColor)}.g-pdf{width:100%;height:70vh;min-height:420px;border:1px solid var(--line-2);border-radius:6px}@media (max-width:720px){.g-preview{grid-template-columns:1fr}.g-tiles{grid-auto-flow:column;grid-auto-columns:minmax(150px,1fr);overflow-x:auto}}</style>
+<% } %>
+<% if (ros) { %></section><% } else { %><%- include('../partials/tool-foot.ejs') %><% } %>

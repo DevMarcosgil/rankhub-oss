@@ -1,0 +1,68 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (typeof tr === 'function' ? tr : (s => s)); const pid = encodeURIComponent(String(projectId || '')); const f = view.filters || {}; %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Tasks') }) %>
+<div class="ros-page" data-ros-page="tasks">
+  <header class="ros-page-head">
+    <div>
+      <h1><%= ct('Tasks') %></h1>
+      <p class="ros-sub"><%= view.counts.total %> <%= ct('tasks in this view') %> &middot; <%= view.counts.overdue %> <%= ct('overdue') %></p>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-secondary" href="/ros/tasks-deleted?project=<%= pid %>"><%= ct('Deleted') %></a>
+      <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/crm/tasks?project=<%= pid %>"><%= ct('Classic Tasks') %></a>
+    </div>
+  </header>
+  <% if (view.flash) { %><p class="ros-flash"><%= view.flash %></p><% } %>
+
+  <form class="ros-filter-bar" method="get" action="/ros/tasks">
+    <input type="hidden" name="project" value="<%= projectId || '' %>">
+    <label class="ros-field"><span><%= ct('Show') %></span><select name="status"><% [['open','Open'],['done','Done'],['all','All']].forEach(([v,l]) => { %><option value="<%= v %>" <%= f.status === v ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label class="ros-field"><span><%= ct('Search') %></span><input name="q" value="<%= f.q || '' %>" maxlength="120" placeholder="<%= ct('Title, description or contact') %>"></label>
+    <label class="ros-field"><span><%= ct('Priority') %></span><select name="priority"><option value="">Any</option><% ['low','normal','high'].forEach(p => { %><option value="<%= p %>" <%= f.priority === p ? 'selected' : '' %>><%= p %></option><% }) %></select></label>
+    <label class="ros-field"><span><%= ct('Assignee') %></span><select name="assignee"><option value="">Anyone</option><% view.members.forEach(m => { %><option value="<%= m.id %>" <%= String(f.assignee_id) === String(m.id) ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select></label>
+    <label class="ros-field"><span><%= ct('Due') %></span><select name="due"><option value="">Any time</option><% [['overdue','Overdue'],['today','Today'],['this_week','This week'],['later','Later'],['no_date','No date']].forEach(([v,l]) => { %><option value="<%= v %>" <%= f.due === v ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label class="ros-field ros-field-check"><span><%= ct('Mine only') %></span><input type="checkbox" name="mine" value="1" <%= f.mine ? 'checked' : '' %>></label>
+    <button type="submit" class="ros-btn ros-btn-secondary"><%= ct('Show') %></button>
+  </form>
+
+  <details class="ros-section">
+    <summary><%= ct('Add a task') %></summary>
+    <form class="ros-form-grid" method="post" action="/ros/tasks?project=<%= pid %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>"><input type="hidden" name="action" value="create"><input type="hidden" name="internal" value="1">
+      <label class="ros-field"><span><%= ct('Task') %></span><input class="ros-input" name="title" required maxlength="160"></label>
+      <label class="ros-field"><span><%= ct('Priority') %></span><select name="priority"><option>low</option><option selected>normal</option><option>high</option></select></label>
+      <label class="ros-field"><span><%= ct('Due') %></span><input class="ros-input" type="date" name="due_date"></label>
+      <div class="ros-form-actions"><button type="submit" class="ros-btn ros-btn-primary"><%= ct('Save task') %></button></div>
+    </form>
+  </details>
+
+  <form id="ros-bulk-form" method="post" action="/ros/tasks?project=<%= pid %>" class="ros-filter-bar">
+    <input type="hidden" name="project" value="<%= projectId || '' %>"><input type="hidden" name="action" value="bulk-tasks"><input type="hidden" name="confirm" value="">
+    <label class="ros-field"><span><%= ct('With ticked tasks') %></span><select name="op"><option value="complete">Mark done</option><option value="reopen">Reopen</option><option value="assign">Assign to…</option><option value="priority">Set priority…</option><option value="due">Set due date…</option><option value="delete">Delete</option></select></label>
+    <label class="ros-field"><span><%= ct('Person') %></span><select name="assignee_ids"><option value="">Choose</option><% view.members.forEach(m => { %><option value="<%= m.id %>"><%= m.name || m.email %></option><% }) %></select></label>
+    <label class="ros-field"><span><%= ct('Priority') %></span><select name="priority"><option>low</option><option>normal</option><option>high</option></select></label>
+    <label class="ros-field"><span><%= ct('Due date (blank clears)') %></span><input type="date" name="due_date"></label>
+    <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Apply') %></button>
+    <button type="button" class="ros-btn ros-btn-secondary" data-ros-bulk-all><%= ct('Select all (filtered)') %></button>
+    <span class="ros-meta" data-ros-bulk-count>0 selected</span>
+    <span class="ros-meta"><%= ct('Select-all covers every task the current filter returned (list capped at 500).') %></span>
+  </form>
+
+  <section class="ros-section" aria-label="<%= ct('Task list') %>">
+    <% if (!view.tasks.length) { %><div class="ros-empty"><p><%= ct('No tasks match this view.') %></p></div><% } else { %>
+    <div class="ros-list">
+      <% view.tasks.forEach((t) => { const overdue = !t.completed_at && t.due_at && new Date(t.due_at) < new Date(); %>
+      <article class="ros-card">
+        <div class="ros-card-head">
+          <div>
+            <label><input type="checkbox" name="ids" value="<%= t.id %>" form="ros-bulk-form" aria-label="Select <%= t.title %>"> <strong><a href="/ros/tasks/<%= t.id %>?project=<%= pid %>"><%= t.title %></a></strong></label>
+            <p class="ros-meta"><span><%= t.contact_name || ct('Internal') %></span><% if (t.job_code) { %><span> &middot; <%= t.job_code %></span><% } %><% if (t.assignee_names || t.assignee_name) { %><span> &middot; <%= t.assignee_names || t.assignee_name %></span><% } %><% if (t.due_at) { %><span> &middot; <%= ct('Due') %> <%= new Date(t.due_at).toISOString().slice(0, 10) %><% if (overdue) { %> (<%= ct('overdue') %>)<% } %></span><% } %></p>
+          </div>
+          <div class="ros-card-right"><span class="ros-pill"><%= t.priority %></span> <span class="ros-pill"><%= t.completed_at ? 'Done' : (t.board_status === 'doing' ? 'In progress' : 'To do') %></span></div>
+        </div>
+      </article>
+      <% }) %>
+    </div>
+    <% } %>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-tasks-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

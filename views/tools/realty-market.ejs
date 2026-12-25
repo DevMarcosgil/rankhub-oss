@@ -1,0 +1,41 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const rep = x.report || null; const st = x.stats || null; const cell = (v) => (v == null ? '—' : (Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : v)); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Market report') %></h3>
+  <form method="post" action="/realty/market" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Location') %> <input name="location" maxlength="80" placeholder="<%= tr('city, zip or county') %>"></label>
+    <button class="btn" type="submit" name="action" value="report"><%= tr('12-month report') %></button>
+    <button class="btn-ghost" type="submit" name="action" value="stats"><%= tr('All statistics') %></button>
+  </form>
+</div>
+<% if (rep) { %>
+<div class="panel">
+  <h3><%= rep.market ? `${rep.market.LocationValue} (${rep.market.LocationField})` : tr('Market') %></h3>
+  <% (rep.summary || []).forEach(l => { %><p><%= l %></p><% }) %>
+</div>
+<% (rep.tables || []).forEach(t => { %>
+<div class="panel">
+  <h3><%= t.title %></h3>
+  <table>
+    <thead><tr><% t.columns.forEach(c => { %><th><%= c %></th><% }) %></tr></thead>
+    <tbody><% t.rows.forEach(r => { %><tr><% t.columns.forEach(c => { %><td><%= cell(r[c]) %></td><% }) %></tr><% }) %></tbody>
+  </table>
+</div>
+<% }) %>
+<% } %>
+<% if (st) { %>
+<div class="panel">
+  <h3><%= tr('All statistics') %><% if (st.market) { %> — <%= st.market.LocationValue %><% } %></h3>
+  <table>
+    <thead><tr><% st.table.columns.forEach(c => { %><th><%= c %></th><% }) %></tr></thead>
+    <tbody><% st.table.rows.forEach(r => { %><tr><% st.table.columns.forEach(c => { %><td><%= cell(r[c]) %></td><% }) %></tr><% }) %></tbody>
+  </table>
+  <% if ((st.errors || []).length) { %><p class="muted"><%= tr('Not reported by FlexMLS:') %> <%= st.errors.map(e => e.stat).join(', ') %></p><% } %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

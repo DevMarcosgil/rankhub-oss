@@ -1,0 +1,33 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Books › Compliance › Log a trip (Books PR 6a): the phone form. With ?id= it edits or deletes that trip. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const P = x.perms || {}; const t = x.trip || null; const here = `/books/mileage-new?project=${pid}${t ? `&id=${t.id}` : ''}`; %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (!P.books_edit) { %>
+<p class="small"><%= tr('Logging trips needs the "books.edit" permission. Ask the workspace owner to change your role on Team.') %></p>
+<% } else { %>
+<form method="post" action="<%= here %>" class="inputs">
+  <input type="hidden" name="action" value="<%= t ? 'update-trip' : 'add-trip' %>">
+  <label><%= tr('Date') %> <input type="date" name="trip_on" required value="<%= t ? t.trip_on : x.today %>"></label>
+  <label><%= tr('Miles') %> <input name="miles" inputmode="decimal" required value="<%= t ? t.miles : '' %>"></label>
+  <label><%= tr('From') %> <input name="from_text" maxlength="160" value="<%= t ? t.from_text : '' %>"></label>
+  <label><%= tr('To') %> <input name="to_text" maxlength="160" value="<%= t ? t.to_text : '' %>"></label>
+  <label><%= tr('Business purpose') %> <input name="purpose" maxlength="255" value="<%= t ? t.purpose : '' %>"></label>
+  <label><%= tr('Job') %> <select name="job_id"><option value="">No job</option><% (x.jobs || []).forEach(j => { %><option value="<%= j.id %>" <%= t && t.job_id === j.id ? 'selected' : '' %>><%= j.job_code %><%= j.customer ? ` ${j.customer}` : '' %></option><% }) %></select></label>
+  <label><%= tr('Vehicle') %> <input name="vehicle" maxlength="60" value="<%= t ? t.vehicle : x.last_vehicle %>"></label>
+  <input type="hidden" name="business" value="0">
+  <label><input type="checkbox" name="business" value="1" <%= !t || t.business ? 'checked' : '' %>> <%= tr('Business trip (a personal trip is logged with no deduction)') %></label>
+  <button class="btn" type="submit"><%= t ? 'Save trip' : 'Log trip' %></button>
+</form>
+<% if (t) { %>
+<form method="post" action="<%= here %>" class="row">
+  <input type="hidden" name="action" value="delete-trip">
+  <button class="btn-ghost" type="submit"><%= tr('Delete this trip') %></button>
+</form>
+<% if (t.deduction_cents != null) { %><p class="small"><%= tr('Deduction: $') %><%= (t.deduction_cents / 100).toFixed(2) %> <%= tr('at') %> <%= t.rate || 'no rate (personal)' %> <%= tr('a mile.') %></p><% } %>
+<% } %>
+<p class="small"><%= tr('The deduction is the miles times the IRS business rate in force on the trip date.') %></p>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

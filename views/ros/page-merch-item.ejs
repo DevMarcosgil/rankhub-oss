@@ -1,0 +1,127 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Merch item') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/merch.css') %>">
+<%
+ const base='/ros/merch?project='+projectId;
+ const i=view.item;
+ const money=c=>'$'+(Number(c)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const pct=v=>v==null?'n/a':v+'%';
+ const kindLabel={receive:'Received',adjust:'Adjusted',count:'Counted',price_change:'Price change',sale:'Sold'};
+%>
+<div class="rs-board merch">
+  <% if(error){ %><p class="rs-warn" role="alert"><%=error%></p><% } %>
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Merch ·') %> <%=i.sku%> · <%=i.itemType==='merch'?'For sale':'For jobs'%></span>
+    <h1><%=i.name%></h1>
+    <p><%= tr('Cost') %> <%=money(i.costCents)%> <%= tr('(weighted average) · Price') %> <%=money(i.priceCents)%> <%= tr('· Markup') %> <%=pct(i.markupPct)%> <%= tr('· Margin') %> <%=pct(i.marginPct)%></p>
+    <% if(view.barcodes.length){ %><p class="merch-dim"><%= tr('Barcodes:') %> <%=view.barcodes.map(b=>b.barcode).join(' · ')%></p><% } %>
+  </header>
+  <nav class="rs-links" aria-label="<%= tr('Merch navigation') %>">
+    <a href="/ros/merch/items?project=<%=projectId%>"><%= tr('All items') %></a>
+    <a href="/ros/merch/receive?project=<%=projectId%>"><%= tr('Receiving') %></a>
+    <a href="/ros/merch/count?project=<%=projectId%>"><%= tr('Counts') %></a>
+  </nav>
+
+  <section class="ros-card">
+    <h2><%= tr('On hand by location') %></h2>
+    <% if(!view.stock.length){ %><p><%= tr('Not stocked anywhere yet — receive it or count it in.') %></p><% } else { %>
+    <table class="merch-table">
+      <thead><tr><th><%= tr('Location') %></th><th><%= tr('On hand') %></th></tr></thead>
+      <tbody><% for(const s of view.stock){ %><tr><td><%=s.locationName%></td><td><%=s.onHand%></td></tr><% } %></tbody>
+    </table>
+    <% } %>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Price change') %></h2>
+    <p><%= tr('A price change is an event with a reason — it lands in the ledger below, never a silent edit.') %></p>
+    <form method="post" action="<%=base%>" class="rs-grid">
+      <input type="hidden" name="action" value="price">
+      <input type="hidden" name="item_id" value="<%=i.id%>">
+      <label><%= tr('New price $') %> <input name="price" required inputmode="decimal"></label>
+      <label><%= tr('Reason code') %> <input name="reason" required maxlength="200" placeholder="<%= tr('regular reprice / cost change pass-through / correction') %>"></label>
+      <button type="submit"><%= tr('Change price') %></button>
+    </form>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Adjust stock') %></h2>
+    <form method="post" action="<%=base%>" class="rs-grid">
+      <input type="hidden" name="action" value="adjust">
+      <input type="hidden" name="item_id" value="<%=i.id%>">
+      <label><%= tr('Location') %>
+        <select name="location_id" required>
+          <% for(const l of view.form.locations){ %><option value="<%=l.id%>"><%=l.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Change (+/-)') %> <input name="delta" required inputmode="numeric" placeholder="-2"></label>
+      <label><%= tr('Reason') %> <input name="reason" required maxlength="200" placeholder="<%= tr('Damaged jar') %>"></label>
+      <button type="submit"><%= tr('Adjust') %></button>
+    </form>
+    <h2><%= tr('Count this item') %></h2>
+    <form method="post" action="<%=base%>" class="rs-grid">
+      <input type="hidden" name="action" value="count">
+      <input type="hidden" name="item_id" value="<%=i.id%>">
+      <label><%= tr('Location') %>
+        <select name="location_id" required>
+          <% for(const l of view.form.locations){ %><option value="<%=l.id%>"><%=l.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Counted quantity') %> <input name="counted_qty" required inputmode="numeric"></label>
+      <button type="submit"><%= tr('Post count') %></button>
+    </form>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Item details') %></h2>
+    <form method="post" action="<%=base%>" class="rs-grid">
+      <input type="hidden" name="action" value="item_update">
+      <input type="hidden" name="id" value="<%=i.id%>">
+      <label><%= tr('Name') %> <input name="name" value="<%=i.name%>" maxlength="200"></label>
+      <label><%= tr('Department') %>
+        <select name="department_id">
+          <option value="">Unfiled</option>
+          <% for(const d of view.form.departments){ %><option value="<%=d.id%>" <%=i.departmentId===d.id?'selected':''%>><%=d.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Vendor') %>
+        <select name="vendor_id">
+          <option value="">None</option>
+          <% for(const v of view.form.vendors){ %><option value="<%=v.id%>" <%=i.vendorId===v.id?'selected':''%>><%=v.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Reorder point') %> <input name="reorder_point" inputmode="numeric" value="<%=i.reorderPoint%>"></label>
+      <label><%= tr('Unit') %> <input name="unit" value="<%=i.unit%>" maxlength="24"></label>
+      <label><%= tr('Status') %>
+        <select name="status">
+          <option value="active" <%=i.status==='active'?'selected':''%>>Active</option>
+          <option value="archived" <%=i.status==='archived'?'selected':''%>>Archived</option>
+        </select>
+      </label>
+      <button type="submit"><%= tr('Save details') %></button>
+    </form>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Movement ledger') %></h2>
+    <% if(!view.movements.length){ %><p><%= tr('No movements yet.') %></p><% } else { %>
+    <table class="merch-table">
+      <thead><tr><th><%= tr('When') %></th><th><%= tr('Event') %></th><th><%= tr('Change') %></th><th><%= tr('After') %></th><th><%= tr('Counted') %></th><th><%= tr('Price') %></th><th><%= tr('Reason') %></th></tr></thead>
+      <tbody>
+      <% for(const m of view.movements){ %>
+        <tr>
+          <td><%=new Date(m.createdAt).toLocaleString('en-US')%></td>
+          <td><%=kindLabel[m.kind]||m.kind%></td>
+          <td><%=m.qtyDelta>0?'+':''%><%=m.qtyDelta%></td>
+          <td><%=m.qtyAfter==null?'':m.qtyAfter%></td>
+          <td><%=m.countedQty==null?'':m.countedQty%></td>
+          <td><%=m.kind==='price_change'?money(m.priceBeforeCents)+' → '+money(m.priceAfterCents):(m.unitPriceCents==null?'':money(m.unitPriceCents))%></td>
+          <td><%=m.reason||''%></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

@@ -1,0 +1,42 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = c => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">${x.status ? `<input type="hidden" name="status_filter" value="${x.status}">` : ''}`; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<nav class="subtabs" aria-label="<%= tr('Report pages') %>"><a href="/field/report-builder?project=<%= pid %>"><%= tr('Report Builder') %></a><a href="/field/dashboard-mine?project=<%= pid %>"><%= tr('My Dashboard') %></a><a class="active" href="/field/commissions?project=<%= pid %>"><%= tr('Commissions') %></a><a href="/field/export?project=<%= pid %>"><%= tr('Data export') %></a></nav>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Commissions') %>
+    <% ['', ...x.statuses].forEach(st => { %><a class="btn-ghost" href="/field/commissions?project=<%= pid %><%= st ? '&status=' + st : '' %>" <%- x.status === st ? 'aria-current="page"' : '' %>><%= st || 'All' %></a><% }) %>
+    <a class="btn-ghost" href="/field/commissions?project=<%= pid %><%= x.status ? '&status=' + x.status : '' %>&format=csv&table=0"><%= tr('Export CSV') %></a></h3>
+  <% if (x.own_only) { %><p class="note"><%= tr('Showing only your own commissions (the ones computed for the worker linked to your login). Your role has no "money.edit", so other reps\' commissions stay hidden.') %></p><% } %>
+  <% if (!x.rows.length) { %><p class="muted"><%= tr('No commissions yet. Compute one on a job\'s Budget tab once a plan exists.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Job ID') %></th><th><%= tr('Rep') %></th><th><%= tr('Plan') %></th><th><%= tr('Basis') %></th><th><%= tr('Commission') %></th><th><%= tr('Status') %></th><th><%= tr('Paid at (UTC)') %></th><th></th></tr></thead><tbody>
+  <% x.rows.forEach(c => { %><tr><td><a class="mono" href="/field/job?project=<%= pid %>&job=<%= c.job_id %>&tab=budget"><%= c.job_code %></a></td><td><%= c.rep %></td><td><%= c.plan_name %></td>
+    <td class="mono"><%= money(c.basis_cents) %></td><td class="mono"><%= money(c.computed_cents) %></td>
+    <td><% if (x.can_edit) { %><form method="post" action="/field/commissions" class="row"><%- hidden('set-status') %><input type="hidden" name="commission_id" value="<%= c.id %>"><select name="status" aria-label="<%= tr('Status') %>"><% x.statuses.forEach(st => { %><option <%= st === c.status ? 'selected' : '' %>><%= st %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Set') %></button></form><% } else { %><span class="chip"><%= c.status %></span><% } %></td>
+    <td class="mono"><%= c.paid_at ? new Date(c.paid_at).toISOString().slice(0, 16).replace('T', ' ') : '' %></td>
+    <td><% if (!x.can_edit) { %><% } else if (c.status !== 'paid') { %><form method="post" action="/field/commissions"><%- hidden('remove-commission') %><input type="hidden" name="commission_id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } else { %><small class="muted"><%= x.paid_rule %></small> <form method="post" action="/field/commissions" class="row"><%- hidden('set-status') %><input type="hidden" name="commission_id" value="<%= c.id %>"><input type="hidden" name="status" value="approved"><button class="btn-ghost" type="submit"><%= tr('Revert to approved') %></button></form><% } %></td></tr><% }) %>
+  </tbody><tfoot><tr><th colspan="4"><%= tr('Total (') %><%= x.totals.count %>)</th><th class="mono"><%= money(x.totals.total_cents) %></th><th colspan="3"></th></tr></tfoot></table><% } %>
+</div>
+<div class="panel">
+  <h3><%= tr('Plans') %></h3>
+  <% if (x.plans.length) { %><table><thead><tr><th><%= tr('Plan') %></th><th><%= tr('Basis') %></th><th><%= tr('Rate') %></th><th><%= tr('Flat') %></th><th><%= tr('Role') %></th><th><%= tr('Used') %></th><th></th></tr></thead><tbody>
+  <% x.plans.forEach(p => { %><tr class="<%= Number(p.active) ? '' : 'muted' %>"><td><%= p.name %><%= Number(p.active) ? '' : ' (retired)' %></td><td><%= x.basis_labels[p.basis] %></td><td class="mono"><%= (p.rate_bp / 100).toFixed(2) %>%</td><td class="mono"><%= money(p.flat_cents) %></td><td><%= p.applies_to_role || '—' %></td><td class="mono"><%= p.used %></td>
+    <td><% if (x.can_edit) { %><form method="post" action="/field/commissions"><%- hidden(Number(p.active) ? 'retire-plan' : 'restore-plan') %><input type="hidden" name="plan_id" value="<%= p.id %>"><button class="btn-ghost" type="submit"><%= Number(p.active) ? 'Retire' : 'Restore' %></button></form><% } %></td></tr><% }) %>
+  </tbody></table><% } %>
+  <% if (x.can_edit) { %><form method="post" action="/field/commissions" class="inputs"><%- hidden('create-plan') %>
+    <label><%= tr('Name') %><input name="name" maxlength="80" placeholder="<%= tr('Sales rep standard') %>" required></label>
+    <label><%= tr('Basis') %><select name="basis"><% x.bases.forEach(b => { %><option value="<%= b %>"><%= x.basis_labels[b] %></option><% }) %></select></label>
+    <label><%= tr('Rate %') %><input name="rate_pct" inputmode="decimal" placeholder="10" value="0"></label>
+    <label><%= tr('Flat amount') %><input name="flat" inputmode="decimal" placeholder="0.00"></label>
+    <label><%= tr('Applies to role') %><input name="applies_to_role" maxlength="40" placeholder="<%= tr('Sales rep') %>"></label>
+    <button class="btn" type="submit"><%= tr('Create plan') %></button>
+  </form><% } %>
+  <p class="muted"><%= x.note %> <%= tr('Source: RankHub commission records, read') %> <%= new Date().toISOString().slice(0, 16).replace('T', ' ') %> <%= tr('UTC.') %></p>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

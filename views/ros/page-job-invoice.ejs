@@ -1,0 +1,142 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  const issued = typeof hasInvoice === 'undefined' || hasInvoice;
+  const knownNotice = value => [
+    'A valid invoice is required.',
+    'Enter a payment amount greater than $0.00.',
+    'A valid business (project) is required.'
+  ].includes(value) ? ct(value) : value; %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Job Invoice') }) %>
+<div class="ros-page" data-ros-page="job-invoice">
+  <header class="ros-page-head">
+    <div>
+      <h1><%= invoiceVm.invoice_number %> — <%= invoiceVm.customer.name %></h1>
+      <p class="ros-sub"><%= ct('Status:') %> <strong><%= ct(issued ? invoiceVm.status_label : 'No invoice issued yet') %></strong></p>
+    </div>
+    <div class="ros-head-actions">
+      <button type="button" class="ros-btn ros-btn-secondary ros-no-print" data-ros-print="1"><%= ct('Print Sheet') %></button>
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= jobId %><%= qs %>"><%= ct('Back to Job') %></a>
+    </div>
+  </header>
+
+  <%- include('./ros-job-subnav.ejs', { jobId, projectId, currentTool: 'invoice' }) %>
+
+  <% if (issued && saved) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= ct('Payment recorded.') %></div>
+  <% } %>
+  <% if (errorMsg) { %>
+    <div class="ros-banner ros-banner-warn" role="alert"><%= knownNotice(errorMsg) %></div>
+  <% } %>
+
+  <% if (issued) { %>
+  <section class="ros-kpi-grid" aria-label="<%= ct('Invoice totals') %>">
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Total') %></span>
+      <strong><%= invoiceVm.total_display === 'Not priced' ? ct('Not priced') : invoiceVm.total_display %></strong>
+    </div>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Paid') %></span>
+      <strong><%= invoiceVm.paid_display === 'Not priced' ? ct('Not priced') : invoiceVm.paid_display %></strong>
+    </div>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Balance Due') %></span>
+      <strong><%= invoiceVm.balance_due_display === 'Not priced' ? ct('Not priced') : invoiceVm.balance_due_display %></strong>
+    </div>
+  </section>
+
+  <% } else { %>
+  <section class="ros-card" aria-label="<%= ct('No invoice issued yet') %>">
+    <h2><%= ct('No Invoice Issued Yet') %></h2>
+    <p class="ros-sub"><%= ct('Create and issue an invoice for this job before recording a payment against it.') %></p>
+    <div class="ros-action-row">
+      <% if (typeof canStartInvoice !== 'undefined' && canStartInvoice) { %>
+      <% if (typeof draftInvoice !== 'undefined' && draftInvoice) { %>
+      <%# F1/B8: the draft is editable right here in ROS — lines, total, add a line, issue. Classic stays one tap away, not the only way. %>
+      <div class="ros-card" style="flex:1 1 100%">
+        <h3><%= ct('Draft invoice') %><%= draftInvoice.title ? ' — ' + draftInvoice.title : '' %></h3>
+        <% if (draftInvoice.lines && draftInvoice.lines.length) { %>
+        <table class="ros-table">
+          <thead><tr><th><%= ct('Description') %></th><th><%= ct('Qty') %></th><th><%= ct('Unit') %></th><th><%= ct('Amount') %></th></tr></thead>
+          <tbody>
+          <% draftInvoice.lines.forEach(function (l) { %>
+            <tr><td><%= l.description %></td><td><%= l.quantity %></td><td>$<%= (l.unit_price_cents / 100).toFixed(2) %></td><td>$<%= (l.line_total_cents / 100).toFixed(2) %></td></tr>
+          <% }); %>
+          </tbody>
+        </table>
+        <p class="ros-sub"><%= ct('Total:') %> <strong>$<%= (draftInvoice.total_cents / 100).toFixed(2) %></strong></p>
+        <% } else { %>
+        <p class="ros-sub"><%= ct('No lines yet. Add the first line below, then issue the invoice.') %></p>
+        <% } %>
+        <form method="post" action="/ros/jobs/<%= jobId %>/invoice/line<%= qs %>" class="ros-form-grid">
+          <input type="hidden" name="project" value="<%= projectId || '' %>">
+          <label class="ros-field"><span><%= ct('Description') %></span><input class="ros-input" type="text" name="description" required maxlength="500"></label>
+          <label class="ros-field"><span><%= ct('Qty') %></span><input class="ros-input" type="number" name="quantity" step="0.001" min="0.001" value="1" required></label>
+          <label class="ros-field"><span><%= ct('Unit price ($)') %></span><input class="ros-input" type="number" name="unit_price_dollars" step="0.01" min="0" value="0" required></label>
+          <button type="submit" class="ros-btn ros-btn-secondary"><%= ct('Add line') %></button>
+        </form>
+        <form method="post" action="/ros/jobs/<%= jobId %>/invoice/issue<%= qs %>" class="ros-action-row">
+          <input type="hidden" name="project" value="<%= projectId || '' %>">
+          <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Issue invoice') %></button>
+          <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/crm/payments?project=<%= projectId %>&amp;tab=invoices&amp;doc=<%= draftInvoice.id %>"><%= ct('Open full invoice editor') %></a>
+        </form>
+      </div>
+      <% } else if (draftInvoiceId) { %>
+      <a class="ros-btn ros-btn-primary" data-allow-classic="true" href="/crm/payments?project=<%= projectId %>&amp;tab=invoices&amp;doc=<%= draftInvoiceId %>"><%= ct('Review draft invoice') %></a>
+      <% } else { %>
+      <form method="post" action="/ros/jobs/<%= jobId %>/invoice/start<%= qs %>">
+        <input type="hidden" name="project" value="<%= projectId || '' %>">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Start invoice') %></button>
+      </form>
+      <% } %>
+      <% } else { %>
+      <p class="ros-sub"><%= ct('Ask a teammate with billing access to issue this invoice.') %></p>
+      <% } %>
+      <% if (typeof canOpenRelated === 'function' && canOpenRelated('/ros/money/invoices')) { %>
+      <a class="ros-btn ros-btn-secondary" href="/ros/money/invoices<%= qs %>"><%= ct('Open Invoices & A/R') %></a>
+      <% } %>
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= jobId %><%= qs %>"><%= ct('Back to Job') %></a>
+    </div>
+  </section>
+  <% } %>
+  <% if (issued && typeof canRecordPayment !== 'undefined' && canRecordPayment) { %>
+  <section class="ros-card" aria-label="<%= ct('Record payment') %>">
+    <h2><%= ct('Record a Payment') %></h2>
+    <form class="ros-form-grid" method="post" action="/ros/jobs/<%= jobId %>/payment<%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>">
+      <input type="hidden" name="invoice_id" value="<%= invoiceId %>">
+      <label class="ros-field">
+        <span><%= ct('Amount ($)') %></span>
+        <input class="ros-input" type="number" name="amount_dollars" step="0.01" min="0.01" required placeholder="<%= ct('e.g., 1250.00') %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Payment Method') %></span>
+        <select class="ros-input" name="method">
+          <option value="check"><%= ct('Check') %></option>
+          <option value="cash"><%= ct('Cash') %></option>
+          <option value="card"><%= ct('Card') %></option>
+          <option value="bank_transfer"><%= ct('Bank Transfer (ACH)') %></option>
+          <option value="other"><%= ct('Other') %></option>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Reference / Note') %></span>
+        <input class="ros-input" type="text" name="note" maxlength="200" placeholder="<%= ct('Check # or memo') %>">
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Record Payment') %></button>
+      </div>
+    </form>
+  </section>
+  <% } %>
+
+  <% if (issued) { %>
+  <section class="ros-card ros-no-print" aria-label="<%= ct('Payment reminder message') %>">
+    <h2><%= ct('Friendly Payment Reminder') %></h2>
+    <p class="ros-sub"><strong><%= ct('Subject:') %></strong> <%= reminder.email_subject %></p>
+    <pre class="ros-pre" id="ros-invoice-reminder"><%= reminder.sms_text %></pre>
+    <div class="ros-action-row">
+      <button type="button" class="ros-btn ros-btn-secondary" data-ros-copy="#ros-invoice-reminder"><%= ct('Copy Payment Reminder') %></button>
+    </div>
+  </section>
+  <% } %>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

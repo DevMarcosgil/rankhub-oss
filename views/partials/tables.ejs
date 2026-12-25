@@ -1,0 +1,118 @@
+<% /* Table contract (vm.tables[i]):
+     title, columns [{ key, label, align, kind (int|usd|pct|date|datetime|delta|chip|draft-text|actions|intent|kd|keyword|url), link, hidden }],
+     rows [{...}], note, totals [{ label, value, kind }], selectable: '<row key holding the keyword>',
+     rowActions: false to hide per-row actions (rows may carry r.actions = [{ label, href, method, body }]),
+     primary: { label, href } for a table action button (black, top right) when the table is not selectable.
+   Automatic row links (screen only, never in CSV/print): a keyword column (kind 'keyword', or key 'keyword'
+   with a "keyword" label and no link of its own) links to Keyword Overview; a URL column (kind 'url', or
+   key url|page with no kind) gets an open icon and, when the row carries a keyword, "Brief" (SEO Brief Generator
+   is keyword-driven, so a row without a keyword gets no brief link). Nothing runs until the user clicks Run.
+   Table furniture (Semrush layout, our own look): sticky filter bar (text filter + chips for the main number
+   columns and intent + Advanced filters), "Title: count" header, black table action, Manage columns (n/m),
+   Export; rows carry an expand chevron (and a checkbox when selectable); intent shows I/T/C/N badges, KD a
+   coloured dot; whole numbers over 999 are compact (exact value in the title and in data-v for sorting).
+   All of it filters, hides or sorts what the server sent; CSV export and print are untouched. */ %>
+<% if (vm.tables && vm.tables.length) { const isPrint = typeof printMode !== 'undefined' && printMode; %>
+<% const isKwCol = (c) => c.kind === 'keyword' || (c.key === 'keyword' && !c.kind && !c.link && /keyword/i.test(c.label || '') && !/prompt/i.test(c.label || ''));
+   const isUrlCol = (c) => c.kind === 'url' || (!c.kind && (c.key === 'url' || c.key === 'page'));
+   const isIntentCol = (c) => c.kind === 'intent' || (c.key === 'intent' && /intent/i.test(c.label || '') && (!c.kind || c.kind === 'chip'));
+   const isKdCol = (c) => c.kind === 'kd' || ((c.key === 'kd' || c.key === 'difficulty') && /^(kd|difficulty|keyword difficulty)/i.test(c.label || '') && !c.kind);
+   const isNumCol = (c) => c.align === 'right' && c.kind !== 'actions';
+   const INTENTS = { informational: ['I', 'Informational'], navigational: ['N', 'Navigational'], commercial: ['C', 'Commercial'], transactional: ['T', 'Transactional'] };
+   const intentsOf = (v) => [...new Set([].concat(v).flatMap((x) => String(x == null ? '' : x).toLowerCase().split(/[\s,/|;]+/)).filter((x) => INTENTS[x]))];
+   const kdBand = (n) => n < 15 ? ['vlow', 'Very easy'] : n < 30 ? ['low', 'Easy'] : n < 50 ? ['mid', 'Possible'] : n < 70 ? ['high', 'Difficult'] : ['vhigh', 'Very hard'];
+   const numOf = (v) => { if (v == null || v === '' || typeof v === 'boolean') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+   const chipPref = ['position', 'pos', 'volume', 'kd', 'difficulty', 'traffic', 'cpc'];
+   const absUrl = (v) => { const s = String(v == null ? '' : v).trim(); if (/^https?:\/\//i.test(s)) return s; if (s.startsWith('/') && !s.startsWith('//') && input && input.domain) return 'https://' + input.domain + s; return null; }; %>
+<% vm.tables.forEach((t, tiLocal) => { const ti = (typeof tableOffset === 'number' ? tableOffset : 0) + tiLocal; /* tableOffset: a page that renders its tables in groups (CRM dashboard) keeps ids and CSV table numbers unique */ const cols = t.columns; const base = toolPath(toolkit.key, tool.slug); const backUrl = base + (query && Object.keys(query).length ? '?' + new URLSearchParams(Object.assign({}, query || {})).toString() : ''); const autoLinks = !isPrint && t.rowActions !== false; const kwKey = (cols.find(isKwCol) || cols.find((c) => c.key === 'keyword' && !/prompt/i.test(c.label || '')) || {}).key;
+   const selectable = t.selectable && !isPrint; const lead = !isPrint ? 1 : 0; const span = cols.length + lead;
+   const numIdx = cols.map((c, ci) => isNumCol(c) ? ci : -1).filter((ci) => ci >= 0);
+   const chipIdx = numIdx.slice().sort((a, b) => { const pa = chipPref.indexOf(cols[a].key), pb = chipPref.indexOf(cols[b].key); return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb) || a - b; }).slice(0, 3).sort((a, b) => a - b);
+   const intentIdx = cols.findIndex(isIntentCol);
+   const advIdx = numIdx.filter((ci) => !chipIdx.includes(ci));
+   const visibleCols = cols.filter((c) => !c.hidden).length;
+   const showFilters = !isPrint && t.rows.length > 1; %>
+<section class="table-block" data-table data-table-key="<%= ti %>" id="table-<%= ti %>">
+  <% if (showFilters) { %>
+  <div class="table-filters" data-table-filters>
+    <label class="filter-text"><%- icon('search', 14) %><input type="search" placeholder="<%= kwKey ? 'Filter by keyword' : 'Filter rows' %>" data-filter aria-label="<%= kwKey ? 'Filter by keyword' : 'Filter rows' %>"></label>
+    <% chipIdx.forEach((ci) => { const c = cols[ci]; %>
+    <details class="fchip" data-range-filter="<%= ci %>">
+      <summary><%= c.label %> <span class="caret" aria-hidden="true">▾</span></summary>
+      <div class="menu"><label><%= tr('From') %><input type="number" step="any" data-min aria-label="<%= c.label %> from"></label><label><%= tr('To') %><input type="number" step="any" data-max aria-label="<%= c.label %> to"></label><button type="button" class="btn-ghost" data-clear><%= tr('Clear') %></button></div>
+    </details>
+    <% }) %>
+    <% if (intentIdx >= 0) { %>
+    <details class="fchip" data-intent-filter="<%= intentIdx %>">
+      <summary><%= tr('Intent') %> <span class="caret" aria-hidden="true">▾</span></summary>
+      <div class="menu"><% Object.entries(INTENTS).forEach(([k, [l, name]]) => { %><label class="check"><input type="checkbox" value="<%= l %>"> <span class="intent intent-<%= l.toLowerCase() %>"><%= l %></span> <%= name %></label><% }) %></div>
+    </details>
+    <% } %>
+    <% if (advIdx.length) { %>
+    <details class="fchip" data-adv-filter>
+      <summary><%= tr('Advanced filters') %> <span class="caret" aria-hidden="true">▾</span></summary>
+      <div class="menu adv"><% advIdx.forEach((ci) => { const c = cols[ci]; %><div class="adv-row" data-range-filter="<%= ci %>"><span><%= c.label %></span><input type="number" step="any" data-min placeholder="<%= tr('From') %>" aria-label="<%= c.label %> from"><input type="number" step="any" data-max placeholder="<%= tr('To') %>" aria-label="<%= c.label %> to"></div><% }) %><button type="button" class="btn-ghost" data-clear><%= tr('Clear') %></button></div>
+    </details>
+    <% } %>
+    <button type="button" class="link filter-reset" data-filter-reset hidden><%= tr('Clear all filters') %></button>
+  </div>
+  <% } %>
+  <div class="table-head">
+    <h3><%= t.title || 'Results' %><% if (t.rows.length) { %>: <span class="count mono"><%= fmt(t.rows.length, 'int') %></span><% } %><span class="shown muted" data-shown hidden></span></h3>
+    <% if (!isPrint) { %>
+    <div class="table-tools">
+      <% if (selectable && t.rows.length && project) { %><button type="button" class="btn-action" data-bulk-primary><%= tr('+ Add to keyword list') %></button><% } else if (t.primary && t.primary.href) { %><a class="btn-action" href="<%= t.primary.href %>"><%= t.primary.label %></a><% } %>
+      <details class="columns-menu">
+        <summary class="btn-ghost"><%- icon('columns', 14) %> <%= tr('Manage columns') %> <span class="col-count" data-col-count>(<%= visibleCols %>/<%= cols.length %>)</span></summary>
+        <div class="menu">
+          <% cols.forEach((c, ci) => { %><label><input type="checkbox" data-col-toggle="<%= ci %>" <%= c.hidden ? '' : 'checked' %>> <%= c.label %></label><% }) %>
+        </div>
+      </details>
+      <% if (vm.canExport !== false) { %><a class="btn-ghost" href="<%= base %>?<%= new URLSearchParams({ ...query, format: 'csv', table: String(ti) }).toString() %>"><%- icon('download', 14) %> <%= tr('Export') %></a><% } %>
+    </div>
+    <% } %>
+  </div>
+  <% if (t.totals && t.totals.length) { %>
+  <div class="totals">
+    <% t.totals.forEach(x => { %><span><span class="label"><%= x.label %></span> <span class="mono"><%= typeof x.value === 'number' ? fmt(x.value, x.kind || 'int') : (x.value == null ? '—' : x.value) %></span></span><% }) %>
+  </div>
+  <% } %>
+  <div class="table-wrap">
+    <table class="data"<% if(typeof app!=='undefined' && app==='pm' && !isPrint){ %> tabindex="0" aria-label="<%= t.title || tr('Results') %>"<% } %>>
+      <thead><tr><% if (lead) { %><th class="sel"><% if (selectable) { %><input type="checkbox" data-select-all aria-label="<%= tr('Select all') %>"><% } %></th><% } %><% cols.forEach((c, ci) => { %><th class="<%= isNumCol(c) ? 'num' : '' %><%= c.hidden ? ' col-hidden' : '' %>" data-sort data-col="<%= ci %>" data-label="<%= c.label %>"><%= c.label %></th><% }) %></tr></thead>
+      <tbody>
+        <% if (!t.rows.length) { %><tr><td colspan="<%= span %>" class="empty-row"><%= t.note || 'No rows.' %></td></tr><% } %>
+        <% t.rows.forEach((r, ri) => { %>
+          <tr><% if (lead) { %><td class="sel"><button type="button" class="expand" data-expand aria-expanded="false" aria-label="<%= tr('Show row details') %>"><%- icon('chevron', 14) %></button><% if (selectable) { %><input type="checkbox" data-select value="<%= r[t.selectable] %>" aria-label="<%= tr('Select row') %>"><% } %></td><% } %><% cols.forEach((c, ci) => { const v = r[c.key]; const n = isNumCol(c) ? numOf(v) : null; %><td class="<%= isNumCol(c) ? 'num mono' : '' %><%= c.hidden ? ' col-hidden' : '' %>" data-col="<%= ci %>"<% if (n != null) { %> data-v="<%= n %>"<% } %><% if (ci === intentIdx) { %> data-intent="<%= intentsOf(v).map((x) => INTENTS[x][0]).join('') %>"<% } %>><% if (c.kind === 'actions') { %><% if (!isPrint && Array.isArray(r.actions)) { %><span class="row-actions"><% r.actions.forEach(a => { %><% if (a.method === 'post') { %><form method="post" action="<%= a.href %>"><% Object.entries(a.body || {}).forEach(([k, val]) => { %><input type="hidden" name="<%= k %>" value="<%= val %>"><% }) %><input type="hidden" name="back" value="<%= backUrl %>"><button class="link" type="submit"><%= a.label %></button></form><% } else { %><a href="<%= a.href %>"><%= a.label %></a><% } %><% }) %></span><% } %><% } else if (c.link && r[c.link]) { %><a href="<%= r[c.link] %>"><%= v == null ? '—' : v %></a><% if (autoLinks && isUrlCol(c) && absUrl(v)) { %><%- include('row-links.ejs', { href: absUrl(v), kw: kwKey ? r[kwKey] : null }) %><% } %><% } else if (v == null || v === '') { %>—<% } else if (ci === intentIdx && intentsOf(v).length) { %><span class="intents"><% intentsOf(v).forEach(x => { const [l, name] = INTENTS[x]; %><span class="intent intent-<%= l.toLowerCase() %>" title="<%= name %>"><%= l %></span><% }) %></span><% } else if (isKdCol(c) && numOf(v) != null) { const band = kdBand(numOf(v)); %><span class="kd"><%= fmt(numOf(v)) %><span class="kd-dot kd-<%= band[0] %>" title="<%= band[1] %>"></span></span><% } else if (autoLinks && isKwCol(c)) { %><a href="/seo/keyword-overview?keyword=<%= encodeURIComponent(String(v)) %>"><%= v %></a><% } else if (autoLinks && isUrlCol(c) && absUrl(v)) { %><%= v %><%- include('row-links.ejs', { href: absUrl(v), kw: kwKey ? r[kwKey] : null }) %><% } else if (c.kind === 'delta') { const dn = Number(v); %><span class="delta <%= dn > 0 ? 'up' : dn < 0 ? 'down' : '' %>"><%= dn > 0 ? '+' : '' %><%= fmt(dn) %></span><% } else if (c.kind === 'draft-text') { %><% if (isPrint) { %><%= v %><% } else { %><details><summary><%= tr('Open draft brief') %></summary><label class="sr-only" for="draft-<%= ti %>-<%= ri %>-<%= ci %>"><%= tr('Draft brief for') %> <%= r.title || 'this action' %></label><textarea id="draft-<%= ti %>-<%= ri %>-<%= ci %>" readonly rows="12" cols="36"><%= v %></textarea></details><% } %><% } else if (c.kind === 'chip') { %><% [].concat(v).forEach(x => { %><span class="chip chip-muted"><%= x %></span> <% }) %><% } else if (c.kind === 'int' && !isPrint && n != null && Math.abs(n) >= 1000) { %><span title="<%= fmt(n, 'int') %>"><%= fmt(n, 'compact') %></span><% } else if (c.kind) { %><%= fmt(v, c.kind) %><% } else { %><%= v %><% } %></td><% }) %></tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <% if (selectable && t.rows.length && project) { %>
+  <div class="bulk-bar" hidden>
+    <span class="muted"><span data-selected-count>0</span> <%= tr('selected') %></span>
+    <form method="post" action="/x/keywords/track" data-bulk-form>
+      <input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="back" value="<%= backUrl %>"><input type="hidden" name="location_code" value="<%= input.location || project.location_code %>"><input type="hidden" name="device" value="<%= input.device || 'desktop' %>"><textarea name="keywords" hidden></textarea>
+      <button class="btn-ghost" type="submit"><%= tr('Send to Position Tracking') %></button>
+    </form>
+    <form method="post" action="/x/lists/add" data-bulk-form data-bulk-list class="row">
+      <input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="back" value="<%= backUrl %>"><input type="hidden" name="seed" value="<%= input.keyword || input.domain || '' %>"><textarea name="keywords" hidden></textarea>
+      <input type="text" name="name" placeholder="<%= tr('List name') %>" value="<%= input.keyword ? input.keyword.slice(0, 60) : 'My keywords' %>" style="min-width:140px">
+      <button class="btn-ghost" type="submit"><%= tr('Add to keyword list') %></button>
+    </form>
+  </div>
+  <p class="bulk-hint muted small" data-bulk-hint hidden><%= tr('Tick the rows you want first, then add them to a keyword list.') %></p>
+  <% } %>
+  <% if (t.rows.length && t.note) { %><p class="note"><%= t.note %></p><% } %>
+  <% if (t.pager && !isPrint) { const pg = t.pager; %>
+  <nav class="pager" aria-label="<%= tr('Pages of this list') %>">
+    <span class="note"><%= pg.to ? 'Rows ' + pg.from.toLocaleString('en-US') + ' to ' + pg.to.toLocaleString('en-US') : 'No rows on this page' %><%= pg.total != null ? ' of ' + Number(pg.total).toLocaleString('en-US') + ' in the index' : '' %><%= pg.pages ? ' · page ' + pg.page + ' of ' + pg.pages : ' · page ' + pg.page %></span>
+    <% if (pg.prev) { %><a class="btn-ghost" href="<%= pg.prev.href %>"><%= tr('Previous page') %></a><% } %>
+    <% if (pg.next && pg.next.cached) { %><a class="btn" href="<%= pg.next.href %>"><%= pg.next.label %></a><% } %>
+    <% if (pg.next && !pg.next.cached) { %><form method="post" action="<%= pg.next.href %>" class="inline"><button class="btn" type="submit"><%= pg.next.label %></button></form><% } %>
+    <% if (pg.capped) { %><span class="note"><%= pg.capped %></span><% } %>
+  </nav>
+  <% } %>
+</section>
+<% }) %>
+<% } %>

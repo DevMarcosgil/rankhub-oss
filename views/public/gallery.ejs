@@ -1,0 +1,38 @@
+<%# Public gallery / timeline / guest page (/g/<token>). Branded, no address. JS: public/field-share.js %>
+<link rel="stylesheet" href="<%= asset('/static/skin-field.css') %>">
+<% const KIND = { gallery: 'Photo gallery', timeline: 'Project timeline', guest: 'Project photos' }; %>
+<section class="gp" data-fs-link data-token="<%= token %>" data-prefix="<%= prefix %>" data-kind="<%= kind %>" data-count="<%= count %>"<% if (kind === 'timeline') { %> data-fs-refresh="60"<% } %>>
+  <header class="gp-head">
+    <p class="gp-brand"><%= brand %></p>
+    <h1><%= title %></h1>
+    <p class="gp-sub"><%= KIND[kind] || 'Photos' %><% if (job && job.city) { %> &middot; <%= job.city %><% } %><% if (job && job.status) { %> &middot; <%= job.status %><% } %> &middot; <span data-fs-count><%= count %></span> photo<%= count === 1 ? '' : 's' %></p>
+    <div id="gallery-downloads" data-fs-archive><% for (let part = 1; part <= download_parts; part++) { %>
+      <a class="btn" href="/g/<%= token %>/photos.zip?part=<%= part %>" download><%= download_parts === 1 ? 'Download all photos (.zip)' : 'Download photos ' + part + ' of ' + download_parts + ' (.zip)' %></a>
+    <% } %></div>
+  </header>
+
+  <%- include('_photo-pairs.ejs', { pairs }) %>
+  <% if (allow_upload) { %>
+  <form class="gp-upload panel" data-fs-upload action="#" onsubmit="return false">
+    <h2>Add your photos</h2>
+    <label>Your name<input name="guest_name" maxlength="120" required autocomplete="name"></label>
+    <label>Photos<input type="file" name="files" accept="image/*" multiple required></label>
+    <button class="btn" type="submit">Upload</button>
+    <p class="muted" data-fs-upload-status role="status"></p>
+  </form>
+  <% } %>
+
+  <% if (allow_comment) { %><label class="gp-who">Your name for comments<input data-fs-guest-name maxlength="120" placeholder="Your name" autocomplete="name"></label><% } %>
+
+  <div class="gp-live" data-fs-live>
+  <% if (!count) { %><p class="muted gp-empty">No photos yet. This page updates by itself.</p><% } %>
+  <% if (kind === 'timeline') { days.forEach(g => { %>
+    <h2 class="gp-day"><%= g.label %></h2>
+    <div class="gp-grid"><% g.photos.forEach(p => { %><%- include('_gp-card.ejs', { p, allowComment: allow_comment }) %><% }) %></div>
+  <% }) } else { %>
+    <div class="gp-grid"><% photos.forEach(p => { %><%- include('_gp-card.ejs', { p, allowComment: allow_comment }) %><% }) %></div>
+  <% } %>
+  </div>
+  <p class="gp-foot muted"><% if (kind === 'timeline') { %>This page refreshes every minute. <% } %>Shared by <%= brand %>.</p>
+</section>
+<script src="<%= asset('/static/field-share.js') %>" defer></script>

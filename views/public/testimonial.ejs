@@ -1,0 +1,65 @@
+<section class="card auth">
+<% if (!collector) { %>
+  <h1>Page unavailable</h1><p class="muted">This page is paused or does not exist.</p>
+<% } else if (done) { %>
+  <h1>Thank you</h1><p><%= collector.thanks_text || 'Your story was received.' %></p>
+<% } else { %>
+  <h1><%= collector.title %></h1>
+  <% if (collector.prompt) { %><p class="muted"><%= collector.prompt %></p><% } %>
+  <% if (collector.welcome_text) { %><p><%= collector.welcome_text %></p><% } %>
+  <% if (error) { %><p class="error"><%= error %></p><% } %>
+  <form method="post" action="/q/<%= collector.token %>" class="stack" id="tform">
+    <input type="hidden" name="request_key" value="<%= requestKey %>">
+    <input type="hidden" name="media_id" id="mediaId" value="">
+    <label>Your name<input name="name" required maxlength="160" value="<%= values.name || '' %>" autocomplete="name"></label>
+    <label>Email (optional)<input type="email" name="email" maxlength="254" value="<%= values.email || '' %>" autocomplete="email"></label>
+    <% if (recorder) { %>
+    <fieldset class="stack">
+      <legend>Record or upload a short video</legend>
+      <video id="preview" playsinline muted style="max-width:100%;display:none"></video>
+      <p class="row">
+        <button class="btn secondary" type="button" id="recBtn">Record</button>
+        <button class="btn secondary" type="button" id="stopBtn" disabled>Stop</button>
+        <label class="btn secondary" style="cursor:pointer">Upload a video<input type="file" id="fileInput" accept="video/mp4,video/webm,video/quicktime" style="display:none"></label>
+      </p>
+      <p class="muted" id="recStatus">A recording or upload counts as your video; a link below works too.</p>
+    </fieldset>
+    <% } %>
+    <label>Link to your video (optional, starts with https://)<input name="video_url" maxlength="500" value="<%= values.video_url || '' %>" inputmode="url"></label>
+    <label>Or write a few lines<textarea name="story" rows="5" maxlength="4000"><%= values.story || '' %></textarea></label>
+    <% if (recorder) { %><label class="row"><input type="checkbox" name="consent" value="1"> You may use my testimonial in your marketing</label><% } %>
+    <div style="position:absolute;left:-10000px" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <button class="btn" type="submit">Send</button>
+  </form>
+  <% if (recorder) { %>
+  <script>
+  (function () {
+    var token = <%- JSON.stringify(collector.token).replace(/</g, '\\u003c') %>;
+    var status = document.getElementById('recStatus'), mediaId = document.getElementById('mediaId');
+    var recBtn = document.getElementById('recBtn'), stopBtn = document.getElementById('stopBtn'), preview = document.getElementById('preview');
+    var recorder = null, chunks = [], stream = null;
+    function upload(blob, name) {
+      status.textContent = 'Uploading…';
+      var fd = new FormData(); fd.append('file', blob, name);
+      fetch('/q/' + token + '/upload', { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.id) { mediaId.value = j.id; status.textContent = 'Video attached. You can send now.'; }
+        else status.textContent = (j && j.error) || 'Upload failed; use a link instead.';
+      }).catch(function () { status.textContent = 'Upload failed; use a link instead.'; });
+    }
+    document.getElementById('fileInput').addEventListener('change', function (e) { if (e.target.files[0]) upload(e.target.files[0], e.target.files[0].name); });
+    recBtn.addEventListener('click', function () {
+      if (!navigator.mediaDevices || !window.MediaRecorder) { status.textContent = 'Recording is not supported in this browser; upload a video instead.'; return; }
+      navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(function (s) {
+        stream = s; preview.srcObject = s; preview.style.display = 'block'; preview.play();
+        chunks = []; recorder = new MediaRecorder(s);
+        recorder.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
+        recorder.onstop = function () { s.getTracks().forEach(function (t) { t.stop(); }); preview.srcObject = null; upload(new Blob(chunks, { type: recorder.mimeType || 'video/webm' }), 'testimonial.webm'); };
+        recorder.start(); recBtn.disabled = true; stopBtn.disabled = false; status.textContent = 'Recording…';
+      }).catch(function () { status.textContent = 'Camera was not allowed; upload a video instead.'; });
+    });
+    stopBtn.addEventListener('click', function () { if (recorder && recorder.state !== 'inactive') recorder.stop(); recBtn.disabled = false; stopBtn.disabled = true; });
+  })();
+  </script>
+  <% } %>
+<% } %>
+</section>

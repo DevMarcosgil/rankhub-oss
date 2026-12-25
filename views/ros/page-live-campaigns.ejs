@@ -1,0 +1,138 @@
+<%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Live campaigns')}) %>
+<link rel="stylesheet" href="<%= asset('/static/territory-board.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/growth-campaigns.css') %>">
+<style>.cp-table{border-collapse:collapse;width:100%;font-size:14px}.cp-table th,.cp-table td{border-top:1px solid #29445c;padding:7px 9px;text-align:left;vertical-align:top}.cp-table th small{color:#a8c5dc;font-weight:400}</style>
+<%
+const qs='?project='+projectId, root='/ros/grow/campaigns-live'+qs;
+const base=root+'&vertical='+vertical;
+const cash=v=>v===null||v===undefined?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(v/100);
+const c=current;
+const sel=c?base+'&id='+c.id:base;
+%>
+<div class="territory growth-cp">
+  <header class="tr-top">
+    <div><small><%= project.name %> <%= tr('· Real results, not the practice game') %></small><h1><%= tr('Live campaigns') %></h1></div>
+    <nav aria-label="<%= tr('Campaign tools') %>">
+      <% if(canJournal){ %><a href="/ros/grow/campaigns<%= qs %>&amp;vertical=<%= vertical %>"><%= tr('Growth campaigns journal') %></a><% } %>
+      <% if(canTerritory){ %><a href="/ros/grow/territories<%= qs %>"><%= tr('Territory board') %></a><% } %>
+      <% if(c){ %><a href="<%= sel %>&amp;format=csv" download="live-campaign-<%= c.id %>.csv"><%= tr('Download board report (CSV)') %></a><% } %>
+      <a href="<%= base %>&amp;format=json" download="live-campaigns.json"><%= tr('Download data (JSON)') %></a>
+    </nav>
+  </header>
+  <nav class="cp-toggle" aria-label="<%= tr('Industry') %>">
+    <% for(const [key,title] of [['services','Home services'],['realty','Real estate sales']]){ %>
+      <a href="<%= root %>&amp;vertical=<%= key %>" <%= vertical===key?'aria-current=page':'' %>><%= title %></a>
+    <% } %>
+  </nav>
+  <p class="tr-note"><%= tr('Auto-fed counts come from your real records and say where they came from. Journal figures are the ones you typed into campaign rounds — the two are shown side by side, never added together. Playing the Market Campaign game changes nothing here.') %></p>
+
+  <% if(!book.campaigns.length){ %>
+    <div class="cp-card">
+      <h2><%= tr('No campaigns yet') %></h2>
+      <p><%= tr('Start a campaign in the journal first. This page then fills itself in from your CRM leads and Field jobs, month by month.') %></p>
+      <% if(canJournal){ %><p><a href="/ros/grow/campaigns<%= qs %>&amp;vertical=<%= vertical %>&amp;new=1"><%= tr('Open the journal and start a campaign →') %></a></p><% } %>
+    </div>
+  <% } else { %>
+    <nav class="cp-toggle" aria-label="<%= tr('Campaigns') %>">
+      <% for(const d of book.campaigns){ %>
+        <a href="<%= base %>&amp;id=<%= d.id %>" <%= c&&d.id===c.id?'aria-current=page':'' %>><%= d.market %> · <%= d.state %></a>
+      <% } %>
+    </nav>
+    <% if(c){ %>
+    <div class="cp-card">
+      <small><%= tr('Campaign') %> · <%= c.market %> · <%= tr('since') %> <%= c.started %></small>
+      <h2><%= c.market %></h2>
+      <% if(c.attribution==='territory'){ %>
+        <p><%= tr('Territory counts cover jobs inside') %> <b><%= c.areaName %></b>. <%= tr('A job joins this territory when its recorded location falls inside the territory radius. A lead counts here only when its linked job does.') %></p>
+      <% } else { %>
+        <p><%= tr('This campaign names a market, not a mapped territory, so counts cover the whole business. Nothing is guessed into a smaller area.') %></p>
+      <% } %>
+      <table class="cp-table">
+        <thead><tr>
+          <th><%= tr('Month') %></th>
+          <th><%= tr('Leads') %><br><small><%= book.sources.leads %></small></th>
+          <% if(c.attribution==='territory'){ %><th><%= tr('Leads not attributable') %><br><small><%= book.sources.leads %></small></th><% } %>
+          <th><%= tr('Jobs received') %><br><small><%= book.sources.jobs %></small></th>
+          <th><%= tr('Jobs booked') %><br><small><%= book.sources.jobs %></small></th>
+          <th><%= tr('Jobs completed') %><br><small><%= book.sources.jobs %></small></th>
+          <th><%= tr('Entered spend') %><br><small><%= book.sources.entered %></small></th>
+          <th><%= tr('Entered receipts') %><br><small><%= book.sources.entered %></small></th>
+        </tr></thead>
+        <tbody>
+        <% for(const m of c.months){ %>
+          <tr>
+            <td><%= m.month %></td>
+            <td><%= m.leads %></td>
+            <% if(c.attribution==='territory'){ %><td><%= m.leadsUnattributed %></td><% } %>
+            <td><%= m.received %></td><td><%= m.booked %></td><td><%= m.completed %></td>
+            <td><%= cash(m.enteredSpend) %></td><td><%= cash(m.enteredRevenue) %></td>
+          </tr>
+        <% } %>
+        </tbody>
+        <tfoot><tr>
+          <td><%= tr('Total') %></td>
+          <td><%= c.auto.leads %></td>
+          <% if(c.attribution==='territory'){ %><td><%= c.unattributed.leadsUnattributed %></td><% } %>
+          <td><%= c.auto.received %></td><td><%= c.auto.booked %></td><td><%= c.auto.completed %></td>
+          <td><%= cash(c.totals.spent) %></td><td><%= cash(c.totals.revenue) %></td>
+        </tr></tfoot>
+      </table>
+      <% if(c.attribution==='territory'){ %>
+        <p><%= tr('Not counted above:') %> <%= c.unattributed.jobsNoLocation %> <%= tr('jobs have no usable recorded location,') %>
+        <%= c.unattributed.jobsOutside %> <%= tr('jobs sit outside this territory, and') %>
+        <%= c.unattributed.leadsOutside %> <%= tr('leads belong to jobs outside it. They stay out rather than being guessed in.') %></p>
+      <% } %>
+      <p><%= tr('Journal totals so far:') %> <%= cash(c.totals.revenue) %> <%= tr('receipts,') %> <%= cash(c.totals.costs) %>
+      <%= tr('variable costs,') %> <%= cash(c.totals.spent) %> <%= tr('spend — contribution') %> <%= cash(c.totals.contribution) %>
+      (<%= book.sources.entered %>).</p>
+    </div>
+    <% } %>
+  <% } %>
+
+  <div class="cp-card">
+    <small><%= book.sources.books %></small>
+    <h2><%= tr('Marketing spend in Books') %></h2>
+    <% if(!book.booksSpend.length){ %>
+      <p><%= tr('No marketing spend recorded in Books yet. It is kept per month and channel for the whole business — Books has no campaign link, so it is never split across campaigns here.') %></p>
+    <% } else { %>
+      <table class="cp-table">
+        <thead><tr><th><%= tr('Month') %></th><th><%= tr('Channel') %></th><th><%= tr('Spend') %></th></tr></thead>
+        <tbody>
+        <% for(const b of book.booksSpend){ %>
+          <% for(const ch of b.channels){ %><tr><td><%= b.month %></td><td><%= ch.channel %></td><td><%= cash(ch.spend) %></td></tr><% } %>
+          <tr><td><b><%= b.month %> <%= tr('total') %></b></td><td></td><td><b><%= cash(b.total) %></b></td></tr>
+        <% } %>
+        </tbody>
+      </table>
+      <p><%= tr('Whole-business figures from Books. They are not added to any campaign above.') %></p>
+    <% } %>
+    <% if(book.booksReconciliation){ %><p><%= tr('Books spend') %> <%= cash(book.booksReconciliation.total) %> = <%= tr('campaign-matched') %> <%= cash(book.booksReconciliation.matched) %> + <%= tr('unmatched') %> <%= cash(book.booksReconciliation.unmatched) %><br><small><%= book.booksReconciliation.source %></small></p><% } %>
+  </div>
+
+  <div class="cp-card">
+    <small><%= book.sources.rivals %></small>
+    <h2><%= tr('Watched competitors') %></h2>
+    <% if(!book.rivals.length){ %>
+      <p><%= tr('No competitors on the watch list yet. Add domains on the Competitor changes page and their monthly snapshots will appear here.') %></p>
+    <% } else { %>
+      <table class="cp-table">
+        <thead><tr><th><%= tr('Competitor') %></th><th><%= tr('Latest snapshot') %></th><th><%= tr('Organic value est.') %></th><th><%= tr('Organic keywords') %></th><th><%= tr('Paid value est.') %></th><th><%= tr('Change vs prior month') %></th><th><%= tr('Last updated') %></th></tr></thead>
+        <tbody>
+        <% for(const r of book.rivals){ %>
+          <tr>
+            <td><%= r.domain %></td>
+            <td><%= r.latestMonth||tr('No snapshot yet') %></td>
+            <td><%= r.organicEtv===null?'—':cash(Math.round(r.organicEtv*100)) %></td>
+            <td><%= r.organicCount??'—' %></td>
+            <td><%= r.paidEtv===null?'—':cash(Math.round(r.paidEtv*100)) %></td>
+            <td><%= r.etvChange===null?'—':cash(Math.round(r.etvChange*100)) %></td>
+            <td><%= r.lastChange||'—' %></td>
+          </tr>
+        <% } %>
+        </tbody>
+      </table>
+      <p><%= tr('Competitors are tracked for the whole business — snapshots are not split by territory.') %>
+      <% if(book.latestMarketReport){ %><%= tr('Latest saved market report:') %> <%= book.latestMarketReport %>.<% } %></p>
+    <% } %>
+  </div>
+</div>

@@ -1,0 +1,24 @@
+<%# Square footage (GLA) panel: totals from the floor plans, and per room "counts as living" and per plan "below grade" ticks (button
+    gla-save). Params: E { est, x, pid, base, canEdit, hid }. x.gla is glaReport() from src/field/gla-math.js. Shown when a floor plan has rooms. %>
+<% const { x, canEdit, hid } = E; const g = x.gla; const fmt = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); %>
+<% if (g && g.floors.some(f => f.rooms.length)) { %>
+<div class="panel est-gla" id="gla">
+  <h3><%= tr('Square footage') %></h3>
+  <%- include('roofr-estimator-financing.ejs', { flow: null, glaSummary: g }) %>
+  <p class="row"><span class="muted"><%= tr('Above-grade living area') %></span>
+    <% if (g.below_living_sf) { %><span class="chip"><%= tr('below grade') %> <%= fmt(g.below_living_ext_sf ?? g.below_living_sf) %> <%= tr('sq ft') %></span><% } %>
+    <span class="chip"><%= tr('non-living') %> <%= fmt(g.non_living_ext_sf ?? g.non_living_sf) %> <%= tr('sq ft') %></span>
+    <% if (x.gla_url) { %><a class="btn-ghost" href="<%= x.gla_url %>"><%= tr('Download report') %></a><% } %></p>
+  <form method="post" action="/field/estimate"><%- hid('gla-save') %>
+    <p class="row"><label><%= tr('Measured exterior wall thickness (optional)') %> <input type="number" name="exterior_wall_in" min="0.5" max="24" step="0.01" value="<%= g.exterior_wall_in ?? '' %>" style="width:5em"<%= canEdit ? '' : ' disabled' %>> <%= tr('in') %></label></p>
+  <% g.floors.forEach(f => { %>
+    <h4><%= f.name %> <span class="muted small"><%= tr('living') %> <%= fmt(f.living_sf) %> <%= tr('· non-living') %> <%= fmt(f.non_living_sf) %> <%= tr('sq ft inside') %><% if (g.exterior_wall_in != null) { %> <%= tr('· outside') %> <%= fmt(f.ext_living_sf) %> <%= tr('living ·') %> <%= fmt(f.ext_non_living_sf) %> <%= tr('non-living') %><% } %></span>
+      <label class="small"><input type="checkbox" name="below_<%= f.id %>"<%= f.below ? ' checked' : '' %><%= canEdit ? '' : ' disabled' %>> <%= tr('below grade') %></label></h4>
+    <ul class="est-gla-rooms">
+    <% f.rooms.forEach(r => { %><li><label><input type="checkbox" name="living_<%= r.area_id %>"<%= r.living ? ' checked' : '' %><%= canEdit ? '' : ' disabled' %>> <%= r.name %></label> <span class="muted"><%= fmt(r.area_sf) %> <%= tr('sq ft') %></span></li><% }) %>
+    </ul>
+  <% }) %>
+  <% if (canEdit) { %><p class="row"><button class="btn" type="submit"><%= tr('Save square footage') %></button> <span class="muted small"><%= tr('Ticked = counts as living area.') %></span></p><% } %>
+  </form>
+</div>
+<% } %>

@@ -1,0 +1,42 @@
+<%# Notification center (jn107): this user's notifications, newest first, plus what each kind delivers in the app or
+    by email. Rows are per user; nobody else's notifications are ever listed. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra; const pq = project ? '?project=' + project.id : ''; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<div class="kpis"><div class="kpi"><span><%= tr('Unread') %></span><strong><%= x.unread %></strong></div><div class="kpi"><span><%= tr('Shown') %></span><strong><%= x.items.length %></strong></div></div>
+<% if (x.unread) { %>
+<form method="post" action="/crm/notifications<%= pq %>" class="row"><input type="hidden" name="action" value="mark-all"><input type="hidden" name="filter" value="<%= x.filter %>"><button class="btn-ghost" type="submit"><%= tr('Mark all read') %></button></form>
+<% } %>
+<% if (!x.items.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: x.filter === 'unread' ? 'All caught up' : 'No notifications yet', hint: 'Mentions, new messages, assigned or due tasks, job status changes and workflow notices show here.', primary: null, secondary: null } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('When') %></th><th><%= tr('Kind') %></th><th><%= tr('What') %></th><th><%= tr('Project') %></th><th></th></tr></thead>
+  <tbody><% x.items.forEach(n => { %><tr>
+    <td class="mono"><%= fmt(n.created_at, 'datetime') %></td>
+    <td><span class="chip <%= n.read_at ? 'chip-muted' : 'chip-accent' %>"><%= x.labels[n.kind] || n.kind %></span></td>
+    <td><% if (n.url) { %><a href="/crm/notifications/<%= n.id %>/open"><% } %><% if (!n.read_at) { %><strong><% } %><%= n.title %><% if (!n.read_at) { %></strong><% } %><% if (n.url) { %></a><% } %><% if (n.body) { %><br><span class="note"><%= n.body %></span><% } %></td>
+    <td><%= n.project_name || '' %></td>
+    <td><% if (!n.read_at) { %><form method="post" action="/crm/notifications<%= pq %>" style="display:inline"><input type="hidden" name="action" value="mark-read"><input type="hidden" name="id" value="<%= n.id %>"><input type="hidden" name="filter" value="<%= x.filter %>"><button class="link" type="submit"><%= tr('Mark read') %></button></form><% } %></td>
+  </tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+<section class="panel" id="prefs"><h3><%= tr('What you get') %></h3>
+  <p class="note"><%= tr('In the app = the bell and this page. Email goes to') %> <%= auth.user.email %><%= x.smtp ? '' : ' once SMTP is configured (it is not yet, so nothing is emailed)' %><%= tr('. Phone = the RankHub iPhone app and browsers where you turned push on (Account); it needs "In the app" on. New lead, Job assigned, Bid won, Photo recap and Weekly Local Rank Score are off until you tick them. These are notices for you, never messages to customers.') %></p>
+  <form method="post" action="/crm/notifications<%= pq %>"><input type="hidden" name="action" value="save-prefs"><input type="hidden" name="prefs_push" value="1"><input type="hidden" name="prefs_sms" value="1">
+    <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Kind') %></th><th><%= tr('In the app') %></th><th><%= tr('Email') %></th><th><%= tr('Phone') %></th><th><%= tr('Text') %></th></tr></thead><tbody>
+    <% x.prefs.forEach(p => { %><tr><td><%= p.label %></td>
+      <td><input type="checkbox" name="in_app_<%= p.kind %>" value="1" aria-label="<%= p.label %> in the app" <%= p.in_app ? 'checked' : '' %>></td>
+      <td><input type="checkbox" name="email_<%= p.kind %>" value="1" aria-label="<%= p.label %> by email" <%= p.email ? 'checked' : '' %>></td>
+      <td><input type="checkbox" name="push_<%= p.kind %>" value="1" aria-label="<%= p.label %> on your phone" <%= p.push ? 'checked' : '' %>></td>
+      <td><input type="checkbox" name="sms_<%= p.kind %>" value="1" aria-label="<%= p.label %> by text" <%= p.sms ? 'checked' : '' %>></td></tr><% }) %>
+    </tbody></table></div>
+    <button class="btn" type="submit"><%= tr('Save') %></button>
+    <small class="muted"><%= tr('Text choices are kept now; texts are sent once a texting provider is connected.') %></small>
+  </form>
+  <form method="post" action="/crm/notifications<%= pq %>" class="row"><input type="hidden" name="action" value="channel-off">
+    <label><%= tr('Turn off everything by') %><select name="channel"><option value="in_app">In the app</option><option value="email">Email</option><option value="push">Phone</option><option value="sms">Text</option></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Turn off') %></button>
+  </form>
+</section>
+<%- include('../partials/tool-foot.ejs') %>

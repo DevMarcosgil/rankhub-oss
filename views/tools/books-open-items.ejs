@@ -1,0 +1,116 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const f = x.filters || {}; const tie = x.tie || {}; const rows = x.rows || [];
+   const keep = new URLSearchParams({ project: String(pid) });
+   for (const k of ['state', 'job', 'party', 'from', 'to', 'vendor_id', 'approval']) if (f[k]) keep.set(k, f[k]);
+   const q = keep.toString();
+   const root = String(x.base || '').indexOf('/field/') === 0 ? '/field' : '/books';
+   const ap = x.side === 'ap'; %>
+<% if (vm.flash) { %><p class="flash<%= vm.error ? ' flash-error' : '' %>"<% if (vm.error) { %> role="alert"<% } %>><%= vm.flash %></p><% } %>
+<p class="row">
+  <a class="btn-ghost" href="<%= root %>/receivables?project=<%= pid %>"<% if (!ap) { %> aria-current="page"<% } %>><%= tr('Accounts Receivable') %></a>
+  <a class="btn-ghost" href="<%= root %>/payables?project=<%= pid %>"<% if (ap) { %> aria-current="page"<% } %>><%= tr('Accounts Payable') %></a>
+  <% if (ap && root === '/books') { %><a class="btn-ghost" href="/books/vendors?project=<%= pid %>"><%= tr('Vendors') %></a> <a class="btn-ghost" href="/books/receipts?project=<%= pid %>"><%= tr('Receipts') %></a><% } %>
+  <a class="btn-ghost" href="<%= x.base %>?<%= q %>&amp;format=csv"><%= tr('Export CSV') %></a>
+</p>
+<form class="inputs" method="get" action="<%= x.base %>">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <% if (f.vendor_id) { %><input type="hidden" name="vendor_id" value="<%= f.vendor_id %>"><% } %>
+  <label><%= tr('Show') %> <select name="state"><option value="open" <%= f.state === 'open' ? 'selected' : '' %>>Open</option><option value="paid" <%= f.state === 'paid' ? 'selected' : '' %>>Paid</option><option value="all" <%= f.state === 'all' ? 'selected' : '' %>>All</option></select></label>
+  <label><%= tr('Job') %> <input name="job" value="<%= f.job || '' %>" placeholder="<%= tr('Job ID') %>"></label>
+  <label><%= ap ? 'Vendor' : 'Customer' %> <input name="party" value="<%= f.party || '' %>"></label>
+  <% if (ap) { %><label><%= tr('Approval') %> <select name="approval"><option value="">Any</option><% ['pending', 'approved', 'rejected'].forEach(a => { %><option value="<%= a %>" <%= f.approval === a ? 'selected' : '' %>><%= a === 'pending' ? 'Waiting' : a[0].toUpperCase() + a.slice(1) %></option><% }) %></select></label><% } %>
+  <label><%= tr('From') %> <input type="date" name="from" value="<%= f.from || '' %>"></label>
+  <label><%= tr('To') %> <input type="date" name="to" value="<%= f.to || '' %>"></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+</form>
+<p class="small"><%= tr('This list is the job lines and issued invoices (or job bills and unpaid company expenses). The Books total beside it is always the accrual') %> <%= ap ? 'Accounts Payable' : 'Accounts Receivable' %> <%= tr('account, even when Books Settings is Cash. A cash chart of that account would be empty, because those lines are recorded on the accrual basis only.') %><% if (ap) { %> <%= tr('Nothing here sends money: Mark paid records a payment you made elsewhere.') %><% } %></p>
+<% if (tie.restricted) { %>
+<p class="small"><%= tr('This list is limited to the jobs assigned to you. The check against Books') %> <%= tie.account %> <%= tr('is shown to people who can see every job.') %></p>
+<% } else if (tie.books == null) { %>
+<p class="small"><%= tr('This book has no') %> <%= tie.account || 'matching' %> <%= tr('account yet, so the list is not tied to a ledger balance. Set up the chart on') %> <a href="/books/settings?project=<%= pid %>"><%= tr('Books Settings') %></a>.</p>
+<% } else if (tie.matched) { %>
+<p class="small"><%= tr('All open items (') %><%= tie.open %><%= tr(') match Books') %> <%= tie.account %> <%= tr('on the accrual ledger. Filters above change the table, not this check.') %></p>
+<% } else { %>
+<p class="flash flash-error" role="alert"><%= tr('All open items are') %> <%= tie.open %><%= tr('. Books') %> <%= tie.account %> <%= tr('(accrual) is') %> <%= tie.books %><%= tr('. They differ by') %> <%= tie.diff %><%= tr('. The ledger also holds manual entries and lines removed from these lists. Posting is unchanged. Filters above do not change this check.') %></p>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<div class="panel">
+  <div class="table-scroll" tabindex="0" role="region" aria-label="<%= ap ? 'Accounts payable' : 'Accounts receivable' %>"><table>
+    <thead><tr><th><%= tr('Kind') %></th><th><%= tr('Job') %></th><th><%= ap ? 'Vendor' : 'Customer' %></th><th><%= tr('Number') %></th><th><%= tr('Date') %></th><th><%= tr('Due') %></th><th><%= tr('Age') %></th><th><%= tr('Bucket') %></th><% if (ap) { %><th><%= tr('Approval') %></th><% } %><th class="right"><%= tr('Amount') %></th><th class="right"><%= tr('Paid') %></th><th class="right"><%= tr('Balance') %></th><th></th></tr></thead>
+    <tbody>
+    <% rows.forEach(r => { %>
+      <tr data-kind="<%= r.kind %>" data-id="<%= r.id %>">
+        <td><%= r.word %></td>
+        <td><% if (r.job_id) { %><a class="mono" href="/field/job?project=<%= pid %>&amp;job=<%= r.job_id %>"><%= r.job_code %></a><% } else { %><span class="muted"><%= tr('No job') %></span><% } %></td>
+        <td><% if (r.vendor_href) { %><a href="<%= r.vendor_href %>"><%= r.party %></a><% } else { %><%= r.party %><% } %></td>
+        <td><a href="<%= r.href %>"><%= r.number || 'Open' %></a></td>
+        <td class="mono"><%= r.on_date %></td>
+        <td class="mono"><%= r.due_date %></td>
+        <td class="mono"><%= Number(r.age) < 0 ? 'Due in ' + (-Number(r.age)) + 'd' : r.age %></td>
+        <td><%= r.bucket_label %></td>
+        <% if (ap) { %><td><% if (r.approval === 'pending') { %><span class="chip"><%= tr('waiting') %></span><% } else if (r.approval === 'rejected') { %><span class="chip error"><%= tr('rejected') %></span><% } else if (r.approval === 'approved') { %><span class="chip"><%= tr('approved') %></span><% } %></td><% } %>
+        <td class="mono right"><%= r.amount %></td>
+        <td class="mono right"><%= r.paid %></td>
+        <td class="mono right"><%= r.balance %></td>
+        <td>
+          <% if (r.can_decide) { %>
+          <form method="post" action="<%= x.base %>?<%= q %>" class="row">
+            <input type="hidden" name="action" value="approve-bill"><input type="hidden" name="bill_kind" value="<%= r.bill_param %>"><input type="hidden" name="id" value="<%= r.id %>">
+            <button class="btn-ghost" type="submit"><%= tr('Approve') %></button>
+          </form>
+          <form method="post" action="<%= x.base %>?<%= q %>" class="row">
+            <input type="hidden" name="action" value="reject-bill"><input type="hidden" name="bill_kind" value="<%= r.bill_param %>"><input type="hidden" name="id" value="<%= r.id %>">
+            <input name="note" maxlength="255" required placeholder="<%= tr('Why') %>" aria-label="<%= tr('Why it is rejected') %>"><button class="btn-ghost" type="submit"><%= tr('Reject') %></button>
+          </form>
+          <% } %>
+          <% if (r.can_mark && r.balance_cents !== 0) { %>
+          <form method="post" action="<%= x.base %>?<%= q %>" class="row">
+            <input type="hidden" name="action" value="<%= r.mark_action %>"><input type="hidden" name="id" value="<%= r.id %>">
+            <input type="date" name="paid_at" value="<%= x.today %>" aria-label="<%= tr('Paid date') %>">
+            <% if (r.kind === 'ar') { %><input name="paid" inputmode="decimal" placeholder="<%= tr('Full amount') %>" aria-label="<%= tr('Amount paid') %>" title="<%= tr('Leave blank to mark the full amount. The date is kept in the Job Log. Books posts the payment on the invoice date.') %>"><% } %>
+            <% if (ap && (x.banks || []).length) { %><select name="paid_bank_account_id" aria-label="<%= tr('Paid from') %>"><option value="">Default bank</option><% x.banks.forEach(a => { %><option value="<%= a.id %>"><%= a.label %></option><% }) %></select><% } %>
+            <button class="btn-ghost" type="submit"><%= r.mark_label || 'Mark paid' %></button>
+          </form>
+          <% } %>
+          <% if (r.can_mark && ((r.kind === 'bill' || r.kind === 'expense') ? r.paid_at : Number(r.paid_cents) > 0)) { %>
+          <form method="post" action="<%= x.base %>?<%= q %>" class="row">
+            <input type="hidden" name="action" value="<%= r.unmark_action %>"><input type="hidden" name="id" value="<%= r.id %>">
+            <button class="btn-ghost" type="submit"><%= tr('Undo paid') %></button>
+          </form>
+          <% } else if (r.kind === 'invoice' && r.balance_cents !== 0 && x.perms && x.perms.money_edit) { %>
+          <a class="btn-ghost" href="<%= r.href %>"><%= tr('Record payment') %></a>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+    <% if (!rows.length) { %><tr><td colspan="13" class="muted"><%= tr('Nothing in this filter.') %></td></tr><% } %>
+    </tbody>
+  </table></div>
+  <% if (x.can_repost) { %>
+  <form method="post" action="<%= x.base %>?<%= q %>" class="inputs">
+    <input type="hidden" name="action" value="repost-ar">
+    <button class="btn-ghost" type="submit"><%= tr('Post missing job A/R to the ledger') %></button>
+    <p class="small muted"><%= tr('Posts job A/R lines that were saved while the ledger was off, or that never got an entry. A line already in the ledger is left as it is. This does not run by itself and does not start the ledger.') %></p>
+  </form>
+  <% } %>
+</div>
+<% if (x.can_add) { %>
+<div class="panel">
+  <h3><%= tr('Add a bill') %></h3>
+  <form method="post" action="<%= x.base %>?<%= q %>" class="inputs" data-add-bill>
+    <input type="hidden" name="action" value="add-bill">
+    <label><%= tr('Job ID') %> <input name="job_code" maxlength="40" placeholder="<%= tr('Blank = company expense') %>"></label>
+    <label><%= tr('Vendor') %> <input name="supplier" maxlength="120" required list="bill-vendors"></label>
+    <datalist id="bill-vendors"><% (x.vendors || []).forEach(v => { %><option value="<%= v.name %>"><% }) %></datalist>
+    <label>Kind <select name="kind"><option value="bill">Bill</option><option value="credit">Vendor credit (no job)</option></select></label>
+    <label>Invoice or Check # <input name="invoice_no" maxlength="60"></label>
+    <label>Invoice date <input type="date" name="invoice_date"></label>
+    <label>Due date <input type="date" name="due_date" title="<%= tr('Blank = the invoice date plus the vendor\'s terms') %>"></label>
+    <label>Amount ($) <input name="amount" required inputmode="decimal"></label>
+    <label>Expense account <select name="account_id"><option value="">Vendor default</option><% (x.accounts || []).forEach(a => { %><option value="<%= a.id %>"><%= a.label %></option><% }) %></select></label>
+    <button class="btn" type="submit">Add bill</button>
+  </form>
+  <% if (x.approval_on) { %><p class="small">Bill approval is on (Books Settings): a bill at or above the minimum waits for approval before it can be marked paid.</p><% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

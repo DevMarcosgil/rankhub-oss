@@ -1,0 +1,29 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const d = v => v ? new Date(v).toISOString().slice(0, 16).replace('T', ' ') : '';
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Trash') %></h3>
+  <% if (!x.jobs.length) { %><p class="muted"><%= tr('The trash is empty. A job gets here from its Overview tab (Move to trash) or by being merged into another job.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Job ID') %></th><th><%= tr('Customer') %></th><th><%= tr('Status') %></th><th><%= tr('Address') %></th><th><%= tr('Trashed (UTC)') %></th><th><%= tr('Auto-deletes (UTC)') %></th><th><%= tr('Merged into') %></th><th></th></tr></thead><tbody>
+  <% x.jobs.forEach(j => { %><tr>
+    <td><a class="mono" href="/field/job?project=<%= pid %>&job=<%= j.id %>"><%= j.job_code %></a></td>
+    <td><%= j.customer_name || '' %></td><td><%= j.status || '—' %></td>
+    <td><%= j.address || '' %><% if (!j.address) { %><span class="chip chip-warn"><%= tr('no address') %></span><% } %></td>
+    <td class="mono"><%= d(j.deleted_at) %></td>
+    <td class="mono"><%= d(j.auto_delete_at) %></td>
+    <td><% if (j.merged_into_id) { %><a class="mono" href="/field/job?project=<%= pid %>&job=<%= j.merged_into_id %>"><%= j.merged_into_code || ('#' + j.merged_into_id) %></a><% } else { %>—<% } %></td>
+    <td>
+      <% if (!x.perms || x.perms.jobs_edit) { /* field-permissions-enforce */ %><form method="post" action="/field/trash" class="row"><%- hidden('restore') %><input type="hidden" name="job_id" value="<%= j.id %>"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form><% } %>
+      <% if (x.is_owner && (!x.perms || x.perms.jobs_edit)) { %><form method="post" action="/field/trash" class="row" data-rh-confirm="Delete <%= j.job_code %> permanently? Every bid, cost, payable, receivable, checklist, time entry and Job Log line on it is deleted too. This cannot be undone."><%- hidden('purge') %><input type="hidden" name="job_id" value="<%= j.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete permanently') %></button></form><% } %>
+    </td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <p class="muted"><%= tr('A job in the trash is out of the board, Customers, Job Profit and every total, and is read-only until restored.') %> <%= tr('Each job is deleted permanently on its own 30 days after the day it was trashed; restore it before that date to keep it.') %> <%= x.is_owner ? 'Permanent delete removes the job and everything on it; one project-level Job Log line keeps what was deleted.' : 'Only the workspace owner can delete a job permanently.' %></p>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

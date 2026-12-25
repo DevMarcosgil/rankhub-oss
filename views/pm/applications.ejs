@@ -1,0 +1,94 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-applications.css') %>">
+<div class="pmo pm-applications">
+  <nav class="pmo-top" aria-label="<%= tr('Rental applications') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <% if(card){ %><a href="<%= base %>"><%= tr('All open guest cards') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Staff only ·') %> <%= today %> <%= tr('Eastern') %></p>
+  <h1><%= title %></h1>
+  <% if(!card){ %>
+    <p><%= tr('Start with a guest card for one unit. Invite each applicant privately, review their answers together, then draft a lease.') %></p>
+    <details class="pmo-panel" <%= filters.unit||(!rows.length&&!filters.closed)?'open':'' %>>
+      <summary><%= tr('New guest card') %></summary>
+      <% if(choices.length){ %>
+        <form action="<%= base %>" method="post">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="action" value="create">
+          <div class="pmo-grid">
+            <label><%= tr('Property and unit') %><select name="unit" required>
+              <option value=""><%= tr('Choose an available unit') %></option>
+              <% for(const u of choices){ %><option value="<%= u.id %>" <%= filters.unit===u.id?'selected':'' %>><%= u.name %> · <%= u.label %> · <%= u.status %></option><% } %>
+            </select></label>
+            <label><%= tr('How did they find you?') %><select name="source" required>
+              <% for(const [key,value] of Object.entries(sources)){ %><option value="<%= key %>" <%= (filters.source||'other')===key?'selected':'' %>><%= value %></option><% } %>
+            </select></label>
+            <label><%= tr('Primary applicant') %><input name="name" maxlength="160" required autocomplete="off"></label>
+            <label><%= tr('Invitation email') %><input name="email" type="email" maxlength="254" required autocomplete="off"></label>
+            <label><%= tr('Next step') %><select name="step"><% for(const [key,value] of Object.entries(steps)){ if(key==='call') continue; %><option value="<%= key %>"><%= value %></option><% } %></select></label>
+            <label><%= tr('Follow up on') %><input type="date" name="due" value="<%= today %>" required></label>
+          </div>
+          <button class="pmo-button pmo-primary"><%= tr('Create guest card') %></button>
+        </form>
+      <% }else{ %>
+        <p><%= tr('No visible units are vacant, on notice or turning over.') %> <a href="/pm/properties?project=<%= projectId %>"><%= tr('Check properties and units') %></a>.</p>
+      <% } %>
+    </details>
+    <% const listUrl=(closed,page=1)=>base+'&list='+(closed?'closed':'open')+'&source='+filters.source+'&from='+filters.from+'&to='+filters.to+'&page='+page; %>
+    <h2><%= filters.closed?'Closed cards and lease drafts':'Follow-ups' %></h2>
+    <div class="pmo-actions">
+      <a class="pmo-button" href="<%= listUrl(!filters.closed) %>"><%= filters.closed?'Show open guest cards':'See closed cards and drafts' %></a>
+      <a href="#sources"><%= tr('View marketing results') %></a>
+    </div>
+    <form class="pmo-controls" action="/pm/applications" method="get">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="list" value="<%= filters.closed?'closed':'open' %>">
+      <label><%= tr('Inquiry source') %><select name="source">
+        <option value=""><%= tr('All sources') %></option>
+        <% for(const [key,value] of Object.entries(sources)){ %><option value="<%= key %>" <%= filters.source===key?'selected':'' %>><%= value %></option><% } %>
+      </select></label>
+      <label><%= tr('Opened from') %><input type="date" name="from" value="<%= filters.from %>"></label>
+      <label><%= tr('Through') %><input type="date" name="to" value="<%= filters.to %>"></label>
+      <button class="pmo-button"><%= tr('Filter') %></button>
+      <a href="<%= base %>"><%= tr('Reset') %></a>
+    </form>
+    <% if(!filters.closed){ %><p><%= tr('Earliest follow-up first. Dates order this list. Staff make all decisions.') %></p><% } %>
+    <div class="pmo-panel pmo-list">
+      <% if(!rows.length){ %><p><%= tr('No matching cards. Try different dates or start a new guest card.') %></p><% } %>
+      <% for(const row of rows){ const due=fmtDate(row.follow_up_on); %>
+        <a class="pmo-row" href="<%= base+'&card='+row.id %>">
+          <span><b><%= row.guest_name %></b><small><%= row.property_name %> · <%= row.label %> · <%= sources[row.source_key] %></small></span>
+          <span><% if(due){ %><b class="<%= due<today?'pmo-urgent':'' %>"><%= due<today?'Overdue · '+due:due===today?'Today':due %></b>
+            <small><%= steps[row.next_step] %></small><% } %><small><%= stages[row.stage] %></small></span>
+          <span aria-hidden="true">→</span>
+        </a>
+      <% } %>
+    </div>
+    <div class="pmo-actions">
+      <% if(filters.page>1){ %><a href="<%= listUrl(filters.closed,filters.page-1) %>"><%= tr('Previous cards') %></a><% } %>
+      <% if(more){ %><a href="<%= listUrl(filters.closed,filters.page+1) %>"><%= tr('More cards') %></a><% } %>
+    </div>
+    <section id="sources">
+      <h2><%= tr('Marketing results by source') %></h2>
+      <p><%= tr('All cards opened in the selected period, including closed cards. Each card counts once per milestone. A submission counts after the first person applies. Starts count activated leases, including those that have since ended.') %></p>
+      <% if(!funnel.length){ %><p class="pmo-good"><%= tr('Create a guest card to start measuring results.') %></p><% } %>
+      <div class="pmo-grid">
+        <% for(const row of funnel){ %>
+          <div class="pmo-panel">
+            <b><%= sources[row.source_key] %></b>
+            <dl class="pmo-totals">
+              <% for(const [key,value] of Object.entries({inquiries:'Guest cards',tours:'Toured',submissions:'Applied',drafts:'Lease drafted',started:'Lease started'})){ %>
+                <div><dt><%= value %></dt><dd><%= row[key] %></dd></div>
+              <% } %>
+              <div><dt><%= tr('Inquiries to starts') %></dt><dd><%= (100*Number(row.started)/Number(row.inquiries)).toFixed(1) %>%</dd></div>
+            </dl>
+          </div>
+        <% } %>
+      </div>
+    </section>
+  <% }else{ %>
+    <%- include('applications-card.ejs') %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

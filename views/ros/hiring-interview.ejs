@@ -1,0 +1,89 @@
+<% if (person.ratings) { %>
+  <dl class="hp-pairs">
+    <% for (const [key,label] of Object.entries(rubric)) { %>
+      <dt><%= label %></dt><dd><%= person.ratings[key] %> / 4</dd>
+    <% } %>
+  </dl>
+<% } %>
+<% if (person.reason) { %><p><%= tr('Decision factor ·') %> <%= reasons[person.reason] %></p><% } %>
+<% if (['applied','scored'].includes(person.stage)) { %>
+  <details <%= person.stage==='applied'?'open':'' %>>
+    <summary><%= person.stage==='applied'?'Review work sample':'Revise scorecard' %></summary>
+    <form action="<%= postUrl %>" method="post" class="hp-form">
+      <%- include('./hiring-action.ejs',{op:'score'}) %>
+      <p><%= tr('Assess what you observed against the job requirements. Leave the review open until you have evidence for all three criteria.') %></p>
+      <div class="hp-grid">
+        <% for (const [key,label] of Object.entries(rubric)) { %>
+          <label><%= label %><select name="<%= key %>" required>
+            <option value="">Choose a rating</option>
+            <% for (const [i,title] of ['Not demonstrated','Needs coaching','Meets standard','Exceeds standard'].entries()) { %>
+              <option value="<%= i+1 %>" <%= person.ratings?.[key]===i+1?'selected':'' %>><%= i+1 %> · <%= title %></option>
+            <% } %>
+          </select></label>
+        <% } %>
+      </div>
+      <button class="hp-button"><%= tr('Save scorecard') %></button>
+    </form>
+  </details>
+<% } %>
+<% if (person.stage==='scored') { %>
+  <form class="hp-form" action="<%= postUrl %>" method="post">
+    <%- include('./hiring-action.ejs',{op:null}) %>
+    <label><%= tr('Which factor informed your decision?') %><select name="reason" required>
+      <option value="">Choose a job-related factor</option>
+      <% for (const [key,label] of Object.entries(reasons)) { %><option value="<%= key %>"><%= label %></option><% } %>
+    </select></label>
+    <p><%= tr('Review references, terms and any required checks outside RankHub. Record only the decision you have made. Each outstanding offer holds one approved position.') %></p>
+    <div class="hp-actions">
+      <% if (!wf.expired && wf.available) { %><button class="hp-button" name="action" value="offer"><%= tr('Record offer made') %></button><% } %>
+      <button class="hp-outline" name="action" value="pass"><%= tr('Record non-selection') %></button>
+    </div>
+  </form>
+<% } %>
+<% if (person.stage==='offered') { %>
+  <form action="<%= postUrl %>" method="post" class="hp-form">
+    <%- include('./hiring-action.ejs',{op:null}) %>
+    <label><%= tr('Agreed first day') %><input type="date" name="start" required></label>
+    <div class="hp-actions">
+      <button class="hp-button" name="action" value="accept"><%= tr('Record acceptance') %></button>
+      <button class="hp-outline" name="action" value="decline" formnovalidate><%= tr('Offer declined') %></button>
+    </div>
+  </form>
+<% } %>
+<% if (person.stage==='accepted') { %>
+  <p><%= tr('Starting') %> <%= person.start %><%= tr('. Link the employee to their existing Field worker after hiring. Linking erases the interview scores and decision factor.') %></p>
+  <% if (person.start.slice(0,7)!==wf.start.slice(0,7)) { %>
+    <p class="hp-alert"><%= tr('The agreed start differs from the forecast. Check cash and capacity before the first shift.') %></p>
+  <% } %>
+  <% if (wf.workers.length) { %>
+    <form action="<%= postUrl %>" method="post" class="hp-form">
+      <%- include('./hiring-action.ejs',{op:'assign'}) %>
+      <div class="hp-grid">
+        <label><%= tr('New employee') %><select name="worker" required>
+          <option value="">Select a Field worker</option>
+          <% for (const w of wf.workers) { %><option value="<%= w.id %>"><%= w.name %> · #<%= w.id %></option><% } %>
+        </select></label>
+        <%- include('./hiring-backup.ejs') %>
+      </div>
+      <button class="hp-button"><%= tr('Link worker and begin onboarding') %></button>
+    </form>
+  <% } %>
+  <a data-allow-classic="true" href="/field/timesheets?project=<%= projectId %>"><%= tr('Add a worker in Timesheets') %></a>
+<% } %>
+<% if (['applied','scored','offered','accepted'].includes(person.stage)) { %>
+  <details><summary><%= tr('Applicant withdrew') %></summary>
+    <form action="<%= postUrl %>" method="post" class="hp-form">
+      <%- include('./hiring-action.ejs',{op:'withdraw'}) %>
+      <p><%= tr('Record that this person withdrew. Any held position becomes available again.') %></p>
+      <button class="hp-outline"><%= tr('Record withdrawal') %></button>
+    </form>
+  </details>
+<% } else { %>
+  <details><summary><%= tr('Remove closed record') %></summary>
+    <form action="<%= postUrl %>" method="post" class="hp-form">
+      <%- include('./hiring-action.ejs',{op:'remove'}) %>
+      <p><%= tr('Check record retention obligations before deleting the scorecard. Action dates and reference numbers stay in the decision history.') %></p>
+      <button class="hp-outline"><%= tr('Permanently remove reference #') %><%= person.id %></button>
+    </form>
+  </details>
+<% } %>

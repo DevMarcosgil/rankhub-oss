@@ -1,0 +1,203 @@
+<%- include('../partials/ros-native-head.ejs', {pageTitle: tr('Territory board')}) %>
+<link rel="stylesheet" href="<%= asset('/static/territory-map.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/territory-board.css') %>">
+<%
+const qs='?project='+projectId;
+const base='/ros/grow/territories'+qs;
+const active=data.areas.find(a=>a.id===selected)||data.areas[0];
+const label={unknown:'Unmeasured',scout:'Scouting',contested:'Contested',lead:'Search lead',cross:'Cross-dominance'};
+const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n/100);
+const bits=data.diagnostics;
+const board={areas:data.areas.map(a=>({id:a.id,name:a.name,lat:a.lat,lon:a.lon,radiusKm:a.radiusKm,tier:a.tier,label:label[a.tier]})),
+  movement:data.movement.cells,companies:data.companies,active:active?.id||null,points:data.points,jobs:data.jobs,suggestions:data.suggestions};
+const hidden=(action,id)=>{ %><input type="hidden" name="action" value="<%= action %>"><input type="hidden" name="id" value="<%= id %>"><% };
+%>
+<div class="territory" id="territory">
+  <div hidden id="territory-model"><%= JSON.stringify(board) %></div>
+  <header class="tr-top">
+    <div><small><%= data.project.name %> <%= tr('· Strategy') %></small><h1><%= tr('Territory board') %></h1></div>
+    <nav aria-label="<%= tr('Strategy') %>">
+      <a href="/ros/grow/campaigns<%= qs %>&amp;vertical=services"><%= tr('Growth campaigns') %></a>
+      <a href="/ros/grow/companies<%= qs %>"><%= tr('Companies') %></a>
+      <a href="/ros/grow/market<%= qs %>"><%= tr('Monthly intelligence') %></a>
+      <% if(data.resourcesEnabled){ %><a href="/ros/grow/resources<%= qs %>"><%= tr('Resources') %></a><% } %>
+      <% if(weekly){ %><a href="/ros/grow/scorecard<%= qs %>"><%= tr('Scorecard') %></a><% } %>
+      <% if(boardReview){ %><a href="/ros/grow/board<%= qs %>"><%= tr('Boardroom') %></a><% } %>
+      <a href="/ros/grow/report<%= qs %>"><%= tr('Report') %></a>
+      <a href="#new-area" id="open-area"><%= tr('＋ New territory') %></a>
+    </nav>
+  </header>
+  <% if(error||saved){ %><div class="tr-note" role="status"><%= error||'Saved. No money spent or work dispatched.' %></div><% } %>
+  <% if(typeof geoNotice!=='undefined'&&geoNotice){ %><div class="tr-note" role="status"><%= tr('Geography backfill:') %> <%= geoNotice.filled %> <%= tr('area centres filled.') %> <%= geoNotice.unresolved %> <%= tr('could not be located and were left unset.') %></div><% } %>
+  <% if(typeof geoBackfill!=='undefined'&&geoBackfill){ %><form method="post" action="<%= base %>"><input type="hidden" name="action" value="backfill-geography"><button><%= tr('Fill in missing area locations') %></button> <span><%= tr('Uses your job pins, then grid centres, then a geocoded place name. Filled centres are marked approximate — never exact.') %></span></form><% } %>
+  <%- include("territory-toggle.ejs",{projectId,month:data.month,realty:false}) %>
+  <%- include('strategy-strip.ejs',{projectId,season,vertical:'services'}) %>
+  <%- include('campaign-banner.ejs',{projectId,book:campaigns,vertical:'services'}) %>
+  <form class="tr-filters" method="get" action="/ros/grow/territories">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <label><%= tr('Territory') %><select name="area" id="tr-area">
+      <% if(!active){ %><option value="">Explore the map</option><% } %>
+      <% for(const a of data.areas){ %><option value="<%= a.id %>" <%= a===active?'selected':'' %>><%= a.name %> · <%= label[a.tier] %></option><% } %>
+    </select></label>
+    <label><%= tr('Evidence month') %><input name="month" type="month" required min="2000-01" max="<%= data.currentMonth %>" value="<%= data.month %>"></label>
+    <label><%= tr('Service or keyword') %><select name="term"><option value="">All tracked searches</option>
+      <% for(const t of new Set([...data.terms,...(data.term?[data.term]:[])])){ %><option <%= t===data.term?'selected':'' %>><%= t %></option><% } %>
+    </select></label>
+    <button><%= tr('Compare') %></button>
+  </form>
+  <div class="tr-grid">
+    <div class="tr-left">
+      <nav class="tr-layers" aria-label="<%= tr('Map layers') %>">
+        <button type="button" data-layer="cross" aria-pressed="true"><%= tr('Cross-dominance') %></button>
+        <button type="button" data-layer="movement" aria-pressed="false"><%= tr('Lead changes') %></button>
+        <button type="button" data-layer="close" aria-pressed="false"><%= tr('Within reach') %></button>
+        <button type="button" data-layer="rank" aria-pressed="false"><%= tr('Map rank') %></button>
+        <% if(data.jobs){ %><button type="button" data-layer="jobs" aria-pressed="false"><%= tr('Jobs') %></button><% } %>
+        <button type="button" data-layer="rivals" aria-pressed="false"><%= tr('Rivals') %></button>
+        <button type="button" data-layer="offices" aria-pressed="false"><%= tr('Offices') %></button>
+        <button type="button" data-layer="permits" aria-pressed="false"><%= tr('Permits') %></button>
+        <button type="button" id="tr-fit"><%= tr('Fit all') %></button>
+      </nav>
+      <label id="tr-choose-rival" hidden><%= tr('Business name and domain') %><select id="tr-rival"></select></label>
+      <label id="tr-company-filter" hidden><%= tr('Company filter') %><select id="tr-company"><option value="">All companies</option></select></label>
+      <div id="tr-geo" role="region" aria-label="<%= tr('Interactive territory map') %>"></div>
+      <div id="tr-legend" class="tr-legend"></div>
+      <div id="tr-evidence" role="status"><%= tr('Select a measurement to see its saved results. Select open space to place a territory.') %></div>
+      <div class="tr-streets">
+        <label><input type="checkbox" id="tr-streets"> <%= tr('Show streets') %></label>
+        <span><%= tr('Optional OpenStreetMap tiles share your IP and visible map area with the tile provider.') %></span>
+      </div>
+      <% if(!data.points.length){ %><p class="tr-note"><%= tr('No usable search points for this view. Choose another month or') %> <a href="/local/map-rank<%= qs %>"><%= tr('set up a Map Rank grid') %></a><%= tr('. Check the price before requesting live results.') %></p><% } %>
+      <%- include('movement-report.ejs',{data,qs,base}) %>
+      <%- include('company-movements.ejs',{movements,month:data.month,qs,base}) %>
+      <details id="new-area" <%= !active?'open':'' %>><summary><%= tr('Place a city or neighborhood') %></summary>
+        <p><%= tr('Choose a point on the map or enter coordinates. Match the territory name in Resources to see reservations here.') %></p>
+        <% if(data.suggestions.length){ %><label><%= tr('Use a saved center') %><select id="tr-center"><option value="">Choose a grid or project center</option>
+          <% data.suggestions.forEach((g,i)=>{ %><option value="<%= i %>"><%= g.name %> · <%= g.lat %>, <%= g.lon %></option><% }) %></select></label><% } %>
+        <form method="post" action="<%= base %>">
+          <input type="hidden" name="action" value="claim">
+          <label><%= tr('Territory name') %><input required name="name" maxlength="90" placeholder="<%= tr('City or neighborhood') %>"></label>
+          <div class="tr-pair">
+            <label><%= tr('Latitude') %><input required type="number" name="lat" min="-85" max="85" step="0.000001"></label>
+            <label><%= tr('Longitude') %><input required type="number" name="lon" min="-180" max="180" step="0.000001"></label>
+          </div>
+          <label><%= tr('Radius in km') %><input required type="number" name="radiusKm" min=".5" max="250" step=".01" value="5"></label>
+          <button class="tr-primary"><%= tr('Save territory') %></button>
+        </form>
+        <% for(const a of data.archived){ %><form method="post" action="<%= base %>"><% hidden('restore',a.id) %><button><%= tr('Restore') %> <%= a.name %></button></form><% } %>
+      </details>
+      <details><summary><%= tr('Rules and evidence') %></summary>
+        <p><%= tr('Permits show matched projects by company and city reporting area. A permit may credit more than one company. Check registered names, dates and roles. Office markers are dated public area observations, with possible repeats. The board shows up to 300 recent office records and 100 permit imports per month.') %></p>
+        <p><%= tr('Each point uses the latest successful saved Map Rank result for each keyword that month. Colors show measured searches. The gaps between points are unknown. The same sample can appear in overlapping circles. A search lead says nothing about sales share.') %></p>
+        <p><%= tr('Scout a keyword at five or more distinct points. Win a search lead by placing first at more than half. Cross-dominance requires two such terms, three completed jobs that month, a current people reservation and no recorded shortages. Related keyword variants may describe one service. Filtering to one term shows only that term’s progress.') %></p>
+        <p><%= tr('Movement compares identical point and keyword pairs with the previous calendar month. A partial month is provisional. The rival layer groups names and domains and may combine branches. Older grids may only list three businesses.') %></p>
+        <p><%= tr('Completed job dates count only mapped work, grouped to 0.01° before distance checks. Edge counts are approximate. Job and resource overlays require access. Resource holds and experiment status always reflect current records, including when viewing past ranks.') %></p>
+        <p><%= tr('Across both months,') %> <%= bits.failed %> <%= tr('failed cells,') %> <%= bits.empty %> <%= tr('empty cells,') %> <%= bits.invalid %> <%= tr('invalid records and') %> <%= bits.superseded %> <%= tr('older measurements were excluded. Reads cover up to 500 recent grids and 5,000 job buckets.') %> <%= bits.truncated||bits.moreJobs?'This sample was truncated.':'' %></p>
+        <a href="<%= base %>&amp;format=json&amp;month=<%= data.month %>&amp;term=<%= encodeURIComponent(data.term) %>" download="territory-review.json"><%= tr('Download private evidence with experiment notes') %></a>
+      </details>
+      <details><summary><%= tr('Accessible point list ·') %> <%= data.points.length %></summary>
+        <% for(const p of data.points){ %><div class="tr-result"><strong><%= p.lat %>, <%= p.lon %></strong>
+          <% for(const x of p.samples){ %><p><%= x.day %> · <%= x.keyword %> · <%= x.ours?'#'+x.ours:'Outside results' %> · <%= x.rivals.slice(0,3).map(r=>'#'+r.position+' '+r.name).join(' · ') %></p><% } %></div><% } %>
+        <% for(const j of data.jobs||[]){ %><p><%= j.lat %>, <%= j.lon %> · <%= j.count %> <%= tr('completed') %></p><% } %>
+      </details>
+    </div>
+    <aside aria-label="<%= tr('Territory intelligence') %>">
+      <% if(!active){ %><small><%= tr('First move') %></small><h2><%= tr('Choose your home market') %></h2>
+        <p><%= tr('Start with an area you can serve profitably. Save a radius, measure a real search, then test one change.') %></p>
+        <a href="#new-area" class="tr-primary"><%= tr('Place your first territory') %></a>
+      <% } %>
+      <% for(const a of data.areas){ const turn=a.turns.find(t=>!t.outcome); const r=a.resources; %>
+        <section data-area="<%= a.id %>" <%= active!==a?'hidden':'' %>>
+          <small><%= tr('Selected territory ·') %> <%= a.radiusKm %> <%= tr('km') %></small>
+          <h2><%= a.name %></h2>
+          <% const c=a.campaign; %>
+          <div class="cp-short">
+            <a href="/ros/grow/strategy<%= qs %>&amp;area=<%= a.id %>"><%= tr('Choose a strategy turn →') %></a>
+            <% for(const m of season.active.filter(item=>item.area===a.id)){ %>
+              <p><%= m.title %> · <%= m.objective.owner %> <%= tr('· due') %> <%= m.due %></p>
+            <% } %>
+            <% if(c){ %>
+              <a href="/ros/grow/campaigns<%= qs %>&amp;id=<%= c.id %>"><%= c.plan.objective %> →</a>
+              <p><%= c.state %> · <%= c.totals.won %> / <%= c.plan.wins %> <%= tr('wins ·') %> <%= money(c.totals.contribution) %> <%= tr('contribution') %></p>
+            <% } %>
+            <% if(!c||['finished','stopped'].includes(c.state)){ %><a href="/ros/grow/campaigns<%= qs %>&amp;new=1&amp;area=<%= a.id %>"><%= tr('Plan a campaign here →') %></a><% } %>
+          </div>
+          <strong class="tr-<%= a.tier %>">● <%= label[a.tier] %></strong>
+          <a class="tr-out" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&amp;query=<%= a.lat %>%2C<%= a.lon %>"><%= tr('Google Maps') %></a>
+          <% if(a.coordQuality==='inferred'||a.coordQuality==='coarse'){ %><p class="tr-note"><%= tr('Approximate centre —') %> <%= a.coordSource==='jobs-centroid'?tr('averaged from this area’s job pins'):a.coordSource==='grid-center'?tr('taken from the saved grid centre'):tr('geocoded from the area name') %><%= tr('. It is not a measured address; check it before relying on it.') %></p><% } %>
+          <div class="tr-result">
+            <h3><%= tr('Your search position') %></h3>
+            <div class="tr-number"><%= a.measurements?a.first:'—' %> <span>/ <%= a.measurements %></span></div>
+            <p><%= tr('searches ranked first ·') %> <%= a.points %> <%= tr('points') %><br><%= a.top3 %> <%= tr('in the top three ·') %> <%= a.latest||'Awaiting evidence' %></p>
+            <% if(a.measurements){ %><progress max="<%= a.measurements %>" value="<%= a.first %>" aria-label="<%= tr('First positions') %>"></progress><% } %>
+            <p><%= a.movement.count?(a.movement.delta>0?'+':'')+a.movement.delta+' pp vs. last month over '+a.movement.count+' matching searches.':'No matching searches last month.' %></p>
+          </div>
+          <div class="tr-result">
+            <h3><%= tr('Rival overlap') %></h3>
+            <% if(!a.rivals.length){ %><p><%= tr('No rivals observed in these results.') %></p><% } %>
+            <% for(const rival of a.rivals.slice(0,5)){ %>
+              <button class="tr-listing" data-rival="<%= JSON.stringify([rival.name,rival.domain]) %>"><%= rival.name %> <span><%= rival.ahead %> <%= tr('ahead') %></span></button>
+              <% if(rival.domain){ %><a href="/ros/grow/companies<%= qs %>&amp;domain=<%= encodeURIComponent(rival.domain) %>"><%= tr('Company profile →') %></a><% } %>
+              <progress aria-label="<%= tr('Searches ahead') %>" value="<%= rival.ahead %>" max="<%= a.measurements %>"></progress>
+              <p><%= rival.first %> <%= tr('first ·') %> <%= rival.top3 %> <%= tr('top three · seen') %> <%= rival.overlap %> <%= tr('times') %></p>
+            <% } %>
+            <a href="/ros/grow/market<%= qs %>"><%= tr('Review monthly changes →') %></a>
+          </div>
+          <div class="tr-result">
+            <% if(a.roster.length){ %>
+              <h3><%= tr('Assigned resources') %></h3>
+              <% for(const r of a.roster){ %>
+                <div class="cp-hold"><span><%= r.name %> · <%= r.quantity %> <%= r.unit %></span><b><%= r.issue||'Reserved' %></b></div>
+              <% } %>
+            <% } %>
+            <h3><%= tr('Cross-dominance') %></h3>
+            <% for(const t of a.services){ %><div class="tr-task"><b><%= t.won?'✓':'○' %></b><span><%= t.name %> · <%= t.first %>/<%= t.points %> <%= tr('first') %></span></div><% } %>
+            <% if(a.services.length<2){ %><div class="tr-task"><%= tr('○ Measure two service keywords') %></div><% } %>
+            <div class="tr-task"><b><%= a.jobs>=3?'✓':'○' %></b><%= a.jobs==null?'Job data unavailable':a.jobs+' completed jobs · goal 3' %></div>
+            <div class="tr-task"><b><%= a.ready?'✓':'○' %></b><%= !data.resourcesEnabled?'Resources unavailable':a.ready?'People reserved':r?.shortages?'Resolve shortages':'Reserve a crew' %></div>
+            <% if(data.resourcesEnabled){ %><p><%= tr('Current allocations ·') %> <%= r?.people||0 %> <%= tr('people ·') %> <%= r?.equipment||0 %> <%= tr('equipment ·') %> <%= r?.inventory||0 %> <%= tr('stock lines ·') %> <%= r?.shortages||0 %> <%= tr('shortages') %></p><% } %>
+          </div>
+          <div class="tr-move"><small><%= tr('Next move') %></small><h3><%= a.next[0] %></h3><p><%= a.next[1] %></p>
+            <a class="tr-primary" href="<%= a.next[2]+qs %>"><%= tr('Open') %> <%= a.next[2].split('/').pop().replaceAll('-',' ') %> →</a></div>
+          <details <%= turn?'open':'' %>><summary><%= turn?'Review by '+turn.due:'Plan a growth experiment' %></summary>
+            <form method="post" action="<%= base %>">
+              <% if(turn){ hidden('review',a.id); %><input type="hidden" name="turn" value="<%= turn.id %>">
+                <h3><%= turn.hypothesis %></h3>
+                <p><%= turn.owner %> · <%= money(turn.budgetCents) %> <%= tr('limit · goal of') %> <%= turn.goal %> <%= tr('qualified leads') %></p>
+                <p><%= tr('Stop if') %> <%= turn.stopRule %></p>
+                <p><%= tr('At kickoff ·') %> <%= turn.baseline.first %> <%= tr('firsts in') %> <%= turn.baseline.measurements %> <%= tr('searches') %></p>
+                <label><%= tr('Actual spend in USD') %><input required name="actual" type="number" min="0" step=".01"></label>
+                <label><%= tr('Qualified leads') %><input required name="qualified" type="number" min="0" step="1"></label>
+                <label><%= tr('What did you learn?') %><textarea name="lesson" required maxlength="220"></textarea></label>
+                <label><%= tr('Decision') %><select name="outcome" required><option value="">Choose</option><option value="stop">Stop</option><option value="adjust">Adjust</option><option value="repeat">Repeat</option></select></label>
+                <button class="tr-primary"><%= tr('Record decision') %></button>
+              <% }else{ hidden('plan',a.id); %>
+                <p><%= tr('Set today’s baseline across all terms this month. This records a plan only.') %></p>
+                <label><%= tr('Accountable person') %><input required name="owner" maxlength="80"></label>
+                <label><%= tr('Test one change') %><textarea required name="hypothesis" maxlength="220" placeholder="<%= tr('Add proof of work to the service page.') %>"></textarea></label>
+                <label><%= tr('Budget cap in USD') %><input required type="number" min="0" step=".01" name="budget" value="0"></label>
+                <label><%= tr('Target qualified leads') %><input name="goal" required type="number" min="1" step="1"></label>
+                <label><%= tr('Stop if') %><textarea name="stopRule" required maxlength="220" placeholder="<%= tr('Jobs would exceed available hours.') %>"></textarea></label>
+                <label><%= tr('Review in days') %><input name="days" required type="number" min="1" max="91" value="7"></label>
+                <button class="tr-primary"><%= tr('Start experiment') %></button>
+              <% } %>
+            </form>
+          </details>
+          <details><summary><%= tr('Prior decisions and settings') %></summary>
+            <% for(const t of a.turns.filter(t=>t.outcome)){ %><div class="tr-result">
+              <strong><%= t.opened %> · <%= t.outcome %></strong><p><%= t.hypothesis %> · <%= t.owner %></p>
+              <p><%= t.qualified %> / <%= t.goal %> <%= tr('leads ·') %> <%= money(t.actualCents) %> <%= tr('of') %> <%= money(t.budgetCents) %><%= t.actualCents>t.budgetCents?' · over budget':'' %></p>
+              <p><%= t.qualified?money(t.actualCents/t.qualified)+' per lead':'No qualified leads' %> · <%= t.lesson %></p>
+              <p><%= tr('Firsts at start and review ·') %> <%= t.baseline.first %>/<%= t.baseline.measurements %> → <%= t.end.first %>/<%= t.end.measurements %><%= tr('. Samples may differ.') %></p>
+            </div><% } %>
+            <p><%= tr('Shows the latest 13 experiments. Archive to remove this territory from the map. Its history will stay available when restored.') %></p>
+            <% if(!turn){ %><form method="post" action="<%= base %>"><% hidden('archive',a.id) %><button><%= tr('Archive') %> <%= a.name %></button></form><% } %>
+          </details>
+        </section>
+      <% } %>
+    </aside>
+  </div>
+</div>
+<script src="<%= asset('/static/territory-map.js') %>" defer></script>
+<script src="<%= asset('/static/territory-board.js') %>" defer></script>
+<%- include('../partials/ros-native-foot.ejs') %>

@@ -1,0 +1,47 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/ads-report'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '"><input type="hidden" name="tab" value="' + x.tab + '">'; const label = Object.fromEntries(x.allColumns || []); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (x.tab === 'settings') { %>
+<p class="blurb"><%= tr('Ad numbers are read from Google Ads and Meta only when an owner presses Sync, and are kept here so reports and dashboard widgets cost nothing to load. Leads are matched to a campaign by the utm_campaign they arrived with, so every ad\'s address should carry the tracking template below.') %></p>
+<% ['google', 'meta'].forEach(p => { const pr = x.providers[p]; %><p class="<%= pr.configured ? '' : 'note' %>"><%= pr.label %>: <%= pr.configured ? 'connected' : 'built but switched off: this server has no ' + pr.needs + ' yet.' %></p><% }) %>
+<% if (x.canManage) { %>
+<form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-settings">
+  <label><%= tr('Google Ads customer id') %><input name="google_customer_id" value="<%= x.settings.google_customer_id %>" maxlength="20" placeholder="123-456-7890"></label>
+  <label><%= tr('Meta ad account id') %><input name="meta_account_id" value="<%= x.settings.meta_account_id %>" maxlength="40" placeholder="<%= tr('the number after act_') %>"></label>
+  <label><%= tr('Tracking template') %><input name="utm_template" value="<%= x.settings.utm_template %>" maxlength="500" placeholder="utm_source=google&amp;utm_medium=cpc&amp;utm_campaign={campaignname}"></label>
+  <button class="btn" type="submit"><%= tr('Save') %></button>
+</form>
+<% } %>
+<% if (x.settings.utm_template) { %>
+<form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="tracked-url">
+  <label><%= tr('Landing page') %><input name="url" type="url" placeholder="https://example.com/roof-repair" required></label>
+  <button class="btn-ghost" type="submit"><%= tr('Add the tracking template') %></button>
+</form>
+<% if (x.trackedUrl) { %><p><%= tr('Use this address in your ad:') %> <code><%= x.trackedUrl %></code></p><% } %>
+<% } %>
+<% if (x.settings.last_error) { %><p class="note"><%= tr('Last sync problem:') %> <%= x.settings.last_error %></p><% } %>
+<% } else { const pr = x.providers[x.tab]; %>
+<% if (!pr.configured) { %><p class="note"><%= pr.label %> <%= tr('is built but switched off: this server has no') %> <%= pr.needs %> <%= tr('yet, so Sync says so and the numbers stay empty. Nothing is estimated.') %></p><% } %>
+<form method="get" action="<%= base %>" class="inputs"><%- hidden %>
+  <label><%= tr('Period') %><select name="range"><% x.ranges.forEach(r => { %><option value="<%= r %>" <%= x.range === r ? 'selected' : '' %>><%= { '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days' }[r] %></option><% }) %></select></label>
+  <details><summary><%= tr('Columns') %></summary><% x.allColumns.forEach(([k, l]) => { %><label><input type="checkbox" name="columns" value="<%= k %>" <%= x.columns.includes(k) ? 'checked' : '' %>> <%= l %></label> <% }) %></details>
+  <button class="btn-ghost" type="submit"><%= tr('Show') %></button>
+</form>
+<% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="sync"><input type="hidden" name="provider" value="<%= x.tab %>"><button class="btn" type="submit"><%= tr('Sync') %> <%= pr.label %> <%= tr('now') %></button></form><% } %>
+<p class="small muted"><%= tr('Last sync:') %> <%= x.settings.last_sync_at ? fmt(x.settings.last_sync_at, 'datetime') : 'never' %><%= tr('. Cost per lead is spend over leads that arrived with the campaign\'s own name.') %></p>
+<%- include('../partials/kpis.ejs') %>
+<% if (!x.rep.total) { %><%- include('../partials/crm-empty.ejs', { empty: { message: 'No ' + pr.label + ' numbers yet', hint: 'Save the account id in Settings, then press Sync once the account is connected.', primary: null, secondary: null } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><% x.columns.forEach(c => { %><th><%= label[c] %></th><% }) %></tr></thead>
+  <tbody><% x.rows.forEach((r) => { %><tr><% x.columns.forEach(c => { %><td><%= r[c] %></td><% }) %></tr><% }) %></tbody>
+</table></div></section>
+<% if (x.rep.pages > 1) { const q = (p) => base + '?project=' + pid + '&tab=' + x.tab + '&range=' + x.range + '&columns=' + x.columns.join(',') + '&page=' + p; %>
+<p><% if (x.rep.page > 1) { %><a href="<%= q(x.rep.page - 1) %>"><%= tr('‹ Previous') %></a> · <% } %><%= tr('Page') %> <%= x.rep.page %> <%= tr('of') %> <%= x.rep.pages %><% if (x.rep.page < x.rep.pages) { %> · <a href="<%= q(x.rep.page + 1) %>"><%= tr('Next ›') %></a><% } %></p>
+<% } %>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

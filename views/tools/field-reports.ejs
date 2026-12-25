@@ -1,0 +1,95 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`; const e = x.editing; %>
+
+<% if (e) { const order = e.photo_ids; const picked = new Set(order); %>
+<div class="panel">
+  <h3><%= x.labels[e.kind] %>: <%= e.title %> <span class="chip"><%= e.status %></span></h3>
+  <% if (e.status === 'final') { const url = x.new_report_url; %>
+  <% if (url) { %><p><%= tr('Public page (shown once, copy it now):') %> <a href="<%= url %>" target="_blank" rel="noopener" class="fs-link-url"><%= url %></a>
+    <button class="btn-ghost" type="button" data-fs-copy="<%= url %>"><%= tr('Copy link') %></button>
+    <a class="btn-ghost" href="<%= url %>?print=1" target="_blank" rel="noopener"><%= tr('Print or save as PDF') %></a></p>
+  <% } else { %><p class="muted"><%= tr('The public page is live') %><%= e.has_link ? '' : ' once you make a link' %><%= tr('. Its address is shown once when it is made. Make a new link to get one again; the earlier address then stops working.') %></p>
+  <form method="post" action="/field/reports" class="row"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="report-link"><input type="hidden" name="id" value="<%= e.id %>"><button class="btn-ghost" type="submit"><%= tr('Make a new public link') %></button></form><% } %>
+  <p><a class="btn" href="/api/v1/field/photo-reports/<%= e.id %>/pdf?project=<%= pid %>" download><%= tr('Download PDF') %></a></p>
+  <% if (x.drive_copy) { %>
+    <form method="post" action="/field/reports" class="row"><%- hidden('copy-report') %><input type="hidden" name="id" value="<%= e.id %>">
+      <button class="btn-ghost" type="submit"><%= tr('Save PDF to job’s Drive folder') %></button>
+      <% if (e.pdf_drive_id) { %><a href="https://drive.google.com/open?id=<%= encodeURIComponent(e.pdf_drive_id) %>" rel="noopener" target="_blank"><%= tr('Open last Drive copy') %></a><% } %>
+    </form>
+  <% } %>
+  <% } else { %><p class="muted"><%= tr('Draft. Nobody outside can see it until you finalize it.') %></p><% } %>
+  <form method="post" action="/field/reports" class="stack"><input type="hidden" name="project" value="<%= pid %>">
+    <input type="hidden" name="id" value="<%= e.id %>"><input type="hidden" name="revision" value="<%= e.revision %>"><input type="hidden" name="photo_form" value="1">
+    <div class="inputs">
+      <label><%= tr('Title') %><input name="title" required maxlength="200" value="<%= e.title %>"></label>
+      <label><%= tr('Date') %><input type="date" name="for_date" value="<%= e.for_date ? String(e.for_date instanceof Date ? e.for_date.toISOString() : e.for_date).slice(0, 10) : '' %>"></label>
+    </div>
+    <label><%= e.kind === 'daily_log' ? 'Daily log (work done, next steps)' : e.kind === 'progress_recap' ? 'Recap text' : 'Report text' %>
+      <textarea name="body_md" rows="10" data-snippets data-project="<%= pid %>"><%= e.body_md || '' %></textarea></label>
+    <h4><%= tr('Photos: tick the ones to include, number them to set the order, edit captions') %></h4>
+    <% if (!x.picker.length) { %><p class="muted"><%= tr('This report has no job photos to pick from. Choose a job when you make a report.') %></p><% } %>
+    <div class="fs-pick">
+      <% const pos = id => order.indexOf(id); x.picker.slice().sort((a, b) => (pos(a.id) < 0 ? 1e6 : pos(a.id)) - (pos(b.id) < 0 ? 1e6 : pos(b.id))).forEach(p => { %>
+      <div class="fs-pick-item"><img src="/api/v1/field/photos/<%= p.id %>/thumb?project=<%= pid %>" alt="" loading="lazy">
+        <span><label><input type="checkbox" name="photo_sel" value="<%= p.id %>" <%= picked.has(p.id) ? 'checked' : '' %>> #<%= p.id %></label> <span class="chip"><%= p.stage %></span>
+          <label><%= tr('Order') %> <input type="number" name="order_<%= p.id %>" min="1" max="999" value="<%= pos(p.id) >= 0 ? pos(p.id) + 1 : '' %>"></label></span>
+        <input name="caption_<%= p.id %>" maxlength="5000" value="<%= p.caption || '' %>" placeholder="<%= tr('Caption') %>" data-snippets data-project="<%= pid %>" aria-label="Caption for photo <%= p.id %>"></div>
+      <% }) %>
+    </div>
+    <p><button class="btn-ghost" type="submit" name="action" value="save"><%= tr('Save draft') %></button>
+      <button class="btn" type="submit" name="action" value="finalize"><%= e.status === 'final' ? 'Save and update public page' : 'Finalize and get public link' %></button>
+      <a class="btn-ghost" href="/field/reports?project=<%= pid %>"><%= tr('Close') %></a></p>
+  </form>
+</div>
+<% } %>
+
+<% if (!e) { %>
+<div class="panel">
+  <h3><%= tr('Make a report') %></h3>
+  <form method="post" action="/field/reports" class="stack"><%- hidden('make-report') %>
+    <div class="inputs">
+      <label><%= tr('Type') %><select name="kind">
+        <option value="photo_report">Photo Report: picked photos, in your order</option>
+        <option value="daily_log">Daily Log: one day's work, next steps, that day's photos</option>
+        <option value="progress_recap">Progress Recap: the job's photos by day</option>
+        <option value="walkthrough">Walkthrough Note</option>
+      </select></label>
+      <label><%= tr('Job') %><select name="job_id"<%= (x.preselect || []).length ? '' : ' required' %>><option value=""><%= (x.preselect || []).length ? 'No job (just the picked photos)' : 'Choose a job' %></option>
+        <% x.jobs.forEach(j => { %><option value="<%= j.id %>" <%= String(x.job_id) === String(j.id) ? 'selected' : '' %>><%= j.job_code %><%= j.address ? ' - ' + j.address : '' %></option><% }) %>
+      </select></label>
+      <label><%= tr('Title (optional)') %><input name="title" maxlength="200"></label>
+      <label><%= tr('Date (Daily Log)') %><input type="date" name="for_date" value="<%= x.today %>"></label>
+      <label><%= tr('From (Recap)') %><input type="date" name="from"></label>
+      <label><%= tr('To (Recap)') %><input type="date" name="to"></label>
+    </div>
+    <% (x.preselect || []).forEach(id => { %><input type="hidden" name="photo_ids" value="<%= id %>"><% }) %>
+    <label><%= tr('Work done (Daily Log)') %><textarea name="work_done" rows="3" data-snippets data-project="<%= pid %>"></textarea></label>
+    <label><%= tr('Next steps (Daily Log)') %><textarea name="next_steps" rows="2" data-snippets data-project="<%= pid %>"></textarea></label>
+    <p><button class="btn" type="submit"><%= tr('Start report') %></button> <small class="muted"><%= tr('Photos of that day or date range are added for you. You can change them on the next screen.') %></small></p>
+  </form>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Reports') %>
+    <% ['', 'photo_report', 'daily_log', 'progress_recap', 'walkthrough'].forEach(k => { %><a class="btn-ghost" href="/field/reports?project=<%= pid %><%= k ? '&kind=' + k : '' %>"><%= k ? x.labels[k] : 'All' %></a> <% }) %></h3>
+  <% if (!x.reports.length) { %><p class="muted"><%= tr('No reports yet.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Title') %></th><th><%= tr('Type') %></th><th><%= tr('Job') %></th><th><%= tr('Date') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+  <% x.reports.forEach(r => { %><tr>
+    <td><strong><%= r.title %></strong></td><td><%= r.kind_label %></td><td><%= r.job_code %></td>
+    <td class="mono"><%= r.for_date ? String(r.for_date instanceof Date ? r.for_date.toISOString() : r.for_date).slice(0, 10) : '' %></td>
+    <td><span class="chip"><%= r.state %></span></td>
+    <td><a class="btn-ghost" href="/field/reports?project=<%= pid %>&report=<%= r.id %>"><%= tr('Edit') %></a>
+      <% if (r.url) { %><a class="btn-ghost" href="<%= r.url %>" target="_blank" rel="noopener"><%= tr('Open') %></a> <button class="btn-ghost" type="button" data-fs-copy="<%= r.url %>"><%= tr('Copy link') %></button><% } %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } %>
+</div>
+<% } %>
+<% } %>
+<script src="<%= asset('/static/field-share.js') %>" defer></script>
+<%- include('../partials/jn-enterprise-rollup.ejs', { enterpriseRollup: x.enterprise_rollup }) %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,83 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  const reportTitle = ['Daily receipts', '1099 vendor payments', 'Year-end summary'].includes(title) ? ct(title) : title;
+%><%- include('../partials/ros-native-head.ejs', { pageTitle: reportTitle }) %>
+<section class="ros-screen">
+  <% if (view.kind === '1099') { %>
+    <%- include('../partials/ros-unified-tabs.ejs', { family: 'subcontractors', active: '1099', projectId }) %>
+  <% } else { %>
+    <%- include('../partials/ros-unified-tabs.ejs', { family: 'books-tax', active: view.kind === 'eod' ? 'eod' : 'tax-pack', projectId }) %>
+  <% } %>
+  <h1 class="ros-h1"><%= reportTitle %></h1>
+  <form method="get" class="ros-stack ros-no-print">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <% if (view.kind === 'eod') { %>
+      <label class="ros-label" for="report-date"><%= ct('Receipt date') %></label>
+      <input class="ros-input" type="date" name="date" id="report-date" required value="<%= view.date %>">
+    <% } else { %>
+      <label class="ros-label" for="report-year"><%= ct('Calendar year') %></label>
+      <input class="ros-input" type="number" name="year" id="report-year" required value="<%= view.year %>" min="2000" max="2100">
+    <% } %>
+    <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Show report') %></button>
+  </form>
+  <% if (view.kind === 'eod') { %>
+    <section class="ros-card">
+      <h2 class="ros-h2"><%= ct('Manual receipts') %> · <%= view.date %></h2>
+      <p class="ros-muted"><%= view.summary.payment_count %> <%= ct('recorded payments, excluding reversals.') %></p>
+      <% for (const item of view.summary.breakdown) { %>
+        <p class="ros-row-between"><span><%= ['Cash', 'Checks', 'Card Payments', 'Bank Transfers'].includes(item.label) ? ct(item.label) : item.label %></span><strong><%= item.display %></strong></p>
+      <% } %>
+      <p class="ros-row-between"><span><%= ct('Cash and checks') %></span><strong><%= view.summary.bank_deposit_display %></strong></p>
+      <p class="ros-row-between"><span><%= ct('All methods') %></span><strong><%= view.summary.grand_total_display %></strong></p>
+      <div class="ros-action-row ros-no-print">
+        <button type="button" class="ros-btn ros-btn-primary" data-ros-print="1"><%= ct('Print Bank Deposit Slip') %></button>
+        <a class="ros-btn ros-btn-secondary" href="/ros/money/invoices?project=<%= projectId %>"><%= ct('Record Another Payment') %></a>
+      </div>
+    </section>
+  <% } else if (!view.started) { %>
+    <section class="ros-card">
+      <p><%= ct('Set up Books for this business to see the report.') %></p>
+      <div class="ros-action-row ros-no-print">
+        <a class="ros-btn ros-btn-primary" href="/ros/money/books?project=<%= projectId %>"><%= ct('Open Books') %></a>
+        <% if (view.kind === '1099') { %>
+          <a class="ros-btn ros-btn-secondary" href="/ros/money/subcontractors?project=<%= projectId %>"><%= ct('+ Record Subcontractor Payout') %></a>
+        <% } else { %>
+          <a class="ros-btn ros-btn-secondary" href="/ros/money/tax-pack.csv?project=<%= projectId %>&amp;year=<%= view.year %>" download="tax-pack-<%= projectId %>-<%= view.year %>.csv"><%= ct('Download CPA Tax Pack (.CSV)') %></a>
+        <% } %>
+      </div>
+    </section>
+  <% } else { %>
+    <% if (!view.live) { %><p class="ros-muted"><%= ct('Earlier entries may be missing. Check the history in Books.') %></p><% } %>
+    <% if (view.kind === '1099') { %>
+      <div class="ros-action-row ros-no-print">
+        <a class="ros-btn ros-btn-primary" href="/ros/money/subcontractors?project=<%= projectId %>"><%= ct('+ Record Subcontractor Payout') %></a>
+        <button type="button" class="ros-btn ros-btn-secondary" data-ros-print="1"><%= ct('Print 1099 Worksheet') %></button>
+        <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/books/1099?project=<%= projectId %>&amp;year=<%= view.year %>"><%= ct('Open summary in Books') %></a>
+      </div>
+      <h2 class="ros-h2"><%= ct('Tracked vendors') %> · <%= view.year %></h2>
+      <p class="ros-muted"><%= ct('Card payments are shown separately.') %></p>
+      <% if (!view.rows.length) { %><p><%= ct('No vendors marked for 1099 tracking.') %></p><% } %>
+      <% for (const row of view.rows) { %>
+        <article class="ros-card">
+          <h3 class="ros-card-title"><%= row.name %></h3>
+          <p><%= ct('Paid') %> $<%= row.paid %> · <%= ct('Cards') %> $<%= row.card %></p>
+          <p><%= row.w9 ? ct('W-9 on file') : ct('W-9 missing') %></p>
+        </article>
+      <% } %>
+    <% } else { %>
+      <section class="ros-card">
+        <h2 class="ros-h2"><%= ct('Cash basis') %> · <%= view.year %></h2>
+        <p class="ros-muted"><%= ct('From the Books ledger for this business.') %></p>
+        <% for (const [label, value] of [['Income', view.totals.income], ['Cost of goods sold', view.totals.costs], ['Expenses', view.totals.expenses], ['Net income', view.totals.net]]) { %>
+          <p class="ros-row-between"><span><%= ct(label) %></span><strong>$<%= value %></strong></p>
+        <% } %>
+        <div class="ros-action-row ros-no-print">
+          <a class="ros-btn ros-btn-primary" href="/ros/money/tax-pack.csv?project=<%= projectId %>&amp;year=<%= view.year %>" download="tax-pack-<%= projectId %>-<%= view.year %>.csv"><%= ct('Download CPA Tax Pack (.CSV)') %></a>
+          <button type="button" class="ros-btn ros-btn-secondary" data-ros-print="1"><%= ct('Print Year-End Summary') %></button>
+          <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/books/profit-loss?project=<%= projectId %>&amp;basis=cash&amp;from=<%= view.year %>-01-01&amp;to=<%= view.year %>-12-31"><%= ct('Open full report') %></a>
+        </div>
+      </section>
+    <% } %>
+  <% } %>
+</section>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

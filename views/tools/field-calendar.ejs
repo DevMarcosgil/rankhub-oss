@@ -1,0 +1,277 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/classic-ros-escape-bar.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const base = '/field/calendar'; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+   const qs = (extra) => {
+     const p = new URLSearchParams({ project: String(pid), view: x.view, month: x.month, date: x.focus });
+     if (x.filters.user) p.set('user', x.filters.user);
+     if (x.filters.crew) p.set('crew', x.filters.crew);
+     if (!x.filters.done) p.set('done', '0');
+     x.filters.kinds.forEach(k => p.append('kind', k));
+     (x.hidden_types || []).forEach(k => p.append('hide_type', k));
+     p.set('cal_set', '1');
+     x.cal_state.people.forEach(u => p.append('people', u));
+     p.set('cal_color', x.cal_state.color);
+     p.set('cal_title', x.cal_state.title);
+     Object.entries(extra || {}).forEach(([k, v]) => v == null ? p.delete(k) : p.set(k, v));
+     return base + '?' + p.toString();
+   };
+   const evSlot = (date, hour) => qs({ view: 'day', date, month: date.slice(0, 7), new: hour == null ? '1' : String(hour).padStart(2, '0') + ':00' }) + '#event-form';
+   const fv = x.form_values || x.editing || x.draft || {};
+   const fvInv = [].concat(fv.invitee_users || []).map(String);
+   // The view model supplies Eastern starts and UTC instants for timed ends.
+   // Compute the displayed end in the same zone, including DST changes.
+   const eastern = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+   const ranges = new Map();
+   const eventRange = e => {
+     if (e.all_day || !e.time) return '';
+     if (!e.end || !Number.isFinite(Date.parse(e.end))) return e.time;
+     if (!ranges.has(e)) {
+       const p = Object.fromEntries(eastern.formatToParts(new Date(e.end)).map(part => [part.type, part.value]));
+       const end = [p.year, p.month, p.day].join('-') > e.date ? '24:00' : p.hour + ':' + p.minute;
+       ranges.set(e, e.time + ' – ' + end);
+     }
+     return ranges.get(e);
+   };
+   const inHours = e => {
+     const range = eventRange(e);
+     if (!range) return true;
+     const [start, end] = range.split(' – ');
+     return Number(start.slice(0, 2)) < x.hours.end &&
+       (Number(start.slice(0, 2)) >= x.hours.start || end > String(x.hours.start).padStart(2, '0') + ':00');
+   };
+   const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+   const hex = color => /^#[0-9a-f]{6}$/i.test(color || '');
+   const paint = e => (hex(e.brand_color) ? 'border-left-color:' + e.brand_color + ';' : '') + (hex(e.secondary_color) ? 'box-shadow:inset 0 -2px ' + e.secondary_color + ';' : '');
+   const chip = (e, overflow = false, outside = false) => {
+     const tag = e.href ? 'a' : 'span';
+     const labels = ['cal-ev', 'cal-' + e.kind, e.done && 'cal-done', e.color_key && 'cal-' + e.color_key].filter(Boolean);
+     const range = eventRange(e);
+     const details = [e.sub, e.crew].filter(Boolean).join(' · ');
+     const title = x.kind_labels[e.kind] + ': ' + e.title + (details ? ' – ' + details : '');
+     const repeat = e.recurring ? '<span aria-label="recurring" title="' + (e.kind === 'visit' ? 'Recurring plan visit' : 'Repeats') + '">↻</span> ' : '';
+     const time = range ? '<span class="mono">' + esc(e.time) + '<span class="calendar-paper">' + esc(range.slice(e.time.length)) + '</span></span> ' : '';
+     const printDetails = details ? '<span class="calendar-paper"> · ' + esc(details) + '</span>' : '';
+     return '<' + tag + ' class="' + esc(labels.join(' ')) + '" data-cal-item="' + esc(range) + '"' +
+       (e.href ? ' href="' + esc(e.href) + '"' : '') + (outside ? ' hidden' : '') + (overflow ? ' data-cal-overflow' : '') +
+       (paint(e) ? ' style="' + paint(e) + '"' : '') +
+       ' title="' + esc(title) + '">' + repeat + time + esc(e.title) + printDetails + '</' + tag + '>';
+   }; %>
+<% if (vm.flash) { %><p class="flash<%= vm.error ? ' flash-error' : '' %>" role="<%= vm.error ? 'alert' : 'status' %>"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash" role="status"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%# r10 phone (BUG-042 / MOB-023): with no view picked, a phone opens the Agenda (as Dispatch does); desktop keeps Month. %>
+<script>(function () { try { var u = new URL(location.href); if (!u.searchParams.has('view') && window.matchMedia && window.matchMedia('(max-width: 768px)').matches) { u.searchParams.set('view', 'agenda'); location.replace(u.toString()); } } catch (e) { /* old browser: Month */ } })();</script>
+<div class="panel cal-controls">
+  <nav class="list-chips" aria-label="<%= tr('Calendar view') %>">
+    <% [['day','Day'],['month','Month'],['week','Week'],['agenda','Agenda']].forEach(([v, l]) => { %><a class="<%= x.view === v ? 'active' : '' %>" href="<%= qs({ view: v, month: x.focus.slice(0, 7) }) %>"<%- x.view === v ? ' aria-current="page"' : '' %>><%= l %></a><% }) %>
+  </nav>
+  <div class="row">
+    <% if (x.view === 'day') { %><a class="btn-ghost" href="<%= qs({ date: x.prev_day, month: x.prev_day.slice(0, 7) }) %>">&lsaquo; <%= tr('day') %></a><strong class="mono"><%= x.focus %></strong><a class="btn-ghost" href="<%= qs({ date: x.next_day, month: x.next_day.slice(0, 7) }) %>"><%= tr('day') %> &rsaquo;</a>
+    <% } else if (x.view === 'month') { %><a class="btn-ghost" href="<%= qs({ month: x.prev, date: null }) %>">‹ <%= x.prev %></a><strong class="mono"><%= x.month %></strong><a class="btn-ghost" href="<%= qs({ month: x.next, date: null }) %>"><%= x.next %> ›</a>
+    <% } else if (x.view === 'week') { %><a class="btn-ghost" href="<%= qs({ date: x.prev_week, month: x.prev_week.slice(0, 7) }) %>"><%= tr('‹ week') %></a><strong class="mono"><%= x.week[0] %> – <%= x.week[6] %></strong><a class="btn-ghost" href="<%= qs({ date: x.next_week, month: x.next_week.slice(0, 7) }) %>"><%= tr('week ›') %></a>
+    <% } else { %><strong><%= tr('Next 30 days from') %> <span class="mono"><%= x.focus %></span></strong><% } %>
+    <a class="btn-ghost" href="<%= qs({ month: x.today.slice(0, 7), date: x.today }) %>"><%= tr('Today') %></a>
+    <% if (x.can_edit) { %><a class="btn" href="<%= evSlot(x.focus) %>"><%= tr('New event') %></a><% } %>
+  </div>
+  <details class="field-cal-filters"><summary><%= tr('Calendar filters') %></summary>
+  <form class="inputs" method="get" action="<%= base %>">
+    <%- hidden %><input type="hidden" name="view" value="<%= x.view %>"><input type="hidden" name="month" value="<%= x.month %>">
+    <label><%= tr('Teammate') %><select name="user"><option value="">Everyone</option><% x.users.forEach(u => { %><option value="<%= u.id %>" <%= String(u.id) === String(x.filters.user) ? 'selected' : '' %>><%= u.name || u.email %></option><% }) %></select></label>
+    <label><%= tr('Crew') %><select name="crew"><option value="">Any crew</option><% x.crews.forEach(c => { %><option <%= c === x.filters.crew ? 'selected' : '' %>><%= c %></option><% }) %></select></label>
+    <fieldset><legend><%= tr('Show') %></legend><% x.kinds.forEach(k => { %><label><input type="checkbox" name="kind" value="<%= k %>" <%= !x.filters.kinds.length || x.filters.kinds.includes(k) ? 'checked' : '' %>> <%= x.kind_labels[k] %></label><% }) %></fieldset>
+    <label><input type="checkbox" name="done" value="0" <%= x.filters.done ? '' : 'checked' %>> <%= tr('Hide completed tasks') %></label>
+    <details><summary><%= tr('Hide event types') %></summary><% x.event_groups.forEach(g => { %><fieldset><legend><%= g.label %></legend><% g.types.forEach(t => { %><label><input type="checkbox" name="hide_type" value="<%= t.key %>" <%= x.hidden_types.includes(t.key) ? 'checked' : '' %>> <%= t.label %></label> <% }) %></fieldset><% }) %></details>
+    <%# lane E (RX-w1-50, 51) %>
+    <input type="hidden" name="cal_set" value="1"><input type="hidden" name="date" value="<%= x.focus %>">
+    <fieldset><legend><%= tr('People') %></legend><% (x.users || []).forEach(u => { %><label><input type="checkbox" name="people" value="<%= u.id %>" <%= x.cal_state.people.includes(String(u.id)) ? 'checked' : '' %>> <%= u.name || u.email %></label> <% }) %><small class="muted"><%= tr('None picked shows everyone.') %></small></fieldset>
+    <label><%= tr('Colours by') %><select name="cal_color"><% Object.entries(x.color_modes).forEach(([k, l]) => { %><option value="<%= k %>" <%= x.cal_state.color === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label><%= tr('Event title') %><select name="cal_title"><% Object.entries(x.title_modes).forEach(([k, l]) => { %><option value="<%= k %>" <%= x.cal_state.title === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Apply') %></button>
+  </form>
+  <form method="post" action="<%= qs() %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-calendar">
+    <input type="hidden" name="people" value="<%= x.cal_state.people.join(',') %>"><input type="hidden" name="cal_color" value="<%= x.cal_state.color %>"><input type="hidden" name="cal_title" value="<%= x.cal_state.title %>">
+    <button class="btn-ghost" type="submit"><%= tr('Save people, colours and titles') %></button>
+  </form>
+  </details>
+  <details class="field-cal-jump"><summary><%= tr('Jump to a date') %></summary>
+  <% const mm = x.mini_month; %>
+  <table class="mini-month" aria-label="<%= tr('Pick a day') %>"><caption class="mono"><%= mm.month %></caption>
+    <thead><tr><% dayNames.forEach(d => { %><th><%= d.slice(0, 2) %></th><% }) %></tr></thead>
+    <tbody><% mm.weeks.forEach(w => { %><tr><% w.forEach(d => { %><td<%- d.in_month ? '' : ' class="cal-out"' %>><a href="<%= qs({ view: 'day', date: d.date, month: d.date.slice(0, 7) }) %>"<%- d.selected ? ' aria-current="date"' : '' %> aria-label="<%= d.date %><%= d.busy ? ', has events' : '' %>"><%= d.day %><% if (d.busy) { %><span aria-hidden="true">·</span><% } %></a></td><% }) %></tr><% }) %></tbody>
+  </table>
+  </details>
+  <% if (!x.dispatch.present) { %><p class="note"><%= tr('Crew dispatch shows here once work orders are installed.') %></p><% } else if (x.dispatch.skipped) { %><p class="note"><%= tr('Crew dispatch could not be read (') %><%= x.dispatch.skipped %><%= tr('); the rest of the calendar is complete.') %></p><% } %>
+</div>
+
+<% if (x.can_edit) { const displayed = new Map(); (x.events || []).filter(e => e.kind === 'event' && e.event_id).forEach(e => { if (!displayed.has(e.event_id)) displayed.set(e.event_id, { id: e.event_id, label: [e.date, e.time, e.title].filter(Boolean).join(' · ') }); }); if (displayed.size) { %>
+<%- include('../partials/roofr-2026-controls.ejs', { roofrWidget: 'bulk-calendar', pid, bulkItems: [...displayed.values()] }) %>
+<% } } %>
+<% if (x.can_edit && (x.editing || x.draft || x.form_values)) { const ed = x.editing; %>
+<section class="panel cal-event-form" id="event-form" aria-label="<%= ed ? 'Edit event' : 'New event' %>">
+  <h3><%= ed ? 'Edit event' : 'New event' %></h3>
+  <form method="post" action="<%= qs() %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="<%= ed ? 'save-event' : 'add-event' %>"><% if (ed) { %><input type="hidden" name="id" value="<%= ed.id %>"><% } %>
+    <label><%= tr('Type') %><select name="type" required><option value="">Choose a type</option><% x.event_groups.forEach(g => { %><optgroup label="<%= g.label %>"><% g.types.forEach(t => { %><option value="<%= t.key %>" <%= fv.type === t.key ? 'selected' : '' %>><%= t.label %></option><% }) %></optgroup><% }) %></select></label>
+    <label><%= tr('Title') %><input name="title" maxlength="160" required value="<%= fv.title || '' %>"></label>
+    <label><input type="checkbox" name="all_day" value="1" <%= (fv.all_day === true || fv.all_day === '1') ? 'checked' : '' %>> <%= tr('All day') %></label>
+    <label><%= tr('Starts') %><input type="date" name="start_date" required value="<%= fv.start_date || x.focus %>"></label>
+    <label><%= tr('Start time') %><input type="time" name="start_time" value="<%= fv.start_time || '' %>"></label>
+    <label><%= tr('Ends') %><input type="date" name="end_date" value="<%= fv.end_date || '' %>"></label>
+    <label><%= tr('End time') %><input type="time" name="end_time" value="<%= fv.end_time || '' %>"></label>
+    <p class="note"><%= tr('Times are Eastern. Leave the end time empty for a one-hour event.') %></p>
+    <%- include('../partials/roofr-2026-controls.ejs', { roofrWidget: 'recurrence', recurrence: fv.recurrence || fv }) %>
+    <label><%= tr('Job') %><select name="job_id"><option value="">No job</option><% x.ev_jobs.forEach(j => { %><option value="<%= j.id %>" <%= String(fv.job_id || '') === String(j.id) ? 'selected' : '' %>><%= j.job_code %><%= j.address ? ' · ' + j.address : '' %></option><% }) %></select></label>
+    <label><%= tr('Or a different place') %><input name="location" maxlength="255" value="<%= fv.location || '' %>"></label>
+    <fieldset><legend><%= tr('Invite teammates') %></legend><% x.users.forEach(u => { %><label><input type="checkbox" name="invitee_users" value="<%= u.id %>" <%= fvInv.includes(String(u.id)) ? 'checked' : '' %>> <%= u.name || u.email %></label> <% }) %></fieldset>
+    <label><%= tr('Invite by email (comma separated)') %><input name="invitees" value="<%= fv.invitees || '' %>"></label>
+    <p class="note"><%= tr('Invitees are saved on the event. No invitation is emailed or texted from here.') %></p>
+    <label><%= tr('Notes') %><textarea name="description" maxlength="5000" rows="3"><%= fv.description || '' %></textarea></label>
+    <button class="btn" type="submit"><%= tr('Save') %></button>
+    <a class="btn-ghost" href="<%= qs({ view: 'day', date: x.focus }) %>"><%= tr('Cancel') %></a>
+  </form>
+  <% if (ed) { %><form method="post" action="<%= qs() %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="delete-event"><input type="hidden" name="id" value="<%= ed.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete event') %><%= ed.repeat !== 'none' ? ' (the whole series)' : '' %></button></form><% } %>
+</section>
+<% } %>
+
+<details class="panel" <%= x.route ? 'open' : '' %>>
+  <summary><%= tr('Plan a crew route') %></summary>
+  <p class="note"><%= tr('Optimize untimed job stops for one day. Fixed appointment times stay in place. The estimate uses straight-line distance between stops and does not include traffic, roads or the drive from your shop.') %></p>
+  <form class="inputs" method="get" action="<%= base %>">
+    <%- hidden %><input type="hidden" name="route" value="1"><input type="hidden" name="view" value="agenda"><input type="hidden" name="month" value="<%= x.month %>">
+    <% if (x.filters.user) { %><input type="hidden" name="user" value="<%= x.filters.user %>"><% } %>
+    <% if (x.filters.crew) { %><input type="hidden" name="crew" value="<%= x.filters.crew %>"><% } %>
+    <% x.filters.kinds.forEach(k => { %><input type="hidden" name="kind" value="<%= k %>"><% }) %>
+    <label><%= tr('Work date') %><input type="date" name="route_date" value="<%= x.route ? x.route.date : x.focus %>" required></label>
+    <button class="btn" type="submit"><%= tr('Optimize route') %></button>
+  </form>
+  <% if (x.route) { %>
+    <h3><%= x.route.date %> · <%= x.route.stops.length %> <%= tr('route stops') %></h3>
+    <% if (x.route.stops.length) { %>
+      <p><strong><%= tr('Estimated distance between stops:') %></strong> <%= (x.route.distanceMeters / 1609.344).toFixed(1) %> <%= tr('mi') %></p>
+      <p><a class="btn" href="<%= x.route.directionsUrl %>" target="_blank" rel="noopener noreferrer"><%= tr('Open ordered stops in Google Maps') %></a></p>
+      <ol><% x.route.stops.forEach(stop => { %><li><a href="<%= stop.href %>"><%= stop.job_code || stop.title %></a><% if (stop.address) { %> · <%= stop.address %><% } %></li><% }) %></ol>
+    <% } else { %><p class="note"><%= tr('No untimed, geocoded job stops were found for this date and filter.') %></p><% } %>
+    <% if (x.route.fixed.length) { %><h4><%= tr('Fixed appointment times') %></h4><ul><% x.route.fixed.forEach(stop => { %><li><span class="mono"><%= stop.time %></span> · <a href="<%= stop.href %>"><%= stop.job_code || stop.title %></a></li><% }) %></ul><% } %>
+    <% if (x.route.unroutable.length) { %><h4><%= tr('Needs an address or map pin') %></h4><ul><% x.route.unroutable.forEach(stop => { %><li><a href="<%= stop.href %>"><%= stop.job_code || stop.title %></a> · <%= stop.reason %></li><% }) %></ul><% } %>
+  <% } %>
+</details>
+
+<% const period = x.view === 'month' ? x.month : x.view === 'week' ? x.week[0] + ' – ' + x.week[6] :
+     x.view === 'agenda' ? x.focus + ' · 30 days' : x.focus; %>
+<div class="calendar-window">
+<%- include('../partials/calendar-window.ejs', { calendarProject: pid, calendarMode: x.view, calendarPeriod: period, hours: x.hours }) %>
+<% if (x.view === 'month') { %>
+<div class="cal-month" role="grid" aria-label="<%= x.month %>">
+  <div class="cal-row cal-head" role="row"><% dayNames.forEach(d => { %><div class="cal-cell" role="columnheader"><%= d %></div><% }) %></div>
+  <% x.grid.weeks.forEach(w => { %><div class="cal-row" role="row"><% w.forEach(d => { const list = x.by_day[d.date] || []; let visible = 0; %>
+    <div class="cal-cell<%= d.in_month ? '' : ' cal-out' %><%= d.date === x.today ? ' cal-today' : '' %>" role="gridcell">
+      <a class="cal-date mono" href="<%= qs({ view: 'agenda', date: d.date, month: d.date.slice(0, 7) }) %>"><%= Number(d.date.slice(8)) %></a><% if (x.can_edit) { %><a class="cal-add" href="<%= evSlot(d.date) %>" aria-label="Add an event on <%= d.date %>" style="display:inline-block;min-width:24px;min-height:24px;text-align:center">+</a><% } %>
+      <% list.forEach(e => { const shown = inHours(e); %><%- chip(e, shown && ++visible > 4, !shown) %><% }) %>
+      <% if (list.length > 4) { %><a class="note" data-cal-more<%= visible <= 4 ? ' hidden' : '' %> href="<%= qs({ view: 'agenda', date: d.date, month: d.date.slice(0, 7) }) %>">+<%= Math.max(0, visible - 4) %> <%= tr('more') %></a><% } %>
+    </div><% }) %></div><% }) %>
+</div>
+<% } %>
+
+<% if (x.view === 'day' && x.day_grid) { const dg = x.day_grid; %>
+<section class="cal-dayview" aria-label="Day <%= dg.date %>">
+  <% if (dg.all_day.length) { %><div class="row"><strong><%= tr('All day') %></strong> <% dg.all_day.forEach(e => { %><%- chip(e) %><% }) %></div><% } %>
+  <%# Preserve the existing no-script outside-hours summary. The toolbar opens every hour, including empty slots. %>
+  <% if (dg.outside.length) { %><div class="row" data-cal-fallback><strong><%= tr('Outside visible hours') %></strong> <% dg.outside.forEach(e => { %><%- chip(e) %><% }) %></div><% } %>
+  <table class="data"><tbody>
+    <% for (let hour = 0; hour < 24; hour++) {
+         const slot = dg.slots.find(sl => sl.hour === hour);
+         const label = slot ? slot.label : ((hour + 11) % 12 + 1) + (hour < 12 ? ' AM' : ' PM');
+         const events = slot ? slot.events : dg.outside.filter(e => Number(e.time.slice(0, 2)) === hour); %>
+      <tr data-cal-hour="<%= hour %>"<%= slot ? '' : ' hidden' %>>
+        <th class="mono" scope="row"><%= label %></th>
+        <td>
+          <% events.forEach(e => { %><%- chip(e) %><% }) %>
+          <% if (x.draft && x.draft.start_date === dg.date && Number(x.draft.start_time.slice(0, 2)) === hour) { %><span class="cal-ev cal-draft"><%= tr('New event,') %> <%= x.draft.start_time %> <%= tr('(draft)') %></span><% } %>
+          <% if (x.can_edit) { %><a class="cal-slot-add" href="<%= evSlot(dg.date, hour) %>" aria-label="Add an event at <%= label %>" style="display:inline-block;min-height:24px"><%= tr('+ Add at') %> <%= label %></a><% } %>
+        </td>
+      </tr>
+    <% } %>
+  </tbody></table>
+</section>
+<% } %>
+
+<% if (x.view === 'week' || x.view === 'month') { %>
+<div class="cal-week" aria-label="<%= tr('Week strip') %>"<%= x.view === 'month' ? ' data-cal-repeat' : '' %>>
+  <% x.week.forEach(d => { const list = x.by_day[d] || []; %><section class="cal-day<%= d === x.today ? ' cal-today' : '' %>"><h4><%= dayNames[new Date(d + 'T12:00:00Z').getUTCDay()] %> <span class="mono"><%= d %></span></h4>
+    <p class="note" data-cal-empty<%= list.some(inHours) ? ' hidden' : '' %>>—</p><% list.forEach(e => { %><%- chip(e, false, !inHours(e)) %><% }) %></section><% }) %>
+</div>
+<% } %>
+
+<% if (x.view === 'agenda') { const days = Object.keys(x.by_day).sort(); %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Day') %></th><th><%= tr('Time') %></th><th><%= tr('What') %></th><th><%= tr('Who / where') %></th><th><%= tr('Kind') %></th></tr></thead>
+  <tbody>
+    <% if (!days.length) { %><tr><td colspan="5" class="empty-row"><%= tr('Nothing scheduled in the next 30 days.') %></td></tr><% } %>
+    <% days.forEach(d => (x.by_day[d] || []).forEach(e => { %><tr class="<%= e.done ? 'cal-done' : '' %>" data-cal-item="<%= eventRange(e) %>"<%= inHours(e) ? '' : ' hidden' %>><td class="mono"><%= d %></td><td class="mono"><%= e.all_day ? 'all day' : eventRange(e) %></td><td><a href="<%= e.href %>"><%= e.title %></a></td><td><%= e.sub %><%= e.crew ? ' · ' + e.crew : '' %></td><td><span class="chip chip-muted"><%= x.kind_labels[e.kind] %></span></td></tr><% })) %>
+  </tbody>
+</table></div></section>
+<% } %>
+
+</div>
+
+<details class="panel cal-settings"><summary><%= tr('Colours, visible hours and calendar feed') %></summary>
+  <h4><%= tr('Colours') %></h4>
+  <p class="note"><%= tr('Each teammate and crew gets a colour on the calendar. Change one here.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="set-color"><input type="hidden" name="view" value="<%= x.view %>"><input type="hidden" name="month" value="<%= x.month %>">
+    <label><%= tr('For') %><select name="kind"><option value="user">Teammate</option><option value="crew">Crew</option></select></label>
+    <label><%= tr('Who') %><select name="ref"><% x.users.forEach(u => { %><option value="<%= u.id %>"><%= u.name || u.email %></option><% }) %><% x.crews.forEach(c => { %><option value="<%= c %>">Crew: <%= c %></option><% }) %></select></label>
+    <label><%= tr('Colour') %><select name="color_key"><% x.color_keys.forEach((k, i) => { %><option value="<%= k %>">Colour <%= i + 1 %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save colour') %></button>
+  </form>
+  <div class="row"><% x.color_keys.forEach((k, i) => { %><span class="cal-ev cal-<%= k %>"><%= tr('Colour') %> <%= i + 1 %></span><% }) %></div>
+  <h4><%= tr('Workspace visible hours') %></h4>
+  <p class="note"><%= tr('Reset the calendar above to use these Classic defaults.') %></p>
+  <% if (x.can_admin) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-hours"><input type="hidden" name="view" value="<%= x.view %>"><input type="hidden" name="month" value="<%= x.month %>">
+    <label><%= tr('From') %><input type="number" name="cal_hours_start" min="0" max="23" value="<%= x.hours.start %>"></label>
+    <label><%= tr('To') %><input type="number" name="cal_hours_end" min="1" max="24" value="<%= x.hours.end %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save hours') %></button>
+  </form>
+  <% } else { %><p class="note"><%= tr('Showing') %> <%= x.hours.start %><%= tr(':00 to') %> <%= x.hours.end %><%= tr(':00. Only an owner or admin can change the workspace defaults.') %></p><% } %>
+  <h4><%= tr('Subscribe (Google Calendar, Outlook, iPhone)') %></h4>
+  <p class="note"><%= tr('A private link to a read-only copy of this calendar. Anyone with the link can read it; revoke it any time.') %></p>
+  <% if (x.new_feed) { %><p class="flash"><%= tr('Your feed link:') %> <span class="mono"><%= x.new_feed.path %></span> <%= tr('(add it with "From URL" / "Subscribe to calendar").') %></p><% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="create-feed"><label><%= tr('Label') %><input name="label" maxlength="80" placeholder="<%= tr('My phone') %>"></label><button class="btn-ghost" type="submit"><%= tr('Create feed link') %></button></form>
+  <ul class="inline-list"><% x.feeds.forEach(f => { %><li><span class="mono"><%= tr('/ics/') %><%= f.token %><%= tr('.ics') %></span> <%= f.label %> <%= f.revoked_at ? '(revoked)' : '' %><% if (!f.revoked_at) { %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="revoke-feed"><input type="hidden" name="token_id" value="<%= f.id %>"><button class="link" type="submit"><%= tr('revoke') %></button></form><% } %></li><% }) %></ul>
+  <h4 id="gcal"><%= tr('Google Calendar two-way sync') %></h4>
+  <% const gg = x.google || {}; const me = gg.mine; const when = d => d ? new Date(d).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : 'never';
+     const gform = (act, label, extra) => '<form method="post" action="' + base + '" style="display:inline">' + hidden + '<input type="hidden" name="action" value="' + act + '">' + (extra || '') + '<button class="btn-ghost" type="submit">' + label + '</button></form>'; %>
+  <% if (x.gcal_notice === 'connected') { %><p class="flash"><%= tr('Google Calendar connected. Pick a calendar and turn sync on.') %></p><% } else if (x.gcal_notice === 'denied') { %><p class="flash"><%= tr('Google Calendar access was not granted.') %></p><% } else if (x.gcal_notice === 'norefresh') { %><p class="flash"><%= tr('Google did not return a lasting token. Connect again and grant consent.') %></p><% } else if (x.gcal_notice === 'error') { %><p class="flash"><%= tr('Google Calendar could not be connected. See the message below, then try again.') %></p><% } %>
+  <p class="note"><%= tr('Your appointments, job dates, crew dispatch and plan visits you are assigned to are copied to a Google calendar you choose, and a time you move or an appointment you delete there comes back here. Events that exist only in Google show on this calendar as "Google" (read-only, only to you). Nothing is created as a job from Google.') %></p>
+  <% if (!gg.configured) { %><p class="note"><span class="chip chip-warn"><%= tr('Not set up') %></span> <%= tr('This deployment has no Google sign-in configured.') %></p>
+  <% } else if (!me) { %>
+    <p><a class="btn-ghost" href="/connect/google?calendar=1&amp;next=<%= encodeURIComponent('/field/calendar?project=' + pid) %>"><%= tr('Connect Google Calendar') %></a></p>
+    <p class="note"><%= tr('Asks Google only for permission to manage events on your calendars and to list your calendars. Each person connects their own Google account.') %></p>
+  <% } else { %>
+    <p class="note"><span class="chip <%= me.status === 'paused' ? 'chip-warn' : me.sync_enabled ? 'chip-good' : 'chip-muted' %>"><%= me.status === 'paused' ? 'Paused' : me.sync_enabled ? 'On' : 'Off' %></span>
+      <%= tr('Google account:') %> <%= me.google_email || 'connected' %> <%= tr('· Last sync:') %> <%= when(me.last_sync_at) %><% if (me.last_ok_at && me.last_ok_at !== me.last_sync_at) { %> <%= tr('(last success') %> <%= when(me.last_ok_at) %>)<% } %>
+      <% if (me.last_counts) { %> <%= tr('· pushed') %> <%= (me.last_counts.inserted || 0) + (me.last_counts.updated || 0) %><%= tr(', removed') %> <%= me.last_counts.deleted || 0 %><%= tr(', pulled') %> <%= me.last_counts.pulled || 0 %><%= tr(', applied') %> <%= me.last_counts.applied || 0 %><%= tr(', conflicts') %> <%= me.last_counts.conflicts || 0 %><% } %></p>
+    <% if (me.status === 'paused') { %><p class="flash"><%= me.pause_reason %> <a class="btn-ghost" href="<%= gg.connect_path %>"><%= tr('Reconnect Google Calendar') %></a> <%- gform('gcal-resume', 'Resume') %></p>
+    <% } else if (me.last_error) { %><p class="flash"><%= tr('Last sync error:') %> <%= me.last_error %> <%= tr('It retries about every 10 minutes.') %></p><% } %>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="gcal-choose">
+      <label><%= tr('Google calendar (appointments)') %><select name="calendar_id"><% (me.calendars || []).forEach(c => { %><option value="<%= c.id %>" <%= c.id === me.calendar_id ? 'selected' : '' %>><%= c.summary %><%= c.primary ? ' (primary)' : '' %></option><% }) %><% if (!(me.calendars || []).length) { %><option value="">No calendars loaded: press Refresh</option><% } %></select></label>
+      <label><%= tr('Production calendar (job dates, crew, visits)') %><select name="production_calendar_id"><option value="">Same as above</option><% (me.calendars || []).forEach(c => { %><option value="<%= c.id %>" <%= c.id === me.production_calendar_id ? 'selected' : '' %>><%= c.summary %><%= c.primary ? ' (primary)' : '' %></option><% }) %></select></label>
+      <button class="btn-ghost" type="submit"><%= tr('Use these calendars') %></button>
+    </form>
+    <p>
+      <%- gform('gcal-refresh', 'Refresh calendars') %>
+      <% if (me.sync_enabled) { %><%- gform('gcal-disable', 'Turn sync off') %> <%- gform('gcal-sync', 'Sync now') %><% } else if (me.calendar_id && me.status !== 'paused') { %><%- gform('gcal-enable', 'Turn sync on') %><% } %>
+      <%- gform('gcal-disconnect', 'Disconnect') %>
+    </p>
+    <% if (me.calendar_name) { %><p class="note"><%= tr('Syncing with:') %> <strong><%= me.calendar_name %></strong><% if (me.production_calendar_name) { %> <%= tr('(appointments) and') %> <strong><%= me.production_calendar_name %></strong> <%= tr('(job dates, crew, visits)') %><% } %><%= tr('. Changing a calendar turns sync off until you enable it again; events already synced move to the new calendar on the next sync. Events already on Google stay there when you disconnect.') %></p><% } %>
+    <% if ((gg.log || []).length) { %><details><summary><%= tr('Recent sync log') %></summary><ul class="inline-list"><% gg.log.forEach(l => { %><li><span class="mono"><%= when(l.created_at) %></span> <%= l.event %> <%= l.ref %> — <%= l.message %></li><% }) %></ul></details><% } %>
+  <% } %>
+  <% if (gg.can_admin && (gg.others || []).length) { %>
+    <h4><%= tr('Team sync status') %></h4>
+    <ul class="inline-list"><% gg.others.forEach(o => { %><li><%= o.user_name || o.user_email %>: <%= o.status === 'paused' ? 'paused' : o.sync_enabled ? 'on' : 'off' %> <%= tr('· last sync') %> <%= when(o.last_sync_at) %><% if (o.last_error || o.pause_reason) { %> · <%= o.pause_reason || o.last_error %><% } %>
+      <% if (o.sync_enabled) { %><%- gform('gcal-disable', 'Turn off', '<input type="hidden" name="user_id" value="' + o.user_id + '">') %><% } %> <%- gform('gcal-disconnect', 'Disconnect', '<input type="hidden" name="user_id" value="' + o.user_id + '">') %></li><% }) %></ul>
+  <% } %>
+</details>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

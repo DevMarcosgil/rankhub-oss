@@ -1,0 +1,145 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-moves.css') %>">
+<% const states={review:'Awaiting approval',running:'Processing',finished:'Recorded',attention:'Check results',discarded:'Discarded'}; %>
+<div class="pmo pm-moves" data-pm-moves>
+  <nav class="pmo-top" aria-label="<%= tr('Move navigation') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <% if(entry||batch||exitInfo){ %><a href="<%= root %>"><%= tr('All moves') %></a><% }else if(!properties){ %><a href="<%= base %>"><%= tr('Change property') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Staff only') %></p>
+  <h1><%= title %></h1>
+  <% if(properties){ %>
+    <p><%= tr('Choose a property to coordinate service appointments, record move-out notices or close several leases together.') %></p>
+    <div class="pmo-panel pmo-list">
+      <% if(!properties.length){ %><p><a href="/pm/properties?project=<%= projectId %>"><%= tr('Add a property') %></a> <%= tr('to begin.') %></p><% } %>
+      <% for(const p of properties){ %>
+        <a class="pmo-row" href="<%= base+'&property='+p.id %>"><b><%= p.name %></b><span aria-hidden="true">→</span></a>
+      <% } %>
+    </div>
+  <% }else{ %>
+    <p><%= property.name %></p>
+    <% if(exitInfo){ %>
+      <%- include('moves-handover.ejs') %>
+    <% }else if(batch){ %>
+      <%- include('moves-batch.ejs',{states}) %>
+    <% }else if(entry){ %>
+      <%- include('moves-appointments.ejs') %>
+    <% }else{ const arrivals=rows.filter(r=>r.first&&r.status!=='notice'); %>
+      <div class="pmo-actions">
+        <a class="pmo-button" href="#services"><%= tr('Move-in services') %></a>
+        <a class="pmo-button" href="#departures"><%= tr('Move-outs') %></a>
+        <a class="pmo-button" href="#reviews"><%= tr('Recent reviews') %></a>
+      </div>
+      <% const followUps=requests.filter(r=>['requested','offered','accepted','declined','withdrawn'].includes(r.state)); %>
+      <% if(followUps.length){ %>
+        <h2><%= tr('Household requests') %></h2>
+        <p><%= tr('Offer times, review responses and confirm appointments here. Only the current household link can see a proposal.') %></p>
+        <div class="pmo-panel pmo-list">
+          <% for(const r of followUps){ %>
+            <a class="pmo-row" href="<%= root+'&lease='+r.lease_id+'#service-'+r.service %>">
+              <span><b><%= tr('Unit') %> <%= r.label %> · <%= r.service %></b>
+                <small><%= tr('Requested') %> <%= fmtDate(r.requested_on) %> <%= tr('at') %> <%= r.requested_time %></small>
+                <% if(r.proposed_on){ %><small><%= tr('Offered') %> <%= fmtDate(r.proposed_on) %> <%= tr('at') %> <%= r.proposed_time %></small><% } %>
+              </span>
+              <span><%= responseStates[r.state] %></span>
+            </a>
+          <% } %>
+        </div>
+      <% } %>
+      <h2 id="services"><%= tr('Move-in services') %></h2>
+      <p><%= tr('Choose a first lease to coordinate utilities, internet, insurance and key pickup. Check inspection details on the lease.') %></p>
+      <div class="pmo-panel pmo-list">
+        <% if(!arrivals.length){ %><p><%= tr('No first leases in draft or active status.') %> <a href="/pm/leases?project=<%= projectId %>"><%= tr('Open leases') %></a></p><% } %>
+        <% for(const r of arrivals){ %>
+          <a class="pmo-row" href="<%= root+'&lease='+r.id %>">
+            <span><b><%= tr('Unit') %> <%= r.unit %> <%= tr('· Lease #') %><%= r.id %></b>
+              <small><%= r.status %> <%= tr('· Starts') %> <%= r.start %></small>
+            </span>
+            <span><%= r.remaining %> <%= tr('open tasks') %></span>
+          </a>
+        <% } %>
+      </div>
+      <% if(bookings.length){ %>
+        <h2><%= tr('Service appointments') %></h2>
+        <div class="pmo-panel pmo-list">
+          <% for(const b of bookings){ %>
+            <a class="pmo-row" href="<%= root+'&lease='+b.lease_id %>">
+              <span><b><%= b.label %> · <%= b.provider %></b>
+                <small><%= b.service %> · <%= fmtDate(b.booked_on) %> <%= tr('at') %> <%= b.local_time %></small>
+              </span>
+              <span><%= bookingStates[b.state] %>
+                <small><%= tr('Task ·') %> <%= moveStates[b.task_state] %></small>
+                <% if(['confirmed','planned'].includes(b.state)&&fmtDate(b.booked_on)<today){ %><small class="pmo-urgent"><%= tr('Check completion') %></small><% } %>
+              </span>
+            </a>
+          <% } %>
+        </div>
+        <div class="pmo-actions"><a href="<%= root+'&format=csv' %>" class="pmo-button"><%= tr('Download appointments CSV') %></a></div>
+      <% } %>
+      <h2 id="departures"><%= tr('Move-outs') %></h2>
+      <p><%= tr('Record notice, complete the linked inspection and save possession and key evidence before closing a lease. Deposit follow-up stays available after closure.') %></p>
+      <p><%= tr('Select up to 25 leases for one action. Review dates before recording the changes. No messages are sent.') %></p>
+      <% for(const [kind,label] of Object.entries(actions)){ const close=kind==='close'; const options=rows.filter(r=>r.status===(close?'notice':'active')); %>
+        <section class="pmo-panel">
+          <h2><%= label %></h2>
+          <p><%= close?'Review move-outs on or after the recorded date. Closing ends the lease and revokes its portal.':'Record notice already received. This opens or links a turnover for each lease.' %></p>
+          <% if(!options.length){ %><p><%= tr('No matching leases.') %></p><% }else{ %>
+            <form method="post" action="<%= base %>">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="property" value="<%= property.id %>">
+              <input type="hidden" name="kind" value="<%= kind %>">
+              <% for(const r of options){ %>
+                <div class="pmm-line">
+                  <div>
+                    <label class="pmm-check">
+                      <input type="checkbox" value="1" name="pick_<%= r.id %>" <%= r.reason?'disabled':'' %>>
+                      <%= tr('Unit') %> <%= r.unit %> <%= tr('· Lease #') %><%= r.id %>
+                    </label>
+                    <% if(r.reason){ %><small class="pmo-urgent"><%= r.reason %></small><% } %>
+                    <% if(close){ %>
+                      <small><%= tr('Move-out') %> <%= r.move %> · <%= r.inspected?'Inspection on file':'Check move-out inspection' %></small>
+                    <% } %>
+                    <div class="pmo-actions">
+                      <% if(close&&r.turn){ %><a class="pmo-button" href="<%= root+'&exit='+r.id %>"><%= r.handoff?'Check handover':'Record handover' %></a><% } %>
+                      <a href="/pm/lease?project=<%= projectId %>&amp;id=<%= r.id %>"><%= tr('Lease details') %></a>
+                      <% if(r.turn){ %><a href="/pm/turns?project=<%= projectId %>&amp;id=<%= r.turn %>"><%= tr('Turnover') %></a><% } %>
+                    </div>
+                  </div>
+                  <% if(!close&&!r.reason){ %>
+                    <label><%= tr('Move-out date for') %> <%= r.unit %><input type="date" min="<%= r.start %>" name="date_<%= r.id %>" value="<%= r.turnDay||r.end||'' %>"></label>
+                  <% } %>
+                </div>
+              <% } %>
+              <% if(options.some(r=>!r.reason)){ %>
+                <button class="pmo-button pmo-primary" name="action" value="preview"><%= close?'Review lease closures':'Review notices' %></button>
+              <% } %>
+            </form>
+          <% } %>
+        </section>
+      <% } %>
+      <% if(exits.length){ %>
+        <h2 id="deposit-follow-up"><%= tr('Deposit follow-up') %></h2>
+        <p><%= tr('Closed leases with turnover records. Open a handover to verify the latest evidence.') %></p>
+        <div class="pmo-panel pmo-list">
+          <% for(const item of exits){ %>
+            <a class="pmo-row" href="<%= root+'&exit='+item.id %>">
+              <span><b><%= tr('Unit') %> <%= item.label %> <%= tr('· Lease #') %><%= item.id %></b>
+                <% if(item.review_due){ %><small class="<%= (!item.receipt||item.deductions_changed||item.actual_revision!==item.inspection_revision)&&fmtDate(item.review_due)<today?'pmo-urgent':'' %>"><%= tr('Review by') %> <%= fmtDate(item.review_due) %></small><% } %>
+              </span>
+              <span><%= !item.handoff?'Handover needed':item.actual_revision!==item.inspection_revision?'Inspection changed':item.deductions_changed?'Deductions changed':item.overpaid&&financial&&rights.saveStatement?'Overpayment to review':item.receipt?'Evidence on file':item.disposition?'Verify settlement':'Review deposit' %></span>
+            </a>
+          <% } %>
+        </div>
+      <% } %>
+      <h2 id="reviews"><%= tr('Recent reviews') %></h2>
+      <div class="pmo-panel pmo-list">
+        <% if(!history.length){ %><p><%= tr('Reviews appear here when you select leases.') %></p><% } %>
+        <% for(const h of history){ %>
+          <a class="pmo-row" href="<%= root+'&batch='+h.id %>"><span><b><%= actions[h.kind] %> · #<%= h.id %></b><small><%= fmtDate(h.created_at) %></small></span><span><%= states[h.state] %></span></a>
+        <% } %>
+      </div>
+    <% } %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

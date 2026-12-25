@@ -1,0 +1,63 @@
+<% /* On-Page SEO Checker, Campaigns tab (gaps G43/G44). The single-page form of the page head is left out on purpose. */ %>
+<div class="page-head">
+  <div>
+    <nav class="crumbs" aria-label="<%= tr('Breadcrumb') %>"><a href="<%= (typeof libView !== 'undefined' && libView === 'app') ? '/library' : '/overview' %>"><%= tr('Home') %></a><span class="sep" aria-hidden="true">›</span><a href="/<%= toolkit.key %>"><%= toolkit.title %></a><span class="sep" aria-hidden="true">›</span><span aria-current="page"><%= tool.title %></span></nav>
+    <h1><%= tool.title %></h1>
+    <p class="blurb"><%= tr('Campaigns: many pages, each with its target keyword, checked in the background and ranked by priority.') %></p>
+  </div>
+  <div class="head-right"><% if (project) { %><p class="project-tag"><%= tr('Project:') %> <strong><%= project.name %></strong> <span class="mono"><%= project.domain %></span></p><% } %></div>
+</div>
+<%- include('../partials/m-head.ejs') %>
+<%- include('../partials/tabs.ejs') %>
+<% const cx = vm.extra || {}; const c = cx.campaign; %>
+<% if (cx.flash) { %><p class="flash"><%= ({ created: 'Campaign created.', added: 'Pages added.', imported: 'Pages imported from Position Tracking.', queued: 'Campaign run queued; pages fill in on the next ticks.', confirm: 'Tick the price confirmation to run the campaign.', empty: 'Nothing to add: use one "URL | keyword" pair per line.', deleted: 'Deleted.', full: 'The campaign is at its page cap.' })[cx.flash] || cx.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (project) { %>
+<% if (cx.campaigns && cx.campaigns.length > 1) { %>
+<p class="note"><%= tr('Campaigns:') %> <% cx.campaigns.forEach(k => { %><a href="/seo/on-page-checker?project=<%= project.id %>&tab=campaign&campaign=<%= k.id %>" class="<%= c && c.id === k.id ? 'active' : '' %>"><%= k.name %></a> · <% }) %></p>
+<% } %>
+<% if (c) { const pr = cx.price || {}; %>
+<section class="panel">
+  <h3><%= c.name %> <span class="muted small"><%= locations.find(l => l.code === c.location_code) ? locations.find(l => l.code === c.location_code).short : c.location_code %> · <%= c.device %></span></h3>
+  <% if (cx.running) { %><p class="note"><%= tr('Job #') %><%= cx.jobId %> <%= tr('is working through the pages.') %></p><% } else { %>
+  <form method="post" action="/x/onpage/campaigns/<%= c.id %>/run" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <label class="row"><input type="checkbox" name="confirm" value="1"> <%= tr('Run') %> <%= pr.pages %> <%= tr('page(s):') %> <%= pr.uncached %> <%= tr('SERP call(s)') %><%= showPrices(auth) ? ' at $' + pr.unit + ' = about $' + (pr.estimate || 0).toFixed(4) : '' %> (<%= pr.cached %> <%= tr('cached') %><%= showPrices(auth) ? ' at $0' : '' %><%= tr('), plus free page fetches.') %></label>
+    <button class="btn" type="submit" <%= pr.pages ? '' : 'disabled' %>><%= c.last_run_at ? 'Re-run campaign' : 'Run campaign' %></button>
+  </form>
+  <% } %>
+  <p class="note"><%= showPrices(auth) ? 'Spent on this campaign so far: $' + (cx.spent || 0).toFixed(4) + '. ' : '' %><%= tr('Last run:') %> <%= c.last_run_at ? new Date(c.last_run_at).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'never' %>.</p>
+</section>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<details class="panel">
+  <summary><%= tr('Add pages') %></summary>
+  <form method="post" action="/x/onpage/campaigns/<%= c.id %>/pages" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <label><%= tr('One "URL | keyword" pair per line') %><textarea name="pages" rows="4" placeholder="https://<%= project.domain %>/roof-repair-richmond-ky/ | roof repair richmond ky"></textarea></label>
+    <button class="btn-ghost" type="submit"><%= tr('Add') %></button>
+  </form>
+  <form method="post" action="/x/onpage/campaigns/<%= c.id %>/import" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <button class="btn-ghost" type="submit" <%= cx.trackable ? '' : 'disabled' %>><%= tr('Import from Position Tracking (') %><%= cx.trackable %> <%= tr('ranking URL') %><%= cx.trackable === 1 ? '' : 's' %>)</button>
+    <span class="note"><%= tr('Uses the ranking URL, position and volume of each tracked keyword\'s latest run. Free.') %></span>
+  </form>
+  <form method="post" action="/x/onpage/campaigns/<%= c.id %>/delete"><input type="hidden" name="project" value="<%= project.id %>"><button class="link danger" type="submit"><%= tr('Delete this campaign') %></button></form>
+</details>
+<% } %>
+<details class="panel" <%= c ? '' : 'open' %>>
+  <summary><%= tr('New campaign') %></summary>
+  <form method="post" action="/x/onpage/campaigns" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <div class="row">
+      <label><%= tr('Name') %><input type="text" name="name" placeholder="<%= tr('Richmond service pages') %>" required></label>
+      <label><%= tr('Location') %><select name="location_code"><% locations.forEach(l => { %><option value="<%= l.code %>" <%= project.location_code === l.code ? 'selected' : '' %>><%= l.short %></option><% }) %></select></label>
+      <label><%= tr('Device') %><select name="device"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
+    </div>
+    <label><%= tr('Pages, one "URL | keyword" per line (optional)') %><textarea name="pages" rows="4"></textarea></label>
+    <label class="row"><input type="checkbox" name="import" value="1" <%= cx.trackable ? 'checked' : '' %>> <%= tr('Also import the') %> <%= cx.trackable %> <%= tr('ranking URL(s) from Position Tracking') %></label>
+    <button class="btn" type="submit"><%= tr('Create (nothing is checked until you run it)') %></button>
+  </form>
+</details>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

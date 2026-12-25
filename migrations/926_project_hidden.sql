@@ -1,0 +1,13 @@
+-- 926: projects.hidden — hide a project from the business lists without deleting anything.
+-- A hidden project leaves the Classic switcher, the ROS business picker, the Settings company
+-- surfaces and GET /api/v1/projects (which lists it again with ?include_hidden=1). It stays fully
+-- addressable by id: direct links, /projects/select, tool/API scope resolution and the Settings >
+-- Projects management list (which shows every project, with the Hide/Unhide control) are unchanged.
+-- Marcos's Dec 15, 2026 consolidation: workspace 1 keeps six visible businesses (Central Roof
+-- Repair, Acme Property Group, Acme Property Services, Acme Property Repair, Vivid Auto
+-- Colors, Beattyville); the SEO shells and sandboxes are hidden by scripts/hide-shell-projects.mjs,
+-- a reviewed data step kept separate from this schema change. Additive only; default 0 = every
+-- existing project stays visible.
+-- (Built Dec 15, 2026 as migration 813 on claude/project-hide-flag-2026-12-15; renumbered to 926
+-- when finished and merged Dec 24, 2026 — 813 was taken by 813_project_profiles.sql.)
+ALTER TABLE projects ADD COLUMN hidden TINYINT(1) NOT NULL DEFAULT 0;

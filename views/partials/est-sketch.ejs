@@ -1,0 +1,567 @@
+<%# The Sketch tab (floor plan and roof plan): the drawing surface, the toolbar and the panels. Every control is a button or a box, no JSON typing.
+    The page script (public/field-estimate-sketch.js) reads the data block below and posts sketch-save / sketch-delete to this same tool
+    with ?format=json. Params: E { est, x, pid, locked, canEdit }. %>
+<% const rosSketch = typeof libView !== 'undefined' && libView === 'app';
+   const { est, x, pid, locked, canEdit, base } = E;
+   const ROOM_NAMES = ['Attic', 'Baby Room', 'Basement', 'Bathroom', 'Bedroom', 'Closet', 'Cold Room', 'Computer Room', 'Deck', 'Den', 'Dining Room', 'Dressing Room', 'Eating Area', 'En Suite Bathroom', 'Family Room', 'Foyer', 'Garage', 'Great Room', 'Guest Room', 'Hallway', 'Junior Bedroom', 'Kids Bedroom', 'Kitchen', 'Laundry Room', 'Living Room', 'Lounge', 'Master Bedroom', 'Mezzanine', 'Mud Room', 'Office', 'Pantry', 'Parlour', 'Porch', 'Powder Room', 'Recreation Room', 'Sitting Room', 'Stairway', 'Storage Room', 'Study', 'Sun Room', 'TV Room', 'Walk-In Closet', 'Workshop']; // test/estimate-sketch-shapes.pure.test.js keeps this equal to ROOM_NAMES in public/field-sketch-shapes.js
+   const kind = E.query && (E.query.kind === 'roof' || E.query.kind === 'exterior') ? E.query.kind : 'floor'; const isRoof = kind === 'roof'; const isExterior = kind === 'exterior';
+   const estimateMode = E.query?.estimate_mode === '1';
+   const modeQuery = estimateMode ? '&estimate_mode=1' : '';
+   const plans = Array.isArray(x.plans) ? x.plans.filter((p) => p.kind === kind) : [];
+   const planId = x.plan_id ? Number(x.plan_id) : (x.sketch && x.sketch.id ? Number(x.sketch.id) : null);
+   const planWord = isExterior ? 'Exterior plan' : isRoof ? 'Roof plan' : 'Floor plan';
+   const savedShapes = Array.isArray(x.saved_shapes) ? x.saved_shapes.filter((s) => s.kind === kind) : [];
+   const tray = savedShapes.slice(0, 8);
+   const moreShapes = savedShapes.slice(8);
+   const currentPlan = plans.find((p) => Number(p.id) === planId);
+   const currentName = currentPlan ? (currentPlan.name || planWord) : '';
+   // The roof areas the page needs for the "Use sketch" switch: where each one takes its numbers from, and the job's measures (id, SF).
+   const roofAreas = isRoof ? (x.areas || []).filter((a) => a.kind === 'roof').map((a) => ({ id: Number(a.id), name: a.name, measure_id: a.measure_id ? Number(a.measure_id) : null, from: (a.geometry && a.geometry.quantities_from) || (a.measure_id ? 'measure' : 'sketch'), has_sketch: !!(a.geometry && a.geometry.sketch_totals), squares: a.quantities && a.quantities.Squares != null ? Number(a.quantities.Squares) : null })) : [];
+   const measures = isRoof ? (x.measures || []).map((m) => ({ id: Number(m.id), area_sqft: m.area_sqft == null ? null : Number(m.area_sqft) })) : [];
+   const accountId = (typeof auth !== 'undefined' && auth && auth.user) ? Number(auth.user.id) : null;
+   const workspaceId = (typeof auth !== 'undefined' && auth && auth.workspace) ? Number(auth.workspace.id) : null;
+   const skData = { estimate: Number(est.id), project: Number(pid), revision: Number(est.revision), kind, sketch: x.sketch || null, plan_id: planId, plans, floor_plan_id: x.floor_plan_id || null, roof_plan_id: x.roof_plan_id || null, saved_shapes: savedShapes, other: x.other_sketch || null, job_id: Number(est.job_id) || null, can_edit: !!canEdit && !estimateMode, locked: !!locked, areas: roofAreas, measures, account_id: accountId, workspace_id: workspaceId, sketch_walls: !!x.sketch_walls }; %>
+<link rel="stylesheet" href="<%= asset('/static/field-estimate-sketch.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/field-claim-sketch-ui.css') %>">
+<div class="panel sk sk-claim-workspace" id="sketch"<% if (estimateMode) { %> data-apply-mode<% } %>>
+<% if (rosSketch && !isRoof && !isExterior) { %><a class="rm-link" href="<%= base %>&tab=estimate#gla"><%= tr('Review living area report') %></a><% } %>
+  <div class="sk-workspace-heading">
+    <h3><%= isExterior ? 'Exterior plan sketch' : isRoof ? 'Roof plan sketch' : 'Floor plan sketch' %> <% if (x.sketch) { %><span class="chip" id="sk-chip"><%= tr('saved, revision') %> <%= x.sketch.revision %></span><% } else { %><span class="chip" id="sk-chip"><%= tr('not saved yet') %></span><% } %></h3>
+    <details class="sk-disclosure sk-plan-options" id="sk-plan-options">
+      <summary class="sk-btn"><%= tr('Plans') %></summary>
+      <div class="sk-plan-options-body">
+  <nav class="sk-kinds" aria-label="<%= tr('Plan') %>">
+    <a class="sk-btn" href="<%= base %>&tab=sketch&kind=floor<%= modeQuery %>"<%- kind === 'floor' ? ' aria-current="page" aria-pressed="true"' : ' aria-pressed="false"' %>><%= tr('Floor plan') %></a>
+    <a class="sk-btn" href="<%= base %>&tab=sketch&kind=roof<%= modeQuery %>"<%- isRoof ? ' aria-current="page" aria-pressed="true"' : ' aria-pressed="false"' %>><%= tr('Roof plan') %></a>
+    <a class="sk-btn" href="<%= base %>&tab=sketch&kind=exterior<%= modeQuery %>"<%- isExterior ? ' aria-current="page" aria-pressed="true"' : ' aria-pressed="false"' %>><%= tr('Exterior plan') %></a>
+  </nav>
+  <nav class="sk-plans" aria-label="<%= planWord %>s">
+<% if (!plans.length) { %><span class="muted"><%= tr('No') %> <%= isExterior ? 'exterior' : isRoof ? 'roof' : 'floor' %> <%= tr('plan yet.') %></span><% } %>
+<% plans.forEach((p) => { const label = p.name || planWord; %>    <a class="sk-btn" href="<%= base %>&tab=sketch&kind=<%= kind %>&plan=<%= p.id %><%= modeQuery %>"<%- Number(p.id) === planId ? ' aria-current="page"' : '' %>><%= label %></a>
+<% }) %></nav>
+  <div class="sk-plans-edit">
+    <label class="sk-field sk-inline"><%= tr('New plan name') %> <input id="sk-plan-new" maxlength="120" autocomplete="off"></label>
+    <button type="button" class="sk-btn" id="sk-plan-add"><%= tr('Add') %> <%= isExterior ? 'exterior' : isRoof ? 'roof' : 'floor' %> <%= tr('plan') %></button>
+    <label class="sk-field sk-inline"><%= tr('Rename') %> <input id="sk-plan-rename-input" maxlength="120" autocomplete="off" value="<%= currentName %>"></label>
+    <button type="button" class="sk-btn" id="sk-plan-rename"><%= tr('Rename plan') %></button>
+  </div>
+        <div class="sk-plan-settings-actions"><% if (!isRoof && !isExterior) { %><button type="button" class="sk-btn" id="sk-plan-btn" aria-pressed="false"><%= tr('Properties') %></button> <% } else if (isRoof) { %><button type="button" class="sk-btn" id="sk-roof-props-btn" aria-pressed="false"><%= tr('Roof properties') %></button> <% } %><button type="button" class="sk-btn" id="sk-del-sketch"><%= tr('Delete plan') %></button></div>
+      </div>
+    </details>
+  </div>
+  <% const modeUrl = base + '&tab=sketch&kind=' + kind + (planId ? '&plan=' + Number(planId) : ''); %>
+  <nav class="sk-mode-switch" aria-label="<%= tr('Sketch workspace mode') %>">
+    <a class="sk-btn" href="<%= modeUrl %>"<%- estimateMode ? '' : ' aria-current="page"' %>><%= tr('Drawing') %></a>
+    <a class="sk-btn" href="<%= modeUrl %>&estimate_mode=1"<%- estimateMode ? ' aria-current="page"' : '' %>><%= tr('Apply items') %></a>
+  </nav>
+  <% if (estimateMode) { %><p class="em-skip"><a href="#estimate-mode"><%= tr('Go to item controls') %></a> <span class="muted"><%= tr('Drawing preview only') %></span></p><% } %>
+  <div id="sk-banner" class="sk-banner" role="status" hidden></div>
+  <div class="sk-workbar">
+    <div class="sk-tabs" role="tablist" aria-label="<%= tr('Sketch ribbon') %>">
+    <button type="button" class="sk-tab" role="tab" id="sk-tabbtn-home" data-sk-tab="home" aria-selected="true" aria-controls="sk-toolbar"><%= tr('Draw') %></button>
+    <button type="button" class="sk-tab" role="tab" id="sk-tabbtn-view" data-sk-tab="view" aria-selected="false" aria-controls="sk-view"><%= tr('View') %></button>
+    <button type="button" class="sk-tab" role="tab" id="sk-tabbtn-ink" data-sk-tab="ink" aria-selected="false" aria-controls="sk-ink"><%= tr('Ink') %></button>
+    </div>
+    <span class="sk-plan-actions"><button type="button" class="sk-btn sk-save" id="sk-save"><%= tr('Saved') %></button></span>
+  </div>
+  <div class="sk-ribbon" id="sk-toolbar" role="toolbar" aria-label="<%= tr('Sketch tools') %>">
+    <div class="sk-primary-tools" role="group" aria-label="<%= tr('Primary drawing tools') %>">
+        <button type="button" class="sk-btn" data-sk-mode="select" aria-pressed="true"><%= tr('Select') %></button>
+<% if (isRoof) { %>
+        <button type="button" class="sk-btn" data-sk-mode="face" aria-pressed="false"><%= tr('Draw face') %></button>
+<% } else if (isExterior) { %>
+        <button type="button" class="sk-shape-btn" data-sk-shape="rect" aria-pressed="false" title="<%= tr('Rectangle wall: drag on the sheet, or click once') %>"><%= tr('Wall') %></button>
+<% } else { %>
+        <button type="button" class="sk-shape-btn" data-sk-shape="rect" aria-pressed="false" title="<%= tr('Rectangle room: drag on the sheet, or click once') %>"><svg viewBox="0 0 34 24" aria-hidden="true"><path d="M3 3h28v18H3z"/></svg><%= tr('Rectangle') %></button>
+<% } %>
+        <button type="button" class="sk-btn" id="sk-finish" aria-label="<%= tr('Finish shape') %>"><%= tr('Finish') %></button>
+        <button type="button" class="sk-btn" id="sk-undo"><%= tr('Undo') %></button>
+    </div>
+    <details id="sk-more-draw-tools" class="sk-disclosure sk-more">
+      <summary class="sk-btn" aria-label="<%= tr('More drawing tools') %>"><%= tr('More') %></summary>
+      <div class="sk-advanced">
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Clipboard') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" id="sk-delete"><%= tr('Delete') %></button>
+<% if (!isRoof && !isExterior) { %>        <button type="button" class="sk-btn" id="sk-cut"><%= tr('Cut') %></button>
+        <button type="button" class="sk-btn" id="sk-copy"><%= tr('Copy') %></button>
+        <button type="button" class="sk-btn" id="sk-paste"><%= tr('Paste') %></button>
+<% } %>        <button type="button" class="sk-btn" id="sk-redo"><%= tr('Redo') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Clipboard') %></span>
+    </div>
+<% if (isRoof) { %>    <div class="sk-rgroup" role="group" aria-label="<%= tr('Tool') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" data-sk-mode="hole" aria-pressed="false"><%= tr('Hole') %></button>
+        <button type="button" class="sk-btn" data-sk-mode="corner" aria-pressed="false"><%= tr('Add corner') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Roof') %></span>
+    </div>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Move a roof') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" id="sk-roof-mirror"><%= tr('Mirror') %></button>
+        <button type="button" class="sk-btn" id="sk-roof-flip"><%= tr('Flip') %></button>
+        <button type="button" class="sk-btn" id="sk-roof-rotate"><%= tr('Rotate right') %></button>
+        <button type="button" class="sk-btn" id="sk-roof-rotate-left"><%= tr('Rotate left') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Move') %></span>
+    </div>
+<% } else if (isExterior) { %>    <div class="sk-rgroup" role="group" aria-label="<%= tr('Walls') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" data-sk-mode="room" aria-pressed="false" title="<%= tr('Draw a wall corner by corner') %>"><%= tr('Freeform') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Walls') %></span>
+    </div>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Openings') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" data-sk-mode="door" aria-pressed="false"><%= tr('Door') %></button>
+        <button type="button" class="sk-btn" data-sk-mode="window" aria-pressed="false"><%= tr('Window') %></button>
+        <button type="button" class="sk-btn" data-sk-mode="opening" aria-pressed="false"><%= tr('Opening') %></button>
+        <button type="button" class="sk-btn" data-sk-mode="corner" aria-pressed="false"><%= tr('Add corner') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Openings') %></span>
+    </div>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('From the plans') %>">
+      <div class="sk-rrow">
+        <label class="sk-field"><%= tr('Roof wall height') %> <input id="sk-roof-h" autocomplete="off" inputmode="text" placeholder="<%= tr('blank skips the roof') %>" style="width:8em"></label>
+        <button type="button" class="sk-btn" id="sk-from-plans"><%= tr('From floor and roof') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('From the plans') %></span>
+    </div>
+<% } else { %>    <div class="sk-rgroup" role="group" aria-label="<%= tr('Rooms') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-shape-btn" data-sk-shape="l" aria-pressed="false" title="<%= tr('L room: drag on the sheet, or click once') %>"><svg viewBox="0 0 34 24" aria-hidden="true"><path d="M3 3h28v9H17v9H3z"/></svg><%= tr('L room') %></button>
+        <button type="button" class="sk-shape-btn" data-sk-shape="t" aria-pressed="false" title="<%= tr('T room: drag on the sheet, or click once') %>"><svg viewBox="0 0 34 24" aria-hidden="true"><path d="M3 3h28v9h-9v9H12v-9H3z"/></svg><%= tr('T room') %></button>
+        <button type="button" class="sk-shape-btn" data-sk-shape="bay" aria-pressed="false" title="<%= tr('Bay: open on its top side, drag on the sheet, or click once') %>"><svg viewBox="0 0 34 24" aria-hidden="true"><path d="M3 3l7 18h14l7-18"/><path d="M3 3h28" stroke-dasharray="3 3"/></svg><%= tr('Bay') %></button>
+        <button type="button" class="sk-shape-btn" data-sk-shape="alcove" aria-pressed="false" title="<%= tr('Alcove: open on its top side, drag on the sheet, or click once') %>"><svg viewBox="0 0 34 24" aria-hidden="true"><path d="M3 3v18h28V3"/><path d="M3 3h28" stroke-dasharray="3 3"/></svg><%= tr('Alcove') %></button>
+        <button type="button" class="sk-btn" data-sk-mode="room" aria-pressed="false" title="<%= tr('Draw room corner by corner') %>"><%= tr('Freeform') %></button>
+        <button type="button" class="sk-btn" data-sk-mode="subroom" aria-pressed="false"><%= tr('Subroom') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Rooms') %></span>
+    </div>
+    <div class="sk-rgroup sk-stairs" role="group" aria-label="<%= tr('Stairs') %>">
+      <div class="sk-rrow">
+<% ((x.vocabulary && x.vocabulary.stair_types) || []).forEach((s) => { %>        <button type="button" class="sk-btn" data-sk-stair="<%= s.id %>"><%= s.label %></button>
+<% }) %>      </div>
+      <span class="sk-glabel"><%= tr('Stairs') %></span>
+    </div>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Shape and action') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" id="sk-rename-btn"><%= tr('Rename') %></button>
+        <button type="button" class="sk-btn" id="sk-group" title="<%= tr('Rooms in a group select and move together (Ctrl+G)') %>"><%= tr('Group') %></button>
+        <button type="button" class="sk-btn" id="sk-ungroup"><%= tr('Ungroup') %></button>
+        <button type="button" class="sk-btn" id="sk-join" title="<%= tr('The first room you picked stays a room; the others become its subrooms (Ctrl+J)') %>"><%= tr('Join subrooms') %></button>
+        <button type="button" class="sk-btn" id="sk-merge" title="<%= tr('Merge two picked rooms into one room (they must share a full wall and form one rectangle)') %>"><%= tr('Merge rooms') %></button>
+        <button type="button" class="sk-btn" id="sk-mirror"><%= tr('Mirror') %></button>
+        <button type="button" class="sk-btn" id="sk-flip"><%= tr('Flip') %></button>
+        <button type="button" class="sk-btn" id="sk-rotate"><%= tr('Rotate right') %></button>
+        <button type="button" class="sk-btn" id="sk-rotate-left"><%= tr('Rotate left') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Shape and action') %></span>
+    </div>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Modes') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" data-sk-edit="segment" aria-pressed="false" title="<%= tr('Drag the handle in the middle of a wall to move the whole wall') %>"><%= tr('Segment') %></button>
+        <button type="button" class="sk-btn" data-sk-edit="buildout" aria-pressed="false" title="<%= tr('Drag the handle in the middle of a wall to push out its middle third') %>"><%= tr('Build Out') %></button>
+        <button type="button" class="sk-btn" data-sk-edit="vertex" aria-pressed="false" title="<%= tr('Shows corner angles; a dragged corner turns in steps') %>"><%= tr('Vertex') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Modes') %></span>
+    </div>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Add to a wall') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" data-sk-mode="door" aria-pressed="false"><%= tr('Door') %></button>
+        <button type="button" class="sk-btn" data-sk-mode="window" aria-pressed="false"><%= tr('Window') %></button>
+        <button type="button" class="sk-btn" data-sk-mode="opening" aria-pressed="false"><%= tr('Opening') %></button>
+        <button type="button" class="sk-btn" data-sk-mode="missing" aria-pressed="false"><%= tr('Missing wall') %></button>
+        <button type="button" class="sk-btn" data-sk-mode="corner" aria-pressed="false"><%= tr('Add corner') %></button>
+<% if (x.sketch_walls) { %>        <button type="button" class="sk-btn" data-sk-mode="wall" aria-pressed="false" title="<%= tr('Draw a partition wall inside a room: tap one end, then the other end') %>"><%= tr('Wall') %></button>
+<% } %>        <button type="button" class="sk-btn" id="sk-add-block" title="<%= tr('A free-standing box in the selected room (B)') %>"><%= tr('Block') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Add to a wall') %></span>
+    </div>
+    <div class="sk-rgroup" id="sk-scan" role="group" aria-label="<%= tr('Room scan') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" id="sk-scan-room" hidden title="<%= tr('Scan one room, or several rooms on one floor, with this iPhone or iPad (LiDAR)') %>"><%= tr('Scan room') %></button>
+        <button type="button" class="sk-btn" id="px-open" hidden><%= tr('Scan with camera') %></button>
+        <label class="sk-btn" for="sk-scan-file" title="<%= tr('A RoomPlan scan saved as a .json file') %>"><%= tr('Import scan') %></label>
+        <input type="file" id="sk-scan-file" accept=".json,application/json" hidden>
+      </div>
+      <span class="sk-glabel"><%= tr('Room scan') %></span>
+    </div>
+<% } %>    <div class="sk-rgroup" id="sk-saved" role="group" aria-label="<%= tr('Saved shapes') %>">
+      <div class="sk-rrow" id="sk-shape-tray">
+<% if (!tray.length) { %>        <span class="muted" id="sk-shape-empty"><%= tr('No saved shapes yet.') %></span>
+<% } %>
+<% tray.forEach((s) => { %>        <span class="sk-shape-slot"><button type="button" class="sk-btn" data-sk-place="<%= s.id %>"><%= s.name %></button><button type="button" class="sk-btn" data-sk-shape-del="<%= s.id %>" aria-label="Delete <%= s.name %>"><%= tr('Delete') %></button></span>
+<% }) %>      </div>
+      <div class="sk-rrow">
+        <label class="sk-field sk-inline"><%= tr('More shapes') %> <select id="sk-shape-more"<%- moreShapes.length ? '' : ' disabled' %>><option value="">More shapes</option><% moreShapes.forEach((s) => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %></select></label>
+        <button type="button" class="sk-btn" id="sk-shape-use"><%= tr('Use') %></button>
+        <button type="button" class="sk-btn" id="sk-shape-more-del"><%= tr('Delete') %></button>
+      </div>
+      <div class="sk-rrow">
+        <label class="sk-field sk-inline"><%= tr('Shape name') %> <input id="sk-shape-name" maxlength="120" autocomplete="off"></label>
+        <button type="button" class="sk-btn" id="sk-shape-save"><%= tr('Save shape') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Saved shapes') %></span>
+    </div>
+      </div>
+    </details>
+  </div>
+  <div class="sk-ribbon" id="sk-view" role="toolbar" aria-label="<%= tr('View options') %>" hidden>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Show') %>">
+      <div class="sk-rrow">
+<% if (!isRoof) { %>        <button type="button" class="sk-btn" id="sk-show-dims" aria-pressed="true"><%= tr('Interior dimensions') %></button>
+        <button type="button" class="sk-btn" id="sk-show-ext" aria-pressed="false"><%= tr('Exterior dimensions') %></button>
+        <button type="button" class="sk-btn" id="sk-show-arrows" aria-pressed="true"><%= tr('Dimension arrows') %></button>
+        <button type="button" class="sk-btn" id="sk-show-names" aria-pressed="true"><%= tr('Room names') %></button>
+        <button type="button" class="sk-btn" id="sk-show-area" aria-pressed="false"><%= tr('Room surface area') %></button>
+<% } %>        <button type="button" class="sk-btn" id="sk-show-dir" aria-pressed="true"><%= tr('Direction') %></button>
+        <button type="button" class="sk-btn" id="sk-show-grid" aria-pressed="<%= isRoof ? 'true' : 'false' %>"><%= tr('Graph paper') %></button>
+        <button type="button" class="sk-btn" id="sk-png"><%= tr('Download plan PNG') %></button>
+        <button type="button" class="sk-btn" id="sk-print"><%= tr('Print plan (scaled)') %></button>
+
+      </div>
+      <span class="sk-glabel"><%= tr('Show') %></span>
+    </div>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Superimpose') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" id="sk-super" aria-pressed="false"<%- x.other_sketch && x.other_sketch.shapes.length ? '' : ' disabled title="Nothing is drawn on the other plan yet"' %>><%= tr('Superimpose') %> <%= isRoof || isExterior ? 'floor plan' : 'roof plan' %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Superimpose') %></span>
+    </div>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Background blueprint') %>">
+      <div class="sk-rrow">
+        <label class="sk-btn" id="sk-bp-browse"><%= tr('Browse...') %><input type="file" id="sk-bp-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>
+        <button type="button" class="sk-btn" id="sk-bp-scale" aria-pressed="false" hidden><%= tr('Set scale') %></button>
+        <span id="sk-bp-len-row" class="sk-inline" hidden><label class="sk-field sk-inline"><%= tr('Real length') %> <input id="sk-bp-len" type="text" inputmode="decimal" style="width:6em"></label> <button type="button" class="sk-btn" id="sk-bp-apply"><%= tr('Apply scale') %></button></span>
+<% if (!isRoof) { %>        <button type="button" class="sk-btn" id="sk-bp-transparent" aria-pressed="false" hidden><%= tr('Transparent rooms') %></button>
+<% } %>        <button type="button" class="sk-btn" id="sk-bp-clear-all" hidden><%= tr('Remove blueprint') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Background blueprint') %></span>
+    </div>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Drawing help') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" id="sk-units" title="<%= tr('Switch between ft-in and decimal feet') %>"><%= tr('ft-in') %></button>
+        <button type="button" class="sk-btn" id="sk-ortho" aria-pressed="false" title="<%= tr('Hold walls horizontal or vertical') %>"><%= tr('Ortho') %></button>
+        <button type="button" class="sk-btn" id="sk-grid" aria-pressed="true" title="<%= tr('Snap corners to the 6 in grid') %>"><%= tr('Grid snap') %></button>
+<% if (!isRoof) { %>        <label class="sk-field sk-inline"><%= tr('Vertex angle step') %> <input id="sk-angle-inc" type="number" min="1" max="90" step="1" value="5" style="width:4em"></label>
+<% } %>      </div>
+      <span class="sk-glabel"><%= tr('Drawing help') %></span>
+    </div>
+  </div>
+  <div class="sk-ribbon" id="sk-ink" role="toolbar" aria-label="<%= tr('Annotations') %>" hidden>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Marks') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" data-sk-ink="select" aria-pressed="true"><%= tr('Select') %></button>
+        <button type="button" class="sk-btn" data-sk-ink="text" aria-pressed="false"><%= tr('Text') %></button>
+        <button type="button" class="sk-btn" data-sk-ink="callout" aria-pressed="false"><%= tr('Callout') %></button>
+        <button type="button" class="sk-btn" data-sk-ink="line" aria-pressed="false"><%= tr('Line') %></button>
+        <button type="button" class="sk-btn" data-sk-ink="arrow" aria-pressed="false"><%= tr('Arrow') %></button>
+        <button type="button" class="sk-btn" data-sk-ink="rect" aria-pressed="false"><%= tr('Rectangle') %></button>
+        <button type="button" class="sk-btn" data-sk-ink="ellipse" aria-pressed="false"><%= tr('Ellipse') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Marks') %></span>
+    </div>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Ink') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" data-sk-ink="pen" aria-pressed="false"><%= tr('Pen') %></button>
+        <button type="button" class="sk-btn" data-sk-ink="highlighter" aria-pressed="false"><%= tr('Highlighter') %></button>
+        <button type="button" class="sk-btn" data-sk-ink="eraser" aria-pressed="false"><%= tr('Eraser') %></button>
+        <button type="button" class="sk-btn" data-sk-ink="lasso" aria-pressed="false"><%= tr('Lasso') %></button>
+        <label class="sk-btn" id="sk-ink-photo-label"><%= tr('Photo') %><input type="file" id="sk-ink-photo" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>
+      </div>
+      <span class="sk-glabel"><%= tr('Ink') %></span>
+    </div>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Format') %>">
+      <div class="sk-rrow sk-ink-format">
+        <label class="sk-field sk-inline"><%= tr('Color') %> <input id="sk-ink-color" type="color" value="#111827" aria-label="<%= tr('Color') %>"></label>
+        <button type="button" class="sk-btn" id="sk-ink-fill-on" aria-pressed="false"><%= tr('Fill') %></button>
+        <input id="sk-ink-fill" type="color" value="#ffffff" aria-label="<%= tr('Fill color') %>" disabled>
+        <label class="sk-field sk-inline"><%= tr('Stroke') %> <select id="sk-ink-width" aria-label="<%= tr('Stroke width') %>"><option value="1">1</option><option value="2" selected>2</option><option value="4">4</option><option value="8">8</option></select></label>
+        <label class="sk-field sk-inline"><%= tr('Font') %> <select id="sk-ink-font" aria-label="<%= tr('Font size') %>"><option value="12">12</option><option value="14" selected>14</option><option value="18">18</option><option value="24">24</option></select></label>
+        <button type="button" class="sk-btn" id="sk-ink-bold" aria-pressed="false"><%= tr('Bold') %></button>
+        <button type="button" class="sk-btn" id="sk-ink-italic" aria-pressed="false"><%= tr('Italic') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Format') %></span>
+    </div>
+    <div class="sk-rgroup" role="group" aria-label="<%= tr('Mark actions') %>">
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn sk-save" id="sk-ink-save"><%= tr('Save marks') %></button>
+        <button type="button" class="sk-btn" id="sk-ink-delete"><%= tr('Delete mark') %></button>
+        <button type="button" class="sk-btn" id="sk-ink-clear"><%= tr('Clear marks') %></button>
+      </div>
+      <span class="sk-glabel"><%= tr('Marks') %></span>
+    </div>
+  </div>
+  <p id="sk-msg" class="sk-msg" role="status"></p>
+  <div class="sk-body">
+    <div class="sk-canvas-frame">
+    <div id="sk-root" class="sk-root">
+<% if (!isRoof) { %>    <div class="sk-rgroup sk-opgroup" id="sk-op" role="group" aria-label="<%= tr('Door, window or opening properties') %>" hidden>
+      <div class="sk-rrow">
+        <label class="sk-rfield"><%= tr('Width') %> <input id="sk-ow" autocomplete="off"></label>
+        <label class="sk-rfield"><%= tr('Height') %> <input id="sk-oh" autocomplete="off"></label>
+        <label class="sk-rfield"><%= tr('Casing') %> <input id="sk-oc" autocomplete="off"></label>
+        <label class="sk-rfield" id="sk-ofl"><%= tr('Height from floor') %> <input id="sk-off" autocomplete="off"></label>
+        <label class="sk-rfield" id="sk-otl"><%= tr('Type') %> <input id="sk-otype" list="sk-otypes" maxlength="60" autocomplete="off"></label>
+        <datalist id="sk-otypes"></datalist>
+        <label class="sk-rfield" id="sk-oml"><%= tr('Material') %> <input id="sk-omat" list="sk-omats" maxlength="60" autocomplete="off"></label>
+        <datalist id="sk-omats"></datalist>
+        <label class="sk-rfield" id="sk-osl"><%= tr('Shape') %> <input id="sk-oshape" list="sk-oshapes" maxlength="60" autocomplete="off"></label>
+        <datalist id="sk-oshapes"></datalist>
+        <button type="button" class="sk-btn" id="sk-hinge"><%= tr('Switch hinge side') %></button>
+        <button type="button" class="sk-btn" id="sk-swing"><%= tr('Switch opening side') %></button>
+        <button type="button" class="sk-btn" id="sk-op-default" title="<%= tr('New ones of this kind start with these values, in this browser') %>"><%= tr('Set as default') %></button>
+      </div>
+      <span class="sk-glabel" id="sk-op-label"><%= tr('Door properties') %></span>
+    </div>
+<% } %>      <svg class="sk-compass" id="sk-compass" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 12l6 12h-4v6h6v-4l12 6-12 6v-4h-6v6h4l-6 12-6-12h4v-6h-6v4l-12-6 12-6v4h6v-6h-4z" fill="none" stroke="currentColor"/><text x="32" y="10">N</text><text x="60" y="36">E</text><text x="32" y="63">S</text><text x="5" y="36">W</text></svg>
+      <input id="sk-rename" class="sk-rename" list="sk-room-names" maxlength="120" autocomplete="off" aria-label="<%= tr('Room name') %>" hidden>
+      <datalist id="sk-room-names"><% ROOM_NAMES.forEach((n) => { %><option value="<%= n %>"><% }) %></datalist>
+    </div>
+      <div class="sk-zoom">
+        <button type="button" class="sk-btn" id="sk-zoom-out" aria-label="<%= tr('Zoom out') %>">-</button>
+        <button type="button" class="sk-btn" id="sk-zoom-in" aria-label="<%= tr('Zoom in') %>">+</button>
+        <button type="button" class="sk-btn" id="sk-fit">Fit</button>
+      </div>
+    <% if (estimateMode) { %><%- include('est-estimate-mode.ejs', { E, kindName: kind, planId }) %><% } %>
+    </div>
+    <aside class="sk-side">
+      <div class="sk-card sk-next" id="sk-next" hidden>
+        <label class="sk-field">Next wall length <input id="sk-next-len" autocomplete="off" inputmode="text" placeholder="<%= tr('12\' 6"') %>" size="8"></label>
+        <label class="sk-field">Turn <select id="sk-next-turn"><option value="straight">Straight on</option><option value="right">Turn right</option><option value="left">Turn left</option></select></label>
+        <button type="button" class="sk-btn" id="sk-next-go">Place corner</button>
+      </div>
+<% if (!isRoof) { %>      <div class="sk-card sk-size" role="group" aria-label="<%= tr('Size of the next door, window or opening') %>">
+        <label class="sk-field">Door or window width <input id="sk-w" autocomplete="off" inputmode="text" placeholder="3'"></label>
+        <label class="sk-field">Height <input id="sk-h" autocomplete="off" inputmode="text" placeholder="<%= tr('6\' 8"') %>"></label>
+        <label class="sk-field">Offset from corner <input id="sk-at" autocomplete="off" inputmode="text" placeholder="<%= tr('centred') %>"></label>
+        <span class="muted">Empty boxes use the usual size, centred where you tap.</span>
+      </div>
+<% } %><% if (isRoof) { %>
+      <div class="sk-card sk-face" id="sk-face" hidden>
+        <h3>Roof face</h3>
+        <label class="sk-field">Name <input id="sk-fname" maxlength="120" autocomplete="off"></label>
+        <label class="sk-field">Pitch (rise per 12) <input id="sk-pitch" type="number" min="0" max="18" step="1" inputmode="numeric"></label>
+        <button type="button" class="sk-btn" id="sk-autotag" title="<%= tr('Tag every edge that was not set by hand, from the way the faces slope') %>">Auto-tag edges</button>
+        <div class="sk-source" id="sk-source" hidden>
+          <p class="muted" id="sk-source-text"></p>
+          <div class="sk-group" role="group" aria-label="<%= tr('Where this roof area takes its numbers from') %>">
+            <button type="button" class="sk-btn" id="sk-src-measure" aria-pressed="false"></button>
+            <button type="button" class="sk-btn" id="sk-src-sketch" aria-pressed="false">This sketch</button>
+          </div>
+        </div>
+      </div>
+      <div class="sk-card sk-hole" id="sk-hole" hidden>
+        <h3>Hole</h3>
+        <p class="muted" id="sk-hole-parent"></p>
+        <label class="sk-field">Name <input id="sk-hname" maxlength="120" autocomplete="off" placeholder="<%= tr('Skylight') %>"></label>
+      </div>
+      <div class="sk-card sk-edge" id="sk-edge" hidden>
+        <h3 id="sk-edge-title">Edge</h3>
+        <label class="sk-field">Edge length <input id="sk-edge-len" autocomplete="off" placeholder="<%= tr('12\' 6"') %>"></label>
+        <label class="sk-field">Tag <select id="sk-edge-tag">
+          <option value="">none</option>
+          <% ['eave', 'rake', 'ridge', 'hip', 'valley', 'step', 'wall'].forEach((t) => { %><option value="<%= t %>"><%= t %></option><% }) %>
+        </select></label>
+        <p class="muted" id="sk-edge-state"></p>
+        <button type="button" class="sk-btn" id="sk-edge-auto">Let auto-tag decide this edge</button>
+        <button type="button" class="sk-btn" id="sk-roof-corner-mid">Add a corner in the middle</button>
+      </div>
+      <div class="sk-card sk-plan" id="sk-roof-props" hidden>
+        <h3>Roof properties</h3>
+        <label class="sk-field">Plan name <input id="sk-roof-name" maxlength="120" autocomplete="off"></label>
+        <label class="sk-field">Pitch for a new face (rise per 12) <input id="sk-roof-pitch" type="number" min="0" max="18" step="1" inputmode="numeric"></label>
+        <label class="sk-field">Soffit width (ft) <input id="sk-soffit" inputmode="decimal" autocomplete="off"></label>
+        <label class="sk-field">Fascia height (ft, 0 = none) <input id="sk-fascia" inputmode="decimal" autocomplete="off"></label>
+        <button type="button" class="sk-btn" id="sk-roof-props-save">Save roof properties</button>
+        <p class="muted">Soffit is (eaves + rakes) times the width. Fascia is the eave and rake length when the height is above zero. The quantities show under the drawing with a Use button. Nothing is written onto a line.</p>
+      </div>
+      <div class="sk-card sk-rail" id="sk-roof-rail">
+        <h3 id="sk-qty-title">Quantities</h3>
+        <table class="sk-qty"><tbody id="sk-qty-body"></tbody></table>
+        <h3>Edges of this face</h3>
+        <table class="sk-qty"><tbody id="sk-edges-body"></tbody></table>
+        <h3>Whole roof</h3>
+        <table class="sk-qty"><tbody id="sk-roof-body"></tbody></table>
+        <h3>Waste table</h3>
+        <table class="sk-qty"><tbody id="sk-waste-body"></tbody></table>
+        <p class="muted">Reference only. Nothing here changes a line: type or paste the quantity on the line yourself.</p>
+        <label class="sk-field">Quantity to type on a line <input id="sk-waste-qty" autocomplete="off" inputmode="decimal" placeholder="<%= tr('press a Use button') %>"></label>
+      </div>
+<% } else if (isExterior) { %>
+      <div class="sk-card sk-shape" id="sk-shape" hidden>
+        <h3>Wall</h3>
+        <label class="sk-field">Name <input id="sk-name" maxlength="120" autocomplete="off"></label>
+        <button type="button" class="sk-btn" id="sk-wall-del">Delete wall</button>
+      </div>
+      <div class="sk-card sk-wall" id="sk-wall" hidden>
+        <h3 id="sk-wall-title">Wall</h3>
+        <label class="sk-field">Wall length <input id="sk-wall-len" autocomplete="off" placeholder="<%= tr('12\' 6"') %>"></label>
+        <button type="button" class="sk-btn" id="sk-corner-mid">Add a corner in the middle</button>
+        <button type="button" class="sk-btn" id="sk-wall-remove"><%= tr('Remove this wall') %></button>
+        <button type="button" class="sk-btn" id="sk-wall-opening"><%= tr('Make this an opening') %></button>
+        <ul class="sk-list" id="sk-openings"></ul>
+      </div>
+      <div class="sk-card">
+        <h3 id="sk-qty-title">Quantities</h3>
+        <table class="sk-qty"><tbody id="sk-qty-body"></tbody></table>
+        <p class="sk-total">All walls, gross: <span id="sk-total">0 SF</span> <small class="muted" id="sk-total-rooms"></small></p>
+        <p class="muted" id="sk-foot-note"></p>
+        <button type="button" class="sk-btn" id="sk-use-foot" hidden>Use this as the footprint</button>
+        <p class="muted">Save writes the areas. Nothing here is put on a line.</p>
+      </div>
+<% } else { %>
+      <div class="sk-card sk-plan" id="sk-plan" hidden>
+        <h3>Floor plan properties</h3>
+        <label class="sk-field">Plan name <input id="sk-plan-name" maxlength="120" autocomplete="off"></label>
+        <table class="sk-qty"><tbody id="sk-plan-body"></tbody></table>
+        <p class="muted">New rooms, doors and openings start with these. Reset all puts the value on everything already drawn; Lock stops it changing. Exterior wall thickness is kept but does not change the drawing yet.</p>
+      </div>
+<% if (!isRoof && !isExterior) { %>      <div class="sk-card sk-fixtures" id="sk-fixtures">
+        <h3>Fixtures</h3>
+        <p class="muted">Click a fixture to place it along a free wall in the selected room, or drag it onto the plan and drop it where it goes. Fixtures save with this sketch.</p>
+        <label class="sk-field">Search fixtures <input id="sk-fixture-search" autocomplete="off" placeholder="<%= tr('toilet, vanity, hepa...') %>"></label>
+        <div id="sk-fixture-groups"></div>
+        <div class="sk-rrow">
+          <button type="button" class="sk-btn" id="sk-fixture-rotate">Rotate selected fixture 90°</button>
+        </div>
+        <h3>Scope assemblies</h3>
+        <p class="muted">One tap adds the assembly's lines to the selected room. Prices stay blank — set them on the Estimate tab.</p>
+        <div id="sk-assembly-list" class="sk-fixture-grid"></div>
+        <p class="muted" id="sk-assembly-count"></p>
+      </div>
+<% } %>      <div class="sk-card sk-block" id="sk-block" hidden>
+        <h3>Block</h3>
+        <label class="sk-field">Width <input id="sk-bw" autocomplete="off" inputmode="text"></label>
+        <label class="sk-field">Depth <input id="sk-bd" autocomplete="off" inputmode="text"></label>
+        <label class="sk-field">Height <input id="sk-bh" autocomplete="off" inputmode="text"></label>
+        <label class="sk-field">Height from floor <input id="sk-bf" autocomplete="off" inputmode="text"></label>
+        <div class="sk-rrow"><button type="button" class="sk-btn" id="sk-block-snap"><%= tr('Snap to wall') %></button><button type="button" class="sk-btn" id="sk-block-copy"><%= tr('Copy fixture') %></button><button type="button" class="sk-btn" id="sk-block-del"><%= tr('Remove fixture') %></button></div>
+        <span class="muted">A block on the floor comes off Floor minus blocks; one that reaches the ceiling comes off Ceiling minus blocks too.</span>
+      </div>
+<% if (x.sketch_walls) { %>      <div class="sk-card sk-partition" id="sk-partition" hidden>
+        <h3>Partition wall</h3>
+        <p class="muted">Length <span id="sk-part-len"></span>. Both sides of the wall count in the room's wall quantities.</p>
+        <label class="sk-field">Wall height <input id="sk-part-h" autocomplete="off" inputmode="text"></label>
+        <button type="button" class="sk-btn" id="sk-part-del">Delete wall</button>
+      </div>
+<% } %>
+      <div class="sk-card sk-shape" id="sk-shape" hidden>
+        <h3>Room</h3>
+        <p class="muted" id="sk-parent"></p>
+        <label class="sk-field">Name <input id="sk-name" maxlength="120" autocomplete="off"></label>
+        <label class="sk-field">Ceiling height <input id="sk-ceil" autocomplete="off" placeholder="8'"></label>
+        <label class="sk-field">Ceiling type <select id="sk-ctype"><% ((x.vocabulary && x.vocabulary.ceiling_types) || ['flat']).forEach((c) => { %><option value="<%= c %>"><%= c.replace(/_/g, ' ') %></option><% }) %></select></label>
+        <label class="sk-field sk-carea-row" id="sk-carea-row">Ceiling area (SF) <input id="sk-carea" type="number" min="0" step="1"></label>
+        <label class="sk-field">Wall thickness (in) <input id="sk-wallin" type="number" min="0" max="60" step="0.5"></label>
+        <label class="sk-field">Base molding height <input id="sk-base" autocomplete="off"></label>
+        <p class="muted" id="sk-room-stats"></p>
+        <div class="sk-rrow"><span class="muted">Ceiling:</span><button type="button" class="sk-btn" data-ceil-chip="8">8'</button><button type="button" class="sk-btn" data-ceil-chip="9">9'</button><button type="button" class="sk-btn" data-ceil-chip="10">10'</button></div>
+        <div class="sk-rrow"><button type="button" class="sk-btn" id="sk-copy-fx"><%= tr('Copy fixtures to another room') %></button></div>
+      </div>
+      <div class="sk-card sk-stair" id="sk-stair" hidden>
+        <h3 id="sk-stair-title">Stairway</h3>
+        <label class="sk-field">Type <select id="sk-stair-type" aria-label="<%= tr('Stairway type') %>"><% ((x.vocabulary && x.vocabulary.stair_types) || []).forEach((s) => { %><option value="<%= s.id %>"><%= s.label %></option><% }) %></select></label>
+        <label class="sk-field">Risers <input id="sk-stair-risers" inputmode="numeric" autocomplete="off" aria-label="<%= tr('Risers') %>"></label>
+        <label class="sk-field">Rise <input id="sk-stair-rise" autocomplete="off" aria-label="<%= tr('Rise') %>"></label>
+        <label class="sk-field">Run <input id="sk-stair-run" autocomplete="off" aria-label="<%= tr('Run') %>"></label>
+        <label class="sk-field">Overhang <input id="sk-stair-overhang" autocomplete="off" aria-label="<%= tr('Overhang') %>"></label>
+        <label class="sk-field">Ceiling type <select id="sk-stair-ceil" aria-label="<%= tr('Stair ceiling type') %>"><option value="">—</option><% ((x.vocabulary && x.vocabulary.ceiling_types) || []).forEach((c) => { %><option value="<%= c %>"><%= String(c).replace(/_/g, ' ') %></option><% }) %></select></label>
+        <label class="sk-field">Base molding <input id="sk-stair-base" autocomplete="off" aria-label="<%= tr('Base molding') %>"></label>
+        <h3>Quantities</h3>
+        <p class="muted">Type these. Nothing here is calculated. An empty box stays empty.</p>
+        <p class="muted" id="sk-stair-suggest" hidden></p>
+        <button type="button" class="sk-btn" id="sk-stair-use-suggest" hidden><%= tr('Use suggested stair quantities') %></button>
+        <label class="sk-field">Stair floor area <input id="sk-stair-surface" inputmode="decimal" autocomplete="off" aria-label="<%= tr('Stair floor area') %>"></label>
+        <label class="sk-field">Stair edge length <input id="sk-stair-perim" inputmode="decimal" autocomplete="off" aria-label="<%= tr('Stair edge length') %>"></label>
+      </div>
+      <div class="sk-card sk-wall" id="sk-wall" hidden>
+        <h3 id="sk-wall-title">Wall</h3>
+        <label class="sk-field">Wall length <input id="sk-wall-len" autocomplete="off" placeholder="<%= tr('12\' 6"') %>"></label>
+        <label class="sk-field">Base molding height, this wall <input id="sk-wbase" autocomplete="off"></label>
+        <button type="button" class="sk-btn" id="sk-corner-mid">Add a corner in the middle</button>
+        <button type="button" class="sk-btn" id="sk-wall-remove"><%= tr('Remove this wall') %></button>
+        <button type="button" class="sk-btn" id="sk-wall-opening"><%= tr('Make this an opening') %></button>
+        <p class="muted" id="sk-missing-state"></p>
+        <ul class="sk-list" id="sk-openings"></ul>
+      </div>
+      <div class="sk-card">
+        <h3 id="sk-qty-title">Quantities</h3>
+        <table class="sk-qty"><tbody id="sk-qty-body"></tbody></table>
+        <p class="sk-total">All rooms, Floor: <span id="sk-total">0 SF</span> <small class="muted" id="sk-total-rooms"></small></p>
+      </div>
+<% } %>
+      <div class="sk-card" id="sk-ink-card" hidden>
+        <h3 id="sk-ink-title">Mark</h3>
+        <label class="sk-field">Text <textarea id="sk-ink-text" maxlength="500" rows="3"></textarea></label>
+        <p class="muted">Text and callouts use this box. Delete mark asks a second time. Clear marks asks a second time.</p>
+      </div>
+    </aside>
+  </div>
+<% if (isRoof) { %>
+  <details id="sk-roof-extras" class="sk-disclosure sk-roof-extras">
+    <summary class="sk-btn">Roof presets, openings and measurements</summary>
+    <div class="sk-roof-extras-body">
+  <div class="sk-size sk-preset" role="group" aria-label="<%= tr('Roof shapes from a size') %>">
+    <label class="sk-field">Span (across the ridge) <input id="sk-pre-w" autocomplete="off" inputmode="text" placeholder="30'" value="30'"></label>
+    <label class="sk-field">Length (along the eave) <input id="sk-pre-l" autocomplete="off" inputmode="text" placeholder="40'" value="40'"></label>
+    <label class="sk-field">Pitch (rise per 12) <input id="sk-pre-pitch" type="number" min="0" max="18" step="1" value="6"></label>
+    <button type="button" class="sk-btn" data-sk-preset="gable">Add gable</button>
+    <button type="button" class="sk-btn" data-sk-preset="hip">Add hip</button>
+    <button type="button" class="sk-btn" data-sk-preset="shed">Add shed</button>
+    <span class="muted">Faces arrive with their edges tagged. A hip puts the ridge along the longer side.</span>
+  </div>
+  <div class="sk-size" role="group" aria-label="<%= tr('Skylight, opening and triangle opening') %>">
+    <label class="sk-field">Width <input id="sk-cut-w" autocomplete="off" inputmode="text" placeholder="4'"></label>
+    <label class="sk-field">Depth <input id="sk-cut-d" autocomplete="off" inputmode="text" placeholder="2'"></label>
+    <button type="button" class="sk-btn" data-sk-mode="skylight" aria-pressed="false">Skylight</button>
+    <button type="button" class="sk-btn" data-sk-mode="opening" aria-pressed="false">Opening</button>
+    <button type="button" class="sk-btn" data-sk-mode="triangle" aria-pressed="false">Triangle opening</button>
+    <span class="muted">Type the size, then tap inside a face. Nothing is placed until you do.</span>
+  </div>
+  <div class="sk-size" role="group" aria-label="<%= tr('Gable dormer') %>">
+    <label class="sk-field">Width <input id="sk-dor-w" autocomplete="off" inputmode="text" placeholder="8'"></label>
+    <label class="sk-field">Depth <input id="sk-dor-d" autocomplete="off" inputmode="text" placeholder="6'"></label>
+    <label class="sk-field">Pitch <input id="sk-dor-pitch" type="number" min="0" max="18" step="1" inputmode="numeric"></label>
+    <button type="button" class="sk-btn" data-sk-mode="dormer" aria-pressed="false">Gable dormer</button>
+  </div>
+  <div class="sk-size" role="group" aria-label="<%= tr('Unequal rafters') %>">
+    <label class="sk-field">Length along the eave <input id="sk-ur-l" autocomplete="off" inputmode="text"></label>
+    <label class="sk-field">Rafter run A <input id="sk-ur-a" autocomplete="off" inputmode="text"></label>
+    <label class="sk-field">Rafter run B <input id="sk-ur-b" autocomplete="off" inputmode="text"></label>
+    <label class="sk-field">Pitch <input id="sk-ur-pitch" type="number" min="0" max="18" step="1" inputmode="numeric"></label>
+    <button type="button" class="sk-btn" id="sk-unequal">Add unequal rafters</button>
+  </div>
+  <div class="sk-size" role="group" aria-label="<%= tr('Roof plan from a measure') %>">
+    <label class="sk-field">Measure <select id="sk-meas"><option value="">Choose a measure</option><% measures.forEach((m) => { %><option value="<%= m.id %>">Measure #<%= m.id %><%= m.area_sqft != null ? ` (${Math.round(m.area_sqft).toLocaleString('en-US')} SF)` : '' %></option><% }) %></select></label>
+    <button type="button" class="sk-btn" id="sk-from-meas">Roof plan from this measure</button>
+  </div>
+      <a class="sk-btn" href="#sk-root">Back to canvas</a>
+    </div>
+  </details>
+<% } %>
+<% if (!isRoof && !isExterior && canEdit && !locked) { %><%- include('est-pixel-scan') %><% } %>
+<% if (!isRoof && !isExterior) { %>  <section id="sk-drafts" class="sk-card sk-drafts" hidden>
+    <h3>Scan drafts</h3>
+    <p class="muted">An unfinished scan stays here until you delete it. It is not a room, so it is left out of quantities, the square-footage report, photo packets and prices. The live scan on the phone can still show furniture. This app does not turn that off. Saved drafts leave furniture out.</p>
+    <div id="sk-draft-hold" hidden>
+      <p id="sk-draft-hold-msg" role="alert"></p>
+      <label class="sk-field">Draft name <input id="sk-draft-name" maxlength="120" autocomplete="off"></label>
+      <div class="sk-rrow">
+        <button type="button" class="sk-btn" id="sk-draft-retry">Retry save</button>
+        <button type="button" class="sk-btn" id="sk-draft-export">Download this capture</button>
+      </div>
+    </div>
+    <ul id="sk-draft-list" class="sk-list"></ul>
+    <div id="sk-device-copies" hidden>
+      <h3>On this iPhone</h3>
+      <p class="muted">A copy stored on this phone before the scan reached the page. Delete removes that copy. It is not a room until you save it onto this estimate.</p>
+      <ul id="sk-device-list" class="sk-list"></ul>
+    </div>
+  </section>
+<% } %>
+</div>
+<script type="application/json" id="sk-data"><%- JSON.stringify(skData).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') %></script>
+<script type="module" src="<%= asset('/static/field-estimate-sketch.js') %>"></script>

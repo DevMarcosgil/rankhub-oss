@@ -1,0 +1,326 @@
+<style>
+  .ve-wrap{font-family:inherit;color:inherit}
+  .ve-grid{display:grid;grid-template-columns:250px 1fr 260px;gap:14px;align-items:start}
+  @media (max-width:1100px){.ve-grid{grid-template-columns:1fr}}
+  .ve-card{border:1px solid #8884;border-radius:10px;padding:12px;margin-bottom:14px;background:inherit}
+  .ve-card h3{margin:0 0 8px;font-size:14px}
+  .ve-card h4{margin:10px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;opacity:.75}
+  .ve-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .ve-row>*{margin:2px 0}
+  .ve-input,.ve-select{padding:5px 7px;border:1px solid #8886;border-radius:6px;background:transparent;color:inherit;font-size:13px}
+  .ve-input[type=number]{width:76px}
+  .ve-btn{padding:5px 10px;border:1px solid #8886;border-radius:6px;background:transparent;color:inherit;cursor:pointer;font-size:13px}
+  .ve-btn:hover{border-color:#888}
+  .ve-btn.primary{background:#b8860b;border-color:#b8860b;color:#fff}
+  .ve-media{border:1px solid #8884;border-radius:8px;padding:7px 8px;margin-bottom:7px;font-size:12px}
+  .ve-media b{display:block;font-size:13px;word-break:break-all}
+  .ve-track{margin-bottom:10px}
+  .ve-track-head{font-size:11px;text-transform:uppercase;letter-spacing:.05em;opacity:.75;margin-bottom:4px}
+  .ve-clip{display:flex;gap:5px;align-items:center;border:1px solid #8885;border-radius:7px;padding:5px 7px;margin-bottom:5px;font-size:12px;flex-wrap:wrap}
+  .ve-clip .grow{flex:1;min-width:110px}
+  .ve-flash{padding:8px 10px;border-radius:8px;background:#2e7d3222;border:1px solid #2e7d3266;margin-bottom:10px;font-size:13px}
+  .ve-error{padding:8px 10px;border-radius:8px;background:#b3261e22;border:1px solid #b3261e66;margin-bottom:10px;font-size:13px}
+  .ve-muted{opacity:.7;font-size:12px}
+  .ve-proj{display:block;width:100%;text-align:left;margin-bottom:6px}
+  .ve-proj.active{border-color:#b8860b;font-weight:600}
+  video.ve-preview{width:100%;background:#000;border-radius:8px;max-height:420px}
+</style>
+<div class="ve-wrap" id="ve-root"
+     data-base="<%= base %>" data-qs="<%= qs %>" data-project-id="<%= projectId %>">
+  <header style="margin-bottom:10px">
+    <p class="ve-muted" style="margin:0"><%= project ? project.name : '' %></p>
+    <h1 style="margin:2px 0">Video Editor</h1>
+    <p class="ve-muted" style="margin:0">Cut job footage and uploads into finished MP4s. Every edit here is the same record the
+    <strong>apps/video-editor</strong> tool writes, so an AI agent can build the same timeline you can — renders land as files in this project, nothing posts from here.</p>
+  </header>
+  <div id="ve-msg"></div>
+  <div class="ve-grid">
+    <div>
+      <section class="ve-card">
+        <h3>Projects</h3>
+        <div id="ve-projects"></div>
+        <h4>New project</h4>
+        <div class="ve-row">
+          <input class="ve-input" id="ve-new-title" placeholder="Title" style="flex:1;min-width:110px">
+          <select class="ve-select" id="ve-new-aspect">
+            <option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option>
+          </select>
+          <button class="ve-btn" id="ve-create">Create</button>
+        </div>
+      </section>
+      <section class="ve-card">
+        <h3>Media bin</h3>
+        <div id="ve-bin"></div>
+        <h4>Add media</h4>
+        <div class="ve-row">
+          <input type="file" id="ve-upload" accept="video/*,audio/*,image/*" style="max-width:170px">
+          <button class="ve-btn" id="ve-upload-btn">Upload</button>
+        </div>
+        <p class="ve-muted">Uploads land in this project's file pipeline (v1 sends them from the browser, best for clips under ~25 MB).</p>
+        <h4>From this project's jobs</h4>
+        <div id="ve-jobmedia"></div>
+      </section>
+    </div>
+    <div>
+      <section class="ve-card">
+        <h3>Preview</h3>
+        <video class="ve-preview" id="ve-preview" controls playsinline></video>
+        <p class="ve-muted" id="ve-preview-label">Pick a clip in the bin or the timeline to preview it.</p>
+      </section>
+      <section class="ve-card">
+        <h3>Timeline <span class="ve-muted" id="ve-duration"></span></h3>
+        <div id="ve-timeline"></div>
+        <h4>Add a caption / card (text track)</h4>
+        <div class="ve-row">
+          <input class="ve-input" id="ve-text" placeholder="Caption text" style="flex:1;min-width:140px">
+          <input class="ve-input" type="number" id="ve-text-start" value="0" title="start ms">
+          <input class="ve-input" type="number" id="ve-text-end" value="3000" title="end ms">
+          <select class="ve-select" id="ve-text-style"><option value="caption">caption</option><option value="card">card</option></select>
+          <button class="ve-btn" id="ve-text-add">Add text</button>
+        </div>
+        <div class="ve-row" style="margin-top:10px">
+          <button class="ve-btn primary" id="ve-save">Save timeline</button>
+          <button class="ve-btn" id="ve-render">Queue render (MP4)</button>
+        </div>
+        <p class="ve-muted">Captions are text-track blocks, burned in at render. Times are milliseconds; a video clip plays its source from <em>in</em> to <em>out</em>, placed at <em>start</em>.</p>
+      </section>
+      <section class="ve-card">
+        <h3>Renders</h3>
+        <div id="ve-renders"></div>
+      </section>
+    </div>
+    <div>
+      <section class="ve-card">
+        <h3>AI harness</h3>
+        <p class="ve-muted">This editor is a harness app: an agent with a workspace key drives the same store through
+        <strong>apps/video-editor</strong> — no second copy of anything.</p>
+        <h4>Reads (Tier 0)</h4>
+        <p class="ve-muted">list_projects · get_project · list_media · get_render</p>
+        <h4>Writes (Tier 2, run=true)</h4>
+        <p class="ve-muted">create_project · update_project · add_media · set_timeline · queue_render</p>
+        <p class="ve-muted">Try it in words: “Make a 9:16 project from the tear-off video on the current job, caption the first three seconds, and queue the render.”
+        The agent performs exactly the calls this page makes; the render still lands here for your eyes before anything posts it.</p>
+      </section>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var root = document.getElementById('ve-root');
+  var BASE = root.getAttribute('data-base'), QS = root.getAttribute('data-qs');
+  var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+  var state = { projects: [], project: null, jobMedia: [] };
+  var timeline = { tracks: [ {type:'video',clips:[]}, {type:'text',clips:[]}, {type:'audio',clips:[]} ] };
+  var pollTimer = null;
+
+  function msg(text, bad) {
+    document.getElementById('ve-msg').innerHTML = text
+      ? '<p class="' + (bad ? 've-error' : 've-flash') + '">' + esc(text) + '</p>' : '';
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function api(body) {
+    var url = BASE + QS + (body ? '' : '&format=json');
+    return fetch(url, {
+      method: body ? 'POST' : 'GET', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': csrf, accept: 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok || j.ok === false) throw new Error(j.message || ('Request failed (' + r.status + ')'));
+        return j;
+      });
+    });
+  }
+  function load(id) {
+    var url = BASE + QS + '&format=json' + (id ? '&id=' + id : '');
+    return fetch(url, { credentials: 'same-origin', headers: { accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { state = j; adoptTimeline(); render(); })
+      .catch(function (e) { msg(e.message, true); });
+  }
+  function adoptTimeline() {
+    var t = state.project && state.project.timeline;
+    timeline = { tracks: [ {type:'video',clips:[]}, {type:'text',clips:[]}, {type:'audio',clips:[]} ] };
+    if (t && t.tracks) t.tracks.forEach(function (tr) {
+      var mine = timeline.tracks.find(function (x) { return x.type === tr.type; });
+      if (mine) mine.clips = tr.clips.slice();
+    });
+  }
+  function mediaById(id) { return (state.project ? state.project.media : []).find(function (m) { return m.id === id; }); }
+  function durationMs() {
+    var end = 0;
+    timeline.tracks.forEach(function (tr) { tr.clips.forEach(function (c) {
+      var e = tr.type === 'text' ? c.end_ms : c.start_ms + (c.out_ms - c.in_ms);
+      if (e > end) end = e;
+    }); });
+    return end;
+  }
+  function preview(mediaId) {
+    if (!state.project) return;
+    var v = document.getElementById('ve-preview');
+    v.src = BASE + QS + '&id=' + state.project.id + '&media_file=' + mediaId;
+    var m = mediaById(mediaId);
+    document.getElementById('ve-preview-label').textContent = m ? ('Previewing: ' + (m.name || ('media #' + m.id))) : '';
+    v.play().catch(function () {});
+  }
+  function render() {
+    var P = document.getElementById('ve-projects');
+    P.innerHTML = state.projects.length ? '' : '<p class="ve-muted">No video projects yet — create the first one.</p>';
+    state.projects.forEach(function (p) {
+      var b = document.createElement('button');
+      b.className = 've-btn ve-proj' + (state.project && p.id === state.project.id ? ' active' : '');
+      b.textContent = p.title + ' · ' + p.aspect + ' · ' + p.status;
+      b.onclick = function () { load(p.id); };
+      P.appendChild(b);
+    });
+    var bin = document.getElementById('ve-bin');
+    var media = state.project ? state.project.media : [];
+    bin.innerHTML = media.length ? '' : '<p class="ve-muted">The bin is empty — upload a clip or add job media.</p>';
+    media.forEach(function (m) {
+      var d = document.createElement('div'); d.className = 've-media';
+      d.innerHTML = '<b>' + esc(m.name || ('media #' + m.id)) + '</b>' +
+        esc(m.source_type) + (m.duration_ms != null ? ' · ' + (m.duration_ms / 1000).toFixed(1) + 's' : ' · length unknown');
+      var row = document.createElement('div'); row.className = 've-row';
+      var pv = document.createElement('button'); pv.className = 've-btn'; pv.textContent = 'Preview';
+      pv.onclick = function () { preview(m.id); };
+      var av = document.createElement('button'); av.className = 've-btn'; av.textContent = '+ Video track';
+      av.onclick = function () { addClip('video', m); };
+      var aa = document.createElement('button'); aa.className = 've-btn'; aa.textContent = '+ Audio track';
+      aa.onclick = function () { addClip('audio', m); };
+      row.append(pv, av, aa); d.appendChild(row); bin.appendChild(d);
+    });
+    var jm = document.getElementById('ve-jobmedia');
+    jm.innerHTML = state.jobMedia.length ? '' : '<p class="ve-muted">No job photos or videos with files in this project yet.</p>';
+    state.jobMedia.forEach(function (ph) {
+      var d = document.createElement('div'); d.className = 've-media';
+      d.innerHTML = '<b>' + esc(ph.original_name || ('photo #' + ph.id)) + '</b>' + esc(ph.kind) + (ph.job_id ? ' · job ' + esc(ph.job_id) : '');
+      var b = document.createElement('button'); b.className = 've-btn'; b.textContent = 'Add to bin';
+      b.onclick = function () {
+        if (!state.project) return msg('Create or pick a video project first.', true);
+        api({ action: 'add_media', project_id: state.project.id, source_type: 'job-photo', photo_id: ph.id })
+          .then(function () { msg('Added to the bin.'); load(state.project.id); })
+          .catch(function (e) { msg(e.message, true); });
+      };
+      d.appendChild(b); jm.appendChild(d);
+    });
+    renderTimeline(); renderRenders();
+  }
+  function addClip(trackType, m) {
+    var tr = timeline.tracks.find(function (x) { return x.type === trackType; });
+    var start = 0;
+    tr.clips.forEach(function (c) { start = Math.max(start, c.start_ms + (c.out_ms - c.in_ms)); });
+    var out = m.duration_ms != null ? m.duration_ms : 5000;
+    tr.clips.push({ media_id: m.id, start_ms: start, in_ms: 0, out_ms: out });
+    if (trackType === 'audio') tr.clips[tr.clips.length - 1].gain_db = 0;
+    renderTimeline();
+  }
+  function renderTimeline() {
+    document.getElementById('ve-duration').textContent = '· ' + (durationMs() / 1000).toFixed(1) + 's';
+    var host = document.getElementById('ve-timeline');
+    host.innerHTML = '';
+    timeline.tracks.forEach(function (tr) {
+      var wrap = document.createElement('div'); wrap.className = 've-track';
+      wrap.innerHTML = '<div class="ve-track-head">' + esc(tr.type) + ' track</div>';
+      if (!tr.clips.length) wrap.innerHTML += '<p class="ve-muted">No clips.</p>';
+      tr.clips.forEach(function (c, idx) {
+        var row = document.createElement('div'); row.className = 've-clip';
+        if (tr.type === 'text') {
+          row.innerHTML = '<span class="grow">' + esc(c.text) + ' <span class="ve-muted">(' + esc(c.style) + ')</span></span>';
+          row.appendChild(numInput(c, 'start_ms', 'start'));
+          row.appendChild(numInput(c, 'end_ms', 'end'));
+        } else {
+          var m = mediaById(c.media_id);
+          row.innerHTML = '<span class="grow">' + esc(m ? (m.name || ('media #' + m.id)) : ('media #' + c.media_id)) + '</span>';
+          row.appendChild(numInput(c, 'start_ms', 'start'));
+          row.appendChild(numInput(c, 'in_ms', 'in'));
+          row.appendChild(numInput(c, 'out_ms', 'out'));
+          if (tr.type === 'audio') row.appendChild(numInput(c, 'gain_db', 'dB'));
+        }
+        var del = document.createElement('button'); del.className = 've-btn'; del.textContent = 'Remove';
+        del.onclick = function () { tr.clips.splice(idx, 1); renderTimeline(); };
+        row.appendChild(del);
+        wrap.appendChild(row);
+      });
+      host.appendChild(wrap);
+    });
+  }
+  function numInput(obj, key, label) {
+    var span = document.createElement('span');
+    span.innerHTML = '<label class="ve-muted">' + label + ' </label>';
+    var i = document.createElement('input');
+    i.type = 'number'; i.className = 've-input'; i.value = obj[key];
+    i.onchange = function () { obj[key] = Number(i.value) || 0; document.getElementById('ve-duration').textContent = '· ' + (durationMs() / 1000).toFixed(1) + 's'; };
+    span.appendChild(i);
+    return span;
+  }
+  function renderRenders() {
+    var host = document.getElementById('ve-renders');
+    var renders = state.project ? state.project.renders : [];
+    host.innerHTML = renders.length ? '' : '<p class="ve-muted">No renders yet.</p>';
+    renders.forEach(function (r) {
+      var d = document.createElement('div'); d.className = 've-media';
+      var line = '<b>Render #' + r.id + ' · ' + esc(r.status) + '</b>' + esc(r.aspect) +
+        (r.duration_ms != null ? ' · ' + (r.duration_ms / 1000).toFixed(1) + 's' : '') +
+        (r.error ? '<br>' + esc(r.error) : '');
+      d.innerHTML = line;
+      if (r.status === 'done' && r.output_key) {
+        var a = document.createElement('a');
+        a.className = 've-btn'; a.textContent = 'Open MP4';
+        a.href = BASE + QS + '&render_file=' + r.id; a.target = '_blank';
+        d.appendChild(a);
+      }
+      host.appendChild(d);
+    });
+    var active = renders.some(function (r) { return r.status === 'queued' || r.status === 'running'; });
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    if (active && state.project) pollTimer = setTimeout(function () { load(state.project.id); }, 3000);
+  }
+  document.getElementById('ve-create').onclick = function () {
+    var title = document.getElementById('ve-new-title').value.trim();
+    if (!title) return msg('Give the project a title first.', true);
+    api({ action: 'create_project', title: title, aspect: document.getElementById('ve-new-aspect').value })
+      .then(function (j) { msg('Project created.'); load(j.project.id); })
+      .catch(function (e) { msg(e.message, true); });
+  };
+  document.getElementById('ve-upload-btn').onclick = function () {
+    if (!state.project) return msg('Create or pick a video project first.', true);
+    var f = document.getElementById('ve-upload').files[0];
+    if (!f) return msg('Choose a file first.', true);
+    var reader = new FileReader();
+    reader.onload = function () {
+      var b64 = String(reader.result).split(',')[1] || '';
+      msg('Uploading ' + f.name + '…');
+      api({ action: 'add_media', project_id: state.project.id, source_type: 'upload', name: f.name, content_base64: b64 })
+        .then(function () { msg('Uploaded to the bin.'); load(state.project.id); })
+        .catch(function (e) { msg(e.message, true); });
+    };
+    reader.readAsDataURL(f);
+  };
+  document.getElementById('ve-text-add').onclick = function () {
+    var text = document.getElementById('ve-text').value.trim();
+    if (!text) return msg('Write the caption first.', true);
+    var tr = timeline.tracks.find(function (x) { return x.type === 'text'; });
+    tr.clips.push({
+      start_ms: Number(document.getElementById('ve-text-start').value) || 0,
+      end_ms: Number(document.getElementById('ve-text-end').value) || 3000,
+      text: text, style: document.getElementById('ve-text-style').value,
+    });
+    renderTimeline();
+  };
+  document.getElementById('ve-save').onclick = function () {
+    if (!state.project) return msg('Create or pick a video project first.', true);
+    api({ action: 'set_timeline', project_id: state.project.id, timeline: timeline })
+      .then(function (j) { msg('Timeline saved (version ' + j.timeline.version + ').'); load(state.project.id); })
+      .catch(function (e) { msg(e.message, true); });
+  };
+  document.getElementById('ve-render').onclick = function () {
+    if (!state.project) return msg('Create or pick a video project first.', true);
+    api({ action: 'set_timeline', project_id: state.project.id, timeline: timeline })
+      .then(function () { return api({ action: 'queue_render', project_id: state.project.id }); })
+      .then(function (j) { msg('Render #' + j.render.id + ' queued — the worker is on it.'); load(state.project.id); })
+      .catch(function (e) { msg(e.message, true); });
+  };
+  load(null);
+})();
+</script>

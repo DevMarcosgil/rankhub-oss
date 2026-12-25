@@ -1,0 +1,47 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const isPrint = typeof printMode !== 'undefined' && printMode; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<% if (!isPrint && x.uploadUrl && x.canRun) { %>
+<details class="panel" id="log-upload"<%= vm.state === 'ok' ? '' : ' open' %>>
+  <summary><strong><%= tr('Upload an access log') %></strong></summary>
+  <p class="note"><%= tr('Combined or nginx format, plain text or .gz, up to') %> <%= x.maxMb %> <%= tr('MB per file. The file is read as a stream on the server: it is counted and thrown away, never saved. Only counts per day, crawler, path and status are kept. No IP address, user agent, referrer or raw line is stored.') %></p>
+  <form class="stack" data-log-upload data-url="<%= x.uploadUrl %>" data-after="<%= x.self %>&tab=imports">
+    <label><%= tr('Log file') %><input type="file" accept=".log,.txt,.gz,text/plain,application/gzip" data-log-file></label>
+    <p class="note" data-log-msg aria-live="polite"></p>
+    <button class="btn" type="submit"><%= tr('Upload and analyse') %></button>
+  </form>
+  <details>
+    <summary><%= tr('Or paste a few log lines') %></summary>
+    <form method="post" action="<%= x.self %>" class="stack">
+      <input type="hidden" name="log_action" value="paste">
+      <label><%= tr('Log lines') %><textarea name="log" rows="5" spellcheck="false" placeholder='203.0.113.5 - - [05/Oct/2026:10:00:00 -0400] "GET / HTTP/1.1" 200 512 "-" "Mozilla/5.0 (compatible; Googlebot/2.1)"'></textarea></label>
+      <button class="btn-ghost" type="submit"><%= tr('Analyse pasted lines') %></button>
+    </form>
+  </details>
+</details>
+<script>
+(function () {
+  var form = document.querySelector('[data-log-upload]'); if (!form) return;
+  var file = form.querySelector('[data-log-file]'); var msg = form.querySelector('[data-log-msg]');
+  var max = <%= Number(x.maxMb) || 25 %> * 1024 * 1024;
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = file.files && file.files[0];
+    if (!f) { msg.textContent = 'Pick a log file first.'; return; }
+    if (f.size > max) { msg.textContent = 'This file is ' + (f.size / 1048576).toFixed(1) + ' MB; the limit is ' + (max / 1048576) + ' MB. Compress it (.gz) or split it.'; return; }
+    var token = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+    msg.textContent = 'Uploading and analysing...';
+    fetch(form.getAttribute('data-url') + '&name=' + encodeURIComponent(f.name), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-rankhub-log', 'X-CSRF-Token': token }, body: f })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'The server answered ' + r.status + '.' }; }); })
+      .then(function (j) { if (j && j.ok) { location.href = form.getAttribute('data-after') + '&done=' + j.id; } else { msg.textContent = (j && j.error) || 'The upload failed.'; } })
+      .catch(function () { msg.textContent = 'The upload failed. Check your connection and try again.'; });
+  });
+})();
+</script>
+<% } %>
+<% if (!isPrint && x.funnel) { %><%- include('../partials/seo-crawl-funnel.ejs', { f: x.funnel, base: x.self }) %><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

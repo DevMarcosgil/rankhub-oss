@@ -1,0 +1,34 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const base = `/books/accounts?project=${pid}`; %>
+<% if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<% if (vm.flash && vm.statusCode) { %><p class="flash error"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<form class="inputs" method="get" action="/books/accounts">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Basis') %> <select name="basis"><option value="accrual" <%= x.basis === 'accrual' ? 'selected' : '' %>>Accrual</option><option value="cash" <%= x.basis === 'cash' ? 'selected' : '' %>>Cash</option></select></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+</form>
+<p class="small"><%= tr('Accounts Receivable and Accounts Payable always show the accrual ledger, even when this page is Cash. Their lines are recorded on the accrual basis only, so a cash balance of those two accounts would be zero. The other accounts follow the basis above.') %></p>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (x.perms && x.perms.books_edit) { %>
+<div class="panel">
+  <h3><%= tr('Add an account') %></h3>
+  <form method="post" action="<%= base %>" class="inputs">
+    <input type="hidden" name="action" value="add-account">
+    <label><%= tr('Number') %> <input name="number" maxlength="8" required></label>
+    <label><%= tr('Name') %> <input name="name" maxlength="120" required></label>
+    <label><%= tr('Type') %> <select name="type"><% (x.types || []).forEach(t => { %><option value="<%= t %>"><%= t %></option><% }) %></select></label>
+    <label><%= tr('Detail') %> <input name="detail_type" maxlength="32" placeholder="<%= tr('optional, e.g. advertising') %>"></label>
+    <label><input type="checkbox" name="is_bank" value="1"> <%= tr('Bank or card account') %></label>
+    <button class="btn" type="submit"><%= tr('Add') %></button>
+  </form>
+  <h3><%= tr('Deactivate or reactivate') %></h3>
+  <% (x.accounts || []).filter(a => !a.is_system).forEach(a => { %>
+  <form method="post" action="<%= base %>" class="inputs"><input type="hidden" name="action" value="set-active"><input type="hidden" name="account_id" value="<%= a.id %>"><input type="hidden" name="active" value="<%= a.active ? '0' : '1' %>"><span class="mono"><%= a.number %></span> <%= a.name %> <button class="btn-ghost" type="submit"><%= a.active ? 'Deactivate' : 'Reactivate' %></button></form>
+  <% }) %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

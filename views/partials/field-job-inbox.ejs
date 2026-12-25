@@ -1,0 +1,46 @@
+<%# Job page Inbox tab (Roofr L5, RX-w1-55). locals: x (vm.extra), j (the job), pid.
+    Read only: the email and text conversations of the job's contacts (src/field/job-inbox.js, the same job filter and tabs
+    as the CRM inbox). The tabs are plain links (?inbox=emails|texts). Each row opens the conversation in the CRM inbox, which
+    owns the composer, so nothing is sent from here. Text is customer supplied and printed escaped. %>
+<% if (x.tab === 'inbox' && x.job_inbox) { const I = x.job_inbox; const tabHref = k => `/field/job?${new URLSearchParams(Object.assign({ project: String(pid), job: String(j.id), tab: 'inbox' }, k ? { inbox: k } : {}))}`; %>
+<section class="panel job-inbox" id="job-inbox">
+  <h3><%= tr('Inbox for') %> <%= j.job_code %></h3>
+  <% if (!I.visible) { %>
+  <p class="muted"><%= tr('Nothing to show.') %></p>
+  <% } else { %>
+  <nav class="inbox-tabs inbox-kinds" aria-label="<%= tr('Message type') %>"><% (x.job_inbox_tabs || []).forEach(([k, l]) => { const n = I.counts[k || 'all'] || 0; %><a class="<%= (I.tab || '') === k ? 'active' : '' %>" href="<%= tabHref(k) %>"><%= l %> <%= n %></a> <% }) %></nav>
+  <% if (!I.rows.length) { %>
+  <p class="muted"><%= tr('No') %> <%= I.tab === 'emails' ? 'email' : I.tab === 'texts' ? 'text' : 'email or text' %> <%= tr('conversations with this job\'s contacts yet.') %></p>
+  <% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Contact') %></th><th><%= tr('Type') %></th><th><%= tr('Last message') %></th><th><%= tr('When') %></th><th><%= tr('Messages') %></th><th></th></tr></thead><tbody>
+    <% I.rows.forEach(r => { %><tr>
+      <td><%= r.contact_name %></td>
+      <td><span class="chip chip-muted"><%= r.channel_label %></span><% if (r.status === 'closed') { %> <span class="chip chip-muted"><%= tr('closed') %></span><% } %></td>
+      <td><% if (r.direction_label) { %><span class="chip <%= r.direction === 'inbound' ? 'chip-accent' : 'chip-muted' %>"><%= r.direction_label %></span> <% } %><%= r.preview %></td>
+      <td class="mono"><%= r.when_et %><% if (r.when_et) { %> <%= tr('ET') %><% } %></td>
+      <td class="mono"><%= r.message_count %></td>
+      <td><a class="btn-ghost" href="<%= r.href %>"><%= tr('Open in inbox') %></a></td></tr>
+    <% }) %>
+  </tbody></table></div>
+  <% } %>
+  <% const C = x.job_compose; if (C && (C.menu || []).length) { %>
+  <div id="job-compose" class="job-compose">
+    <details class="job-new-menu" style="display:inline-block"><summary class="btn-ghost"><%= tr('Compose') %></summary><ul class="inline-list" style="list-style:none;margin:0;padding:4px 0"><% C.menu.forEach(mi => { %><li><a href="<%= mi.href %>"><%= mi.label %></a></li><% }) %></ul></details>
+    <% if (C.kind) { const K = { email: ['Email from scratch', 'email', 0], email_template: ['Email from template', 'email', 1], text: ['Text from scratch', 'sms', 0], text_template: ['Text from template', 'sms', 1] }[C.kind]; %>
+    <% if (!C.contacts.length) { %><p class="muted"><%= tr('This job has no contact you can message. Set the customer on the Overview tab.') %></p>
+    <% } else { %>
+    <form method="post" action="/crm/conversations" class="inputs" aria-label="<%= K[0] %>">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="open"><input type="hidden" name="job" value="<%= j.id %>"><input type="hidden" name="channel" value="<%= K[1] %>"><% if (K[2]) { %><input type="hidden" name="tpl" value="1"><% } %>
+      <h4><%= K[0] %></h4>
+      <label><%= tr('To') %> <select name="contact_id"><% C.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %><%= K[1] === 'email' ? (c.has_email ? '' : ' (no email address)') : (c.has_phone ? '' : ' (no mobile number)') %></option><% }) %></select></label>
+      <button class="btn" type="submit"><%= K[2] ? 'Choose a template' : 'Write the message' %></button>
+      <p class="muted"><%= tr('The message is written in the inbox, with its templates. It goes through the usual consent, opt-out and sending checks, and shows on this tab once it is in the contact\'s conversation.') %></p>
+    </form>
+    <% } %>
+    <% } %>
+  </div>
+  <% } %>
+  <p class="muted"><%= tr('To reply, open the conversation in the inbox. The messages are also in') %> <a href="<%= `/field/job?${new URLSearchParams({ project: String(pid), job: String(j.id), tab: 'thread' })}` %>"><%= tr('Notes') %> &amp; <%= tr('activity') %></a>.</p>
+  <% } %>
+</section>
+<% } %>

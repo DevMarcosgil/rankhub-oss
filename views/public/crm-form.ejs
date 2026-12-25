@@ -1,0 +1,172 @@
+<%# W1.6 D-A1-157: the default brand board styles the page (values re-validated in src/crm/brand-boards.js formBrand). W1.6 S-302: locals.preview = the builder's preview, nothing is saved. %>
+<% if (locals.brand || locals.preview) { %><link rel="stylesheet" href="<%= asset('/static/w16-form-brand.css') %>"><% } %>
+<% if (locals.brand) { %><style>.w16-brand{<% if (brand.primary) { %>--w16-primary:<%= brand.primary %>;<% } %><% if (brand.secondary) { %>--w16-secondary:<%= brand.secondary %>;<% } %><% if (brand.accent) { %>--w16-accent:<%= brand.accent %>;<% } %><% if (brand.text) { %>--w16-text:<%= brand.text %>;<% } %><% if (brand.background) { %>--w16-bg:<%= brand.background %>;<% } %><% if (brand.font) { %>--w16-font:"<%= brand.font %>",system-ui,sans-serif;<% } %><% if (brand.heading_font) { %>--w16-heading-font:"<%= brand.heading_font %>",system-ui,sans-serif;<% } %>--w16-radius:<%= brand.radius %>px}</style><% } %>
+<% if (locals.preview) { %><p class="w16-preview-bar" data-preview-bar>Preview. Nothing you enter here is saved or sent<%= form && !form.active ? ' (this form is paused, visitors cannot open it yet)' : '' %>.</p><% } %>
+<% const fset = locals.settings || {}; const theme = (locals.themes || {})[fset.theme] || {}; const hex = (v) => (/^#[0-9a-fA-F]{3,8}$/.test(String(v || '')) ? v : ''); const primary = hex(fset.primary) || hex(theme.primary); %>
+<link rel="stylesheet" href="<%= asset('/static/crm-form-w51.css') %>">
+<% if (hex(theme.bg) || primary || fset.css || fset.css_mobile) { %><style>.rh-form-custom{<% if (hex(theme.bg)) { %>--rh-bg:<%= theme.bg %>;--rh-text:<%= hex(theme.text) || 'inherit' %>;<% } %><% if (primary) { %>--rh-primary:<%= primary %>;<% } %>}
+<%- String(fset.css || '').replace(/</g, '') %>
+<% if (fset.css_mobile) { %>@media (max-width:600px){<%- String(fset.css_mobile).replace(/</g, '') %>}<% } %></style><% } %>
+<section class="card auth rh-form-custom<%= locals.brand ? ' w16-brand' : '' %><%= fset.button_style === 'outline' ? ' rh-btn-outline' : fset.button_style === 'pill' ? ' rh-btn-pill' : '' %><%= fset.image_url && (fset.image_layout === 'left' || fset.image_layout === 'right') ? ' rh-layout-' + fset.image_layout : '' %>"<%- locals.preview ? ' data-preview="1"' : '' %><%- locals.mobilePreview ? ' data-mobile-preview="1"' : '' %>>
+<% if (locals.brand && brand.logo_url) { %><img class="w16-brand-logo" src="<%= brand.logo_url %>" alt="<%= brand.logo_alt %>"><% } %>
+<% const imgOn = fset.image_url && fset.image_layout && fset.image_layout !== 'none'; const imgSide = imgOn && (fset.image_layout === 'left' || fset.image_layout === 'right'); %>
+<% if (imgOn && fset.image_layout === 'top') { %><img class="rh-img" src="<%= fset.image_url %>" alt="" loading="lazy"><% } %>
+<% if (imgSide) { %><div class="rh-img-col"><img class="rh-img" src="<%= fset.image_url %>" alt="" loading="lazy"></div><div><% } %>
+<% if (!form) { %>
+  <h1>Form unavailable</h1>
+  <p class="muted">This form is paused or does not exist.</p>
+<% } else if (locals.closed) { %>
+  <h1><%= form.title %></h1>
+  <p data-form-closed="<%= closed.phase %>"><%= closed.message %></p>
+<% } else if (received && locals.disqualified) { %>
+  <h1><%= form.title %></h1>
+  <p data-disqualified><%= disqualified.message %></p>
+  <% if (locals.embed) { %><script>try{parent.postMessage({rhFormHeight:document.documentElement.scrollHeight},'*')}catch(e){}</script><% } %>
+<% } else if (received) { %>
+  <h1><%= form.title %></h1>
+  <% if (locals.result && result.title) { %>
+  <h2><%= result.title %></h2>
+  <% if (result.message) { %><p><%= result.message %></p><% } %>
+  <p class="muted"><%= form.locale === 'es' ? 'Puntuación' : 'Your score' %>: <%= result.score %></p>
+  <% } %>
+  <p><%= form.thank_you %></p>
+  <% if (locals.embed) { %><script>try{parent.postMessage({rhFormHeight:document.documentElement.scrollHeight},'*')}catch(e){}</script><% } %>
+<% } else { const es = form.locale === 'es'; const steps = [...new Set(fields.map(f => f.step || 1))].sort((a, b) => a - b); const multi = steps.length > 1; %>
+  <h1><%= form.title %></h1>
+  <% if (error) { %><p class="error"><%= error %></p><% } %>
+  <form method="post" action="<%= locals.preview ? '#' : '/f/' + form.token + (locals.embed ? '?embed=1' : '') %>" class="stack" id="crm-form" data-w51="<%= JSON.stringify({ fields: fields.map(f => ({ key: f.key, type: f.type, points: f.points, formula: f.formula })), save_url: fset.save_progress && !locals.preview ? '/f/' + form.token + '/save' : '', resume_token: locals.resumeToken || '', resume_step: locals.resumeStep || 0, saved_label: es ? 'Guardado. Termine mas tarde con este enlace: ' : 'Saved. Finish later with this link: ' }) %>" data-logic="<%= JSON.stringify(locals.logic || []) %>"<% if (locals.preview) { %> data-preview-fields="<%= JSON.stringify(fields) %>" data-preview-buckets="<%= JSON.stringify(locals.buckets || []) %>"<% } %>>
+    <input type="hidden" name="request_key" value="<%= requestKey %>">
+    <% if (fset.capture_timezone || fields.some(x => x.type === 'timezone')) { %><input type="hidden" name="timezone" value=""><% } %>
+    <% if (locals.resumeToken) { %><input type="hidden" name="resume_token" value="<%= resumeToken %>"><% } else if (fset.save_progress) { %><input type="hidden" name="resume_token" value=""><% } %>
+    <% if (fset.progress_bar) { %><div class="rh-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="<%= es ? 'Progreso' : 'Progress' %>"><span></span></div><% } %>
+    <% if (locals.prefilled) { %><p class="muted" data-prefilled><%= es ? 'Ya tenemos sus datos; revise y envie.' : 'We filled in your details. Check them and send.' %></p><% } %>
+    <input type="hidden" name="utm_source"><input type="hidden" name="utm_medium"><input type="hidden" name="utm_campaign"><input type="hidden" name="referrer">
+    <fieldset class="form-step" data-step="<%= steps[0] %>"><% if (multi) { %><legend><%= es ? 'Paso' : 'Step' %> 1 / <%= steps.length %></legend><% } %>
+    <label><%= es ? 'Nombre' : 'Name' %><input name="name" required maxlength="160" value="<%= values.name || '' %>" autocomplete="name"></label>
+    <label><%= es ? 'Correo electrónico' : 'Email' %><input type="email" name="email" required maxlength="254" value="<%= values.email || '' %>" autocomplete="email"></label>
+    <label><%= es ? 'Teléfono' : 'Phone' %><input name="phone" maxlength="40" value="<%= values.phone || '' %>" autocomplete="tel"></label>
+    <% const av = locals.answerValues || {}; const tzNames = (fset.capture_timezone || fields.some(x => x.type === 'timezone')) && Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []; %>
+    <% steps.forEach((stepNo, si) => { if (si > 0) { %></fieldset><fieldset class="form-step" data-step="<%= stepNo %>"><legend><%= es ? 'Paso' : 'Step' %> <%= si + 1 %> / <%= steps.length %></legend><% } %>
+    <% fields.filter(f => (f.step || 1) === stepNo).forEach(f => { const n = 'q_' + f.key; if (Object.prototype.hasOwnProperty.call(locals.hidden || {}, f.key) || f.type === 'hidden') { %><input type="hidden" name="<%= n %>" value="<%= (locals.hidden || {})[f.key] ?? '' %>"><% return; }
+       const simple = f.show_if && f.show_if.key && !f.show_if.expr && (!f.show_if.op || f.show_if.op === 'is');
+       const cond = simple ? ' data-show-key="q_' + f.show_if.key + '" data-show-value="' + String(f.show_if.value).replace(/"/g, '&quot;') + '"' : '';
+       const rich = f.show_if && !simple ? JSON.stringify(f.show_if) : '';
+       const req = f.required && !f.show_if ? 'required' : '';
+       const cur = av[f.key];
+       const other = typeof cur === 'string' && cur.startsWith('Other: ') && f.allow_other;
+       const otherOf = (x) => String(x).startsWith('Other: ') ? String(x).slice(7) : ''; %>
+      <div class="form-q"<%- cond %><% if (rich) { %> data-show-rich="<%= rich %>"<% } %><% if (f.messages) { %> data-messages="<%= JSON.stringify(f.messages) %>" data-q-name="<%= n %>"<% } %>>
+      <% if (simple) { %><span class="muted"><%= es ? 'Si' : 'If' %> "<%= (fields.find(x => x.key === f.show_if.key) || {}).label %>" = <%= f.show_if.value %>:</span><% } %>
+      <% if (f.type === 'checkbox') { %><label><input type="checkbox" name="<%= n %>" <%= req %> <%= cur === true ? 'checked' : '' %>> <%= f.label %></label>
+      <% } else if (f.type === 'consent') { %><label><input type="checkbox" name="<%= n %>" <%= req %> <%= cur === true ? 'checked' : '' %>> <%= f.label %></label>
+      <% } else if (f.type === 'select') { %><label><%= f.label %><select name="<%= n %>" <%= req %>><option value=""></option><% f.options.forEach(o => { %><option <%= cur === o ? 'selected' : '' %>><%= o %></option><% }) %><% if (f.allow_other) { %><option value="__other__" <%= other ? 'selected' : '' %>><%= es ? 'Otro' : 'Other' %></option><% } %></select></label>
+      <% } else if (f.type === 'radio') { %><fieldset class="rh-choices"><legend><%= f.label %></legend><% f.options.forEach((o, oi) => { %><label><input type="radio" name="<%= n %>" value="<%= o %>" <%= oi === 0 ? req : '' %> <%= cur === o ? 'checked' : '' %>> <%= o %></label><% }) %><% if (f.allow_other) { %><label><input type="radio" name="<%= n %>" value="__other__" <%= other ? 'checked' : '' %>> <%= es ? 'Otro' : 'Other' %></label><% } %></fieldset>
+      <% } else if (f.type === 'multiselect') { const picked = Array.isArray(cur) ? cur : []; const otherPicked = picked.find(x => String(x).startsWith('Other: ')); %><fieldset class="rh-choices"><legend><%= f.label %></legend><% f.options.forEach(o => { %><label><input type="checkbox" name="<%= n %>" value="<%= o %>" <%= picked.includes(o) ? 'checked' : '' %>> <%= o %></label><% }) %><% if (f.allow_other) { %><label><input type="checkbox" name="<%= n %>" value="__other__" <%= otherPicked ? 'checked' : '' %>> <%= es ? 'Otro' : 'Other' %></label><% } %></fieldset>
+      <% } else if (f.type === 'rating') { const top = f.max || 5; %><fieldset class="rh-rating"><legend><%= f.label %></legend><div class="rh-stars"><% for (let i = 1; i <= top; i++) { %><label><input type="radio" name="<%= n %>" value="<%= i %>" <%= i === 1 ? req : '' %> <%= Number(cur) === i ? 'checked' : '' %>><span><%= i %> &#9733;</span></label><% } %></div></fieldset>
+      <% } else if (f.type === 'textarea') { %><label><%= f.label %><textarea name="<%= n %>" maxlength="4000" <%= req %>><%= typeof cur === 'string' ? cur : '' %></textarea></label>
+      <% } else if (f.type === 'address') { const ad = cur && typeof cur === 'object' ? cur : {}; %><fieldset class="rh-choices"><legend><%= f.label %></legend>
+        <label><%= es ? 'Calle' : 'Street' %><input name="<%= n %>__street" maxlength="120" value="<%= ad.street || '' %>" autocomplete="address-line1" <%= req %>></label>
+        <label><%= es ? 'Ciudad' : 'City' %><input name="<%= n %>__city" maxlength="120" value="<%= ad.city || '' %>" autocomplete="address-level2" <%= req %>></label>
+        <label><%= es ? 'Estado' : 'State' %><input name="<%= n %>__state" maxlength="120" value="<%= ad.state || '' %>" autocomplete="address-level1"></label>
+        <label><%= es ? 'Código postal' : 'Zip code' %><input name="<%= n %>__zip" maxlength="20" value="<%= ad.zip || '' %>" inputmode="numeric" autocomplete="postal-code" <%= req %>></label></fieldset>
+      <% } else if (f.type === 'calculation') { %><div class="rh-calc"><span><%= f.label %>:</span> <output data-calc-out="<%= f.key %>">0</output></div>
+      <% } else if (f.type === 'timezone') { %><label><%= f.label %><select name="<%= n %>" data-tz <%= req %>><option value=""></option><% tzNames.forEach(z => { %><option <%= cur === z ? 'selected' : '' %>><%= z %></option><% }) %></select></label>
+      <% } else if (f.type === 'signature') { %><label><%= f.label %><input name="<%= n %>" maxlength="120" value="<%= typeof cur === 'string' ? cur : '' %>" autocomplete="name" placeholder="<%= es ? 'Escriba su nombre completo para firmar' : 'Type your full name to sign' %>" <%= req %>></label>
+      <% } else { const kind = f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'time' ? 'time' : f.type === 'datetime' ? 'datetime-local' : f.type === 'email' ? 'email' : f.type === 'phone' ? 'tel' : 'text'; %><label><%= f.label %><input type="<%= kind %>"<%- f.type === 'email' ? ' maxlength="254" autocomplete="email"' : f.type === 'phone' ? ' maxlength="25" inputmode="tel" autocomplete="tel"' : '' %><% if (f.min !== undefined) { %> min="<%= f.min %>"<% } %><% if (f.max !== undefined) { %> max="<%= f.max %>"<% } %><% if (f.type === 'number') { %> step="any"<% } %> name="<%= n %>" value="<%= cur !== undefined && typeof cur !== 'object' ? cur : '' %>" <%= req %>></label><% } %>
+      <% if ((f.type === 'select' || f.type === 'radio' || f.type === 'multiselect') && f.allow_other) { const o2 = f.type === 'multiselect' ? otherOf((Array.isArray(cur) ? cur : []).find(x => String(x).startsWith('Other: ')) || '') : otherOf(cur || ''); %><input class="rh-other" name="<%= n %>_other" maxlength="120" value="<%= o2 %>" data-other-for="<%= n %>" aria-label="<%= es ? 'Otro, especifique' : 'Other, please specify' %>" <%= o2 ? '' : 'hidden' %>><% } %>
+      <% if (f.messages) { %><p class="rh-msg" role="status" hidden></p><% } %>
+      </div>
+    <% }) %>
+    <% }) %>
+    </fieldset>
+    <div style="position:absolute;left:-10000px" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <% if (multi) { %><div class="row" id="step-nav" hidden><button class="btn-ghost" type="button" id="step-back"><%= es ? 'Atrás' : 'Back' %></button><button class="btn-ghost" type="button" id="step-next"><%= es ? 'Siguiente' : 'Next' %></button></div><% } %>
+    <button class="btn" type="submit" id="form-submit"><%= es ? 'Enviar' : 'Send' %></button>
+    <% if (fset.save_progress && !locals.preview) { %><div class="rh-save"><button class="btn-ghost" type="button" id="rh-save-btn"><%= es ? 'Guardar y continuar mas tarde' : 'Save and finish later' %></button> <span id="rh-save-out" role="status" hidden></span></div><% } %>
+  </form>
+  <script type="module" src="<%= asset('/static/crm-form-w51.js') %>"></script>
+  <% if (!locals.preview) { %><script src="<%= asset('/static/crm-form-stats.js') %>" defer></script><% } %>
+  <% if (form.partial_capture) { %><script>
+  // Owner turned on partial capture: once a name and a valid email are typed, send just those two (and the phone) so a visitor who leaves halfway still leaves a contact. No answers are sent.
+  (function () {
+    var f = document.getElementById('crm-form'); if (!f) return; var sent = false;
+    function go() { if (sent) return; var n = f.elements.name, e = f.elements.email, p = f.elements.phone; if (!n || !e || !n.value.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.value.trim())) return; sent = true;
+      try { fetch('/site/_partial/form/<%= form.token %>', { method: 'POST', credentials: 'omit', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: n.value, email: e.value, phone: p ? p.value : '', website: f.elements.website ? f.elements.website.value : '' }) }); } catch (x) {} }
+    f.addEventListener('focusout', function (ev) { if (ev.target && ev.target.name === 'email') go(); });
+  })();
+  </script><% } %>
+  <script>
+  // Progressive enhancement: without JavaScript every question shows and the server applies the same rules.
+  (function () {
+    var form = document.getElementById('crm-form'); if (!form) return;
+    // Attribution: the UTM tags in this page's address (or the embedding page's) and the referring site.
+    function applyClickUtm(form, search) {
+      var p = new URLSearchParams(search);
+      ['utm_source', 'utm_medium', 'utm_campaign'].forEach(function (k) { if (p.get(k)) form.elements[k].value = p.get(k); });
+      var click = p.get('gclid') || p.get('gbraid') || p.get('wbraid');
+      if (click && !String(form.elements.utm_source.value || '').trim()) {
+        form.elements.utm_source.value = 'google';
+        form.elements.utm_medium.value = 'cpc';
+      }
+    }
+    try { applyClickUtm(form, location.search); form.elements.referrer.value = document.referrer || ''; } catch (e) {}
+    function val(name) { var el = form.elements[name]; if (!el) return ''; if (el.type === 'checkbox') return el.checked ? 'yes' : 'no'; return el.value; }
+    function apply() { form.querySelectorAll('[data-show-key]').forEach(function (q) { var on = val(q.getAttribute('data-show-key')) === q.getAttribute('data-show-value'); q.hidden = !on; q.querySelectorAll('input,select,textarea').forEach(function (i) { i.disabled = !on; }); }); }
+    form.addEventListener('change', apply); apply();
+    var steps = form.querySelectorAll('.form-step');
+    // Embedded on another site: tell the parent page how tall this form is (the height only, never an answer).
+    if (window.parent !== window) { var post = function () { try { parent.postMessage({ rhFormHeight: document.documentElement.scrollHeight }, '*'); } catch (e) {} }; window.addEventListener('load', post); window.addEventListener('resize', post); form.addEventListener('click', function () { setTimeout(post, 50); }); form.addEventListener('change', function () { setTimeout(post, 50); }); if (window.ResizeObserver) new ResizeObserver(post).observe(document.body); }
+    if (steps.length < 2) return;
+    // Skip rules, the same ones the server applies (src/crm/form-logic.js activeSteps): the first rule on a step whose
+    // condition holds sends the visitor forward to a step number, or to the end. No rule means the next step.
+    var rules = []; try { rules = JSON.parse(form.getAttribute('data-logic') || '[]'); } catch (e) {}
+    var nav = document.getElementById('step-nav'), back = document.getElementById('step-back'), next = document.getElementById('step-next'), submit = document.getElementById('form-submit'), cur = 0, hist = [];
+    function numOf(i) { return Number(steps[i].getAttribute('data-step')); }
+    function nextIdx(i) {
+      var n = numOf(i);
+      for (var r = 0; r < rules.length; r++) {
+        var rule = rules[r]; if (rule.from !== n) continue;
+        if ((val('q_' + rule.key) === String(rule.value)) !== (rule.op !== 'is_not')) continue;
+        if (rule.goto === 'end' || rule.goto === 'disqualify') return -1;
+        for (var j = i + 1; j < steps.length; j++) if (numOf(j) === rule.goto) return j;
+        break;
+      }
+      return i + 1 < steps.length ? i + 1 : -1;
+    }
+    function show() {
+      var path = {}; hist.forEach(function (i) { path[i] = true; }); var k = cur; while (k !== -1 && !path[k]) { path[k] = true; k = nextIdx(k); }
+      steps.forEach(function (s, i) { s.hidden = i !== cur; s.disabled = !path[i]; });
+      var last = nextIdx(cur) === -1; back.disabled = hist.length === 0; next.hidden = last; submit.hidden = !last;
+    }
+    nav.hidden = false;
+    next.addEventListener('click', function () { var ok = true; steps[cur].querySelectorAll('input,select,textarea').forEach(function (i) { if (!i.disabled && !i.checkValidity()) { ok = false; i.reportValidity(); } }); var n = nextIdx(cur); if (ok && n !== -1) { hist.push(cur); cur = n; show(); } });
+    back.addEventListener('click', function () { if (hist.length) { cur = hist.pop(); show(); } });
+    form.addEventListener('change', show);
+    show();
+  })();
+  </script>
+  <% if (locals.preview) { %>
+  <div class="w16-preview-result" data-preview-result hidden></div>
+  <script>
+  // Preview only: the form never posts. Score the chosen answers with the form's own points and show the result range they land in.
+  (function () {
+    var form = document.getElementById('crm-form'); if (!form) return;
+    var fields = JSON.parse(form.getAttribute('data-preview-fields') || '[]'), buckets = JSON.parse(form.getAttribute('data-preview-buckets') || '[]');
+    var out = document.querySelector('[data-preview-result]');
+    form.noValidate = true; // a preview has nothing to submit, so required name and email do not block the score
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      var total = null;
+      fields.forEach(function (f) { if (!f.points) return; var el = form.elements['q_' + f.key]; var v = el ? el.value : ''; if (v && f.points[v] !== undefined) total = (total || 0) + f.points[v]; });
+      var hit = null; buckets.forEach(function (b) { if (total !== null && total >= b.min && total <= b.max) hit = b; });
+      out.hidden = false; out.textContent = '';
+      var h = document.createElement('h2'); h.textContent = hit ? hit.title : 'Thank you'; out.appendChild(h);
+      if (hit && hit.message) { var p = document.createElement('p'); p.textContent = hit.message; out.appendChild(p); }
+      var s = document.createElement('p'); s.className = 'muted'; s.textContent = total === null ? 'No scored answer chosen.' : 'Score: ' + total; out.appendChild(s);
+    }, true);
+  })();
+  </script>
+  <% } %>
+<% } %>
+<% if (imgSide) { %></div><% } %>
+</section>

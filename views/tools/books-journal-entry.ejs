@@ -1,0 +1,66 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const e = x.entry || {}; const sl = x.source_link || {}; const live = !Number(e.reversal_of_id) && !Number(e.locked); %>
+<% if (query && query.saved) { %><p class="flash"><%= vm.flash || 'Saved.' %></p><% } %>
+<% if (vm.flash && vm.statusCode) { %><p class="flash error"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <p><strong><%= x.source %></strong> · <%= e.entry_date %> · <%= e.memo %></p>
+  <% if (x.override) { %><p class="small"><%= tr('Posted into a closed period:') %> <%= x.override.reason %></p><% } %>
+  <% if (x.reversed_by) { %><p class="small"><%= tr('Reversed by') %> <a href="/books/journal-entry?project=<%= x.pid %>&id=<%= x.reversed_by.id %>">#<%= x.reversed_by.id %></a>.</p><% } %>
+  <% if (Number(e.reversal_of_id)) { %><p class="small"><%= tr('This entry reverses') %> <a href="/books/journal-entry?project=<%= x.pid %>&id=<%= e.reversal_of_id %>">#<%= e.reversal_of_id %></a>.</p><% } %>
+  <% if (Number(e.replaces_id)) { %><p class="small"><%= tr('Corrected entry: it replaces') %> <a href="/books/journal-entry?project=<%= x.pid %>&id=<%= e.replaces_id %>">#<%= e.replaces_id %></a>.</p><% } %>
+  <% if (x.replaced_by) { %><p class="small"><%= tr('Edited: replaced by') %> <a href="/books/journal-entry?project=<%= x.pid %>&id=<%= x.replaced_by.id %>">#<%= x.replaced_by.id %></a>.</p><% } %>
+  <% if (x.excluded) { %><p class="small" data-excluded><%= tr('Removed from Books:') %> <%= x.excluded.reason %><%= x.excluded.who ? ` (${x.excluded.who})` : '' %><%= tr('. The back-fill and Repost skip it.') %></p><% } %>
+</div>
+<%- include('../partials/tables.ejs') %>
+<% if (x.deposit) { %>
+<div class="panel" data-deposit-entry>
+  <p class="muted"><%= x.deposit.lines.length %> <%= tr('payment') %><%= x.deposit.lines.length === 1 ? '' : 's' %> <%= tr('deposited:') %> <%= x.deposit.lines.map(l => `${l.kind === 'payment' ? 'payment' : 'A/R payment'} #${l.source_id}`).join(', ') %>.</p>
+  <% if (live && x.perms.books_edit) { %>
+  <form method="post" action="/books/journal-entry?project=<%= x.pid %>&id=<%= e.id %>" class="inputs">
+    <input type="hidden" name="action" value="undo-deposit"><input type="hidden" name="journal_id" value="<%= e.id %>">
+    <% if (x.in_closed_period && x.perms.books_close) { %><label><%= tr('Closed-period reason') %> <input name="override_reason" maxlength="255" required></label><% } %>
+    <button class="btn-ghost" type="submit"><%= tr('Undo this deposit') %></button>
+  </form>
+  <% } %>
+</div>
+<% } else if (!x.manual) { %>
+<div class="panel" data-source>
+  <% if (sl.href) { %>
+    <p><a class="btn" href="<%= sl.href %>" data-open-source><%= sl.label || 'Open the source' %></a></p>
+    <p class="muted"><%= tr('Edit it there; Books updates itself (an edit restates this entry, a delete or void reverses it).') %></p>
+  <% } else { %><p class="muted"><%= sl.note %></p><% } %>
+  <% if (x.perms.books_close && !Number(e.reversal_of_id)) { %>
+    <% if (x.excluded) { %>
+    <form method="post" action="/books/journal-entry?project=<%= x.pid %>&id=<%= e.id %>" class="inputs">
+      <input type="hidden" name="action" value="include-again"><input type="hidden" name="journal_id" value="<%= e.id %>">
+      <button class="btn-ghost" type="submit"><%= tr('Include again') %></button>
+    </form>
+    <% } else { %>
+    <form method="post" action="/books/journal-entry?project=<%= x.pid %>&id=<%= e.id %>" class="inputs">
+      <input type="hidden" name="action" value="remove-source"><input type="hidden" name="journal_id" value="<%= e.id %>">
+      <label><%= tr('Why remove it from Books') %> <input name="reason" maxlength="255" required placeholder="<%= tr('e.g. duplicate of invoice INV-0003') %>"></label>
+      <% if (x.closing_date && new Date().toISOString().slice(0, 10) <= x.closing_date) { %><label><%= tr('Closed-period reason') %> <input name="override_reason" maxlength="255"></label><% } %>
+      <button class="btn-ghost" type="submit"><%= tr('Remove from Books') %></button>
+    </form>
+    <p class="small muted"><%= tr('Posts a reversal and keeps the record out of the back-fill and Repost. The record itself is not changed.') %></p>
+    <% } %>
+  <% } %>
+</div>
+<% } else if (live && x.perms.books_edit) { %>
+<div class="panel" data-manual>
+  <p><a class="btn" href="<%= x.edit_href %>"><%= tr('Edit') %></a></p>
+  <form method="post" action="/books/journal-entry?project=<%= x.pid %>&id=<%= e.id %>" class="inputs">
+    <input type="hidden" name="action" value="delete-entry"><input type="hidden" name="journal_id" value="<%= e.id %>">
+    <% if (x.in_closed_period) { %>
+      <% if (x.perms.books_close) { %><label><%= tr('The books are closed through') %> <%= x.closing_date %><%= tr('. Reason') %> <input name="override_reason" maxlength="255" required></label>
+      <% } else { %><p class="small"><%= tr('The books are closed through') %> <%= x.closing_date %><%= tr('; only books.close can delete this entry.') %></p><% } %>
+    <% } %>
+    <button class="btn-ghost" type="submit"><%= tr('Delete') %></button>
+  </form>
+  <p class="small muted"><%= tr('Edit and Delete never erase: the entry is reversed on its own date (and, for Edit, the corrected entry posts linked to it).') %></p>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

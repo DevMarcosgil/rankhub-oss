@@ -1,0 +1,34 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/trigger-links'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<p class="blurb"><%= tr('Put a trigger link in a message as its merge field (for example') %> <span class="mono">{{link.abc123def4}}</span><%= tr('). Each contact gets a personal tracked address; a click is counted, can add a tag and can start a workflow ("Trigger Link Clicked"), then the visitor lands on your page.') %></p>
+<details class="panel" <%= x.adding || !x.links.length ? 'open' : '' %>><summary><%= tr('Add a trigger link') %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-link">
+    <label><%= tr('Name') %><input name="name" required maxlength="120" placeholder="<%= tr('Book an inspection') %>"></label>
+    <label><%= tr('Destination') %><input name="target_url" required maxlength="1000" placeholder="https://acmeroofing.example/book"></label>
+    <label><%= tr('Add tag on click (optional)') %><input name="add_tag" maxlength="50" placeholder="<%= tr('clicked-booking') %>"></label>
+    <button class="btn" type="submit"><%= tr('Save link') %></button></form>
+</details>
+<details class="panel"><summary><%= tr('Unsubscribe links by channel') %></summary>
+  <p class="note"><%= tr('Ready-made links that switch one channel off for the contact who clicks them (SMS, email, WhatsApp, Google Business Profile messages, Facebook Messenger, or all). Put the merge field in a message; a click with no known contact does nothing.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="make-unsub-links">
+    <label><%= tr('Page the contact lands on') %><input name="target_url" required maxlength="1000" placeholder="https://acmeroofing.example/unsubscribed"></label>
+    <button class="btn" type="submit"><%= tr('Make the unsubscribe links') %></button></form>
+</details>
+<% if (!x.links.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No trigger links yet', hint: 'Track who clicks the links in your messages and react with a workflow.', primary: { label: '+ Add link', href: base + '?project=' + pid + '&add=1' }, secondary: { label: 'Open workflows', href: '/crm/workflows?project=' + pid } } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Name') %></th><th><%= tr('Merge field') %></th><th><%= tr('Destination') %></th><th><%= tr('Tag / channel') %></th><th class="num"><%= tr('Clicks') %></th></tr></thead>
+  <tbody><% x.links.forEach(l => { %><tr><td><a href="<%= base %>?project=<%= pid %>&link=<%= l.id %>"><%= l.name %></a></td><td class="mono"><%= l.merge_field %></td><td><a href="<%= l.target_url %>" target="_blank" rel="noopener"><%= l.target_url %></a></td><td><%= l.link_kind === 'unsubscribe' ? 'Unsubscribes: ' + l.unsub_channel : l.add_tag %></td><td class="num mono"><%= l.clicks %></td></tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+<% if (x.selected) { %>
+<section class="panel"><h3><%= x.selected.name %></h3><p class="note"><%= tr('Public address (no contact attached):') %> <span class="mono"><%= x.selected.url %></span></p>
+  <ul class="inline-list"><% x.stats.forEach(r => { %><li><%= r.contact_name || 'Unknown visitor' %> · <%= r.clicks %> <%= tr('click(s) ·') %> <span class="mono"><%= fmtLocal(r.last_click, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></span></li><% }) %><% if (!x.stats.length) { %><li class="note"><%= tr('No clicks yet.') %></li><% } %></ul></section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

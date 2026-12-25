@@ -1,0 +1,109 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Shelf scan') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/merch.css') %>">
+<%
+ const money=c=>'$'+(Number(c)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const pct=v=>v==null?'n/a':v+'%';
+ const r=view.result;
+%>
+<div class="rs-board merch">
+  <% if(error){ %><p class="rs-warn" role="alert"><%=error%></p><% } %>
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Shelf — Merchandising & Inventory') %></span>
+    <h1><%= tr('Scan') %></h1>
+    <p><%= tr('Scan a barcode with the phone camera, or type a SKU, barcode or unique number. One screen: price, cost, margin, stock everywhere, on order, last count, last price change.') %></p>
+  </header>
+  <nav class="rs-links" aria-label="<%= tr('Shelf navigation') %>">
+    <a href="/ros/merch?project=<%=projectId%>"><%= tr('Shelf home') %></a>
+    <a href="/ros/merch/items?project=<%=projectId%>"><%= tr('Items') %></a>
+    <a href="/ros/shelf/orders?project=<%=projectId%>"><%= tr('Orders') %></a>
+    <a href="/ros/shelf/checkout?project=<%=projectId%>"><%= tr('Checkout') %></a>
+    <a href="/ros/shelf/counts?project=<%=projectId%>"><%= tr('Counts') %></a>
+    <a href="/ros/shelf/labels?project=<%=projectId%>"><%= tr('Labels') %></a>
+    <a href="/ros/shelf/reports?project=<%=projectId%>"><%= tr('Reports') %></a>
+  </nav>
+
+  <section class="ros-card">
+    <form method="get" action="/ros/shelf/scan" class="rs-grid">
+      <input type="hidden" name="project" value="<%=projectId%>">
+      <label><%= tr('Barcode / SKU / unique number') %>
+        <input id="shelf-scan-code" name="code" value="<%=view.code%>" required maxlength="64" autocomplete="off">
+      </label>
+      <label><%= tr('At location') %>
+        <select name="location_id">
+          <option value="">—</option>
+          <% for(const l of view.form.locations){ %><option value="<%=l.id%>" <%=String(view.locationId)===String(l.id)?'selected':''%>><%=l.name%></option><% } %>
+        </select>
+      </label>
+      <button type="submit"><%= tr('Look up') %></button>
+      <button type="button" id="shelf-scan-camera"><%= tr('Use camera') %></button>
+    </form>
+    <video id="shelf-scan-video" playsinline style="display:none;max-width:100%"></video>
+    <script defer src="<%= asset('/static/ros-shelf-scan.js') %>"></script>
+  </section>
+
+  <% if(r){ const i=r.item; %>
+  <section class="ros-card">
+    <h2><%=i.name%> <span class="merch-dim"><%=i.sku%><%=i.uniqueNumber?' · '+i.uniqueNumber:''%></span></h2>
+    <% if(i.photoUrl){ %><img src="<%=i.photoUrl%>" alt="" style="max-width:160px"><% } %>
+    <% if(i.description){ %><p><%=i.description%></p><% } %>
+    <table class="merch-table">
+      <tbody>
+        <tr><th><%= tr('Price') %></th><td><%=money(i.priceCents)%></td><th><%= tr('Cost') %></th><td><%=money(i.costCents)%></td></tr>
+        <tr><th><%= tr('Margin') %></th><td><%=pct(i.marginPct)%></td><th><%= tr('Markup') %></th><td><%=pct(i.markupPct)%></td></tr>
+        <tr><th><%= tr('Bin / aisle') %></th><td><%=i.binLocation||'—'%></td><th><%= tr('On hand here') %></th><td><%=r.stockHere==null?'—':r.stockHere%></td></tr>
+        <tr><th><%= tr('Last count') %></th><td><%=r.lastCount?r.lastCount.countedQty+' · '+new Date(r.lastCount.at).toLocaleString('en-US'):'—'%></td>
+        <th><%= tr('Last price change') %></th><td><%=r.lastPriceChange?money(r.lastPriceChange.beforeCents)+' → '+money(r.lastPriceChange.afterCents)+' ('+r.lastPriceChange.reason+')':'—'%></td></tr>
+      </tbody>
+    </table>
+    <h3><%= tr('On hand by location') %></h3>
+    <table class="merch-table">
+      <thead><tr><th><%= tr('Location') %></th><th><%= tr('On hand') %></th></tr></thead>
+      <tbody><% for(const s of r.stock){ %><tr><td><%=s.locationName%></td><td><%=s.onHand%></td></tr><% } %></tbody>
+    </table>
+    <h3><%= tr('On order') %></h3>
+    <% if(!r.onOrder.length){ %><p class="merch-dim"><%= tr('Nothing on order.') %></p><% } else { %>
+    <table class="merch-table">
+      <thead><tr><th>PO</th><th><%= tr('Open qty') %></th><th><%= tr('Expected') %></th><th><%= tr('Status') %></th></tr></thead>
+      <tbody><% for(const o of r.onOrder){ %><tr><td>#<%=o.poId%></td><td><%=o.qtyOpen%></td><td><%=o.expectedDate||'—'%></td><td><%=o.status%></td></tr><% } %></tbody>
+    </table>
+    <% } %>
+
+    <h3><%= tr('Change the price here') %></h3>
+    <p class="merch-dim"><%= tr('Floor staff may mark down within the limit and may never raise a price; managers may do both. A reason code is always recorded.') %></p>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+      <input type="hidden" name="action" value="scan_price">
+      <input type="hidden" name="item_id" value="<%=i.id%>">
+      <input type="hidden" name="code" value="<%=view.code%>">
+      <label><%= tr('New price $') %> <input name="price" required inputmode="decimal"></label>
+      <label><%= tr('Reason code') %>
+        <select name="reason_code" required>
+          <option value="markdown">markdown</option>
+          <option value="competitor_match">competitor_match</option>
+          <option value="promo">promo</option>
+          <option value="correction">correction</option>
+        </select>
+      </label>
+      <label><%= tr('Note') %> <input name="note" maxlength="120"></label>
+      <button type="submit"><%= tr('Change price') %></button>
+    </form>
+
+    <h3><%= tr('Spot count') %></h3>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+      <input type="hidden" name="action" value="spot_count">
+      <input type="hidden" name="item_id" value="<%=i.id%>">
+      <input type="hidden" name="code" value="<%=view.code%>">
+      <label><%= tr('Location') %>
+        <select name="location_id" required>
+          <% for(const l of view.form.locations){ %><option value="<%=l.id%>"><%=l.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Counted quantity') %> <input name="counted_qty" required inputmode="numeric"></label>
+      <button type="submit"><%= tr('Post count') %></button>
+    </form>
+    <p><a href="/ros/shelf/labels?project=<%=projectId%>&item_id=<%=i.id%>"><%= tr('Print labels for this item') %></a> ·
+       <a href="/ros/shelf/orders?project=<%=projectId%>"><%= tr('Add to a draft order') %></a></p>
+  </section>
+  <% } %>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

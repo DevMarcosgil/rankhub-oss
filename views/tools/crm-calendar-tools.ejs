@@ -1,0 +1,207 @@
+<%# W3.1 Calendar tools. Handler src/tools/crm-calendars-w31.js; rules src/crm/calendar-w31-rules.js; stores src/crm/calendar-w31.js. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/calendar-tools'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const calId = x.selected || ''; const stamp = v => (v ? String(v).slice(0, 16).replace('T', ' ') : ''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (x.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="cal-tools">
+<%- include('../partials/kpis.ejs') %>
+<% if (!x.calendars.length && x.tab !== 'deleted' && x.tab !== 'settings' && x.tab !== 'schedules') { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No calendars yet', hint: 'Create a calendar first, then come back for its messages, embed code and troubleshooting.', primary: { label: 'Open calendars', href: '/crm/calendars?project=' + pid + '&tab=settings&add=1' }, secondary: null } }) %>
+<% } else { %>
+<% if (x.calendars.length && ['messages', 'embed', 'troubleshoot', 'activity'].includes(x.tab)) { %>
+<nav class="list-chips" aria-label="<%= tr('Calendars') %>"><% x.calendars.forEach(c => { %><a class="<%= c.id === x.selected ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&tab=<%= x.tab %>&calendar=<%= c.id %>"><%= c.name %></a><% }) %></nav>
+<% } %>
+
+<% if (x.tab === 'settings') { %>
+<section class="panel"><h3><%= tr('Calendar settings for this project') %></h3>
+  <% if (!x.admin) { %><p class="note"><%= tr('Only an owner or admin can change these.') %></p><% } %>
+  <form method="post" action="<%= base %>?action=save-settings" class="inputs"><%- hidden %>
+    <label><%= tr('Primary calendar (opens first and is the default for new appointments)') %><select name="primary_calendar_id" <%= x.admin ? '' : 'disabled' %>><option value="">None</option><% x.calendars.forEach(c => { %><option value="<%= c.id %>" <%= c.id === x.settings.primary_calendar_id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('A booking from someone new') %><select name="allow_contact_creation" <%= x.admin ? '' : 'disabled' %>><option value="1" <%= x.settings.allow_contact_creation ? 'selected' : '' %>>Creates a contact</option><option value="0" <%= x.settings.allow_contact_creation ? '' : 'selected' %>>Only existing contacts may book</option></select></label>
+    <label><%= tr('Bookings start workflows') %><select name="raise_triggers" <%= x.admin ? '' : 'disabled' %>><option value="1" <%= x.settings.raise_triggers ? 'selected' : '' %>>Yes (booked, status changed)</option><option value="0" <%= x.settings.raise_triggers ? '' : 'selected' %>>No</option></select></label>
+    <label><%= tr('Check conflicts across calendars') %><select name="check_conflicts" <%= x.admin ? '' : 'disabled' %>><option value="0" <%= x.settings.check_conflicts ? '' : 'selected' %>>No, each calendar on its own</option><option value="1" <%= x.settings.check_conflicts ? 'selected' : '' %>>Yes, a person is not offered a time they already have on another calendar</option></select></label>
+    <% if (x.admin) { %><button class="btn" type="submit"><%= tr('Save settings') %></button><% } %>
+  </form>
+</section>
+
+<% } else if (!x.admin && x.tab !== 'hours') { %>
+<p class="note"><%= tr('Only an owner or admin can use this page.') %></p>
+
+<% } else if (x.tab === 'messages' && x.selected) { %>
+<section class="panel"><h3><%= tr('Messages for this calendar') %></h3>
+  <p class="note"><%= tr('Sent when a booking is made, moved or cancelled, and ahead of the appointment for a reminder. Each message goes through the same consent, quiet hours, daily limit and provider checks as any other, so a contact without consent or a blocked channel is skipped and the reason is logged. WhatsApp uses the connected Meta number and needs') %> <%= x.whatsappOn ? 'an approved template when the 24-hour window is closed' : 'CRM_WHATSAPP_ENABLED switched on by the server owner (it is off now, so WhatsApp messages stay drafts)' %><%= tr('. In your message you can use') %> <% x.vars.forEach((v, i) => { %><code>{{<%= v %>}}</code><%= i < x.vars.length - 1 ? ', ' : '' %><% }) %>.</p>
+  <% if (!x.notices.length) { %>
+  <form method="post" action="<%= base %>?action=seed-notices" class="row"><%- hidden %><input type="hidden" name="calendar_id" value="<%= calId %>"><button class="btn" type="submit"><%= tr('Add the starting messages (all off)') %></button></form>
+  <% } %>
+  <% x.notices.forEach(n => { %>
+  <details data-notice="<%= n.id %>"><summary><strong><%= x.kinds.find(k => k.key === n.kind).label %></strong> <%= tr('by') %> <%= x.channels.find(c => c.key === n.channel).label %><%= n.kind === 'reminder' ? ' (' + n.offset_minutes + ' minutes before)' : '' %> <span class="chip <%= n.enabled ? 'chip-good' : 'chip-muted' %>"><%= n.enabled ? 'on' : 'off' %></span></summary>
+    <form method="post" action="<%= base %>?action=save-notice" class="stack"><%- hidden %><input type="hidden" name="calendar_id" value="<%= calId %>"><input type="hidden" name="notification_id" value="<%= n.id %>"><input type="hidden" name="kind" value="<%= n.kind %>"><input type="hidden" name="channel" value="<%= n.channel %>"><input type="hidden" name="offset_minutes" value="<%= n.offset_minutes %>">
+      <label><%= tr('Status') %><select name="enabled"><option value="1" <%= n.enabled ? 'selected' : '' %>>On</option><option value="0" <%= n.enabled ? '' : 'selected' %>>Off</option></select></label>
+      <% if (n.channel === 'email' || n.channel === 'inapp') { %><label><%= tr('Subject') %><input name="subject" maxlength="200" value="<%= n.subject %>"></label><% } %>
+      <label><%= tr('Message') %><textarea name="body" rows="4" maxlength="1500" required><%= n.body %></textarea></label>
+      <% if (n.channel === 'whatsapp') { %><label><%= tr('Approved WhatsApp template (name or name:language)') %><input name="wa_template" maxlength="100" value="<%= n.wa_template %>" list="wa-templates"></label><% } %>
+      <button class="btn" type="submit"><%= tr('Save message') %></button>
+    </form>
+    <form method="post" action="<%= base %>?action=delete-notice" class="row" onsubmit="return window.confirm('Remove this message?')"><%- hidden %><input type="hidden" name="calendar_id" value="<%= calId %>"><input type="hidden" name="notification_id" value="<%= n.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form>
+  </details>
+  <% }) %>
+  <datalist id="wa-templates"><% x.waTemplates.forEach(t => { %><option value="<%= t.name %>:<%= t.language %>"><% }) %></datalist>
+  <h4>Add a message</h4>
+  <form method="post" action="<%= base %>?action=save-notice" class="inputs"><%- hidden %><input type="hidden" name="calendar_id" value="<%= calId %>">
+    <label>When<select name="kind"><% x.kinds.forEach(k => { %><option value="<%= k.key %>"><%= k.label %></option><% }) %></select></label>
+    <label>How<select name="channel"><% x.channels.forEach(c => { %><option value="<%= c.key %>"><%= c.label %></option><% }) %></select></label>
+    <label>Minutes before (reminders only)<input type="number" name="offset_minutes" value="1440" min="5" max="43200"></label>
+    <label>Subject (email and team alert)<input name="subject" maxlength="200" value="<%= x.defaults['confirmation:email'].subject %>"></label>
+    <label>Message<textarea name="body" rows="3" maxlength="1500" required><%= x.defaults['confirmation:email'].body %></textarea></label>
+    <label>Status<select name="enabled"><option value="0">Off</option><option value="1">On</option></select></label>
+    <button class="btn" type="submit">Add message</button>
+  </form>
+</section>
+
+<% } else if (x.tab === 'hours') { %>
+<% const dn = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']; const hh = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+   const win = (list) => (list.length ? list.map(w => hh(w.start) + '-' + hh(w.end)).join(', ') : 'closed'); %>
+<section class="panel"><h3>Date-specific hours</h3>
+  <p class="note">Change the hours of one day, or a run of days (a holiday, a summer schedule), without touching the weekly hours. "Replace" uses these hours instead of the weekly ones on those dates; "Add" opens extra hours on top of the weekly ones. Mark a date closed for a day off. Appointments already booked on those days stay, and you are told how many.</p>
+  <% if (!x.hoursCalendars.length) { %><p class="note">You do not manage any calendar yet.</p><% } else { %>
+  <nav class="list-chips" aria-label="<%= tr('Calendars') %>"><% x.hoursCalendars.forEach(c => { %><a class="<%= c.id === x.hoursSelected ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&tab=hours&calendar=<%= c.id %>"><%= c.name %></a><% }) %></nav>
+  <p class="note">Weekly hours: <%= [0,1,2,3,4,5,6].map(d => dn[d].slice(0, 3) + ' ' + win(x.weekHours.filter(w => w.day === d))).join(' · ') %> (<%= x.hoursTz %>)</p>
+  <form method="post" action="<%= base %>?action=save-date-hours" class="inputs"><%- hidden %><input type="hidden" name="calendar_id" value="<%= x.hoursSelected %>">
+    <label>From<input type="date" name="start_date" required></label>
+    <label>To (empty = the same day)<input type="date" name="end_date"></label>
+    <label>Opens<input type="time" name="start_time" step="300"></label>
+    <label>Closes<input type="time" name="end_time" step="300"></label>
+    <label>More than one window (instead of the two times, like 09:00-12:00, 13:00-17:00)<input name="windows" maxlength="200"></label>
+    <label>How<select name="mode"><option value="replace">Replace the weekly hours</option><option value="extra">Add to the weekly hours</option></select></label>
+    <label><input type="hidden" name="closed" value="0"><input type="checkbox" name="closed" value="1"> Closed these days</label>
+    <label>Note<input name="note" maxlength="160" placeholder="<%= tr('Independence Day') %>"></label>
+    <button class="btn" type="submit">Save hours</button>
+  </form>
+  <% if (!x.dateHours.length) { %><p class="note">No date-specific hours<%= x.past ? '' : ' coming up' %>.</p><% } else { %>
+  <ul class="inline-list cal-hours-list"><% x.dateHours.forEach(h => { %><li><span class="mono"><%= h.start_date %><%= h.end_date !== h.start_date ? ' to ' + h.end_date : '' %></span>: <%= win(h.windows) %> <span class="chip chip-muted"><%= h.mode === 'extra' ? 'added' : 'replaces weekly' %></span> <%= h.note %>
+    <form method="post" action="<%= base %>?action=delete-date-hours" style="display:inline" onsubmit="return window.confirm('Remove these hours?')"><%- hidden %><input type="hidden" name="date_hours_id" value="<%= h.id %>"><button class="link" type="submit">remove</button></form></li><% }) %></ul>
+  <% } %>
+  <p class="note"><a href="<%= base %>?project=<%= pid %>&tab=hours&calendar=<%= x.hoursSelected %>&past=<%= x.past ? '0' : '1' %>"><%= x.past ? 'Hide past dates' : 'Show past dates' %></a></p>
+  <% } %>
+</section>
+
+<% } else if (x.tab === 'schedules') { const dn2 = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']; const hh2 = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); %>
+<section class="panel"><h3>Availability schedules</h3>
+  <p class="note">A schedule is a set of weekly hours you keep in one place, for a person or a purpose. Attach it to as many calendars and team members as you like; change it once and all of them follow. Editing a calendar's own hours by hand detaches it.</p>
+  <h4>New schedule</h4>
+  <form method="post" action="<%= base %>?action=save-schedule" class="inputs"><%- hidden %>
+    <label>Name<input name="name" required maxlength="80" placeholder="<%= tr('Weekday mornings') %>"></label>
+    <label>For (optional)<select name="user_id"><option value="">Nobody in particular</option><% (x.users || []).forEach(u => { %><option value="<%= u.id %>"><%= u.email %></option><% }) %></select></label>
+    <fieldset class="cal-week"><legend>Weekly hours (leave both empty for closed)</legend>
+      <% for (let d = 0; d < 7; d++) { %><label><%= ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d] %> <input type="time" name="day_<%= d %>_start" step="300" <%= d >= 1 && d <= 5 ? 'value=09:00' : '' %> aria-label="<%= tr('opens') %>"> - <input type="time" name="day_<%= d %>_end" step="300" <%= d >= 1 && d <= 5 ? 'value=17:00' : '' %> aria-label="<%= tr('closes') %>"></label><% } %>
+    </fieldset>
+    <button class="btn" type="submit">Create schedule</button>
+  </form>
+  <% (x.schedules || []).forEach(sc => { %>
+  <details data-schedule="<%= sc.id %>"><summary><strong><%= sc.name %></strong> <span class="note"><%= sc.user_email ? 'for ' + sc.user_email + ' · ' : '' %><%= sc.calendars.length %> calendars, <%= sc.members.length %> people · <%= [0,1,2,3,4,5,6].map(d => { const w = sc.availability.filter(v => v.day === d); return dn2[d] + ' ' + (w.length ? w.map(v => hh2(v.start) + '-' + hh2(v.end)).join(', ') : 'off'); }).join(' · ') %></span></summary>
+    <form method="post" action="<%= base %>?action=save-schedule" class="inputs"><%- hidden %><input type="hidden" name="schedule_id" value="<%= sc.id %>">
+      <label>Name<input name="name" required maxlength="80" value="<%= sc.name %>"></label>
+      <fieldset class="cal-week"><legend>Weekly hours</legend><% for (let d = 0; d < 7; d++) { const w = sc.availability.find(v => v.day === d); %><label><%= ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d] %> <input type="time" name="day_<%= d %>_start" step="300" value="<%= w ? hh2(w.start) : '' %>"> - <input type="time" name="day_<%= d %>_end" step="300" value="<%= w ? hh2(w.end) : '' %>"></label><% } %></fieldset>
+      <button class="btn" type="submit">Save and update everything attached</button>
+    </form>
+    <form method="post" action="<%= base %>?action=attach-schedule" class="inputs"><%- hidden %><input type="hidden" name="schedule_id" value="<%= sc.id %>">
+      <fieldset><legend>Attach to calendars</legend><div class="cal-cols"><% x.calendars.forEach(c => { %><label><input type="checkbox" name="calendar_ids" value="<%= c.id %>" <%= sc.calendars.some(v => v.id === c.id) ? 'checked' : '' %>> <%= c.name %></label><% }) %></div></fieldset>
+      <button class="btn-ghost" type="submit">Attach to the ticked calendars</button>
+    </form>
+    <form method="post" action="<%= base %>?action=delete-schedule" class="row" onsubmit="return window.confirm('Remove this schedule? Calendars keep the hours they have now.')"><%- hidden %><input type="hidden" name="schedule_id" value="<%= sc.id %>"><button class="btn-ghost" type="submit">Remove schedule</button></form>
+  </details>
+  <% }) %>
+  <% if ((x.schedules || []).length > 1) { %>
+  <h4>Bulk edit hours</h4>
+  <form method="post" action="<%= base %>?action=bulk-edit-schedules" class="inputs"><%- hidden %>
+    <fieldset><legend>Schedules to change</legend><div class="cal-cols"><% x.schedules.forEach(sc => { %><label><input type="checkbox" name="schedule_ids" value="<%= sc.id %>"> <%= sc.name %></label><% }) %></div></fieldset>
+    <fieldset><legend>Days</legend><div class="cal-cols"><% for (let d = 0; d < 7; d++) { %><label><input type="checkbox" name="days" value="<%= d %>"> <%= dn2[d] %></label><% } %></div></fieldset>
+    <label>Opens<input type="time" name="start" step="300"></label><label>Closes<input type="time" name="end" step="300"></label>
+    <label><input type="hidden" name="closed" value="0"><input type="checkbox" name="closed" value="1"> Closed on those days</label>
+    <button class="btn" type="submit">Apply to the ticked schedules</button>
+  </form>
+  <% } %>
+</section>
+
+<% } else if (x.tab === 'groups') { %>
+<section class="panel"><h3>Calendar groups</h3>
+  <p class="note">A group puts several calendars (often one per person) on one booking page. The visitor picks the person or calendar they want, then books it. The page lives at the readable address <code>/book/&lt;your key&gt;/&lt;group address&gt;</code>. Activating or deactivating a group does the same to every calendar in it.</p>
+  <h4>New group</h4>
+  <form method="post" action="<%= base %>?action=save-group" class="inputs"><%- hidden %>
+    <label>Name<input name="name" required maxlength="120" placeholder="<%= tr('Book a roof inspection') %>"></label>
+    <label>Booking address (letters, digits, dashes)<input name="slug" required maxlength="60" placeholder="<%= tr('inspections') %>"></label>
+    <label>Description<input name="description" maxlength="500"></label>
+    <fieldset><legend>Calendars in the group</legend><div class="cal-cols"><% x.calendars.forEach(c => { %><label><input type="checkbox" name="calendar_ids" value="<%= c.id %>"> <%= c.name %></label><% }) %></div></fieldset>
+    <button class="btn" type="submit">Create group</button>
+  </form>
+  <% (x.groups || []).forEach(g => { %>
+  <details data-group="<%= g.id %>"><summary><strong><%= g.name %></strong> <span class="chip chip-muted"><%= g.active ? 'Active' : 'Off' %></span> <span class="note"><%= g.calendars.length %> calendars<%= g.path ? ' · ' + g.path : ' · no address yet' %></span></summary>
+    <form method="post" action="<%= base %>?action=save-group" class="inputs"><%- hidden %><input type="hidden" name="group_id" value="<%= g.id %>">
+      <label>Name<input name="name" required maxlength="120" value="<%= g.name %>"></label>
+      <label>Booking address<input name="slug" required maxlength="60" value="<%= g.slug %>"></label>
+      <label>Description<input name="description" maxlength="500" value="<%= g.description %>"></label>
+      <fieldset><legend>Calendars in the group</legend><div class="cal-cols"><% x.calendars.forEach(c => { %><label><input type="checkbox" name="calendar_ids" value="<%= c.id %>" <%= g.calendars.some(v => v.id === c.id) ? 'checked' : '' %>> <%= c.name %></label><% }) %></div></fieldset>
+      <button class="btn" type="submit">Save group</button>
+    </form>
+    <div class="row">
+      <form method="post" action="<%= base %>?action=set-group-active"><%- hidden %><input type="hidden" name="group_id" value="<%= g.id %>"><input type="hidden" name="active" value="1"><button class="btn-ghost" type="submit">Activate all</button></form>
+      <form method="post" action="<%= base %>?action=set-group-active" onsubmit="return window.confirm('Pause the group page and every calendar in it?')"><%- hidden %><input type="hidden" name="group_id" value="<%= g.id %>"><input type="hidden" name="active" value="0"><button class="btn-ghost" type="submit">Deactivate all</button></form>
+      <form method="post" action="<%= base %>?action=delete-group" onsubmit="return window.confirm('Remove this group? The calendars stay.')"><%- hidden %><input type="hidden" name="group_id" value="<%= g.id %>"><button class="btn-ghost" type="submit">Remove group</button></form>
+    </div>
+  </details>
+  <% }) %>
+</section>
+
+<% } else if (x.tab === 'embed' && x.selected) { %>
+<section class="panel"><h3>Embed this calendar on your website</h3>
+  <% if (x.embed) { %>
+  <% if (!x.embed.can_frame) { %><p class="note">No website is listed yet, so the page can only be opened by its own link. List your website under the calendar's settings ("Websites that may show this page in a frame"), then paste the code below.</p>
+  <% } else { %><p class="note">May be framed by: <%= x.embed.origins.join(', ') %>. Nobody else can frame it.</p><% } %>
+  <div class="stack">
+  <label>One calendar (iframe)<textarea readonly rows="3" data-embed="iframe"><%= x.embed.snippets.iframe %></textarea></label>
+  <label>One calendar (script, fits its own height)<textarea readonly rows="2" data-embed="script"><%= x.embed.snippets.script %></textarea></label>
+  <% if (x.embed.snippets.multi) { %><label>All calendars with a readable address, on one page<textarea readonly rows="3" data-embed="multi"><%= x.embed.snippets.multi %></textarea></label>
+  <% } else { %><p class="note">Give two or more calendars a readable address to get one embed code that lists them together.</p><% } %>
+  </div>
+  <p class="note">The frame is sandboxed. Everything on the page is escaped, and the booking is only ever made with the answers the visitor types.</p>
+  <% } %>
+</section>
+
+<% } else if (x.tab === 'troubleshoot' && x.selected) { %>
+<section class="panel"><h3>Why can't this calendar be booked?</h3>
+  <form method="get" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="troubleshoot"><input type="hidden" name="calendar" value="<%= calId %>">
+    <label>Day to check (optional)<input type="date" name="date" value="<%= query && query.date ? query.date : '' %>"></label>
+    <label>Time to check (optional)<input type="time" name="time" step="300" value="<%= query && query.time ? query.time : '' %>"></label>
+    <button class="btn" type="submit">Check</button></form>
+  <% if (x.trouble) { %><h4><%= x.trouble.calendar.name %><%= x.trouble.date ? ' on ' + x.trouble.date : '' %></h4>
+  <ul class="inline-list"><% x.trouble.findings.forEach(f => { %><li data-level="<%= f.level %>"><span class="chip <%= f.level === 'problem' ? 'chip-bad' : f.level === 'warning' ? 'chip-muted' : 'chip-good' %>"><%= f.level === 'ok' ? 'ok' : f.level %></span> <%= f.text %></li><% }) %></ul><% } %>
+</section>
+
+<% } else if (x.tab === 'activity') { %>
+<section class="panel"><h3>Calendar activity</h3>
+  <form method="get" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="activity"><input type="hidden" name="calendar" value="<%= calId %>">
+    <label>Show<select name="filter"><option value="one" <%= x.filter === 'one' ? 'selected' : '' %>>This calendar</option><option value="all" <%= x.filter === 'all' ? 'selected' : '' %>>Every calendar in this project</option></select></label><button class="btn-ghost" type="submit">Show</button></form>
+  <% if (!x.activity || !x.activity.length) { %><p class="note">Nothing yet.</p><% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead>
+  <tbody><% x.activity.forEach(a => { %><tr><td class="mono"><%= stamp(a.at) %></td><td><%= a.actor %></td><td><%= a.action %></td><td><%= a.detail %></td></tr><% }) %></tbody></table></div></section>
+  <% } %>
+</section>
+
+<% } else if (x.tab === 'deleted') { %>
+<section class="panel"><h3>Deleted calendars</h3>
+  <% if (!x.deleted || !x.deleted.length) { %><p class="note">No deleted calendars.</p><% } else { %>
+  <ul class="inline-list"><% x.deleted.forEach(c => { %><li><strong><%= c.name %></strong> <span class="note">deleted <%= stamp(c.deleted_at) %></span>
+    <form method="post" action="<%= base %>?action=restore-calendar" style="display:inline"><%- hidden %><input type="hidden" name="calendar_id" value="<%= c.id %>"><button class="btn-ghost" type="submit">Restore</button></form></li><% }) %></ul>
+  <p class="note">A restored calendar comes back paused. Switch it to "Taking bookings" in its settings when you are ready.</p>
+  <% } %>
+</section>
+<% } %>
+<% } %>
+</div>
+<% } %>
+<link rel="stylesheet" href="<%= asset('/static/crm-contacts.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/crm-calendar-w31.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/crm-calendar-w32.css') %>">
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,53 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && vm.message) { %><p class="note"><%= vm.message %></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (project && (vm.extra || {}).mode === 'competitors') { const cx = vm.extra; %>
+<section class="panel">
+  <h3><%= tr('Competitors from your Map Rank grids') %></h3>
+  <p class="note"><%= tr('Rating and review count of each rival come from the Maps results already stored with your grids') %><%= showPrices(auth) ? ' ($0)' : '' %><%= tr('. Their review velocity needs one priced fetch per rival (') %><%= showPrices(auth) ? '$' + cx.price.toFixed(4) + ' list price, ' : '' %><%= tr('20 newest reviews, reused for') %> <%= cx.cacheDays %> <%= tr('days); press "Fetch recent reviews" on a row to spend it. The decision hint is text only: review requests go out from GoHighLevel, never from RankHub.') %></p>
+</section>
+<% } %>
+<% if (project && (vm.extra || {}).mode !== 'competitors') { const x = vm.extra || {}; const biz = x.biz || {}; %>
+<section class="panel">
+  <h3><%= tr('Fetch reviews') %></h3>
+  <form method="get" action="/local/reviews" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <input type="hidden" name="run" value="1">
+    <input type="hidden" name="action" value="fetch">
+    <label><%= tr('Business name on Google') %><input type="text" name="business" value="<%= biz.name || '' %>" required></label>
+    <label><%= tr('CID (optional)') %><input type="text" name="cid" value="<%= biz.cid || '' %>"></label>
+    <label><%= tr('Reviews to pull') %><select name="depth"><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option><option value="100">100</option></select></label>
+    <button class="btn" type="submit"><%= tr('Post review task') %></button>
+  </form>
+  <p class="note"><%= tr('Reviews come through the DataForSEO task queue (there is no live reviews endpoint); the page updates on the next job tick.') %> <% if (x.job) { %><%= tr('Last task: job #') %><%= x.job.id %> <%= tr('is') %> <strong><%= x.job.state %></strong>.<% } %></p>
+</section>
+<%- include('../partials/charts.ejs') %>
+<% const reviews = x.reviews || []; if (reviews.length) { %>
+<section class="panel">
+  <h3><%= tr('Replies') %></h3>
+  <% if (!x.claude) { %><p class="note"><%= tr('Reply drafts need') %> <code><%= tr('ANTHROPIC_API_KEY') %></code><%= tr('; the list below is read-only until it is set.') %></p><% } %>
+  <ul class="inline-list stack">
+    <% reviews.forEach(r => { %>
+    <li class="card stack">
+      <div class="row">
+        <strong><%= r.author || 'Anonymous' %></strong>
+        <span class="badge <%= r.rating >= 4 ? 'good' : r.rating <= 2 ? 'warn' : 'muted' %>"><%= r.rating == null ? '—' : r.rating %> / 5</span>
+        <span class="muted small"><%= r.review_time ? fmt(r.review_time, 'date') : '' %></span>
+        <% if (r.owner_answer) { %><span class="badge good"><%= tr('answered on Google') %></span><% } else if (r.replied) { %><span class="badge good"><%= tr('replied') %></span><% } else if (r.reply_draft) { %><span class="badge warn"><%= tr('draft ready') %></span><% } else { %><span class="badge muted"><%= tr('needs reply') %></span><% } %>
+      </div>
+      <p><%= r.text || '(rating only)' %></p>
+      <% if (r.owner_answer) { %><p class="small"><strong><%= tr('Owner reply on Google:') %></strong> <%= r.owner_answer %></p><% } %>
+      <% if (r.reply_draft) { %><label><%= tr('Draft reply') %><textarea rows="4" readonly><%= r.reply_draft %></textarea></label><% } %>
+      <div class="row">
+        <% if (!r.owner_answer && x.claude) { %><a class="btn-ghost" href="/local/reviews?project=<%= project.id %>&run=1&action=draft&review_id=<%= encodeURIComponent(r.review_id) %>"><%= r.reply_draft ? 'Redraft' : 'Draft a reply' %></a><% } %>
+        <% if (!r.owner_answer && !r.replied) { %><a class="btn-ghost" href="/local/reviews?project=<%= project.id %>&run=1&action=replied&review_id=<%= encodeURIComponent(r.review_id) %>"><%= tr('Mark as replied') %></a><% } %>
+      </div>
+    </li>
+    <% }) %>
+  </ul>
+</section>
+<% } %>
+<% } %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

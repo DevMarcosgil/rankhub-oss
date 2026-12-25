@@ -1,0 +1,28 @@
+<%# r13-crm GHL #85: workspace audit log, owner/admin only (handler: src/tools/crm-email.js, data: src/crm/audit-log.js).
+    The table and the CSV (?format=csv&table=0, formula-safe) come from the same view model. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/audit-log'; const pid = project ? project.id : ''; const f = x.filters || {}; %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && x.tab === 'exports') { %>
+<%- include('../partials/kpis.ejs') %>
+<p class="note"><%= tr('Each time the audit log is exported as CSV the file is kept here for 90 days, so you can download it again.') %></p>
+<% if (!x.exports.length) { %><p class="muted"><%= tr('No exports yet. Use Export CSV on the Log tab.') %></p><% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When') %></th><th><%= tr('By') %></th><th><%= tr('Filters') %></th><th class="num"><%= tr('Rows') %></th><th><%= tr('File') %></th></tr></thead><tbody>
+<% x.exports.forEach(e => { %><tr><td><%= fmt(e.created_at, 'date') %></td><td><%= e.by_email || '' %></td><td><%= e.filters || 'none' %></td><td class="num"><%= e.row_count %></td><td><a href="/crm/audit-log/exports/<%= e.id %>.csv"><%= e.filename %></a></td></tr><% }) %>
+</tbody></table></div></section><% } %>
+<% } else if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<p class="note"><%= tr('Every recorded change across this workspace\'s projects: CRM records, members and roles, settings, workflows and the Job Log. Job Log lines carry no user. A commission amount shows only to the people the Job Log privacy rule allows.') %></p>
+<form method="get" action="<%= base %>" class="inputs" data-audit-filters><input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Type') %><select name="type"><option value="">All</option><% x.types.forEach(t => { %><option value="<%= t %>" <%= f.type === t ? 'selected' : '' %>><%= x.typeLabels[t] %></option><% }) %></select></label>
+  <label><%= tr('User') %><select name="user"><option value="">Anyone</option><% x.members.forEach(m => { %><option value="<%= m.id %>" <%= String(f.user) === String(m.id) ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select></label>
+  <label><%= tr('Project') %><select name="project_filter"><option value="">All projects</option><% x.projects.forEach(p => { %><option value="<%= p.id %>" <%= String(f.project) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label>
+  <label><%= tr('From') %><input type="date" name="from" value="<%= f.from %>"></label>
+  <label><%= tr('To') %><input type="date" name="to" value="<%= f.to %>"></label>
+  <label><%= tr('Search') %><input type="search" name="search" maxlength="120" value="<%= f.search %>"></label>
+  <button class="btn" type="submit"><%= tr('Filter') %></button>
+</form>
+<% if (x.truncated) { %><p class="note"><%= tr('Showing the newest entries only; narrow the filters or export the CSV for more.') %></p><% } %>
+<%- include('../partials/tables.ejs') %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

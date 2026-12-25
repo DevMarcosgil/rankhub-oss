@@ -1,0 +1,128 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Hiring forecast') }) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-hiring.css') %>">
+<%
+  const estimate = plan?.forecast;
+  const planUrl = plan ? url+'&plan='+plan.id : url;
+  const current = plan && !editing;
+  const ot = live.latestAverage == null || live.priorAverage == null ? null : live.latestAverage - live.priorAverage;
+  const optionName = key => key === 'hire' && estimate?.inputs.count === 1 ? 'Hire one employee' : choices[key];
+  const label = item => item.reviewed ? 'Reviewed' : item.last_event ? 'Decided' : 'Forecast';
+%>
+<div class="hiring" data-ros-page="hiring">
+  <header class="hp-heading">
+    <div>
+      <p class="hp-kicker"><%= live.project %> <%= tr('· Owner planning') %></p>
+      <h1><%= tr('Hiring forecast') %></h1>
+      <p><%= tr('Compare the next twelve months of work, costs and cash before committing to a new role. Choose hiring to open positions, review work samples and train your crew.') %></p>
+    </div>
+    <% if (plan) { %><a class="hp-button" href="<%= url %>&amp;new=1"><%= tr('New forecast') %></a><% } %>
+  </header>
+  <% if (error) { %><p class="hp-alert" role="alert"><%= error %></p><% } %>
+  <% if (plan) { %>
+    <nav class="hp-nav" aria-label="<%= tr('Forecast sections') %>">
+      <% if (current) { %>
+        <a href="#comparison"><%= tr('Comparison') %></a><a href="#months"><%= tr('By month') %></a><a href="#decision"><%= tr('Decision') %></a>
+        <% if (workforce) { %><a href="#workforce"><%= tr('Hiring and training') %></a><% } %>
+        <a href="<%= planUrl %>&amp;edit=1"><%= tr('Change assumptions') %></a>
+      <% } else { %><a href="<%= planUrl %>"><%= tr('Back to saved forecast') %></a><% } %>
+      <a href="#training"><%= tr('Team training') %></a>
+      <a href="#history"><%= tr('Saved forecasts') %></a>
+    </nav>
+  <% } %>
+  <% if (training) { %><%- include('./hiring-matrix.ejs',{planUrl}) %><% } %>
+  <% if (coverage?.active) { %><%- include('./hiring-coverage.ejs') %><% } %>
+  <section class="hp-panel">
+    <p class="hp-kicker"><%= tr('From Jobs and Time ·') %> <%= live.date %></p>
+    <h2><%= tr('Current workload') %></h2>
+    <dl class="hp-metrics">
+      <div><dt><%= tr('Signed, still open') %></dt><dd><%= live.signed %></dd></div>
+      <div><dt><%= tr('Bids awaiting a decision') %></dt><dd><%= live.bids %></dd></div>
+      <div><dt><%= tr('Active workers') %></dt><dd><%= live.active %></dd></div>
+      <div><dt><%= tr('Weekly hours over 40') %></dt><dd><%= hours(live.latestAverage) %></dd></div>
+    </dl>
+    <p><%= tr('In the last three full months,') %> <%= live.completed %> <%= tr('jobs closed with a completion date.') %>
+      <% if (live.tracked) { %><%= tr('The') %> <%= live.tracked %> <%= tr('with tracked time averaged') %> <%= hours(live.averageJobMinutes) %> <%= tr('per job.') %><% } else { %><%= tr('No closed job had tracked hours.') %><% } %>
+    </p>
+    <details>
+      <summary><%= tr('Check hours and unscheduled work') %></summary>
+      <p><%= tr('Of the signed jobs,') %> <strong><%= live.undated %></strong> <%= tr('have no start date,') %> <strong><%= live.early %></strong> <%= tr('start before') %> <%= month(live.months[0].month) %> <%= tr('and') %> <strong><%= live.beyond %></strong> <%= tr('start beyond the forecast.') %></p>
+      <p><%= tr('Across') %> <%= live.observedWeeks %> <%= tr('of eight full weeks with time records, weekly hours above 40 per worker averaged') %> <%= hours(live.priorAverage) %> <%= tr('in the first four weeks and') %> <%= hours(live.latestAverage) %> <%= tr('in the last four.') %>
+        <% if (ot != null) { %><strong><%= ot > 0 ? 'Up ' : ot < 0 ? 'Down ' : 'Change ' %><%= hours(Math.abs(ot)) %>.</strong><% } %>
+      </p>
+      <p><%= tr('Missing weeks are excluded from averages. This uses stopped timers and manual entries for active jobs, by start date in Eastern time. Extra hours are a workload signal. Payroll rules may differ.') %></p>
+      <div class="hp-scroll" tabindex="0" role="region" aria-label="<%= tr('Weekly time totals') %>">
+        <table>
+          <thead><tr><th><%= tr('Week starting') %></th><th><%= tr('Workers') %></th><th><%= tr('Tracked') %></th><th><%= tr('Above 40') %></th></tr></thead>
+          <tbody><% for (const w of live.weeks) { %>
+            <tr><th><%= w.week %></th><td><%= w.workers || '—' %></td><td><%= hours(w.minutes) %></td><td><%= hours(w.overtime) %></td></tr>
+          <% } %></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+  <% if (editing) { %>
+    <form method="post" action="<%= url %><%= plan ? '&plan='+plan.id+'&edit=1' : '' %>" class="hp-form">
+      <input name="action" value="forecast" type="hidden">
+      <input name="project" value="<%= projectId %>" type="hidden">
+      <input name="starts" value="<%= live.months[0].month %>" type="hidden">
+      <input name="request_id" value="<%= requestId %>" type="hidden">
+      <section class="hp-panel">
+        <p class="hp-kicker"><%= month(live.months[0].month) %> – <%= month(live.months.at(-1).month) %></p>
+        <h2><%= tr('Which role are you considering?') %></h2>
+        <label><%= tr('Role or team') %><input name="role_name" required maxlength="80" autocomplete="off" value="<%= values.role_name %>" placeholder="<%= tr('Service technician') %>"></label>
+        <p><%= tr('Use your own figures in US dollars. Review prefilled estimates. When available, they use average monthly completions, tracked hours per completed job and 30 productive hours per active worker each week.') %></p>
+        <p><%= tr('Each comparison models one staffing decision for the same business. Separate forecasts do not combine.') %></p>
+      </section>
+      <% for (const group of sections) { %>
+        <section class="hp-panel">
+          <h2><%= group.title %></h2>
+          <p><%= group.help %></p>
+          <div class="hp-grid">
+            <% for (const [key, title, min, max, initial, unit] of group.fields) { %>
+              <label><%= title %><%= unit ? ' ('+unit+')' : '' %>
+                <input type="number" inputmode="<%= unit === '$' ? 'decimal' : 'numeric' %>" required name="<%= key %>" value="<%= values[key] %>" min="<%= min %>" max="<%= max %>" step="<%= unit === '$' ? '0.01' : '1' %>">
+              </label>
+            <% } %>
+          </div>
+          <% if (group.fields[0][0] === 'jobs') { %>
+            <p><%= live.early %> <%= tr('earlier and') %> <%= live.undated %> <%= tr('undated signed jobs need your carry estimate. Each future signed job uses the average job hours less time already logged, in its scheduled start month. Open bids do not count.') %></p>
+            <details>
+              <summary><%= tr('Adjust monthly demand for seasonal work') %></summary>
+              <p><%= tr('Replace the additional jobs for any month. Leave blank to use the monthly figure. Enter 0 for none.') %></p>
+              <div class="hp-grid hp-season">
+                <% for (const [i, row] of live.months.entries()) { %>
+                  <label><%= month(row.month) %><small><%= row.signed %> <%= tr('signed') %></small>
+                    <input type="number" name="jobs_<%= i+1 %>" min="0" max="10000" step="1" inputmode="numeric" value="<%= values['jobs_'+(i+1)] %>">
+                  </label>
+                <% } %>
+              </div>
+            </details>
+          <% } %>
+        </section>
+      <% } %>
+      <section class="hp-panel hp-actions">
+        <button class="hp-button"><%= tr('Save and compare options') %></button>
+        <p><%= tr('This saves a private forecast. It does not hire anyone or change payroll, schedules or your books.') %></p>
+      </section>
+    </form>
+  <% } else { %>
+    <%- include('./hiring-comparison.ejs', { estimate, planUrl, optionName }) %>
+    <% if (workforce) { %><%- include('./hiring-workforce.ejs', { estimate, planUrl }) %><% } %>
+    <%- include('./hiring-decision.ejs', { estimate, planUrl, optionName }) %>
+  <% } %>
+  <% if (recent.length || plan) { %>
+    <section class="hp-panel" id="history">
+      <h2><%= tr('Saved forecasts') %></h2>
+      <% for (const item of recent) { %>
+        <a class="hp-history" href="<%= url %>&amp;plan=<%= item.id %>" <%= current && item.id===plan.id ? 'aria-current=page' : '' %>>
+          <strong><%= item.role_name %> · #<%= item.id %></strong><span><%= label(item) %> · <%= item.created_at.toISOString().slice(0,10) %></span>
+        </a>
+      <% } %>
+      <div class="hp-nav">
+        <a href="<%= url %>"><%= tr('Latest') %></a>
+        <% if (more) { %><a href="<%= url %>&amp;before=<%= recent.at(-1).id %>#history"><%= tr('Older forecasts') %></a><% } %>
+      </div>
+    </section>
+  <% } %>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

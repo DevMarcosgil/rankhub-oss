@@ -1,0 +1,41 @@
+<%# Roofr L3 (RX-w3-24): buttons that put the safe rich text markup into the text above (bold, italic, underline, bullet and numbered list,
+    link, table, size, colour). They only type characters into the textarea; the page and the PDF read the text through src/field/rich-text.js,
+    so nothing typed here can become script or raw HTML. Needs a .lh-content textarea in the same form. No parameters. %>
+<div class="row lh-rich" data-rich-toolbar><span class="muted"><%= tr('Rich text format:') %></span>
+  <button type="button" class="btn-ghost" data-md="**|**|bold" title="<%= tr('Bold') %>"><strong>B</strong></button>
+  <button type="button" class="btn-ghost" data-md="*|*|italic" title="<%= tr('Italic') %>"><em>I</em></button>
+  <button type="button" class="btn-ghost" data-md="__|__|underlined" title="<%= tr('Underline') %>"><u>U</u></button>
+  <button type="button" class="btn-ghost" data-md-line="- " title="<%= tr('Bulleted list') %>"><%= tr('Bullets') %></button>
+  <button type="button" class="btn-ghost" data-md-line="1. " title="<%= tr('Numbered list') %>"><%= tr('Numbers') %></button>
+  <button type="button" class="btn-ghost" data-md="[|](https://)|link text" title="<%= tr('Link (https only)') %>"><%= tr('Link') %></button>
+  <% if (typeof emailToolbar === 'undefined' || !emailToolbar) { %>
+  <button type="button" class="btn-ghost" data-md-block="| Item | Detail |&#10;| --- | --- |&#10;| One | Two |" title="<%= tr('Table') %>"><%= tr('Table') %></button>
+  <select data-md-font aria-label="<%= tr('Font family') %>"><option value="">Font family</option><option value="sans">Sans serif</option><option value="serif">Serif</option><option value="mono">Monospace</option></select>
+  <select data-md-size aria-label="<%= tr('Text size') %>"><option value="">Size</option><option value="small">Small</option><option value="large">Large</option><option value="huge">Huge</option></select>
+  <select data-md-color aria-label="<%= tr('Text colour') %>"><option value="">Colour</option><option value="brand">Brand</option><option value="ink">Dark</option><option value="muted">Grey</option><option value="red">Red</option><option value="blue">Blue</option></select>
+  <% } %>
+</div>
+<script>
+(function () {
+  if (window.__lhRichBound) return; window.__lhRichBound = true;
+  function ta(el) { var f = el.form || el.closest('form'); return f && f.querySelector('.lh-content'); }
+  function wrap(t, before, after, sample) {
+    var a = t.selectionStart, b = t.selectionEnd, v = t.value, sel = v.slice(a, b) || sample;
+    t.value = v.slice(0, a) + before + sel + after + v.slice(b);
+    t.focus(); t.setSelectionRange(a + before.length, a + before.length + sel.length);
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-md],[data-md-line],[data-md-block]'); if (!b) return;
+    var t = ta(b); if (!t) return; e.preventDefault();
+    if (b.hasAttribute('data-md')) { var p = b.getAttribute('data-md').split('|'); wrap(t, p[0], p[1], p[2]); return; }
+    var add = b.hasAttribute('data-md-line') ? b.getAttribute('data-md-line') : b.getAttribute('data-md-block');
+    t.value += (t.value && !/\n$/.test(t.value) ? '\n' : '') + (b.hasAttribute('data-md-line') ? add + 'item' : add) + '\n'; t.focus();
+  });
+  document.addEventListener('change', function (e) {
+    var s = e.target; if (!s.matches || !(s.matches('[data-md-size]') || s.matches('[data-md-color],[data-md-font]'))) return;
+    var t = ta(s); if (!t || !s.value) return;
+    if (s.matches('[data-md-size]')) wrap(t, '{' + s.value + '}', '{/' + s.value + '}', 'text'); else { var kind = s.matches('[data-md-font]') ? 'font' : 'color'; wrap(t, '{' + kind + ':' + s.value + '}', '{/' + kind + '}', 'text'); }
+    s.value = '';
+  });
+})();
+</script>

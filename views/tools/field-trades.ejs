@@ -1,0 +1,73 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Trades for insurance estimates. A name and an hourly rate. A blank rate stays blank ("no rate yet"), never $0.
+    Delete is two steps: open the ask panel, then press Delete this trade. No browser confirm() box. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const base = `/field/trades?project=${pid}`; %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode >= 400 ? ' flash-bad' : '' %>" role="status"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash" role="status"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (x.money_hidden) { %><p class="muted"><%= x.money_note %></p><% } %>
+<div class="panel">
+  <p class="muted"><%= tr('A trade is a name and the hourly rate you charge. Leave the rate blank until you look it up. A blank rate is not zero.') %></p>
+  <div class="inputs">
+    <a class="btn-ghost" href="/field/estimates?project=<%= pid %>"><%= tr('Estimates') %></a>
+    <% if (x.can_edit && x.can_money) { %>
+    <form method="post" action="/field/trades" class="est-inline">
+      <input type="hidden" name="project" value="<%= Number(pid) %>">
+      <input type="hidden" name="action" value="seed-trades">
+      <button class="btn-ghost" type="submit"><%= tr('Load restoration trades & KY rates') %></button>
+    </form>
+    <% } %>
+  </div>
+</div>
+<% if (vm.state === 'empty' && !x.can_edit) { %><%- include('../partials/state.ejs') %><% } %>
+<% if (x.ask && x.can_edit && x.can_money) { %>
+<div class="panel" id="delete-trade">
+  <h3><%= tr('Delete') %> <%= x.ask.name %>?</h3>
+  <p><%= tr('This removes the trade from the list. Lines that used it lose the trade link and keep their labor price.') %></p>
+  <form method="post" action="/field/trades" class="inputs">
+    <input type="hidden" name="project" value="<%= Number(pid) %>">
+    <input type="hidden" name="action" value="delete">
+    <input type="hidden" name="id" value="<%= Number(x.ask.id) %>">
+    <input type="hidden" name="confirm" value="1">
+    <button class="btn btn-danger" type="submit"><%= tr('Delete this trade') %></button>
+    <a class="btn-ghost" href="<%= base %>"><%= tr('Cancel') %></a>
+  </form>
+</div>
+<% } else if (x.can_edit && x.can_money) {
+  const ed = x.edit || {};
+  const rateVal = ed.hourly_rate_cents == null ? '' : (Number(ed.hourly_rate_cents) / 100).toFixed(2);
+%>
+<div class="panel" id="trade-form">
+  <h3><%= x.edit ? 'Edit trade' : 'Add a trade' %></h3>
+  <form method="post" action="/field/trades" class="inputs">
+    <input type="hidden" name="project" value="<%= Number(pid) %>">
+    <input type="hidden" name="action" value="save">
+    <% if (x.edit) { %><input type="hidden" name="id" value="<%= Number(ed.id) %>"><% } %>
+    <label><%= tr('Name') %><input name="name" value="<%= ed.name || '' %>" maxlength="60" required placeholder="<%= tr('Roofer') %>"></label>
+    <label><%= tr('Hourly rate ($)') %><input name="rate" value="<%= rateVal %>" inputmode="decimal" placeholder="<%= tr('Blank until you type it') %>" aria-label="<%= tr('Hourly rate') %>"></label>
+    <button class="btn" type="submit"><%= x.edit ? 'Save trade' : 'Add trade' %></button>
+    <% if (x.edit) { %><a class="btn-ghost" href="<%= base %>"><%= tr('Cancel') %></a><% } %>
+  </form>
+  <p class="muted"><%= tr('Leave the rate blank to keep it empty. A zero you type is stored as a zero rate.') %></p>
+</div>
+<% } %>
+<div class="panel">
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th><%= tr('Trade') %></th><% if (x.can_money) { %><th class="num"><%= tr('Hourly rate') %></th><% } %><th></th></tr></thead>
+      <tbody>
+      <% if (!(x.trades || []).length) { %><tr><td colspan="<%= x.can_money ? 3 : 2 %>" class="empty-row"><%= tr('No trades yet.') %></td></tr><% } %>
+      <% (x.trades || []).forEach((t) => { %>
+        <tr>
+          <td><%= t.name %></td>
+          <% if (x.can_money) { %><td class="num trades-rate" data-rate="<%= t.hourly_rate_cents == null ? 'empty' : t.hourly_rate_cents %>"><%= t.hourly_rate_cents == null ? 'no rate yet' : ((Number(t.hourly_rate_cents) < 0 ? '-$' : '$') + (Math.abs(Number(t.hourly_rate_cents)) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) %></td><% } %>
+          <td class="est-row-actions"><% if (x.can_edit && x.can_money) { %>
+            <a class="btn-ghost" href="<%= base %>&edit=<%= t.id %>#trade-form"><%= tr('Edit') %></a>
+            <a class="btn-ghost" href="<%= base %>&ask=<%= t.id %>#delete-trade"><%= tr('Delete') %></a>
+          <% } %></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<%- include('../partials/tool-foot.ejs') %>

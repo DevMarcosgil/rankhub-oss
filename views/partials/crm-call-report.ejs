@@ -1,0 +1,25 @@
+<%# 266 (GHL-372): call report. locals: base, pid, report ({filters, calls, byOutcome, total}), dispositions (all, with archived) %>
+<% const f = report.filters; const mins = (sec) => (Number(sec) / 60).toFixed(1); %>
+<section class="panel" data-call-report>
+  <h3><%= tr('Calls') %> <span class="count mono"><%= report.total %></span></h3>
+  <p class="note"><%= tr('Calls your team logged by hand from a contact. Nothing is dialled from here.') %></p>
+  <form method="get" action="<%= base %>" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="calls">
+    <label><%= tr('Period') %><select name="range"><% [['7d','Last 7 days'],['30d','Last 30 days'],['90d','Last 90 days'],['1y','Last year']].forEach(([v, l]) => { %><option value="<%= v %>" <%= f.range === v ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label><%= tr('Direction') %><select name="direction"><option value="">All calls</option><option value="inbound" <%= f.direction === 'inbound' ? 'selected' : '' %>>Incoming</option><option value="outbound" <%= f.direction === 'outbound' ? 'selected' : '' %>>Outgoing</option></select></label>
+    <label><%= tr('Outcome') %><select name="disposition"><option value="">Any outcome</option><option value="none" <%= f.disposition === 'none' ? 'selected' : '' %>>No outcome</option><% dispositions.forEach(d => { %><option value="<%= d.id %>" <%= String(f.disposition) === String(d.id) ? 'selected' : '' %>><%= d.label %><%= d.archived_at ? ' (archived)' : '' %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Update filters') %></button>
+  </form>
+  <% if (!report.total) { %>
+  <p class="note"><%= tr('No calls match. Open a contact and use Log a call, or widen the filters.') %></p>
+  <% } else { %>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th><%= tr('Outcome') %></th><th class="num"><%= tr('Calls') %></th><th class="num"><%= tr('Minutes') %></th></tr></thead>
+    <tbody><% report.byOutcome.forEach(r => { %><tr><td><%= r.label %></td><td class="num mono"><%= r.calls %></td><td class="num mono"><%= mins(r.seconds) %></td></tr><% }) %></tbody>
+  </table></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th><%= tr('When') %></th><th><%= tr('Contact') %></th><th><%= tr('Job') %></th><th><%= tr('Direction') %></th><th><%= tr('Outcome') %></th><th class="num"><%= tr('Minutes') %></th><th><%= tr('Logged by') %></th><th><%= tr('Note') %></th></tr></thead>
+    <tbody><% report.calls.forEach(c => { %><tr><td class="mono"><%= fmt(c.called_at, 'datetime') %></td><td><a href="<%= base %>?project=<%= pid %>&contact=<%= c.contact_id %>"><%= c.contact_name %></a></td><td><% if (c.job_code) { %><a href="/field/job?project=<%= pid %>&job=<%= c.job_id %>"><%= c.job_code %></a><% } %></td><td><%= c.direction === 'inbound' ? 'Incoming' : 'Outgoing' %></td><td><%= c.disposition || 'No outcome' %></td><td class="num mono"><%= mins(c.duration_sec) %></td><td><%= c.logged_by_name || '' %></td><td><%= c.note %></td></tr><% }) %></tbody>
+  </table></div>
+  <% } %>
+</section>

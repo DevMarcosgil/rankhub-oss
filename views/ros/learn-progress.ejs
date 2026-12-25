@@ -1,0 +1,96 @@
+<% if(tab==='study'){ %>
+  <script type="module" src="<%= asset('/static/learn-calculators.js') %>"></script>
+  <div class="pl-stack">
+    <div class="pl-panel pl-lab" data-practice="<%= course.id %>"><noscript><%= tr('Enable JavaScript for the optional calculator. All lessons and decisions work without it.') %></noscript></div>
+  <% for(const [i,l] of selected.entries()){
+    const check=mine.checks[l.id], picked=l.choices.find(c=>c.id===check?.choice);
+  %>
+    <article class="pl-panel" id="<%= l.id %>">
+      <span class="pl-tag"><%= tr('Lesson 0') %><%= i+1 %> · <%= check?.passed?'Passed':check?'Try again':'Knowledge check' %></span>
+      <h2><%= l.title %></h2>
+      <p><strong><%= l.objective %></strong></p><p><%= l.explanation %></p>
+      <div class="pl-example"><span class="pl-tag"><%= tr('Worked example') %></span><p><%= l.example %></p></div>
+      <h3><%= l.question %></h3>
+      <form method="post" action="<%= here %>&amp;tab=study" class="pl-moves">
+        <input type="hidden" name="revision" value="<%= mine.revision %>"><input type="hidden" name="action" value="answer">
+        <input type="hidden" name="lesson" value="<%= l.id %>">
+        <% for(const [j,c] of l.choices.entries()){ %>
+          <button type="submit" name="choice" value="<%= c.id %>" <%= !writable?'disabled':'' %> class="<%= c===picked?'picked':'' %>">
+            <b><%= 'ABC'[j] %></b><strong><%= c.label %></strong>
+          </button>
+        <% } %>
+      </form>
+      <% if(picked){ %>
+        <div class="pl-feedback" role="status"><strong><%= check.choice===l.answer?'Correct':'Try again' %> <%= tr('· Attempt') %> <%= check.attempts %></strong><p><%= picked.why %></p></div>
+      <% } %>
+      <p><strong><%= tr('On the job') %></strong> · <%= l.task %></p>
+      <% if(check?.passed){ %>
+        <div class="pl-actions">
+          <% if(selected[i+1]){ %><a href="#<%= selected[i+1].id %>"><%= tr('Next lesson →') %></a><% } %>
+          <a href="<%= here %>"><%= mine.playing?'Resume game':'Go to game' %> →</a>
+        </div>
+      <% } %>
+    </article>
+  <% } %>
+  </div>
+<% }else if(tab==='team'){ %>
+  <section class="pl-stack">
+    <div><h2><%= tr('Team training') %></h2><p><%= tr('Learners can share a track from My log. You can set a target date for a shared track. Answers, decisions and file links stay private.') %></p></div>
+    <% if(!team.length){ %><p class="pl-panel"><%= tr('No shared tracks yet. Each learner needs their own login for this business.') %></p><% } %>
+    <% for(const r of team){ %>
+      <article class="pl-panel" id="member-<%= r.member %>-<%= r.track %>">
+        <span class="pl-tag"><%= r.complete?'Complete':r.due&&r.due<today?'Overdue':r.playing?'Playing':'In training' %></span>
+        <h3><%= r.name %> · <%= titles[r.track] %></h3>
+        <p><%= r.mastered %>/<%= r.total %> <%= tr('checks ·') %> <%= r.sessions %> <%= tr('runs ·') %> <%= r.wins %> <%= tr('wins · Best') %> <%= r.sessions?r.best+'/100':'—' %></p>
+        <form class="pl-actions" method="post" action="<%= page(r.track) %>">
+          <input type="hidden" name="action" value="assign"><input type="hidden" name="member" value="<%= r.member %>">
+          <input type="hidden" name="revision" value="<%= r.revision %>">
+          <label><%= tr('Target date (UTC)') %><input type="date" name="due" value="<%= r.due %>" min="<%= today %>" max="2099-12-31"></label>
+          <button class="pl-btn"><%= tr('Save date') %></button>
+        </form>
+        <small><%= tr('Leave the date blank to clear it.') %></small>
+      </article>
+    <% } %>
+  </section>
+<% }else{ %>
+  <div class="pl-stack">
+    <section class="pl-panel">
+      <span class="pl-tag"><%= mine.complete?'✓ Track complete':'Track progress' %></span>
+      <h2><%= mine.sessions %> <%= tr('finished ·') %> <%= mine.wins %> <%= tr('won · Best') %> <%= mine.sessions?mine.best+'/100':'—' %></h2>
+      <p><%= mine.mastered %> <%= tr('of') %> <%= mine.total %> <%= tr('checks passed. Finish a run and pass all checks to earn completion.') %></p>
+      <div class="pl-actions">
+        <a class="pl-btn" href="<%= here %>"><%= mine.playing?'Resume':'Open game' %> →</a>
+        <% if(mine.journal.length||mine.history.length){ %><a href="<%= here %>&amp;download=report"><%= tr('Download my CSV') %></a><% } %>
+        <a href="#sharing"><%= tr('Who can see this?') %></a>
+      </div>
+    </section>
+    <div><h3><%= tr('Decision journal') %></h3><p><%= tr('Your active case and last five finished runs. Open a step to review the numbers after your choice.') %></p></div>
+    <% const records=[...(mine.playing?[{title:'In progress',journal:mine.journal,seed:mine.seed}]:[]),...mine.history]; %>
+    <% for(const r of records){ %>
+      <article class="pl-panel">
+        <span class="pl-tag"><%= tr('Case') %> <%= r.seed %><%= r.day?' · '+r.day+' · '+r.score+'/100':'' %></span>
+        <h3><%= r.title %></h3>
+        <% if(!r.journal.length){ %><p><%= tr('Make your first decision to begin your log.') %></p><% } %>
+        <% for(const entry of r.journal){ %>
+          <details class="pl-log"><summary><%= entry.round %> · <%= entry.choice %></summary>
+            <p><strong><%= entry.heading %></strong></p>
+            <p><%= entry.feedback.text %></p>
+            <p><%= entry.feedback.lesson %></p>
+            <dl class="pl-ledger"><% for(const m of entry.metrics){ %><div><dt><%= m.label %></dt><dd><%= m.value %></dd></div><% } %></dl>
+          </details>
+        <% } %>
+      </article>
+    <% } %>
+    <section id="sharing" class="pl-panel">
+      <span class="pl-tag"><%= tr('Sharing ·') %> <%= mine.shared?'On':'Off' %></span>
+      <h3><%= mine.shared?'Shared with your workspace owner':'Private practice' %></h3>
+      <p><%= tr('Sharing lets the owner see your name, activity, completion, checks passed, runs, wins and best score for this track and set a target date. They cannot see your individual decisions, answers or Drive links here. Turning it off clears the target date.') %></p>
+      <% if(writable){ %>
+        <form method="post" action="<%= here %>&amp;tab=history">
+          <input type="hidden" name="revision" value="<%= mine.revision %>"><input type="hidden" name="action" value="share">
+          <button class="pl-btn alt" name="share" value="<%= mine.shared?'no':'yes' %>"><%= mine.shared?'Stop sharing':'Share this track with owner' %></button>
+        </form>
+      <% } %>
+    </section>
+  </div>
+<% } %>

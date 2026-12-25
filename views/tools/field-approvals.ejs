@@ -1,0 +1,26 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const fl = x.filter || {}; const pending = (x.approvals || []).filter(a => a.status === 'pending'); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<form method="get" action="/pm/approvals" class="inputs" data-form="filter">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Status') %> <select name="status"><option value="all">All</option><% x.statuses.forEach(k => { %><option value="<%= k %>" <%= fl.status === k ? 'selected' : '' %>><%= x.status_labels[k] %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+</form>
+<p class="muted"><%= tr('A work order priced above the property\'s approval limit, or with any price when the limit is blank, waits here and on the owner portal. It cannot be dispatched until an owner approves; a decline cancels it.') %></p>
+<%- include('../partials/tables.ejs') %>
+<% if (x.can_decide && pending.length) { %>
+<h2><%= tr('Record the owner\'s answer') %></h2>
+<p class="muted"><%= tr('For an answer the owner gave by phone or in person. The owner can also answer on the owner portal. Nothing is sent from here.') %></p>
+<form method="post" action="/pm/approvals" class="inputs" data-form="decide">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Work order') %> <select name="id"><% pending.forEach(a => { %><option value="<%= a.id %>">#<%= a.work_order_id %> <%= a.wo_title %> · <%= a.owner_name %></option><% }) %></select></label>
+  <label><%= tr('Answer') %> <select name="action"><option value="approve">Approved</option><option value="decline">Declined</option></select></label>
+  <label><%= tr('Note') %> <input name="note" maxlength="500" placeholder="<%= tr('What the owner said') %>"></label>
+  <button class="btn" type="submit"><%= tr('Record') %></button>
+</form>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

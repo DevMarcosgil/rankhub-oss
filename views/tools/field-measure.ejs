@@ -1,0 +1,285 @@
+<% const ros = typeof libView !== 'undefined' && libView === 'app'; %>
+<% if (ros) { %><link rel="stylesheet" href="<%= asset('/static/ros-measure.css') %>"><section class="rm-flow rm-editor"><% } else { %><%- include('../partials/page-head.ejs') %><% } %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const j = x.job; const m = x.measure;
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<% if (!ros || vm.state === 'error') { %><%- include('../partials/state.ejs') %><% } %>
+<% if (vm.state === 'ok' && !j) { %>
+<% if (ros) { %><a class="rm-back" href="/field/measure?project=<%= pid %>"><%= tr('‹ Measure') %></a><h1><%= tr('Measurement history') %></h1><a class="rm-primary" href="/field/measure?project=<%= pid %>&step=jobs"><%= tr('New measurement') %></a><% } else { %><%- include('../partials/kpis.ejs') %><% } %>
+<%# Roofr lane 1: every measure in the project, newest first %>
+<div class="panel r1-all-measures"><h3><%= tr('Measurements') %></h3>
+  <% if (typeof auth !== 'undefined' && auth && auth.user && auth.user.role === 'owner') { %><p class="muted"><a href="/field/measure/gate"><%= tr('Measure accuracy gate') %></a> <%= tr('(owner): check drawn measures against your benchmark roofs.') %></p><% } %>
+  <form method="get" action="/field/measure" class="row"><input type="hidden" name="project" value="<%= pid %>">
+    <% if (ros) { %><input type="hidden" name="step" value="history"><% } %><label><%= tr('Status') %> <select name="status"><option value="">All</option><option value="draft"<%= x.filter && x.filter.status === 'draft' ? ' selected' : '' %>>Draft</option><option value="final"<%= x.filter && x.filter.status === 'final' ? ' selected' : '' %>>Final</option></select></label>
+    <label><%= tr('Type') %> <select name="type"><option value="">All</option><% Object.keys(x.types).forEach(k => { %><option value="<%= k %>"<%= x.filter && x.filter.type === k ? ' selected' : '' %>><%= x.types[k] %></option><% }) %></select></label>
+    <label><%= tr('Search') %> <input name="q" value="<%= x.filter ? x.filter.q : '' %>" maxlength="80" placeholder="<%= tr('Job ID, address or customer') %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Filter') %></button>
+  </form>
+  <% if (!x.all_measures || !x.all_measures.length) { %><p class="muted"><%= tr('No measures') %><%= x.filter && (x.filter.status || x.filter.q) ? ' match this filter' : ' yet. Pick a job below to start one' %>.</p><% } else { %>
+  <p class="muted g-credits"><%= x.no_credits %></p>
+  <p class="row"><a class="btn-ghost" href="<%= x.csv_url %>"><%= tr('Export this list (CSV)') %></a></p>
+  <div class="m-scroll"><table class="data g-grouped"><thead><tr><th><%= tr('Status') %></th><th><%= tr('Type') %></th><th><%= tr('Address') %></th><th><%= tr('Customer') %></th><th><%= tr('Assignee') %></th><th><%= tr('Created') %></th><th><%= tr('Completed') %></th><th><%= tr('Actions') %></th></tr></thead><tbody>
+  <% x.groups.forEach(g => { %>
+  <tr class="g-job"><th colspan="8" scope="colgroup"><a class="mono" href="/field/job?project=<%= pid %>&job=<%= g.job_id %>"><%= g.job_code %></a> · <%= g.address || 'No address' %> · <%= g.customer_name || 'No customer' %> <small class="muted"><%= g.count %> <%= tr('report') %><%= g.count === 1 ? '' : 's' %>, <%= g.final %> <%= tr('done') %></small>
+    <% if (g.newest.source !== 'plan') { %><a class="btn-ghost" href="/field/measure?project=<%= pid %>&job=<%= g.job_id %>&measure=<%= g.newest.id %>&preview=1"><%= tr('Preview') %></a><% } %></th></tr>
+  <% g.measures.forEach(r => { %><tr>
+    <td><%= r.status === 'final' ? 'Done' : 'Draft' %><% if (r.accuracy !== 'verified') { %> <small class="muted"><%= tr('unverified') %></small><% } %></td>
+    <td><%= x.types[r.type] %></td>
+    <td><a class="mono" href="<%= r.source === 'plan' ? '/field/plan?measure=' + r.id + '&project=' + pid : '/field/measure?project=' + pid + '&job=' + r.job_id + '&measure=' + r.id %>">#<%= r.id %></a><% if (r.parent_measure_id) { %> <small class="muted"><%= tr('copy of #') %><%= r.parent_measure_id %></small><% } %> <%= r.address || '' %> <small class="muted"><%= r.source === 'plan' ? x.plan_summary(r.plan, r.plan_sheets) : r.squares + ' sq' + (r.predominant_pitch ? ', ' + r.predominant_pitch : '') %></small></td>
+    <td><%= r.customer_name || '' %></td><td><%= r.assignees || '' %></td>
+    <td><%= r.created_at ? new Date(r.created_at).toISOString().slice(0, 10) : '' %></td>
+    <td><%= r.status === 'final' && r.updated_at ? new Date(r.updated_at).toISOString().slice(0, 10) : '' %></td>
+    <td><% if (r.source === 'plan') { %><a class="btn-ghost" href="/field/plan?measure=<%= r.id %>&project=<%= pid %>"><%= tr('Open plan') %></a> <a class="btn-ghost" href="/field/measure/<%= r.id %>.csv?project=<%= pid %>"><%= tr('CSV') %></a><% } else { %><a class="btn-ghost" href="/field/measure?project=<%= pid %>&job=<%= r.job_id %>&measure=<%= r.id %>&preview=1"><%= tr('Preview') %></a> <a class="btn-ghost" href="/field/measure/<%= r.id %>.pdf?project=<%= pid %>" target="_blank" rel="noopener"><%= tr('PDF') %></a><% } %></td>
+  </tr><% }) %>
+  <% }) %>
+  </tbody></table></div>
+  <% if (x.all_measures.length >= x.all_limit) { %><p class="muted"><%= tr('Showing the newest') %> <%= x.all_limit %><%= tr('. Filter to narrow the list.') %></p><% } %>
+  <% } %>
+</div>
+<div class="panel"><h3><%= tr('Pick a job to measure') %></h3>
+  <% if (!x.recent || !x.recent.length) { %><p><%= tr('No jobs yet.') %> <a href="/field/board?project=<%= pid %>"><%= tr('Create one on the Job Board.') %></a></p><% } else { %>
+  <ul><% x.recent.forEach(r => { %><li><a class="mono" href="/field/measure?project=<%= pid %>&job=<%= r.id %>"><%= r.job_code %></a> <%= r.customer_name || '' %> · <%= r.status || 'No status' %></li><% }) %></ul>
+  <% } %>
+</div>
+<% } else if (j) { %>
+<% if (ros && m) { %><a class="rm-back" href="/field/measure?project=<%= pid %>&job=<%= j.id %>&step=scope"><%= tr('‹ Measurement types') %></a>
+  <p class="rm-context"><%= j.job_code %> · <%= j.address || j.customer_name %> · #<%= m.id %></p>
+  <h1><%= x.image_measure ? 'Trace the image' : m.source === 'manual' ? 'Enter roof measurements' : m.import_meta ? 'Imported roof report' : 'Measure the roof' %></h1>
+  <p class="rm-lede"><%= x.read_only ? 'Open the saved report to review quantities and output options.' : x.image_measure ? 'Set a known distance, trace each roof face, then tag its edges.' : m.source === 'manual' ? 'Enter the roof area or squares, then add the edge lengths you measured.' : 'Tap each corner of one roof face. Tap the first corner again to close it.' %></p>
+  <% if (m.pitch_note) { %><p role="status"><%= m.pitch_note %></p><% } %>
+  <% if (x.read_only || m.import_meta) { %><a class="rm-primary" href="<%= x.preview_url %>"><%= tr('Review saved report') %></a><% } %>
+<% } else { %>
+<div class="panel">
+  <h2 class="mono"><a href="/field/job?project=<%= pid %>&job=<%= j.id %>"><%= j.job_code %></a> <span class="chip"><%= tr('Measure') %></span></h2>
+  <a class="btn-ghost" href="/field/measure?project=<%= pid %>&job=<%= j.id %>&mode=fence"><%= tr('Fence measurements') %></a>
+  <p><%= j.customer_name || '' %><% if (j.address) { %> · <%= j.address %><% } %></p>
+  <% if (x.measures.length) { %><p class="row"><%= tr('Measures:') %>
+    <% x.measures.forEach(r => { %><a class="btn-ghost<%= m && r.id === m.id ? ' active' : '' %>" href="<%= r.source === 'plan' ? '/field/plan?measure=' + r.id + '&project=' + pid : '/field/measure?project=' + pid + '&job=' + j.id + '&measure=' + r.id %>">#<%= r.id %> · <%= r.source %> · <%= r.status %> · <%= r.source === 'plan' ? 'plan takeoff from PDF' : r.squares + ' sq' %><%= r.parent_measure_id ? ' · copy of #' + r.parent_measure_id : '' %></a> <% }) %>
+    <%# 2026-10-30 measure tracer fixes: every Start measure / Upload makes a draft; the empty ones go in one click (the open one stays). %>
+    <% const emptyDrafts = x.measures.filter(r => r.status === 'draft' && r.source !== 'plan' && !Number(r.squares) && !(m && r.id === m.id)); if (emptyDrafts.length && !x.read_only) { %>
+    <form method="post" action="/field/measure" class="inline" onsubmit="return window.confirm('Delete <%= emptyDrafts.length %> empty draft measure<%= emptyDrafts.length === 1 ? '' : 's' %> (<%= emptyDrafts.map(r => '#' + r.id).join(', ') %>)?')"><%- hidden('delete-empty') %><input type="hidden" name="job_id" value="<%= j.id %>"><% if (m) { %><input type="hidden" name="keep_id" value="<%= m.id %>"><% } %><button class="btn-ghost" type="submit"><%= tr('Delete') %> <%= emptyDrafts.length %> <%= tr('empty draft') %><%= emptyDrafts.length === 1 ? '' : 's' %></button></form>
+    <% } %>
+  </p><% } %>
+  <div class="row">
+    <form method="post" action="/field/measure" class="inline"><%- hidden('create') %><input type="hidden" name="job_id" value="<%= j.id %>"><button class="btn" type="submit"><%= tr('Start measure') %></button></form>
+    <form method="post" action="/field/measure" class="inline"><%- hidden('auto') %><input type="hidden" name="job_id" value="<%= j.id %>"><button class="btn" type="submit"<%- j.lat == null || j.lng == null ? ' disabled title="Set the job location on the map first"' : !x.imagery.lidar ? ' disabled title="The Kentucky LiDAR does not cover this roof"' : '' %> id="measure-auto"><%= tr('Measure from the pin') %></button></form>
+    <form method="post" action="/field/measure" class="inline"><%- hidden('create') %><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="source" value="manual"><button class="btn-ghost" type="submit"><%= tr('Type totals') %></button></form>
+    <small class="muted"><%= tr('Measure from the pin reads the LiDAR around the job location and drafts the facets, pitch and edges on its own (check them in the editor). Type totals is for a roof outside Kentucky imagery, or a repair.') %></small>
+  </div>
+  <form method="post" action="/field/measure" class="row" id="measure-find"><%- hidden('find-address') %><input type="hidden" name="job_id" value="<%= j.id %>"><label><%= tr('Find an address') %> <input type="search" name="address" value="<%= j.address || '' %>" placeholder="<%= tr('Street, town, state') %>" maxlength="300" autocomplete="street-address" required></label><button class="btn-ghost" type="submit"><%= tr('Find and use') %></button></form>
+  <% if (!m && (j.lat == null || j.lng == null)) { %><p class="muted"><%= j.near ? 'Only the area of this address was found, not the exact house. Press Start measure, pan to the roof, then press Set job location.' : 'This job has no location yet. Find its address above, or press Start measure and pan to the roof.' %></p><% } %>
+  <%# r13 Roofr #22: trace on your own plan or aerial with a two-point scale %>
+  <form method="post" action="/field/measure" class="row r13-image-upload" enctype="multipart/form-data"><%- hidden('image-upload') %><input type="hidden" name="job_id" value="<%= j.id %>">
+    <label><%= tr('Measure on your own image') %><input type="file" name="image" accept="image/jpeg,image/png" required></label><button class="btn-ghost" type="submit"><%= tr('Upload') %></button>
+    <small class="muted"><%= tr('A plan or aerial (JPEG or PNG, up to 8 MB). You set the scale with two points a known distance apart; the report says "self-measured, scaled image".') %></small>
+  </form>
+  <%# Roofr lane 4: import a GAF QuickMeasure XML file as its own measure source %>
+  <form method="post" action="/field/measure" class="row lane4-import" enctype="multipart/form-data"><%- hidden('import-xml') %><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="vendor" value="gaf">
+    <label><%= tr('Import a GAF QuickMeasure or EagleView report (XML)') %><input type="file" name="file" accept=".xml,text/xml,application/xml" required></label><button class="btn-ghost" type="submit"><%= tr('Import') %></button>
+    <small class="muted"><%= tr('Up to 2 MB. The report keeps the vendor\'s figures and names the file it came from. An imported measure is read-only and never counts toward the accuracy check. An EagleView file whose root is EAGLEVIEW_EXPORT is read the same way. A line marked OTHER stays on the face and is not counted as an edge.') %></small>
+  </form>
+  <form method="post" action="/field/measure" class="row lane4-import" enctype="multipart/form-data"><%- hidden('import-xml') %><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="vendor" value="hover">
+    <label><%= tr('Import a HOVER summarized report (JSON)') %><input type="file" name="file" accept=".json,application/json" required></label><button class="btn-ghost" type="submit"><%= tr('Import') %></button>
+    <small class="muted"><%= tr('HOVER summarized JSON only, up to 2 MB. Totals are the vendor\'s. Ridges and hips stay one number. This file has no roof drawing. The HOVER XML export is not read.') %></small>
+  </form>
+</div>
+<% } %>
+<% if (m) { %>
+<% if (!ros) { %><%- include('../partials/kpis.ejs') %>
+<% if (m.accuracy !== 'verified') { %><p class="roofr-unverified" role="status"><%= tr('UNVERIFIED — these numbers have not yet been checked against the four GAF benchmark roofs. Every report carries this stamp until the accuracy gate passes.') %></p><% } %>
+<p class="row"><% if (m.source !== 'plan') { %><a class="btn-ghost" href="<%= x.urls.pdf %>" target="_blank" rel="noopener"><%= tr('Report PDF') %></a> <% } %><a class="btn-ghost" href="<%= x.urls.csv %>"><%= tr('CSV') %></a>
+  <% if (m.source !== 'plan') { %><a class="btn-ghost" href="<%= x.preview_url %>"><%= tr('Report preview') %></a><% } %><% if (x.maps_url) { %> <a class="btn-ghost" href="<%= x.maps_url %>" target="_blank" rel="noopener noreferrer"><%= tr('View on Google Maps') %></a><% } %>
+  <span class="muted"><%= tr('Measure #') %><%= m.id %> · <%= m.source %> · <%= m.status %> <%= tr('· revision') %> <%= m.revision %><% if (m.pitch_note) { %> · <%= m.pitch_note %><% } %></span></p>
+<%# lane G (RX-w7-33/34): pitch by facet, and three short tips for a first report %>
+<% if (x.pitch_rows && x.pitch_rows.length) { %><details class="g-pitch"><summary><%= tr('View pitch') %></summary>
+  <table class="data"><thead><tr><th><%= tr('Facet') %></th><th><%= tr('Pitch') %></th><th><%= tr('Source') %></th><th class="num"><%= tr('Sq ft') %></th></tr></thead><tbody><% x.pitch_rows.forEach(pr => { %><tr><td><%= pr.n %></td><td><%= pr.pitch == null ? 'not set' : pr.pitch + '/12' %></td><td><%= pr.source %></td><td class="num"><%= pr.area_sqft.toLocaleString('en-US') %></td></tr><% }) %></tbody></table></details><% } %>
+<% if (!x.read_only && x.tips) { %><details class="g-tips"><summary><%= tr('Tips for drawing a report') %></summary><% x.tips.forEach(t => { %><p><strong><%= t.title %>.</strong> <%= t.body %></p><% }) %></details><% } %>
+<% if (m.totals && (m.facets || []).length) { const t4 = m.totals; if (t4.area_pitched_sqft === undefined) { let fl = 0, pi = 0; for (const f of m.facets) { if (Number(f.pitch || 0) === 0) fl += Number(f.area_sqft || 0); else pi += Number(f.area_sqft || 0); } t4.area_flat_sqft = fl; t4.area_pitched_sqft = pi; } %><p class="muted lane4-area-lines"><%= tr('Area lines (sq ft): pitched') %> <%= Math.round(t4.area_pitched_sqft || 0).toLocaleString('en-US') %> <%= tr('· flat') %> <%= Math.round(t4.area_flat_sqft || 0).toLocaleString('en-US') %> <%= tr('· two-story') %> <%= Math.round(t4.area_two_story_sqft || 0).toLocaleString('en-US') %> <%= tr('· two-layer') %> <%= Math.round(t4.area_two_layer_sqft || 0).toLocaleString('en-US') %></p><% } %>
+
+<% if (x.structures && x.structures.length > 1) { %>
+<div class="panel r13-structures"><h3><%= tr('Per structure') %></h3>
+  <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Structure') %></th><th class="num"><%= tr('Facets') %></th><th class="num"><%= tr('Sq ft') %></th><th class="num"><%= tr('Squares') %></th><th><%= tr('Pitch') %></th><th class="num"><%= tr('Eave') %></th><th class="num"><%= tr('Rake') %></th><th class="num"><%= tr('Ridge') %></th><th class="num"><%= tr('Hip') %></th><th class="num"><%= tr('Valley') %></th></tr></thead><tbody>
+  <% x.structures.forEach(st => { const t = st.totals; %><tr><td><%= st.name %></td><td class="num"><%= st.facets %></td><td class="num"><%= Math.round(t.area_sqft).toLocaleString('en-US') %></td><td class="num"><%= t.squares %></td><td><%= t.predominant_pitch || '—' %></td><td class="num"><%= t.eave_ft %></td><td class="num"><%= t.rake_ft %></td><td class="num"><%= t.ridge_ft %></td><td class="num"><%= t.hip_ft %></td><td class="num"><%= t.valley_ft %></td></tr><% }) %>
+  </tbody></table></div>
+  <p class="muted"><%= tr('An edge counts toward the structure of the first facet that has it, so the rows add up to the totals. The CSV and the report PDF carry the same breakdown.') %></p>
+</div>
+<% } %>
+<% } %>
+<% if (x.image_measure) { const im = x.image_measure; %>
+<div class="panel r13-image-measure">
+  <p class="roofr-unverified" role="status"><%= im.label %><%= tr(': traced by hand on your uploaded image') %><%= im.ref_len ? ` with a scale of ${im.ref_len} ${im.ref_unit} over ${Math.round(im.ref_px)} px` : '' %><%= tr('. Not KyFromAbove imagery; no LiDAR.') %></p>
+  <% if (!x.read_only) { %>
+  <%# 2026-10-30 measure tracer fixes: one Save for the tracing (the report options form sits below and never discards it),
+      rotate for sideways phone photos, a default pitch for every new facet, and the status line that explains each mode. %>
+  <div class="roofr-measure-tools" role="toolbar" aria-label="<%= tr('Image tracer tools') %>">
+    <button type="button" class="btn-ghost" data-img="scale" aria-pressed="false"><%= tr('Set scale (2 points)') %></button>
+    <label><%= tr('Distance') %><input id="img-ref-len" inputmode="decimal" size="6" value="<%= im.ref_len || '' %>"></label>
+    <select id="img-ref-unit" aria-label="<%= tr('Unit') %>"><option value="ft"<%= im.ref_unit !== 'm' ? ' selected' : '' %>>ft</option><option value="m"<%= im.ref_unit === 'm' ? ' selected' : '' %>>m</option></select>
+    <small class="muted" id="img-scale-note"></small>
+    <button type="button" class="btn-ghost" data-img="draw" aria-pressed="false"><%= tr('Trace facet') %></button>
+    <button type="button" class="btn-ghost" data-img="close"><%= tr('Close facet') %></button>
+    <button type="button" class="btn-ghost" data-img="undo"><%= tr('Undo corner') %></button>
+    <button type="button" class="btn-ghost" data-img="edges" aria-pressed="false"><%= tr('Tag edges') %></button>
+    <button type="button" class="btn-ghost" data-img="rotate-left" aria-label="<%= tr('Rotate the picture 90 degrees left') %>"><%= tr('Rotate left') %></button>
+    <button type="button" class="btn-ghost" data-img="rotate-right" aria-label="<%= tr('Rotate the picture 90 degrees right') %>"><%= tr('Rotate right') %></button>
+    <button type="button" class="btn-ghost" data-img="rotate-left-1" aria-label="<%= tr('Rotate the picture 1 degree left') %>"><%= tr('Left 1°') %></button>
+    <button type="button" class="btn-ghost" data-img="rotate-right-1" aria-label="<%= tr('Rotate the picture 1 degree right') %>"><%= tr('Right 1°') %></button>
+    <button type="button" class="btn-ghost" data-img="rotate-left-10" aria-label="<%= tr('Rotate the picture 10 degrees left') %>"><%= tr('Left 10°') %></button>
+    <button type="button" class="btn-ghost" data-img="rotate-right-10" aria-label="<%= tr('Rotate the picture 10 degrees right') %>"><%= tr('Right 10°') %></button>
+    <button type="button" class="btn-ghost" data-img="snap" aria-pressed="true"><%= tr('Snapping') %></button>
+    <button type="button" class="btn-ghost" data-img="grid" aria-pressed="false"><%= tr('Grid') %></button>
+    <button type="button" class="btn-ghost" data-img="crosshair" aria-pressed="false"><%= tr('Crosshair') %></button>
+    <button type="button" class="btn-ghost" data-img="numbers" aria-pressed="true"><%= tr('Show measurements') %></button>
+    <button type="button" class="btn-ghost" data-img="zoom-in" aria-label="<%= tr('Zoom in') %>"><%= tr('Zoom in') %></button>
+    <button type="button" class="btn-ghost" data-img="zoom-out" aria-label="<%= tr('Zoom out') %>"><%= tr('Zoom out') %></button>
+    <label><%= tr('Pitch for new facets') %> <select id="img-pitch-default" aria-label="<%= tr('Default pitch for new facets') %>"><% for (let p = x.limits.pitch_min; p <= x.limits.pitch_max; p++) { %><option value="<%= p %>"<%= p === 6 ? ' selected' : '' %>><%= p %>/12</option><% } %></select></label>
+    <button type="button" class="btn-ghost" data-img="pitch-all"><%= tr('Apply pitch to all') %></button>
+    <button type="button" class="btn" data-img="save"<% if (ros) { %> data-review-url="<%= x.preview_url %>"<% } %>><%= ros ? 'Save and review' : 'Save measure' %></button>
+  </div>
+  <p class="muted"><%= tr('Keys while tracing:') %> <kbd><%= tr('Enter') %></kbd> <%= tr('closes the facet,') %> <kbd><%= tr('Backspace') %></kbd> <%= tr('undoes a corner,') %> <kbd><%= tr('Esc') %></kbd> <%= tr('drops it; in Tag edges') %> <kbd>1</kbd>–<kbd>9</kbd> <%= tr('pick a type. Corners snap to existing corners so shared ridges and valleys count once.') %></p>
+  <% } %>
+  <p class="roofr-measure-msg" id="img-msg" role="status" aria-live="polite"></p>
+  <p class="roofr-measure-msg muted" id="img-draft" aria-live="polite"></p>
+  <div class="r13-img-wrap"><canvas id="img-canvas" class="r13-img-canvas" aria-label="<%= tr('Your uploaded image with the traced facets') %>"></canvas></div>
+  <div class="roofr-measure-side">
+    <h3><%= tr('Facets') %></h3>
+    <%# Roofr help center HC-09a (2026-10-31): layers in the tracer, one per structure, as on the map editor; hidden with one structure %>
+    <label class="roofr-layer" hidden><%= tr('Layer') %> <select id="img-layer" aria-label="<%= tr('Layer shown on the image') %>"><option value="*">All layers</option></select></label>
+    <ol id="img-facets" class="roofr-facets"></ol>
+    <datalist id="r13-structure-names"><% ['House', 'Garage', 'Barn', 'Shed', 'Porch', 'Addition'].concat((x.structures || []).map(st => st.name)).filter((v, i, a) => a.indexOf(v) === i).forEach(n => { %><option value="<%= n %>"><% }) %></datalist>
+    <div id="img-edge" class="roofr-edge-pick" hidden>
+      <div id="img-edge-chips" class="row" role="group" aria-label="<%= tr('Edge type') %>"><% x.edge_types.forEach((t, i) => { %><button type="button" class="btn-ghost" data-type="<%= t %>" aria-pressed="false"><span class="roofr-swatch" style="background: var(--roofr-<%= t %>)"></span> <%= i + 1 %> · <%= x.edge_labels[t] %></button><% }) %></div>
+      <label>Edge type <select id="img-edge-type"><% x.edge_types.forEach(t => { %><option value="<%= t %>"><%= x.edge_labels[t] %></option><% }) %></select></label>
+    </div>
+    <ul class="roofr-legend"><% x.edge_types.forEach(t => { %><li><span class="roofr-swatch" style="background: var(--roofr-<%= t %>)"></span><%= x.edge_labels[t] %></li><% }) %></ul>
+    <h3>Totals <small class="muted">live; the server recomputes on Save</small></h3>
+    <table class="roofr-totals"><tbody id="img-totals"></tbody></table>
+  </div>
+</div>
+<style>.r13-img-wrap { max-width: 100%; overflow: auto; } .r13-img-canvas { display: block; max-width: 100%; height: auto; touch-action: none; border: 1px solid var(--line-2); } #img-edge-chips button { margin: 0 .25rem .25rem 0; } #img-edge-chips button[aria-pressed="true"] { outline: 2px solid var(--accent); }</style>
+<script type="application/json" id="img-data"><%- JSON.stringify({ project: pid, job: { id: j.id }, measure: { id: m.id, revision: m.revision, edges: (m.edges || []).map(e => ({ id: e.id, type: e.type })) }, read_only: x.read_only, image: { url: im.url, width: im.width, height: im.height }, origin: im.origin, rotation: im.rotation || 0, scale: im.p1 ? { p1: im.p1, p2: im.p2, ref_len: im.ref_len, ref_unit: im.ref_unit } : null, facets_px: im.facets_px || [], limits: x.limits, labels: x.labels, measure_keys: x.measure_keys, edge_types: x.edge_types, edge_labels: x.edge_labels }).replace(/</g, '\\u003c') %></script>
+<script type="module" src="<%= asset('/static/field-measure-image.js') %>"></script>
+<% } else if (m.import_meta) { const im4 = m.import_meta; %>
+<div class="panel lane4-imported">
+  <p class="roofr-unverified" role="status">Imported from a <%= m.source === 'import_gaf' ? 'GAF QuickMeasure' : m.source === 'import_eagleview' ? 'EagleView' : m.source === 'import_hover' ? 'HOVER' : 'vendor' %> file<%= im4.filename ? ' (' + im4.filename + ')' : '' %>. These are the vendor's figures, not measured here. The measure is read-only, is never counted by the accuracy check and stays UNVERIFIED.</p>
+  <p class="muted"><%= im4.counts ? im4.counts.facets + ' facets, ' + im4.counts.edges + ' edges, ' + im4.counts.holes + ' holes' : '' %><% if (im4.skipped_lines && Object.keys(im4.skipped_lines).length) { %> · lines with no counterpart left out: <%= Object.entries(im4.skipped_lines).map(([k, v]) => k.toLowerCase() + ' ' + v).join(', ') %><% } %><%= im4.has_location ? '' : ' · the file had no location, so the diagram sits at the job address' %></p>
+  <div class="m-scroll"><table class="data"><thead><tr><th>Facet</th><th>Pitch</th><th class="num">Plan sq ft</th><th class="num">Roof sq ft</th></tr></thead><tbody>
+  <% (m.facets || []).forEach((f, i) => { %><tr><td><%= i + 1 %></td><td><%= f.pitch %>/12</td><td class="num"><%= Math.round(f.area_plan_sqft).toLocaleString('en-US') %></td><td class="num"><%= Math.round(f.area_sqft).toLocaleString('en-US') %></td></tr><% }) %>
+  </tbody></table></div>
+</div>
+<% } else if (m.source !== 'manual') { %>
+<link rel="stylesheet" href="<%= asset('/static/vendor/maplibre-gl.css') %>">
+<script type="importmap">{ "imports": { "maplibre-gl": "<%= asset('/static/vendor/maplibre-gl.mjs') %>", "terra-draw": "<%= asset('/static/vendor/terra-draw.module.js') %>", "terra-draw-maplibre-gl-adapter": "<%= asset('/static/vendor/terra-draw-maplibre-gl-adapter.module.js') %>" } }</script>
+<style>.roofr-measure.r-hide-numbers .roofr-totals,.roofr-measure.r-hide-numbers #measure-edge-len,.roofr-measure.r-hide-numbers #measure-waste{display:none}.roofr-measure.r-crosshair .roofr-measure-map{cursor:crosshair}</style>
+<div class="panel roofr-measure">
+  <% if (!x.read_only) { %>
+  <div class="roofr-measure-tools" role="toolbar" aria-label="<%= tr('Measure tools') %>">
+    <button type="button" class="btn-ghost" data-tool="polygon" aria-pressed="<%= ros %>"><%= ros ? 'Draw roof face' : 'Draw facet' %></button>
+    <button type="button" class="btn-ghost" data-tool="lines" aria-pressed="<%= !ros %>">Draw lines</button>
+    <button type="button" class="btn-ghost" data-cmd="close-shape" hidden>Close shape</button>
+    <button type="button" class="btn-ghost" data-tool="select" aria-pressed="false">Edit</button>
+    <button type="button" class="btn-ghost" data-tool="edges" aria-pressed="false">Tag edges</button>
+    <button type="button" class="btn-ghost" data-cmd="undo">Undo</button>
+    <button type="button" class="btn-ghost" data-cmd="redo">Redo</button>
+    <button type="button" class="btn" data-cmd="save"<% if (ros) { %> data-review-url="<%= x.preview_url %>"<% } %>><%= ros ? 'Save and review' : 'Save' %></button>
+    <% if (ros) { %><label class="rm-tag-picker">Tag as<select id="rm-tag-type"><option value="">Inspect edge</option><% x.edge_types.forEach(t => { %><option value="<%= t %>"><%= x.edge_labels[t] %></option><% }) %></select></label>
+    <details class="rm-more"><summary>More<span class="rm-sr"> roof tools</span></summary><div class="rm-tool-grid"><details id="rm-legend"><summary>Line colors</summary></details><% } %>
+    <button type="button" class="btn-ghost" data-cmd="pitch">Get pitch from LiDAR</button>
+    <%# r12 BQ-27: grid snap, rotate, apply pitch to all; the draft line says when the autosave ran %>
+    <button type="button" class="btn-ghost" data-cmd="grid" aria-pressed="false">Grid snap</button>
+    <button type="button" class="btn-ghost" data-cmd="rotate-left" aria-label="<%= tr('Rotate the map 15 degrees left') %>">Rotate left</button>
+    <button type="button" class="btn-ghost" data-cmd="rotate-right" aria-label="<%= tr('Rotate the map 15 degrees right') %>">Rotate right</button>
+    <button type="button" class="btn-ghost" data-cmd="pitch-all">Apply pitch to all</button>
+    <%# Roofr lane 1: turn the selected roof plane (the map rotation above only turns the view) %>
+    <button type="button" class="btn-ghost" data-cmd="facet-left" aria-label="<%= tr('Turn the selected facet left') %>">Turn facet left</button>
+    <button type="button" class="btn-ghost" data-cmd="facet-right" aria-label="<%= tr('Turn the selected facet right') %>">Turn facet right</button>
+    <%# Roofr parity lane G (RX-w7-31/32): fine rotate steps, crosshair, numbers, align a facet to a line, delete all lines %>
+    <button type="button" class="btn-ghost" data-cmd="rotate-left-1" aria-label="<%= tr('Rotate the map 1 degree left') %>">Left 1°</button>
+    <button type="button" class="btn-ghost" data-cmd="rotate-right-1" aria-label="<%= tr('Rotate the map 1 degree right') %>">Right 1°</button>
+    <button type="button" class="btn-ghost" data-cmd="rotate-left-10" aria-label="<%= tr('Rotate the map 10 degrees left') %>">Left 10°</button>
+    <button type="button" class="btn-ghost" data-cmd="rotate-right-10" aria-label="<%= tr('Rotate the map 10 degrees right') %>">Right 10°</button>
+    <%# Roofr bottom bar (side-by-side wave 2, 2026-10-31): reset view, zoom, ft/in units %>
+    <button type="button" class="btn-ghost" data-cmd="reset-view" aria-label="<%= tr('Reset the view: north up, whole roof') %>">Reset view</button>
+    <button type="button" class="btn-ghost" data-cmd="zoom-in" aria-label="<%= tr('Zoom in') %>">+</button>
+    <button type="button" class="btn-ghost" data-cmd="zoom-out" aria-label="<%= tr('Zoom out') %>">&minus;</button>
+    <button type="button" class="btn-ghost" data-cmd="units" aria-pressed="true" title="<%= tr('Lengths in feet and inches; press for decimal feet') %>">ft/in</button>
+    <button type="button" class="btn-ghost" data-cmd="crosshair" aria-pressed="false">Crosshair</button>
+    <button type="button" class="btn-ghost" data-cmd="numbers" aria-pressed="true">Show numbers</button>
+    <button type="button" class="btn-ghost" data-cmd="align-line">Align facet to line</button>
+    <button type="button" class="btn-ghost" data-cmd="delete-all-lines">Delete all lines</button>
+    <%# Roofr help center (2026-10-31) HC-08a / HC-08c: Facets tab tools. Delete pitch = 0/12 (RankHub has no unset pitch) %>
+    <button type="button" class="btn-ghost" data-cmd="delete-pitches" title="<%= tr('Every unlocked facet goes to 0/12') %>">Delete all pitches</button>
+    <button type="button" class="btn-ghost" data-cmd="delete-facet" title="<%= tr('Removes the selected facet (Undo brings it back)') %>">Delete facet</button>
+    <label>Step <input id="rotate-step" type="number" min="0.5" max="90" step="0.5" value="5" size="3" aria-label="<%= tr('Facet turn step in degrees') %>"> deg</label>
+    <button type="button" class="btn-ghost" data-cmd="restore-draft" hidden>Restore draft</button>
+    <button type="button" class="btn-ghost" data-cmd="discard-draft" hidden>Discard draft</button>
+    <% if (ros) { %><form method="post" action="/field/measure" class="rm-file" id="measure-find"><%- hidden('find-address') %><input type="hidden" name="job_id" value="<%= j.id %>"><label>Find address<input type="search" name="address" value="<%= j.address || '' %>" maxlength="300" required></label><button class="btn-ghost">Find and use</button></form><% } %>
+    <form method="post" action="/field/measure" class="inline" id="measure-locate"><%- hidden('set-location') %><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="lat" value=""><input type="hidden" name="lng" value=""><button class="btn-ghost" type="submit">Set job location</button></form>
+    <% if (ros) { %></div></details><% } %>
+  </div>
+  <% } %>
+  <p class="roofr-measure-msg" id="measure-msg" role="status" aria-live="polite"><%= x.center.notice || '' %></p>
+  <p class="roofr-measure-msg muted" id="measure-draft" aria-live="polite"></p>
+  <p class="roofr-measure-msg roofr-lines-hint" id="measure-lines-hint" role="status" aria-live="polite"></p>
+  <div id="measure-map" class="roofr-measure-map" aria-label="<%= tr('Roof imagery and facets') %>"></div>
+  <div class="roofr-measure-side">
+    <h3>Facets</h3>
+    <%# Roofr G7 (side-by-side 2026-10-31): layer list. A layer is a structure; pick one to draw a roof over another, All layers for the whole job %>
+    <label class="roofr-layer" hidden>Layer <select id="measure-layer" aria-label="<%= tr('Layer shown on the map') %>"><option value="*">All layers</option></select></label>
+    <%# Roofr G6 (side-by-side 2026-10-31): every pitch in use, facet count and area, one "apply to all" per pitch %>
+    <ul id="measure-pitches" class="roofr-pitches" aria-label="<%= tr('Pitches in use') %>"></ul>
+    <ol id="measure-facets" class="roofr-facets"></ol>
+    <datalist id="r13-structure-names"><% ['House', 'Garage', 'Barn', 'Shed', 'Porch', 'Addition'].concat((x.structures || []).map(st => st.name)).filter((v, i, a) => a.indexOf(v) === i).forEach(n => { %><option value="<%= n %>"><% }) %></datalist>
+    <div id="measure-edge" class="roofr-edge-pick" hidden>
+      <label>Edge type <select id="measure-edge-type"><% x.edge_types.forEach((t, i) => { %><option value="<%= t %>"><%= i + 1 %> · <%= x.edge_labels[t] %></option><% }) %></select></label>
+      <label>Length (ft) <input id="measure-edge-ft" type="number" min="0.5" max="2000" step="0.01" inputmode="decimal" size="7" disabled aria-label="<%= tr('Exact length in feet; the far end moves along the line') %>"></label>
+      <button type="button" class="btn-ghost" id="measure-line-delete" hidden title="<%= tr('Delete this line (Delete key). A facet side opens the facet into lines; a side two facets share joins them.') %>">Delete line</button>
+      <small id="measure-edge-len" class="muted"></small>
+      <%# Roofr-style edge palette (T1 side-by-side 2026-10-31): pick a type, then click edges to paint it; keys 1-9 do the same %>
+      <div id="measure-edge-palette" class="roofr-palette" role="group" aria-label="<%= tr('Edge tools') %>"><% x.edge_types.forEach((t, i) => { %><button type="button" class="roofr-palette-btn" data-paint="<%= t %>" aria-pressed="false"><span class="roofr-swatch" style="background: var(--roofr-<%= t %>)"></span><%= x.edge_labels[t] %><kbd><%= i + 1 %></kbd></button><% }) %></div>
+    </div>
+    <h3>Totals <small class="muted">live; the server recomputes on Save</small></h3>
+    <table class="roofr-totals"><tbody id="measure-totals"></tbody></table>
+    <h3>Waste</h3>
+    <table class="roofr-totals"><thead><tr><th>Waste</th><th>Sq ft</th><th>Squares</th><th></th></tr></thead><tbody id="measure-waste"></tbody></table>
+  </div>
+</div>
+<script type="application/json" id="measure-data"><%- JSON.stringify({ start_tool: ros ? 'polygon' : 'lines', project: pid, job: { id: j.id }, measure: { id: m.id, revision: m.revision, status: m.status, source: m.source, facets: m.facets, edges: m.edges.map(e => ({ id: e.id, type: e.type, facet_ids: e.facet_ids })) }, read_only: x.read_only, imagery: x.imagery, center: x.center, limits: x.limits, measure_keys: x.measure_keys, edge_types: x.edge_types, labels: x.labels, edge_labels: x.edge_labels, pitch: x.pitch, draft: x.draft || null }).replace(/</g, '\\u003c') %></script>
+<script type="module" src="<%= asset('/static/field-measure.js') %>"></script>
+<% } else { %>
+<div class="panel"><% if (!ros || x.read_only) { %><h3>Typed totals</h3><%- include('../partials/tables.ejs') %><% } %>
+  <% if (!x.read_only) { %>
+  <form method="post" action="/field/measure" class="inputs"><%- hidden('manual') %><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="measure_id" value="<%= m.id %>"><input type="hidden" name="revision" value="<%= m.revision %>">
+    <% const totalsGroups = ros ? [x.measure_keys.filter(k => k === 'area_sqft' || k === 'squares'), x.measure_keys.filter(k => k !== 'area_sqft' && k !== 'squares')] : [x.measure_keys]; %>
+    <% totalsGroups.forEach((keys, i) => { if (i) { %><details class="rm-disclosure"><summary>Edge lengths &amp; additional totals</summary><div class="rm-file"><% } %>
+    <% keys.forEach(k => { %><label><%= x.labels[k] %><input name="<%= k %>" value="<%= m.totals[k] ? m.totals[k] : '' %>" inputmode="decimal"></label><% }) %>
+    <% if (i) { %></div></details><% } }) %>
+    <label>Pitch (rise per 12)<select name="pitch"><option value="">not set</option><% for (let p = x.limits.pitch_min; p <= x.limits.pitch_max; p++) { %><option value="<%= p %>"<%= m.totals.predominant_pitch === `${p}/12` ? ' selected' : '' %>><%= p %>/12</option><% } %></select></label>
+    <% if (ros) { %><input type="hidden" name="review" value="1"><% } %><button class="btn" type="submit"><%= ros ? 'Save and review' : 'Save totals' %></button>
+  </form>
+  <p class="muted">Type squares or roof area (one fills in the other) and the edge lengths in feet. A typed measure has no drawing; its report says "typed totals".</p>
+  <% } %>
+</div>
+<% } %>
+
+<%# Roofr lane 1: a final measure is read-only; "Edit" makes a new draft copy of it (unverified, the final one stays as it is) %>
+<% if (x.read_only && !ros) { %>
+<form method="post" action="/field/measure" class="row" id="measure-copy"><%- hidden('copy') %><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="measure_id" value="<%= m.id %>"><button class="btn" type="submit">Copy to a new draft to edit</button> <small class="muted">This measure is final and stays as it is. The copy starts as a draft you can change, and is marked UNVERIFIED.</small></form>
+<% } %>
+<%# 2026-10-30 measure tracer fixes: the report options form lives here, after the tracer, with its own clearly named button, so
+    it is never taken for the tracer's Save (its post reloads the page and would have dropped unsaved tracing). %>
+<% if (ros && !x.read_only) { %><details class="rm-disclosure"><summary>Report settings and draft actions</summary><% } %>
+<% if (!ros || !x.read_only) { %><form method="post" action="/field/measure" class="row lane4-options"><%- hidden('report-options') %><input type="hidden" name="measure_id" value="<%= m.id %>"><input type="hidden" name="ventilation" value="0">
+  <label><input type="checkbox" name="ventilation" value="1" <%= m.report_options && m.report_options.ventilation ? 'checked' : '' %>> Add the attic ventilation page to the report (1/150 net free area rule, IRC R806.2)</label><button class="btn-ghost" type="submit">Save report options</button>
+</form>
+<% } %>
+<% if (!x.read_only) { %>
+<% if (!ros) { %><form method="post" action="/field/measure" class="row" id="measure-finalize"><%- hidden('finalize') %><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="measure_id" value="<%= m.id %>"><input type="hidden" name="revision" value="<%= m.revision %>"><button class="btn" type="submit">Finalize</button> <small class="muted">Final makes this measure read-only and renders the report PDF. A proposal uses a final measure.</small></form><% } %>
+<% if (m.status === 'draft') { %>
+<form method="post" action="/field/measure" class="row" id="measure-delete" onsubmit="return window.confirm('Delete draft measure #<%= m.id %>? This cannot be undone.')"><%- hidden('delete') %><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="measure_id" value="<%= m.id %>"><button class="btn-ghost" type="submit">Delete this draft</button> <small class="muted">Only a draft can be deleted; a final measure, or one a proposal or order uses, stays.</small></form>
+<% } %>
+<% } %>
+<% if (ros && !x.read_only) { %></details><% } %>
+<% } %>
+<% } %>
+<% if (ros) { %><script type="module" src="<%= asset('/static/ros-measure-controls.js') %>"></script></section><% } else { %><%- include('../partials/tool-foot.ejs') %><% } %>

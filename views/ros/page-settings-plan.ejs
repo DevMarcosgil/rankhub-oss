@@ -1,0 +1,73 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Plan & harness') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<div class="rs-board">
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Settings · Plan') %></span>
+    <h1><%= tr('Plan') %> &amp; <%= tr('harness') %></h1>
+    <p><%= tr('Your subscription rents the harness — the body that works while you sleep. Tiers are cut by harness depth, never by usage: there is no credit meter and no per-seat charge.') %></p>
+    <p class="rs-caption"><%= tr('This workspace is on') %> <strong><%= current.label %></strong><%= current.priceUsd ? ' — $' + current.priceUsd + '/mo' : ' — no charge' %>.</p>
+  </header>
+
+  <section class="ros-card">
+    <h2><%= tr('What your plan carries') %></h2>
+    <% if (!entitlements.features.length) { %>
+      <p><%= tr('Your plan carries the tools only — no harness layer yet. The Harness tier adds the Brief, the assurance work log and the Policy Engine.') %></p>
+    <% } else { %>
+      <ul>
+        <% entitlements.features.forEach((f) => { %><li><strong><%= f %></strong> — <%= featureLabels[f] %></li><% }) %>
+      </ul>
+      <% if (entitlements.worklogRetentionDays) { %><p class="rs-caption"><%= tr('Your AI work log is kept for') %> <%= entitlements.worklogRetentionDays >= 365 ? Math.round(entitlements.worklogRetentionDays / 365) + ' years' : entitlements.worklogRetentionDays + ' days' %>.</p><% } %>
+    <% } %>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Plans') %></h2>
+    <table>
+      <thead><tr><th><%= tr('Plan') %></th><th><%= tr('Price') %></th><th><%= tr('Projects') %></th><th><%= tr('Data / month') %></th><th><%= tr('Harness') %></th><th><%= tr('Work log kept') %></th></tr></thead>
+      <tbody>
+        <% catalog.forEach((p) => { %>
+        <tr<%= p.id === current.id ? ' class="rs-filled"' : '' %>>
+          <td><%= p.label %><% if (p.id === current.id) { %> <%= tr('(yours)') %><% } %></td>
+          <td><%= p.priceUsd ? '$' + p.priceUsd + '/mo' : 'no charge' %></td>
+          <td><%= p.projects %></td>
+          <td>$<%= p.dataUsdPerMonth %></td>
+          <td><%= p.harnessFeatures.length ? p.harnessFeatures.join(', ') : '—' %></td>
+          <td><%= p.worklogRetentionDays ? (p.worklogRetentionDays >= 365 ? Math.round(p.worklogRetentionDays / 365) + ' years' : p.worklogRetentionDays + ' days') : '—' %></td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <p class="rs-caption"><%= tr('SOP packs and workspace templates are one-time purchases on top of any plan — they are never folded into the subscription.') %></p>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('What your AI did') %></h2>
+    <p><%= tr('Shown in full because RankHub does not bill on it. Your AI\'s own token bill stays with your AI provider; this is what ran in your name here.') %></p>
+    <p class="rs-meter"><%= tr('Metered data this month:') %> <strong>$<%= Number(activity.month_spend_usd).toFixed(4) %></strong> <%= tr('of your $') %><%= activity.caps.data_usd_per_month %> <%= tr('plan allowance.') %></p>
+    <% if (activity.last_30_days.length) { %>
+    <table>
+      <thead><tr><th><%= tr('Endpoint') %></th><th><%= tr('Calls') %></th><th><%= tr('From cache') %></th><th><%= tr('Cost') %></th></tr></thead>
+      <tbody>
+        <% activity.last_30_days.forEach((r) => { %><tr><td><%= r.endpoint %></td><td><%= r.calls %></td><td><%= r.cached %></td><td>$<%= Number(r.cost_usd).toFixed(4) %></td></tr><% }) %>
+      </tbody>
+    </table>
+    <% } else { %><p><%= tr('No metered data calls in the last 30 days.') %></p><% } %>
+    <% if (activity.keys.length) { %>
+    <h3><%= tr('Connected AI keys') %></h3>
+    <table>
+      <thead><tr><th><%= tr('Key') %></th><th><%= tr('Last used') %></th><th><%= tr('Spend this month') %></th><th><%= tr('Key limit') %></th></tr></thead>
+      <tbody>
+        <% activity.keys.forEach((k) => { %><tr><td><%= k.name %> (<%= k.prefix %>…)</td><td><%= k.last_used_at ? new Date(k.last_used_at).toISOString().slice(0, 10) : 'never' %></td><td>$<%= Number(k.month_spend_usd).toFixed(4) %></td><td><%= k.max_spend_usd_month == null ? 'plan cap' : '$' + k.max_spend_usd_month %></td></tr><% }) %>
+      </tbody>
+    </table>
+    <% } %>
+    <h3><%= tr('Recorded AI activity') %></h3>
+    <% if (activity.recent_activity.length) { %>
+      <ul>
+        <% activity.recent_activity.forEach((r) => { %><li><strong><%= r.actor_label %></strong> · <%= r.category %> — <%= r.summary_text %> <span class="rs-caption"><%= new Date(r.created_at).toISOString().slice(0, 16).replace('T', ' ') %></span></li><% }) %>
+      </ul>
+    <% } else { %><p><%= tr('No AI activity entries recorded yet.') %></p><% } %>
+    <p class="rs-caption"><%= activity.activity_note %></p>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

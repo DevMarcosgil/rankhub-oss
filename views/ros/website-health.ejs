@@ -1,0 +1,138 @@
+<% if(!classicTraining){ %><%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Website health')}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/website-health.css') %>">
+<script src="<%= asset('/static/website-health.js') %>" defer></script>
+<%
+const current=home+'&filter='+filter;
+const counts=report.summary;
+const states={queued:'Queued',in_progress:'In progress',resolved:'Resolved',dismissed:'Dismissed'};
+const names={...filters,retired:'Retired'};
+const total=counts.urgent+counts.review+counts.pass+counts.unknown+report.retired.length;
+const date=value=>String(value||'').slice(0,10);
+%>
+<div class="web-health" data-health>
+  <header>
+    <div><small><%= project.name %> <%= tr('· Grow') %></small>
+      <h1><%= tr('Website health') %></h1>
+      <% if(total){ %><p><%= tr('Review saved evidence for') %> <%= report.sites.length %> <%= report.sites.length===1?'website':'websites' %><%= tr('. Missing evidence means the result is unknown.') %></p>
+      <% }else{ %><p><%= tr('Check how customers find your site, flag problems and track repairs here.') %></p><% } %>
+    </div>
+    <nav aria-label="<%= tr('Website tools') %>">
+      <a href="/seo/site-audit?project=<%= projectId %>"><%= tr('Site audit') %></a>
+      <a href="/ros/grow/report?project=<%= projectId %>"><%= tr('Search report') %></a>
+    </nav>
+  </header>
+  <section id="fixes" aria-label="<%= tr('Filter checks') %>">
+    <% if(error){ %><p role="alert"><%= error %> <%= tr('Review the latest details below.') %></p>
+    <% }else if(saved){ %><p role="status"><%= tr('Fix updated. The website and its measured results are unchanged.') %></p><% } %>
+    <% if(total){ %><nav class="wh-filters">
+    <% for(const [key,label] of Object.entries(filters)){ %>
+      <a href="<%= home %>&amp;filter=<%= key %>#fixes" data-filter="<%= key %>" <%= key===filter?'aria-current=page':'' %>>
+        <strong><%= key==='all'?total:counts[key] %></strong><%= label %>
+      </a>
+    <% } %>
+    </nav>
+    <div class="wh-bar">
+      <h2><%= filters[filter] %></h2>
+      <% if(sites.length){ %><nav aria-label="<%= tr('Export selection') %>">
+        <a href="<%= current %>&amp;format=csv"><%= tr('Save CSV') %></a>
+        <button type="button" data-health-print hidden><%= tr('Print') %></button>
+      </nav><% } %>
+    </div>
+    <p class="wh-hint"><%= tr('Dates use UTC. Queue fixes here, make changes in your site tools, then run a new audit to verify them.') %></p><% } %>
+  </section>
+  <% if(!sites.length){ %>
+    <section class="wh-empty">
+    <% if(!report.sites.length && !report.retired.length){ %>
+      <h2><%= tr('Add your first website') %></h2>
+      <p><%= tr('Set a business domain, connect WordPress or build a site in RankHub.') %></p>
+      <a href="/ros/grow/launch?project=<%= projectId %>"><%= tr('Open Launch studio →') %></a>
+      <h3><%= tr('After setup') %></h3>
+      <ol>
+        <li><%= tr('Run a site audit to collect homepage evidence.') %></li>
+        <li><%= tr('Review reachability, speed, search visibility and trust signals.') %></li>
+        <li><%= tr('Choose a fix and a due date. Recheck the site after making the change.') %></li>
+      </ol>
+    <% }else{ %>
+      <h2><%= tr('No checks match this view') %></h2>
+      <a href="<%= home %>"><%= tr('See all checks →') %></a>
+    <% } %>
+    </section>
+  <% } %>
+  <% for(const site of sites){ %>
+    <section class="wh-site">
+      <h2><%= site.label %></h2>
+      <% if(site.observations?.length && ['all','urgent','review','pass'].includes(filter)){
+        const outcomes={reached:'Reached',redirect:'Redirect or invalid destination',failed:'Failed',empty:'Empty response'};
+        const points=site.observations;
+        const reached=points.filter(p=>p.outcome==='reached').length;
+      %>
+        <details class="wh-observations">
+          <summary><%= tr('Homepage reached on') %> <%= reached %> <%= tr('of') %> <%= points.length %> <%= tr('recent checks') %></summary>
+          <p class="wh-hint"><%= tr('Up to 12 saved audits in the past 30 days. Gaps between checks are unmonitored.') %></p>
+          <ol>
+          <% for(const sample of points){ %>
+            <li>
+              <time datetime="<%= sample.at %>"><%= sample.at.slice(0,16).replace('T',' ') %> <%= tr('UTC') %></time>
+              <strong><%= outcomes[sample.outcome] %></strong>
+              <span><%= sample.http?'HTTP '+sample.http:'No status' %><%= sample.loadMs?' · '+sample.loadMs+' ms':'' %></span>
+            </li>
+          <% } %>
+          </ol>
+        </details>
+      <% } %>
+      <% for(const c of site.checks){
+        const task=c.task;
+        const key=anchor({site:site.key,check:c.id});
+        const editable=c.status!=='retired' && (task?.open || c.status!=='pass');
+      %>
+        <article id="<%= key %>" data-health-check="<%= c.id %>">
+          <div>
+            <span class="wh-status" data-status="<%= c.status %>"><%= names[c.status] %></span>
+            <h3><%= c.label %></h3>
+            <small><%= c.source %><%= c.observedAt?' · '+date(c.observedAt):'' %></small>
+          </div>
+          <div class="wh-text">
+            <p><%= c.detail %></p>
+            <% if(c.action){ %><p><strong><%= tr('Next step') %></strong> <%= c.action %></p><% } %>
+            <% if(task){ %>
+              <p class="wh-task"><strong><%= states[task.status] %></strong>
+                <% if(task.due && task.open){ %> · <%= task.overdue?'Overdue':'Due' %> <%= task.due %><% } %>
+                <small> <%= tr('· Updated') %> <%= date(task.updatedAt) %></small>
+                <% if(task.note){ %><br><%= task.note %><% } %>
+              </p>
+            <% } %>
+            <% if(editable||task?.open){ %>
+              <details <%= task?.open?'open':'' %>>
+                <summary><%= task?.open?'Manage fix':task?'Reopen fix':'Queue a fix' %></summary>
+                <form method="post" action="<%= current %>">
+                  <input type="hidden" name="project" value="<%= projectId %>">
+                  <input type="hidden" name="site" value="<%= site.key %>">
+                  <input type="hidden" name="check" value="<%= c.id %>">
+                  <input type="hidden" name="revision" value="<%= task?.revision||0 %>">
+                  <input type="hidden" name="confirm" value="1">
+                  <% if(editable){ %>
+                    <label><%= tr('Due date (optional)') %><input type="date" name="due" value="<%= task?.due||'' %>"></label>
+                    <label><%= tr('Note (optional)') %><textarea name="note" maxlength="500" rows="2"><%= task?.note||'' %></textarea></label>
+                  <% } %>
+                  <div>
+                    <% if(!task?.open){ %>
+                      <button name="action" value="<%= task?'reopen':'queue' %>"><%= task?'Reopen fix':'Add to queue' %></button>
+                    <% }else{ %>
+                      <% if(editable){ %>
+                        <button name="action" value="update"><%= tr('Save details') %></button>
+                        <% if(task.status==='queued'){ %><button name="action" value="start"><%= tr('Start work') %></button><% } %>
+                      <% } %>
+                      <button name="action" value="resolve"><%= tr('Mark resolved') %></button>
+                      <button name="action" value="dismiss"><%= tr('Dismiss') %></button>
+                    <% } %>
+                  </div>
+                </form>
+              </details>
+            <% } %>
+          </div>
+        </article>
+      <% } %>
+    </section>
+  <% } %>
+</div>
+<% if(!classicTraining){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

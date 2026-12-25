@@ -1,0 +1,25 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = c => (c < 0 ? '-' : '') + '$' + (Math.abs(Number(c)) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const when = v => v ? new Date(v).toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'short', timeStyle: 'short' }) + ' ET' : ''; %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { const qq = x.query;
+   const href = over => '/field/change-orders?' + new URLSearchParams(Object.entries({ project: pid, q: qq.q, status: qq.status, ...over }).filter(([k, v]) => v !== '' && v != null)).toString(); %>
+<div class="panel">
+  <form method="get" action="/field/change-orders" class="inputs lh-filters"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="status" value="<%= qq.status %>">
+    <label><%= tr('Search customer, address, proposal or description') %><input type="search" name="q" value="<%= qq.q %>" maxlength="80"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Search') %></button><% if (qq.q) { %><a href="<%= href({ q: '' }) %>"><%= tr('Clear') %></a><% } %>
+  </form>
+  <p class="lh-groups"><% x.filters.forEach(f => { %><a class="<%= f.key === qq.status ? 'on' : '' %>" href="<%= href({ status: f.key }) %>"><%= f.label %></a><% }) %></p>
+  <% if (!x.rows.length) { %><p class="muted"><%= qq.q || qq.status !== 'all' ? 'No change orders match.' : 'No change orders yet. Make one from a signed proposal.' %></p>
+  <% } else { %>
+  <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Change order') %></th><th><%= tr('Customer') %></th><th><%= tr('Proposal') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Change') %></th><th><%= tr('Latest') %></th></tr></thead><tbody>
+  <% x.rows.forEach(r => { %><tr><td><a href="/field/change-order?project=<%= pid %>&amp;id=<%= r.id %>">#<%= r.number %></a> <span class="muted"><%= r.description.length > 70 ? r.description.slice(0, 70) + '…' : r.description %></span></td><td><%= r.customer %><br><span class="muted"><%= r.address %></span></td>
+    <td><a href="/field/proposal?project=<%= pid %>&id=<%= r.proposal_id %>" class="mono"><%= r.proposal_number %></a><br><span class="muted mono"><%= r.job_code %></span></td><td><span class="chip"><%= r.label %></span></td><td class="num"><%= (r.delta_cents > 0 ? '+' : '') + money(r.delta_cents) %></td>
+    <td><%= when(r.signed_at || r.sent_at || r.created_at) %></td></tr><% }) %></tbody></table></div>
+  <% } %>
+  <% if (x.capped) { %><p class="muted"><%= tr('Showing the latest 300. Narrow the search to see older ones.') %></p><% } %>
+  <p class="muted"><%= tr('Open a change order to review its lines or edit a draft. Approved means the customer signed it; Rejected means the customer declined.') %></p>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

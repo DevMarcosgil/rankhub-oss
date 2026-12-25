@@ -1,0 +1,107 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-packets.css') %>">
+<div class="pmo" data-lease-folders>
+  <nav class="pmo-top" aria-label="<%= tr('Lease documents') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <% if(model){ %><a href="<%= base %>"><%= tr('Choose another lease') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Staff only') %></p>
+  <h1><%= tr('Lease folders') %></h1>
+  <p><%= tr('Organize eligible customer documents for one lease. Anyone with its resident portal link can open shared files. A withdrawal blocks the portal download for this lease. Separate sharing links and copies already downloaded remain outside this control.') %></p>
+  <% if(!model){ %>
+    <section class="pmo-panel">
+      <h2><%= tr('Choose a live lease') %></h2>
+      <% if(!queue.length){ %><p><%= tr('Start with an active lease to manage its documents.') %> <a href="/pm/leases?project=<%= projectId %>"><%= tr('Open leases') %></a></p><% } %>
+      <% for(const row of queue){ %>
+        <a class="pmo-row" href="<%= base+'&lease='+row.id %>">
+          <span><b><%= row.name %> · <%= row.label %></b><small><%= tr('Lease #') %><%= row.id %></small></span><span aria-hidden="true">→</span>
+        </a>
+      <% } %>
+    </section>
+  <% } else {
+    const {lease,documents,groups,today,expiry,stamp,activity,allowed}=model;
+  %>
+    <section class="pmo-panel" id="files">
+      <h2><%= lease.name %> · <%= lease.label %></h2>
+      <a href="/pm/lease?project=<%= projectId %>&amp;id=<%= lease.id %>"><%= tr('Check lease #') %><%= lease.id %> <%= tr('and its portal link') %></a>
+      <p><%= tr('Standard portal files already follow the lease’s document rules. A folder adds a release window and binds the file to the current link. A new link requires a new release.') %></p>
+      <% if(!allowed){ %><p class="pmo-alert"><%= tr('An eligible resident link and current lease dates are required to release files. You can still withdraw access.') %></p><% } %>
+      <% if(!documents.length){ %><p class="pmo-good"><%= tr('No eligible documents yet. Check customer access on the lease document or a file on a job for this unit. Management agreements and renewal offers stay separate.') %></p><% } %>
+      <% for(const doc of documents){ %>
+        <div class="packet-record">
+          <b><%= doc.name||'Unavailable document #'+doc.id %></b>
+          <p><%= doc.state %><%= doc.folder?' · '+doc.folder:'' %>
+            <% if(doc.folder && doc.release && doc.state!=='Withdrawn'){ %> · <%= doc.release %> <%= tr('until') %> <%= doc.expiry %><% } %>
+          </p>
+          <% if(doc.name){ %><a href="/field/documents/<%= doc.id %>/download" download><%= tr('Review document') %></a><% } %>
+          <% if(doc.expires){ %><small><%= tr('Document expires') %> <%= doc.expires %><%= tr('. The earlier limit applies.') %></small><% } %>
+          <% if(allowed && doc.name && (!doc.expires || doc.expires>=today)){ %>
+            <details>
+              <summary><%= doc.folder?'Review and share again':'Choose a folder and access dates' %></summary>
+              <form method="post" action="<%= detail %>">
+                <input type="hidden" name="project" value="<%= projectId %>">
+                <input type="hidden" name="lease" value="<%= lease.id %>">
+                <input type="hidden" name="document" value="<%= doc.id %>">
+                <input type="hidden" name="stamp" value="<%= stamp %>">
+                <label><%= tr('Folder and optional subfolder') %>
+                  <input name="folder" required maxlength="80" value="<%= doc.folder %>" placeholder="<%= tr('Welcome / Inspections') %>" list="folder-paths">
+                </label>
+                <small><%= tr('Use a slash between up to two names. Residents see the folder names. Leave out personal details.') %></small>
+                <div class="pmo-grid">
+                  <label><%= tr('Release on') %><input name="release" type="date" required min="<%= today %>" value="<%= today %>"></label>
+                  <label><%= tr('Expire on') %><input name="expiry" type="date" required value="<%= expiry %>"></label>
+                </div>
+                <small><%= tr('Access starts and stops at midnight Eastern time. Scheduling a future release hides the file until then.') %></small>
+                <label class="packet-check"><input type="checkbox" required name="confirm" value="1"><span><%= tr('I verified the file, resident link and release dates.') %></span></label>
+                <button class="pmo-button pmo-primary" type="submit" name="action" value="share"><%= tr('Save resident access') %></button>
+              </form>
+            </details>
+          <% } %>
+          <% if(doc.state!=='Withdrawn'){ %>
+            <details>
+              <summary><%= tr('Withdraw file') %></summary>
+              <form method="post" action="<%= detail %>">
+                <input type="hidden" name="project" value="<%= projectId %>">
+                <input type="hidden" name="lease" value="<%= lease.id %>">
+                <input type="hidden" name="document" value="<%= doc.id %>">
+                <input type="hidden" name="stamp" value="<%= stamp %>">
+                <label class="packet-check"><input type="checkbox" name="confirm" value="1" required><span><%= tr('Block this resident portal download now.') %></span></label>
+                <button class="pmo-button" name="action" value="withdraw"><%= tr('Withdraw file') %></button>
+              </form>
+            </details>
+          <% } %>
+        </div>
+      <% } %>
+    </section>
+    <% if(groups.length){ %>
+      <datalist id="folder-paths"><% for(const name of groups){ %><option value="<%= name %>"><% } %></datalist>
+      <section class="pmo-panel">
+        <h2><%= tr('Withdraw a folder') %></h2>
+        <p><%= tr('This removes every current and scheduled file inside the selected folder and its subfolders for this lease. Files added later need their own decision.') %></p>
+        <form method="post" action="<%= detail %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="lease" value="<%= lease.id %>">
+          <input type="hidden" name="stamp" value="<%= stamp %>">
+          <label><%= tr('Folder') %><select name="folder" required>
+            <option value=""><%= tr('Choose a folder') %></option>
+            <% for(const name of groups){ %>
+              <option value="<%= name %>"><%= name %> · <%= documents.filter(d=>d.state!=='Withdrawn' && (d.folder===name || d.folder.startsWith(name+' / '))).length %> <%= tr('files') %></option>
+            <% } %>
+          </select></label>
+          <label class="packet-check"><input type="checkbox" name="confirm" value="1" required><span><%= tr('I checked the affected folder and files.') %></span></label>
+          <button class="pmo-button" name="action" value="withdraw-folder"><%= tr('Withdraw folder') %></button>
+        </form>
+      </section>
+    <% } %>
+    <% if(activity.length){ %>
+      <section class="pmo-panel">
+        <details>
+          <summary><%= tr('Recent changes') %></summary>
+          <% for(const event of activity){ %><p><%= tr('File #') %><%= event.file %> · <%= event.action==='share'?'Release set':'Withdrawn' %> <%= tr('· User #') %><%= event.user %> · <%= event.date %> <%= tr('UTC') %></p><% } %>
+        </details>
+      </section>
+    <% } %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

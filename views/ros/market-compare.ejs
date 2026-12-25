@@ -1,0 +1,70 @@
+<%
+const {month,trials,plans,incoming,settlementMonth,turns}=comparison;
+const realty=comparison.vertical==='realty';
+const coaching=plans.length===4;
+const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+const money=n=>usd.format(n);
+const approach={local:'Local',quality:'Quality',coverage:'All areas'};
+const stats=[
+  ['Monthly profit',p=>money(p.profit.median),'profit'],
+  ['Profit low to high',p=>money(p.profit.low)+' to '+money(p.profit.high)],
+  ['Ahead of your plan',p=>p.id==='entered'?'Baseline':p.ahead+' of '+trials],
+  ['Ending cash',p=>money(p.cash.median)],
+  ['Lowest ending cash',p=>money(p.cash.low),'cash'],
+  ['Cash below zero',p=>p.deficits+' of '+trials,'risk'],
+  ['Up front',p=>money(p.upfront)],
+  ['Inquiries',p=>p.leads.median],
+  ['Inquiries low to high',p=>p.leads.low+' to '+p.leads.high],
+  [realty?'New files / slots':'Jobs / slots',p=>p.bookings.median+' / '+p.capacity],
+  ['Turned away',p=>p.missed.median],
+  ...(realty?[
+    ['New fees',p=>money(p.newFees.median)],
+    ['All pending fees',p=>money(p.pending.median)]
+  ]:[
+    ['Subcontracted',p=>p.subcontracted.median],
+    ['Kits left',p=>p.stock.median]
+  ])
+];
+%>
+<section class="mc" id="market-comparison" aria-labelledby="mc-title" tabindex="-1">
+  <span class="pl-tag"><%= tr('Month') %> <%= month %> <%= tr('· Free practice') %></span>
+  <h3 id="mc-title"><%= tr('Compare') %> <%= coaching?'four':'three' %> <%= tr('plans') %></h3>
+  <p><%= tr('All plans face the same') %> <%= trials %> <%= tr('simulated markets. The actual turn stays hidden. Each row shows its median unless labeled as a range, low or count. These cases illustrate uncertainty. They cannot predict real sales.') %></p>
+  <small class="mc-hint"><%= tr('Scroll sideways to compare the plans.') %></small>
+  <div class="mc-sheet <%= coaching?'mc-coaching':'' %>" role="region" aria-label="<%= tr('Side-by-side market results') %>" tabindex="0">
+    <table aria-label="Month <%= month %> simulation results">
+      <thead><tr><th scope="col"><%= tr('Measure') %></th>
+        <% for(const p of plans){ %><th scope="col"><%= p.label %></th><% } %>
+      </tr></thead>
+      <tbody>
+        <% for(const [name,format,kind] of stats){ %>
+          <tr><th scope="row"><%= name %></th>
+            <% for(const p of plans){
+              const warning=(kind==='cash'&&p.cash.low<0)||(kind==='risk'&&p.deficits>0)||(kind==='profit'&&p.profit.median<0); %>
+              <td class="<%= warning?'mc-warning':kind==='profit'?'mc-profit':'' %>"><%= format(p) %></td>
+            <% } %>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+  <p><strong><%= tr('Ahead of your plan') %></strong> <%= tr('counts cases with higher monthly profit under matching conditions. Check the lowest ending cash before adding payroll. A deficit pauses discretionary purchases.') %></p>
+  <% if(realty){ %>
+    <p><%= money(incoming) %> <%= tr('clears this month. New files cost $600 each now. Their fees arrive in month') %> <%= settlementMonth %><%= settlementMonth>turns?', after the campaign ends':'' %><%= tr('. Pending fees stay outside cash and profit until closing.') %></p>
+  <% }else{ %>
+    <p><%= tr('Jobs pay this month. Kits cost cash when purchased and reduce profit when used. Subcontracted visits cost $1,100 each and still need team hours.') %></p>
+  <% } %>
+  <details class="mg-more" <%= coaching?'open':'' %>>
+    <summary><%= tr('What changes in each plan?') %></summary>
+    <p><%= tr('Lean and Expansion keep your target, price and rival intensity. Lean concentrates locally and limits ad and inventory spending. Expansion spreads effort across the market, sets aside fixed costs and uses available funds for capacity and ads. It can hire after missed work. New hires start next month. Future gains from training and SEO fall outside this comparison.') %></p>
+    <% for(const p of plans){ const o=p.order; %>
+      <p><strong><%= p.label %></strong> <%= tr('· Area') %> <%= o.area+1 %> · <%= approach[o.focus] %> · <%= o.price %><%= tr('% price ·') %> <%= money(o.ads) %> <%= tr('ads ·') %> <%= o.prospect %> <%= tr('hours prospecting ·') %> <%= o.seo %> <%= tr('hours SEO ·') %> <%= o.train %> <%= tr('trainees ·') %> <%= o.hire %> <%= tr('hires') %><% if(!realty){ %> · <%= o.vans %> <%= tr('added vehicles ·') %> <%= o.stock %> <%= tr('kits bought') %><% } %> · <%= p.hours %> <%= tr('delivery hours') %></p>
+    <% } %>
+  </details>
+  <p><%= tr('Choose a plan to edit. Nothing advances or saves until you play the month.') %></p>
+  <div class="pl-actions">
+    <% for(const p of plans){ %>
+      <button type="button" class="pl-btn alt" data-plan-id="<%= p.id %>" data-plan-order="<%= JSON.stringify(p.order) %>"><%= p.id==='entered'?'Restore my draft':p.id==='coach'?'Edit AI proposal':'Edit '+p.label.toLowerCase()+' plan' %></button>
+    <% } %>
+  </div>
+</section>

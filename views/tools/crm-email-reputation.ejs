@@ -1,0 +1,62 @@
+<%# GHL parity W2.3: Sending reputation. Handler src/tools/crm-email-w23.js, stores src/crm/email-diag-w23.js. DNS lookups only; Google is called only when the server allows it. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/email-reputation'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const stamp = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 16).replace('T', ' ') : ''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+
+<% if (x.tab === 'status') { const r = x.rep; %>
+  <section class="panel" data-rep-status data-level="<%= r.level %>"><h3><%= r.headline %></h3>
+    <ul><% r.steps.forEach(s => { %><li><%= s %></li><% }) %></ul>
+    <p class="note"><%= tr('Daily limit:') %> <%= r.daily_cap %> <%= tr('emails.') %><%= r.paused ? ' Sending is paused until ' + stamp(r.suspended_until) + ' UTC.' : '' %><%= r.blocklists_checked_at ? ' Blocklists last checked ' + stamp(r.blocklists_checked_at) + ' UTC.' : ' Blocklists have not been checked yet.' %></p>
+    <p class="note"><%= tr('Details and a way to fix the bounce pause are on') %> <a href="/crm/email-health?project=<%= pid %>"><%= tr('Deliverability') %></a>.</p>
+  </section>
+<% } %>
+
+<% if (x.tab === 'checks') { const d = x.diag; %>
+  <section class="panel" data-checks><h3><%= tr('Blocklist and header checks') %></h3>
+    <p class="note"><%= tr('Asks public blocklists, over DNS only, whether the address your mail comes from or your sending domain is listed, and checks a sample message against the header rules (RFC 5322).') %></p>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>?action=run-diagnostics" class="row"><%- hidden %><button class="btn" type="submit"><%= tr('Run the checks') %></button></form><% } %>
+    <% if (!d) { %><p class="note"><%= tr('Not run yet.') %></p><% } else { %>
+      <p class="note"><%= tr('Checked') %> <%= stamp(d.checked_at) %> <%= tr('UTC.') %> <%= d.note %></p>
+      <% if (d.ips && d.ips.length) { %><p class="note"><%= tr('Sending addresses looked up:') %> <span class="mono"><%= d.ips.join(', ') %></span></p><% } %>
+      <% if (!d.blocklists.results.length) { %><p class="note"><%= tr('Nothing to look up.') %></p><% } else { %>
+      <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('What') %></th><th><%= tr('List') %></th><th><%= tr('Result') %></th></tr></thead><tbody>
+        <% d.blocklists.results.forEach(b => { %><tr><td class="mono"><%= b.target %></td><td><%= b.list %></td><td><span class="chip <%= b.state === 'clean' ? 'chip-good' : b.state === 'listed' ? 'chip-bad' : 'chip-muted' %>"><%= b.state === 'clean' ? 'not listed' : b.state === 'listed' ? 'LISTED' : b.state === 'unusable' ? 'the list refused our lookup' : 'could not check' %></span></td></tr><% }) %></tbody></table></div>
+      <% } %>
+      <h4><%= tr('Message headers') %></h4>
+      <% if (!d.headers.issues.length) { %><p class="note" data-headers-ok><%= tr('The sample message passes the header rules.') %></p><% } else { %><ul data-header-issues><% d.headers.issues.forEach(i => { %><li><strong><%= i.severity %></strong>: <%= i.message %> <%= i.fix %></li><% }) %></ul><% } %>
+    <% } %>
+  </section>
+<% } %>
+
+<% if (x.tab === 'postmaster') { const p = x.pm; %>
+  <section class="panel" data-postmaster><h3><%= tr('Google Postmaster Tools') %></h3>
+    <% if (!p.enabled) { %><p class="note" data-pm-off><%= tr('This is switched off on this server. The server owner turns it on with CRM_POSTMASTER=1. Nothing is sent to Google until then.') %></p>
+    <% } else { %>
+    <p class="note"><%= tr('Shows what Google sees for your sending domain: the share of your mail people mark as spam, and the domain reputation. You bring your own Google OAuth client and a refresh token with the postmaster.readonly scope; the domain must be verified in Postmaster Tools.') %></p>
+    <% if (p.connected) { %><p><%= tr('Connected for') %> <strong><%= p.domain %></strong><%= tr('. Last check:') %> <%= p.last_checked_at ? stamp(p.last_checked_at) + ' UTC, ' + p.last_status : 'never' %><%= p.last_error ? ' (' + p.last_error + ')' : '' %>.</p><% } %>
+    <% if (p.snapshot && p.snapshot.date) { %><div class="table-wrap"><table class="data" data-pm-numbers><thead><tr><th><%= tr('As of') %> <%= p.snapshot.date %></th><th class="num"><%= tr('Value') %></th></tr></thead><tbody>
+      <tr><td><%= tr('Spam rate') %></td><td class="num mono"><%= p.snapshot.spamRate == null ? 'n/a' : p.snapshot.spamRate + '%' %></td></tr>
+      <tr><td><%= tr('Domain reputation') %></td><td class="num mono"><%= p.snapshot.reputation || 'n/a' %></td></tr>
+      <tr><td><%= tr('SPF passing') %></td><td class="num mono"><%= p.snapshot.spfRate == null ? 'n/a' : p.snapshot.spfRate + '%' %></td></tr>
+      <tr><td><%= tr('DKIM passing') %></td><td class="num mono"><%= p.snapshot.dkimRate == null ? 'n/a' : p.snapshot.dkimRate + '%' %></td></tr>
+      <tr><td><%= tr('DMARC passing') %></td><td class="num mono"><%= p.snapshot.dmarcRate == null ? 'n/a' : p.snapshot.dmarcRate + '%' %></td></tr></tbody></table></div><% } %>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=save-postmaster" class="stack"><%- hidden %>
+      <label><%= tr('Sending domain') %><input name="domain" required maxlength="253" value="<%= p.domain %>" placeholder="<%= tr('example.com') %>"></label>
+      <label><%= tr('OAuth client id') %><input name="client_id" maxlength="600" autocomplete="off"></label>
+      <label><%= tr('OAuth client secret') %><input name="client_secret" type="password" maxlength="600" autocomplete="new-password"></label>
+      <label><%= tr('Refresh token') %><input name="refresh_token" type="password" maxlength="600" autocomplete="new-password"></label>
+      <p class="note"><%= tr('Leave the three secrets empty to keep the saved ones. They are stored sealed and never shown again.') %></p>
+      <button class="btn" type="submit"><%= tr('Save connection') %></button></form>
+    <% if (p.connected) { %><div class="row"><form method="post" action="<%= base %>?action=check-postmaster"><%- hidden %><button class="btn" type="submit"><%= tr('Check now') %></button></form>
+      <form method="post" action="<%= base %>?action=disconnect-postmaster"><%- hidden %><button class="btn-ghost" type="submit" onclick="return window.confirm('Disconnect Google Postmaster Tools?')"><%= tr('Disconnect') %></button></form></div><% } %>
+    <% } %>
+    <% } %>
+  </section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

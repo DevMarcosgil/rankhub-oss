@@ -1,0 +1,25 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }); const d = v => v ? new Date(v).toISOString().slice(0, 10) : ''; %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <form class="inputs" method="get" action="/field/customers">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Search') %><input type="search" name="search" value="<%= x.search %>"></label>
+    <label><%= tr('Sort') %><select name="sort">
+      <% [['last_job', 'Last job (newest)'], ['name', 'Name (A to Z)']].concat(x.money_hidden ? [] : [['paid', 'Lifetime payments (highest)']]).forEach(([k, l]) => { %><option value="<%= k %>"<%= x.sort === k ? ' selected' : '' %>><%= l %></option><% }) %>
+    </select></label>
+    <button class="btn" type="submit"><%= tr('Show') %></button>
+  </form>
+  <table><thead><tr><th><%= tr('Customer Name') %></th><th><%= tr('Phone') %></th><th><%= tr('Email') %></th><th><%= tr('Addresses') %></th><th><%= tr('First Job') %></th><th><%= tr('Last Job') %></th><th><%= tr('Jobs') %></th><% if (!x.money_hidden) { %><th title="<%= tr('Lifetime $ = payments received') %>"><%= tr('Received') %></th><th title="<%= tr('Invoiced on receivables') %>"><%= tr('Billed') %></th><% } %></tr></thead><tbody>
+  <% x.customers.forEach(c => { %><tr>
+    <td><a href="/crm/contacts?project=<%= pid %>&contact=<%= c.id %>"><%= c.name %></a></td><td><%= c.phone %></td><td><%= c.email || '' %></td><td><%= c.addresses || '' %></td>
+    <td><%= d(c.first_job) %></td><td><%= d(c.last_job) %></td><td class="mono"><%= c.jobs %></td><% if (!x.money_hidden) { %><td class="mono"><%= money(c.paid_cents) %></td><td class="mono"><%= money(c.billed_cents) %></td><% } %></tr><% }) %>
+  </tbody></table>
+  <% if (x.total > x.shown) { %><p class="muted"><%= tr('Showing') %> <%= x.shown %> <%= tr('of') %> <%= x.total %> <%= tr('customers. Search to narrow the list.') %></p><% } %>
+  <% if (x.money_hidden) { %><p class="muted"><%= x.money_note %></p><% } else { %><p class="muted"><%= tr('Received is the sum of payments recorded on receivables; Billed is the sum of invoice amounts.') %></p><% } %>
+</div>
+<% } %>
+<%- include('../partials/pack-a-jobber-hub.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,50 @@
+<div data-agenda>
+  <% if(rows.length){ %>
+    <p><%= total %> <%= total===1?'item':'items' %> <%= tr('in this period · Jump to a date on this page') %></p>
+    <div class="pmo-actions">
+      <% for(const day of new Set(rows.map(r=>r.day))){ %>
+        <a class="pmo-button" href="#day-<%= day %>"><%= day===today?'Today':day.slice(5) %></a>
+      <% } %>
+    </div>
+  <% } %>
+  <% for(const [day,group] of Object.entries(Object.groupBy(rows,row=>row.day))){ %>
+    <h2 id="day-<%= day %>"><%= day===today?'Today':new Date(day+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'}) %> · <%= day %></h2>
+    <div class="pmo-panel pmo-list">
+      <% for(const row of group){ %>
+        <% if(row.task){ const task=row.task; %>
+          <div class="pmo-row pmo-task" data-task="<%= task.id %>">
+            <span><b><%= row.label %></b><small><%= row.building %> · <%= task.claimed_by?(task.assignee||'Staff #'+task.claimed_by):'Unclaimed' %></small>
+              <% if(task.completed_at){ %><small><%= tr('Completed') %></small><% }else if(day<today){ %><small class="pmo-urgent"><%= tr('Overdue') %></small><% } %>
+            </span>
+            <% if(rights.edit){ %>
+              <details>
+                <summary><%= tr('Update task #') %><%= task.id %></summary>
+                <form action="<%= base %>" method="post">
+                  <input type="hidden" name="project" value="<%= projectId %>">
+                  <input type="hidden" name="property" value="<%= task.property_id %>">
+                  <input type="hidden" name="task" value="<%= task.id %>">
+                  <input type="hidden" name="revision" value="<%= task.revision %>">
+                  <% if(!task.completed_at){ %>
+                    <div class="pmo-actions">
+                      <button class="pmo-button pmo-primary" name="action" value="complete"><%= tr('Mark done') %></button>
+                      <button class="pmo-button" name="action" value="<%= task.claimed_by?'release':'claim' %>"><%= task.claimed_by?'Release task':'Assign to me' %></button>
+                    </div>
+                    <label><%= tr('New deadline') %><input type="date" name="due" value="<%= day %>"></label>
+                    <button class="pmo-button" name="action" value="change-date"><%= tr('Change deadline') %></button>
+                  <% }else{ %>
+                    <button class="pmo-button" name="action" value="reopen"><%= tr('Reopen task') %></button>
+                  <% } %>
+                </form>
+              </details>
+            <% } %>
+          </div>
+        <% }else{ %>
+          <a class="pmo-row" href="<%= row.url %>">
+            <span><b><%= row.label %></b><small><%= row.building %><%= row.unit?' · '+row.unit:'' %></small></span>
+            <span aria-hidden="true">→</span>
+          </a>
+        <% } %>
+      <% } %>
+    </div>
+  <% } %>
+</div>

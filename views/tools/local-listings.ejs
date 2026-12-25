@@ -1,0 +1,52 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && vm.message) { %><p class="note"><%= vm.message %></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (project) { const x = vm.extra || {}; const biz = x.biz || {}; %>
+<section class="panel">
+  <h3><%= tr('Name, address, phone to check') %></h3>
+  <form method="get" action="/local/listings" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <input type="hidden" name="run" value="1">
+    <input type="hidden" name="action" value="check">
+    <label><%= tr('Business name') %><input type="text" name="business" value="<%= biz.name || '' %>" required></label>
+    <label><%= tr('Phone') %><input type="text" name="phone" value="<%= biz.phone || '' %>" placeholder="(859) 555-0100"></label>
+    <label><%= tr('Street address') %><input type="text" name="address" value="<%= biz.address || '' %>" placeholder="<%= tr('123 Main St') %>"></label>
+    <button class="btn" type="submit"><%= tr('Run check (2 SERPs') %><%= showPrices(auth) ? ', about $0.004' : '' %>)</button>
+  </form>
+  <p class="note"><%= tr('Values default to the GBP snapshot when one exists. The check searches Google for "') %><%= biz.name || 'your name' %><%= tr('" with the phone and with the city, then reads the directory results it finds.') %></p>
+</section>
+<% } %>
+<% if (project && vm.extra && vm.extra.directories && (typeof printMode === 'undefined' || !printMode)) { const savedBy = Object.fromEntries((vm.extra.saved || []).map(s => [s.directory, s.url])); %>
+<details class="panel">
+  <summary><strong><%= tr('Save a listing URL you know') %></strong> <span class="muted small">(<%= (vm.extra.saved || []).length %> <%= tr('saved)') %></span></summary>
+  <form method="post" action="/local/listings" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <input type="hidden" name="action" value="save_url">
+    <label><%= tr('Directory') %><select name="directory"><% vm.extra.directories.forEach(d => { %><option value="<%= d.domain %>"><%= d.name %><%= savedBy[d.domain] ? ' (saved)' : '' %></option><% }) %></select></label>
+    <label><%= tr('Listing URL') %><input type="url" name="listing_url" placeholder="https://www.yelp.com/biz/..." required></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+  </form>
+  <% if ((vm.extra.saved || []).length) { %>
+  <ul class="inline-list"><% vm.extra.saved.forEach(s => { %><li><span class="mono small"><%= s.directory %></span> <a href="<%= s.url %>" target="_blank" rel="noopener nofollow"><%= tr('open') %></a> <form method="post" action="/local/listings" style="display:inline"><input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="action" value="clear_url"><input type="hidden" name="directory" value="<%= s.directory %>"><button class="link danger" type="submit"><%= tr('clear') %></button></form></li><% }) %></ul>
+  <% } %>
+  <p class="note"><%= tr('A saved URL makes that directory "listed" without a SERP sighting; Verify pages reads it like the others') %><%= showPrices(auth) ? ' ($0)' : '' %>.</p>
+</details>
+<% } %>
+<% if (project && vm.extra && vm.extra.canVerify) { %>
+<section class="panel">
+  <h3><%= tr('Verify listing pages') %></h3>
+  <p class="small"><%= tr('Fetches each found directory page ourselves and reads the name, phone and street number on it. Free (no DataForSEO call); directories that block bots stay unverified.') %></p>
+  <a class="btn" href="/local/listings?project=<%= project.id %>&run=1&action=verify"><%= tr('Verify pages (free)') %></a>
+</section>
+<% } %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (vm.extra && vm.extra.profiles && vm.extra.profiles.length) { %>
+<section class="panel">
+  <h3><%= tr('Our own profiles (Assets)') %></h3>
+  <ul class="inline-list"><% vm.extra.profiles.forEach(a => { %><li><span class="badge muted"><%= a.type %></span> <a href="<%= a.url %>" target="_blank" rel="noopener"><%= a.name %></a></li><% }) %></ul>
+  <p class="note"><%= tr('Profiles we own, from Assets. Status checks run on the Assets page; this list is here so the NAP on each is checked by hand against the values above.') %></p>
+</section>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

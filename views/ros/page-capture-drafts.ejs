@@ -1,0 +1,70 @@
+<%
+  const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  const tray = view.unattached_tray;
+  const countLabel = tray.count === 1 ? '1 photo or scan waiting for a job' : '{n} photos or scans waiting for a job';
+  const headline = Number.isInteger(tray.count) && tray.headline === countLabel.replace('{n}', String(tray.count))
+    ? ct(countLabel).replace('{n}', String(tray.count)) : tray.headline;
+%><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Unattached Photos & Scans') }) %>
+<div class="ros-page" data-ros-page="capture-drafts" data-brand-key="<%= brandKey || 'default' %>">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'capture', active: 'drafts', projectId }) %>
+  <header class="ros-page-head ros-screen-header">
+    <div>
+      <h1><%= ct('Unattached Photos & Scans') %></h1>
+      <p class="ros-sub"><%= headline %></p>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-primary" href="/ros/capture<%= qs %>"><%= ct('Take Job Photo') %></a>
+      <a class="ros-btn ros-btn-secondary" href="/ros/leads/new<%= qs %>"><%= ct('+ New Job') %></a>
+    </div>
+  </header>
+
+  <% if (view.flash) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= tr(view.flash) %></div>
+  <% } %>
+  <% if (view.error) { %>
+    <div class="ros-alert-banner" role="alert"><%= tr(view.error) %></div>
+  <% } %>
+
+  <% if (!tray.has_drafts) { %>
+    <section class="ros-card ros-empty" aria-label="<%= ct('No unattached drafts') %>">
+      <h2><%= ct('Every photo is attached to a job') %></h2>
+      <p class="ros-sub"><%= ct('Snap photos on the roof first whenever you are in a hurry. Any unlinked captures show up right here so you can file them from the truck.') %></p>
+      <a class="ros-btn ros-btn-secondary" href="/ros/capture<%= qs %>"><%= ct('Back to Capture') %></a>
+    </section>
+  <% } else { %>
+    <section class="ros-list" aria-label="<%= ct('Unattached captures list') %>">
+      <% tray.items.forEach((draft) => { %>
+        <article class="ros-card">
+          <div class="ros-row-between">
+            <% if (draft.thumb_url) { %>
+              <img class="ros-draft-thumb" src="<%= draft.thumb_url %>" alt="<%= draft.label %>" loading="lazy" width="72" height="72">
+            <% } %>
+            <div>
+              <span class="ros-pill"><%= ['photo', 'scan'].includes(draft.kind) ? ct(draft.kind) : draft.kind %></span>
+              <strong><%= draft.label %></strong>
+              <% if (draft.created_at) { %><p class="ros-meta"><%= ct('Captured') %> <%= typeof fieldTime === 'function' ? fieldTime(draft.created_at) : draft.created_at %><% if (typeof fieldTime === 'function') { %> <%= tr('ET') %><% } %></p><% } %>
+            </div>
+          </div>
+          <form class="ros-form-grid" method="post" action="/ros/capture/drafts/attach<%= qs %>">
+            <input type="hidden" name="project" value="<%= projectId || '' %>">
+            <input type="hidden" name="draft_id" value="<%= draft.id %>">
+            <label class="ros-field">
+              <span><%= ct('Attach to Job') %></span>
+              <select class="ros-input" name="job_id" required>
+                <option value=""><%= ct('Pick an open job...') %></option>
+                <% (view.job_options || []).forEach((j) => { %>
+                  <option value="<%= j.id %>"><%= j.label %></option>
+                <% }) %>
+              </select>
+            </label>
+            <div class="ros-form-actions">
+              <button type="submit" class="ros-btn ros-btn-secondary"><%= ct('Attach to Job') %></button>
+            </div>
+          </form>
+        </article>
+      <% }) %>
+    </section>
+  <% } %>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

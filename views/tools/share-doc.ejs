@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<% const brand = doc.brand; const accent = brand && /^#[0-9a-f]{6}$/i.test(brand.color || '') ? brand.color : '#0f6b5c'; const owner = brand ? brand.name : appName; %>
+<title><%= doc.title %> · <%= owner %></title>
+<link rel="icon" href="<%= asset('/static/favicon.svg') %>" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --paper:#f4f4ef; --surface:#fff; --ink:#17191e; --ink-2:#4b5059; --muted:#6b717b; --line:#e2e2d9; --accent:<%= accent %>; --font:"Inter",system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 var(--font); color:var(--ink); background:var(--paper); }
+  .wrap { max-width:1040px; margin:0 auto; padding:24px 16px 60px; }
+  header.rep { border-bottom:3px solid var(--accent); padding-bottom:12px; margin-bottom:20px; }
+  header.rep .brandname { font-weight:700; color:var(--accent); font-size:13px; }
+  header.rep img { max-height:44px; display:block; margin-bottom:4px; }
+  header.rep h1 { margin:2px 0 4px; font-size:24px; letter-spacing:-0.01em; }
+  header.rep p { margin:0; color:var(--muted); font-size:12.5px; }
+  .links a { color:var(--accent); font-weight:600; margin-right:12px; }
+  section.widget { background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:16px 18px; margin-bottom:16px; }
+  section.widget h2 { margin:0 0 2px; font-size:16px; }
+  .crumb { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+  .state { margin:8px 0; padding:8px 10px; border-left:3px solid var(--muted); background:var(--paper); font-size:13px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin:10px 0; }
+  .kpi { border:1px solid var(--line); border-radius:4px; padding:8px 10px; }
+  .kpi .label { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+  .kpi .value { display:block; font:600 20px var(--font); }
+  .kpi .sub { display:block; font-size:11.5px; color:var(--ink-2); }
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; margin:6px 0; }
+  th, td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .foot { font-size:11px; color:var(--muted); margin-top:8px; }
+  details { margin-top:6px; font-size:12px; color:var(--ink-2); }
+  @media print { body { background:#fff; } .links { display:none; } section.widget { border:0; border-top:1px solid var(--line); border-radius:0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="rep">
+    <% if (brand && brand.logoUrl) { %><img src="<%= brand.logoUrl %>" alt="<%= brand.name %>" referrerpolicy="no-referrer"><% } else { %><div class="brandname"><%= owner %></div><% } %>
+    <h1><%= doc.title %></h1>
+    <p><%= doc.subtitle %><%= doc.subtitle ? ' · ' : '' %><%= tr('Generated') %> <%= String(doc.generatedAt || '').slice(0, 16).replace('T', ' ') %> <%= tr('UTC · read-only link, expires') %> <%= new Date(expiresAt).toISOString().slice(0, 10) %><%= brand ? '' : ' · prepared with ' + appName %></p>
+    <% if (doc.period) { %><p><%= doc.period %></p><% } %>
+    <p class="links"><a href="<%= base %>/pdf"><%= tr('Download PDF') %></a><% if (hasTables) { %><a href="<%= base %>/xlsx"><%= tr('Excel') %></a><a href="<%= base %>/csv"><%= tr('CSV') %></a><% } %></p>
+  </header>
+  <% doc.sections.forEach((s) => { %>
+  <section class="widget">
+    <% if (s.crumb) { %><div class="crumb"><%= s.crumb %></div><% } %>
+    <h2><%= s.title %></h2>
+    <% if (s.state) { %><div class="state"><strong><%= s.state === 'needs' ? 'Needs a connection.' : s.state === 'empty' ? 'Nothing to show yet.' : s.state === 'collecting' ? 'Collecting.' : 'Could not load.' %></strong> <%= s.message %></div><% } %>
+    <% if (s.kpis.length) { %><div class="kpis"><% s.kpis.forEach((k) => { %><div class="kpi"><span class="label"><%= k.label %></span><span class="value"><%= typeof k.value === 'number' ? fmt(k.value) : (k.value == null ? '—' : k.value) %></span><% if (k.sub) { %><span class="sub"><%= k.sub %></span><% } %></div><% }) %></div><% } %>
+    <% s.tables.forEach((t) => { %>
+      <h3 style="font-size:13px;margin:12px 0 0"><%= t.title %></h3>
+      <div class="table-wrap"><table>
+        <thead><tr><% t.columns.forEach((c) => { %><th class="<%= c.align === 'right' ? 'num' : '' %>"><%= c.label %></th><% }) %></tr></thead>
+        <tbody>
+          <% if (!t.rows.length) { %><tr><td colspan="<%= t.columns.length || 1 %>"><%= t.note || 'No rows.' %></td></tr><% } %>
+          <% t.rows.slice(0, 100).forEach((r) => { %><tr><% t.columns.forEach((c) => { const v = r[c.key]; %><td class="<%= c.align === 'right' ? 'num' : '' %>"><%= v == null || v === '' ? '—' : (typeof v === 'number' ? fmt(v, c.kind || 'num') : v) %></td><% }) %></tr><% }) %>
+        </tbody>
+      </table></div>
+      <% if (t.rows.length > 100 || (t.total || 0) > t.rows.length) { %><div class="foot"><%= tr('Showing') %> <%= Math.min(100, t.rows.length) %> <%= tr('of') %> <%= Math.max(t.total || 0, t.rows.length) %> <%= tr('rows. The Excel and CSV downloads hold the stored rows.') %></div><% } else if (t.note) { %><div class="foot"><%= t.note %></div><% } %>
+    <% }) %>
+    <% if (s.source) { %><div class="foot"><%= tr('Source:') %> <%= s.source.name || 'not fetched' %><% if (s.source.fetchedAt) { %> <%= tr('· fetched') %> <%= String(s.source.fetchedAt).slice(0, 16).replace('T', ' ') %> <%= tr('UTC') %><%= s.source.cached ? ' (cache)' : '' %><% } %></div><% } %>
+    <% if (s.computed) { %><details><summary><%= tr('How this is computed') %></summary><div><%= s.computed %></div></details><% } %>
+  </section>
+  <% }) %>
+  <p class="foot"><%= tr('Stored snapshot shared') %> <%= sharedAt %><%= tr('. Nothing on this page runs a tool or spends anything.') %></p>
+</div>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<form method="get" action="/pm/properties" class="inputs" data-form="filter">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Search') %> <input name="search" maxlength="80" value="<%= query.search || '' %>"></label>
+  <label><input type="checkbox" name="archived" value="1" <%= query.archived === '1' ? 'checked' : '' %>> <%= tr('Archived') %></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+</form>
+<%- include('../partials/tables.ejs') %>
+<% if (p.properties_edit) { %>
+<h2 id="add-property"><%= tr('Add a property') %></h2>
+<p class="muted"><%= tr('For one home, leave Units blank to create a single unit called Main. For a building, enter a different unit name on each line. Add owners on the next screen.') %></p>
+<form method="post" action="/pm/properties" class="inputs" data-form="create">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="create">
+  <label><%= tr('Name') %> <input name="name" required maxlength="160" placeholder="<%= tr('12 Example Lane or Maple Duplex') %>"></label>
+  <label><%= tr('Kind') %> <select name="kind"><% x.kinds.forEach(k => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+  <label><%= tr('Status') %> <select name="status"><% x.statuses.forEach(k => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+  <label><%= tr('Address') %> <input name="address_line1" maxlength="255" autocomplete="street-address"></label>
+  <label><%= tr('City') %> <input name="city" maxlength="80"></label>
+  <label><%= tr('State') %> <input name="state" maxlength="2" value="KY"></label>
+  <label><%= tr('ZIP') %> <input name="postal" maxlength="10" inputmode="numeric"></label>
+  <label><%= tr('Units') %> <textarea name="unit_labels" rows="2" placeholder="<%= tr('One per line (A, B, 101). Blank = a single home with one unit named Main.') %>"></textarea></label>
+  <% if (p.money_edit && p.money_view) { %><label><%= tr('Owner approval limit ($)') %> <input name="approval_limit" inputmode="decimal" placeholder="<%= tr('Blank = ask the owner every time') %>"></label><% } %>
+  <button class="btn" type="submit"><%= tr('Add property') %></button>
+</form>
+<% } %>
+<% if (p.admin) { %>
+<h2 id="pm-setup"><%= tr('Set up property management') %></h2>
+<p class="muted"><%= tr('Adds the job types (') %><%= x.types.join(', ') %><%= tr('), the Maintenance and Turn boards, and the inspection, listing and transaction checklists. Running it again adds nothing.') %></p>
+<form method="post" action="/pm/properties" class="inputs" data-form="seed">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="seed">
+  <button class="btn" type="submit"><%= tr('Set up') %></button>
+</form>
+<% if (x.roles.length && x.properties.length) { %>
+<h2><%= tr('Roles limited to listed properties') %></h2>
+<% x.roles.forEach(r => { %>
+<form method="post" action="/pm/properties" class="inputs" data-form="role-properties">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="role-properties"><input type="hidden" name="role_id" value="<%= r.id %>">
+  <fieldset><legend><%= r.name %></legend>
+    <% x.properties.forEach(pr => { %><label><input type="checkbox" name="property_ids" value="<%= pr.id %>" <%= r.property_ids.includes(pr.id) ? 'checked' : '' %>> <%= pr.name %></label><% }) %>
+  </fieldset>
+  <button class="btn" type="submit"><%= tr('Save') %></button>
+</form>
+<% }) %>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

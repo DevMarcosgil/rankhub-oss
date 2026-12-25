@@ -1,0 +1,105 @@
+<link rel="stylesheet" href="<%= asset('/static/setup-wizard.css') %>">
+<div class="setup-wizard">
+  <header class="sw-lead"><div>
+    <p class="sw-tag"><%= project ? project.name : '' %></p>
+    <h1><%= tr('Brand kit') %></h1>
+    <p><%= tr('One approved kit per business. It styles this project\u2019s proposals and invoices first, then estimator links and new websites. Drafts change nothing until approved.') %></p>
+  </div></header>
+  <% if (flash) { %><p class="sw-flash" role="status"><%= flash %></p><% } %>
+  <% if (error) { %><p class="sw-error" role="alert"><%= error %></p><% } %>
+
+  <section class="sw-block">
+    <h2><%= tr('Live brand') %></h2>
+    <p><%= tr('Resolved from:') %> <strong><%= resolved.source === 'kit' ? tr('Approved brand kit') : tr('Existing branding (no approved kit yet)') %></strong></p>
+    <div style="display:flex;gap:16px;flex-wrap:wrap">
+      <div style="flex:1;min-width:240px;border:1px solid #ccc;border-radius:8px;overflow:hidden">
+        <div style="background:<%= resolved.primary %>;color:#fff;padding:14px">
+          <% if (resolved.logo) { %><img src="<%= resolved.logo %>" alt="" style="max-height:44px;max-width:180px"><% } else { %><strong><%= project.name %></strong><% } %>
+        </div>
+        <div style="padding:12px;background:<%= resolved.surface %>;color:<%= resolved.text %>">
+          <strong style="font-family:<%= resolved.font_heading || 'inherit' %>"><%= tr('Proposal cover preview') %></strong>
+          <p style="font-family:<%= resolved.font_body || 'inherit' %>"><%= tr('Prepared for your customer') %></p>
+          <span style="background:<%= resolved.accent || resolved.primary %>;color:#fff;padding:4px 10px;border-radius:4px"><%= tr('Approve proposal') %></span>
+          <% if (resolved.credential_line) { %><p><%= resolved.credential_line %></p><% } %>
+        </div>
+      </div>
+      <div style="flex:1;min-width:240px;border:1px solid #ccc;border-radius:8px;overflow:hidden">
+        <div style="border-top:6px solid <%= resolved.primary %>;padding:12px;background:<%= resolved.background %>;color:<%= resolved.text %>">
+          <% if (resolved.logo) { %><img src="<%= resolved.logo %>" alt="" style="max-height:36px;max-width:160px"><% } %>
+          <strong style="font-family:<%= resolved.font_heading || 'inherit' %>"><%= tr('Invoice') %></strong>
+          <p style="font-family:<%= resolved.font_body || 'inherit' %>"><%= project.name %> · <%= tr('Balance due') %></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sw-block">
+    <h2><%= tr('Import from my website') %></h2>
+    <form method="post" action="<%= base %><%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label><%= tr('Website') %><input name="website_url" maxlength="300" inputmode="url" value="<%= project.domain ? 'https://' + project.domain : '' %>"></label>
+      <button class="btn" type="submit" name="action" value="extract"><%= tr('Import as draft') %></button>
+      <p class="sw-note"><%= tr('Importing makes a draft with the source and confidence of every field. Nothing is applied until you approve.') %></p>
+    </form>
+    <% if (extracted) { %>
+      <h3><%= tr('What the import found') %></h3>
+      <ul><% for (const [f, v] of Object.entries(extracted)) { %><li><strong><%= f %></strong>: <%= String(v).slice(0, 90) %> — <%= tr('source') %> <%= shown?.provenance?.[f]?.source || '' %> · <%= tr('confidence') %> <%= shown?.provenance?.[f]?.confidence || '' %></li><% } %></ul>
+    <% } %>
+    <% if (conflicts && conflicts.length) { %>
+      <div class="sw-error" role="alert"><strong><%= tr('Your website and your documents disagree:') %></strong>
+        <ul><% for (const c of conflicts) { %><li><%= c.field %>: <%= tr('website') %> <%= c.extracted %> vs <%= tr('documents') %> <%= c.existing %>. <%= tr('The document colour is pre-selected below — change it if the website should win.') %></li><% } %></ul>
+      </div>
+    <% } %>
+  </section>
+
+  <section class="sw-block">
+    <h2><%= kits.draft ? tr('Draft kit (not live)') : kits.approved ? tr('Edit approved kit — saves as a new draft') : tr('Start a kit') %></h2>
+    <% if (accentWarn) { %><p class="sw-error" role="alert"><%= accentWarn.note %></p><% } %>
+    <% if (missingDark) { %><p class="sw-note"><%= tr('Tip: add a dark-background logo variant — your main logo is made for light backgrounds, and dark headers will need the reversed version.') %></p><% } %>
+    <form method="post" action="<%= base %><%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <% for (const f of ['primary','accent','background','surface','text']) { %>
+        <label><%= tr(f[0].toUpperCase() + f.slice(1)) %> <input type="color" name="<%= f %>" value="<%= shown && /^#[0-9a-f]{6}$/i.test(shown[f] || '') ? shown[f] : '#0f2942' %>"> <input name="<%= f %>_text" style="display:none">
+        <small><%= shown?.provenance?.[f] ? tr('source') + ' ' + shown.provenance[f].source + ' · ' + shown.provenance[f].confidence : '' %></small></label>
+      <% } %>
+      <% for (const f of ['font_heading','font_body','font_utility']) { %>
+        <label><%= tr(f.replace('_',' ')) %><input name="<%= f %>" maxlength="80" value="<%= shown ? shown[f] : '' %>"></label>
+      <% } %>
+      <% for (const f of ['logo_light_bg','logo_dark_bg','logo_icon']) { %>
+        <label><%= tr(f.replace(/_/g,' ')) %> <span><%= tr('(https:// address, or a PNG/JPEG data URL up to 200 KB; SVG is not accepted)') %></span><input name="<%= f %>" maxlength="400000" value="<%= shown && !String(shown[f]).startsWith('data:') ? shown[f] : '' %>" placeholder="<%= shown && String(shown[f]).startsWith('data:') ? tr('Image on file — paste a new value to replace') : '' %>"></label>
+      <% } %>
+      <label><%= tr('Brand voice') %><textarea name="voice" rows="3" maxlength="600"><%= shown ? shown.voice : '' %></textarea></label>
+      <label><%= tr('Photo style') %><input name="photo_style" maxlength="300" value="<%= shown ? shown.photo_style : '' %>"></label>
+      <label><%= tr('Credential line') %><input name="credential_line" maxlength="300" value="<%= shown ? shown.credential_line : '' %>"></label>
+      <div class="sw-actions">
+        <button class="btn" type="submit" name="action" value="save-draft"><%= tr('Save draft') %></button>
+        <% if (kits.draft) { %><button class="btn" type="submit" name="action" value="approve"><%= tr('Approve kit') %></button><% } %>
+      </div>
+      <p class="sw-note"><%= tr('Approving writes the kit through to this project\u2019s document branding, its default email design kit and its brand voice, and gives estimator links with no colour of their own the kit primary.') %></p>
+    </form>
+    <% if (kits.approved) { %>
+      <form method="post" action="<%= base %><%= qs %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <h3><%= tr('Swap the live logo') %></h3>
+        <label><%= tr('Logo (light background)') %><input name="logo_light_bg" maxlength="400000"></label>
+        <button class="btn btn-ghost" type="submit" name="action" value="swap-logo"><%= tr('Save logo directly') %></button>
+        <p class="sw-note"><%= tr('Logo file swaps save directly on the approved kit. Colour, font and voice changes go through a new draft.') %></p>
+      </form>
+    <% } %>
+  </section>
+
+  <section class="sw-block">
+    <h2><%= tr('Asset library') %></h2>
+    <ul><% for (const a of assets) { %><li><%= a.kind %> · <a href="<%= a.file_ref %>"><%= a.name || a.file_ref %></a> <%= a.tags ? '· ' + a.tags : '' %>
+      <form method="post" action="<%= base %><%= qs %>" style="display:inline"><input type="hidden" name="project" value="<%= projectId %>"><input type="hidden" name="asset_id" value="<%= a.id %>"><button class="btn btn-ghost" type="submit" name="action" value="delete-asset"><%= tr('Remove') %></button></form></li><% } %></ul>
+    <form method="post" action="<%= base %><%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label><%= tr('File address') %><input name="file_ref" maxlength="500" required></label>
+      <label><%= tr('Kind') %><select name="kind"><option value="logo">logo</option><option value="photo">photo</option><option value="template">template</option><option value="other">other</option></select></label>
+      <label><%= tr('Name') %><input name="name" maxlength="160"></label>
+      <label><%= tr('Tags') %><input name="tags" maxlength="300"></label>
+      <button class="btn btn-ghost" type="submit" name="action" value="add-asset"><%= tr('Add asset') %></button>
+    </form>
+  </section>
+  <a class="sw-link" href="<%= ros ? '/settings/brand' : '/ros/settings/brand' %><%= qs %>"><%= ros ? tr('Open Classic brand') : tr('Open ROS brand') %></a>
+</div>

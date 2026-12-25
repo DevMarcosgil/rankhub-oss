@@ -1,0 +1,52 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const n = x.inspection; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && n) { const fill = p.properties_edit && p.jobs_edit && n.status !== 'signed'; const thumb = (id) => `/api/v1/field/photos/${id}/thumb?project=${pid}`;
+   const hidden = (action, extra) => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${action}"><input type="hidden" name="id" value="${n.id}">${extra || ''}`; %>
+<h2><%= n.kind_label %> <%= tr('inspection ·') %> <%= n.property_name %><%= n.unit_label === 'Main' ? '' : ', unit ' + n.unit_label %></h2>
+<p class="muted"><%= n.status_label %> · <%= n.performed_on %> · <a href="/field/job?project=<%= pid %>&job=<%= n.job_id %>"><%= n.job_code %></a><% if (n.compare) { %> <%= tr('· compared with the move-in of') %> <%= n.compare.performed_on %><% } %></p>
+<%- include('../partials/kpis.ejs') %>
+<% if (x.report_url) { %><p><a class="btn-ghost" href="<%= x.report_url %>" target="_blank" rel="noopener"><%= tr('Report PDF') %></a> <small class="muted"><%= tr('customer access: the owner portal shows it; item notes are not printed') %></small></p><% } %>
+<% if (p.properties_edit) { %>
+<div class="inputs">
+  <% if (n.status === 'scheduled') { %><form method="post" action="/pm/inspection" data-form="done"><%- hidden('done') %><label><%= tr('Done on') %> <input type="date" name="performed_on"></label><button class="btn" type="submit"><%= tr('Mark done') %></button></form><% } %>
+  <% if (p.documents_edit && n.status !== 'signed') { %><form method="post" action="/pm/inspection" data-form="report"><%- hidden('report') %><button class="btn" type="submit"><%= n.report_document_id ? 'Make the report again' : 'Make the report PDF' %></button></form><% } %>
+</div>
+<% } %>
+<h2><%= tr('Items') %></h2>
+<ol class="inspection-items">
+<% n.items.filter(i => i.visible).forEach(i => { %>
+  <li style="margin-bottom:12px">
+    <strong><%= i.text %></strong><% if (i.required_photo_stage) { %> <small class="chip"><%= tr('photo:') %> <%= i.required_photo_stage %></small><% } %><% if (i.done) { %> <span class="chip chip-good"><%= tr('done') %></span><% } %>
+    <% if (i.value != null) { %><br><%= tr('Answer:') %> <%= i.value %><% } %>
+    <% if (i.note) { %><br><small class="muted"><%= tr('Note:') %> <%= i.note %></small><% } %>
+    <% if (i.photo_ids.length) { %><br><% i.photo_ids.slice(0, 6).forEach(ph => { %><a href="/field/photo?project=<%= pid %>&id=<%= ph %>"><img src="<%= thumb(ph) %>" alt="Photo of <%= i.text %>" width="64" height="64" loading="lazy" style="object-fit:cover"></a> <% }) %><% } %>
+    <% if (fill) { %>
+    <div class="inputs">
+      <% if (x.value_kinds.includes(i.kind)) { %>
+      <form method="post" action="/pm/inspection" data-form="value"><%- hidden('value', `<input type="hidden" name="item_id" value="${i.id}">`) %><label><%= tr('Answer') %> <input name="value" value="<%= i.value ?? '' %>" maxlength="2000"></label><button class="btn" type="submit"><%= tr('Save') %></button></form>
+      <% } else { %>
+      <form method="post" action="/pm/inspection" data-form="check"><%- hidden('check', `<input type="hidden" name="item_id" value="${i.id}"><input type="hidden" name="done" value="${i.done ? '0' : '1'}">`) %><button class="btn" type="submit"><%= i.done ? 'Undo' : 'Done' %></button></form>
+      <% } %>
+      <form method="post" action="/pm/inspection" data-form="note"><%- hidden('note', `<input type="hidden" name="item_id" value="${i.id}">`) %><label><%= tr('Note') %> <input name="note" value="<%= i.note %>" maxlength="500"></label><button class="btn-ghost" type="submit"><%= tr('Save note') %></button></form>
+      <a class="btn-ghost" href="/field/camera?project=<%= pid %>&job_id=<%= n.job_id %>&checklist_item_id=<%= i.id %>"><%= tr('Add photo') %></a>
+    </div>
+    <% } %>
+  </li>
+<% }) %>
+</ol>
+<% if (n.compare) { %>
+<h2><%= tr('Compared with the move-in of') %> <%= n.compare.performed_on %></h2>
+<p class="muted"><%= tr('Items from the same template are paired by their place on the checklist; otherwise by the same wording or the same kind of photo.') %></p>
+<table class="table"><thead><tr><th>#</th><th><%= tr('Now') %></th><th><%= tr('Then') %></th><% if (fill) { %><th></th><% } %></tr></thead><tbody>
+<% n.compare.rows.forEach(r => { %><tr>
+  <td><%= r.position ?? '' %></td>
+  <td><%= r.now ? r.now.text : '' %><br><% (r.now ? r.now.photo_ids : []).slice(0, 3).forEach(ph => { %><img src="<%= thumb(ph) %>" alt="<%= tr('Now') %>" width="96" height="96" loading="lazy" style="object-fit:cover"> <% }) %></td>
+  <td><%= r.before ? r.before.text : '' %><br><% (r.before ? r.before.photo_ids : []).slice(0, 3).forEach(ph => { %><img src="<%= thumb(ph) %>" alt="<%= tr('Then') %>" width="96" height="96" loading="lazy" style="object-fit:cover"> <% }) %></td>
+  <% if (fill) { %><td><% if (r.now && r.before && r.now.photo_ids.length && r.before.photo_ids.length) { %><form method="post" action="/pm/inspection" data-form="pair"><%- hidden('pair', `<input type="hidden" name="position" value="${r.position}">`) %><button class="btn-ghost" type="submit"><%= tr('Make a before/after pair') %></button></form><% } %></td><% } %>
+</tr><% }) %>
+</tbody></table>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,33 @@
+<% const check=r.check; %>
+<section class="pmo-panel" data-invoice-checks aria-labelledby="invoice-result">
+  <h2 id="invoice-result"><%= queues[r.queue] %></h2>
+  <% if(check.current){ %>
+    <dl class="pmv-comparison">
+      <div><dt><%= tr('Work order') %></dt><dd><%= check.status.replaceAll('_',' ') %></dd></div>
+      <div><dt><%= tr('Invoice') %></dt><dd><%= money(r.amount_cents) %></dd></div>
+      <div><dt><%= tr('Order limit') %></dt><dd><%= check.limit==null?'No price set':money(check.limit) %></dd></div>
+      <div><dt><%= tr('Owner review') %></dt><dd><%= check.threshold==null?'Every priced order':'Above '+money(check.threshold) %></dd></div>
+      <div><dt><%= tr('Order approval') %></dt><dd><%= check.approval==='none'?'None recorded':check.approval %></dd></div>
+      <div><dt><%= tr('Owner decision on file') %></dt><dd><%= check.coverage==null?'No approved amount':money(check.coverage) %></dd></div>
+    </dl>
+  <% } %>
+  <% if(check.problems.length){ %>
+    <ul class="pmo-alert">
+      <% for(const problem of check.problems){ %><li><%= problem %></li><% } %>
+    </ul>
+    <% if(check.current){ %>
+      <% for(const match of check.matches){
+           const dest=match.type==='submission'?base+'&invoice='+match.id:'/books/bills/'+(match.type==='job'?'ap':'expense')+'-'+match.id+'?project='+projectId;
+      %>
+        <p><a class="pmo-button" data-allow-classic="true" href="<%= dest %>"><%= match.label %> #<%= match.id %></a></p>
+      <% } %>
+      <% if(check.matches.length){ %>
+        <p><%= tr('Numbers for the same vendor are compared without spaces, periods, underscores, slashes or hyphens. Keep the original invoice number. Ask accounting to reconcile any conflict before billing.') %></p>
+      <% } %>
+      <p><a href="/field/work-orders?project=<%= projectId %>&amp;wo=<%= r.work_order_id %>" data-allow-classic="true"><%= tr('Check work order') %></a> · <a href="/pm/approvals?project=<%= projectId %>"><%= tr('Owner approvals') %></a></p>
+    <% } %>
+  <% }else{ %>
+    <p><%= tr('The work is marked done and the amount passed the current limits. No matching invoice number was found for this vendor. Check the supporting evidence before continuing.') %></p>
+  <% } %>
+  <a class="pmo-button" href="<%= base+'&invoice='+r.invoice_id %>"><%= tr('Check again') %></a>
+</section>

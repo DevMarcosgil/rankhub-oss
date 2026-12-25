@@ -1,0 +1,60 @@
+<%# Item picker on the estimate. Search, category tree, action, grade, favourites. Pick copies a priced row onto a new line. %>
+<% const { est, x, base, canEdit, hm, hid } = E;
+   const pick = x.picker || { rows: [], tree: [], q: '', category: '', action: '', grade: '', favourite: false, choices: { actions: [], grades: [] } };
+   const replaceId = E.query && E.query.replace_item ? Number(E.query.replace_item) : 0;
+   const replaceLine = replaceId ? (x.items || []).find((l) => Number(l.id) === replaceId) : null;
+   const choices = pick.choices || { actions: [], grades: [] };
+   const keep = ['pick_q', 'pick_category', 'pick_action', 'pick_grade', 'pick_fav'].filter((k) => E.query && E.query[k]); %>
+<% const pickerOpen = keep.length > 0 || !!replaceId; %>
+<section class="panel est-collapse" id="item-picker">
+  <button type="button" class="est-collapse-head" data-collapse-btn aria-expanded="<%= pickerOpen ? 'true' : 'false' %>" aria-controls="item-picker-body"><span class="est-collapse-title"><%= tr('Item picker') %></span><span class="est-collapse-word"><%= pickerOpen ? 'Hide' : 'Show' %></span></button>
+  <div class="est-collapse-body" id="item-picker-body"<%= pickerOpen ? ' data-server-open="1"' : ' hidden' %>>
+  <p class="muted"><%= tr('Search the catalog, then pick a price. The line keeps a copy. A later change to the catalog does not change the line. An empty price stays empty.') %></p>
+  <% if (replaceLine) { %><p id="replace-with"><%= tr('Replace with on line') %> <%= replaceLine.id %> (<%= replaceLine.description %><%= tr('). Quantity, area and coverage stay. A locked price part stays locked.') %></p><% } %>
+  <form method="get" action="/field/estimate" class="est-grid-bar" id="item-picker-search">
+    <input type="hidden" name="project" value="<%= Number(E.pid) %>">
+    <input type="hidden" name="id" value="<%= Number(est.id) %>">
+    <input type="hidden" name="tab" value="estimate">
+    <% if (replaceId) { %><input type="hidden" name="replace_item" value="<%= replaceId %>"><% } %>
+    <label><%= tr('Search') %><input name="pick_q" value="<%= pick.q || '' %>" aria-label="<%= tr('Search items') %>" placeholder="<%= tr('Name, code, description, category') %>"></label>
+    <label><%= tr('Action') %><select name="pick_action" aria-label="<%= tr('Filter by action') %>"><option value="">Any action</option><% (choices.actions || []).forEach((a) => { %><option value="<%= a.value %>"<%= pick.action === a.value ? ' selected' : '' %>><%= a.label %></option><% }) %></select></label>
+    <label><%= tr('Grade') %><select name="pick_grade" aria-label="<%= tr('Filter by grade') %>"><option value="">Any grade</option><% (choices.grades || []).forEach((g) => { %><option value="<%= g.value %>"<%= pick.grade === g.value ? ' selected' : '' %>><%= g.label %></option><% }) %></select></label>
+    <label><input type="checkbox" name="pick_fav" value="1"<%= pick.favourite ? ' checked' : '' %>> <%= tr('Favourites') %></label>
+    <button class="btn" type="submit"><%= tr('Search') %></button>
+    <a class="btn-ghost" href="<%= base %>&tab=estimate"><%= tr('Clear filters') %></a>
+  </form>
+  <div class="est-picker-layout">
+    <nav aria-label="<%= tr('Category tree') %>">
+      <p><a href="<%= base %>&tab=estimate<%= replaceId ? '&replace_item=' + replaceId : '' %>"><%= tr('All categories') %></a></p>
+      <p><a href="<%= base %>&tab=estimate&pick_category=__none__<%= replaceId ? '&replace_item=' + replaceId : '' %>"><%= tr('No category') %></a></p>
+      <%- include('est-cat-tree.ejs', { nodes: pick.tree || [], base: base + (replaceId ? '&replace_item=' + replaceId : '') }) %>
+      <% if (pick.category) { %><p class="muted"><%= tr('Showing') %> <%= pick.category === '__none__' ? 'items with no category' : pick.category %></p><% } %>
+    </nav>
+    <div>
+      <% if (!(pick.rows || []).length) { %><p class="muted"><%= tr('No catalog items match.') %></p><% } %>
+      <ul class="est-picker-rows">
+      <% (pick.rows || []).forEach((r) => { %>
+        <li>
+          <strong><%= r.name %></strong>
+          <% if (r.item_code) { %><span class="chip"><%= r.item_code %></span><% } %>
+          <% if (r.category_path) { %><span class="muted"><%= r.category_path %></span><% } %>
+          <% if (r.action) { %><span class="chip"><%= r.action %></span><% } %>
+          <% if (r.grade) { %><span class="chip"><%= tr('Grade') %> <%= r.grade %></span><% } %>
+          <% if (!hm) { %><span class="mono"><%= r.unit_price_text || 'no price yet' %></span><% } %>
+          <% if (Number(r.favourite) === 1) { %><span class="chip"><%= tr('Favourite') %></span><% } %>
+          <% if (canEdit && !hm) { %>
+          <% if (replaceId) { %>
+          <form method="post" action="/field/estimate" class="est-inline"><%- hid('item-replace-with', `<input type="hidden" name="item_id" value="${replaceId}"><input type="hidden" name="catalog_id" value="${Number(r.catalog_id)}">${r.price_id ? `<input type="hidden" name="price_id" value="${Number(r.price_id)}">` : ''}`) %><button class="btn" type="submit"><%= tr('Replace with') %></button></form>
+          <% } else { %>
+          <form method="post" action="/field/estimate" class="est-inline"><%- hid('item-from-catalog', `<input type="hidden" name="catalog_id" value="${Number(r.catalog_id)}">${r.price_id ? `<input type="hidden" name="price_id" value="${Number(r.price_id)}">` : ''}`) %><button class="btn" type="submit"><%= tr('Pick') %></button></form>
+          <% } %>
+          <form method="post" action="/field/estimate" class="est-inline"><%- hid('catalog-favourite', `<input type="hidden" name="catalog_id" value="${Number(r.catalog_id)}"><input type="hidden" name="favourite" value="${Number(r.favourite) === 1 ? '' : '1'}">${keep.map((k) => `<input type="hidden" name="${k}" value="${String(E.query[k]).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')}">`).join('')}`) %><button class="btn-ghost" type="submit"><%= Number(r.favourite) === 1 ? 'Unfavourite' : 'Favourite' %></button></form>
+          <% } %>
+        </li>
+      <% }) %>
+      </ul>
+      <% if (pick.total > (pick.rows || []).length) { %><p class="muted"><%= tr('Showing the first') %> <%= pick.rows.length %> <%= tr('of') %> <%= pick.total %><%= tr('. Narrow the search.') %></p><% } %>
+    </div>
+  </div>
+  </div>
+</section>

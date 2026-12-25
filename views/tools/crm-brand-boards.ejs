@@ -1,0 +1,78 @@
+<%# GHL parity lane 12 (296): Brand Boards. Handler: src/tools/crm-email-lane12.js, store: src/crm/brand-boards.js. Our own words and layout. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/brand-boards'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const day = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : ''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (x.tab === 'voice') { const v = x.voice; %>
+  <section class="panel"><h3><%= tr('Brand voice') %></h3>
+    <p class="note"><%= tr('How your business sounds. AI email drafts are told to follow this; nothing is published or sent from here.') %></p>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-voice">
+      <label><%= tr('Tone') %><input name="tone" maxlength="200" value="<%= v.tone %>" placeholder="<%= tr('Plain, friendly, no hype') %>" <%= x.canManage ? '' : 'disabled' %>></label>
+      <label><%= tr('Who you are talking to') %><input name="audience" maxlength="300" value="<%= v.audience %>" placeholder="<%= tr('Homeowners and property managers in central Kentucky') %>" <%= x.canManage ? '' : 'disabled' %>></label>
+      <label><%= tr('Words to use') %><input name="use_words" maxlength="500" value="<%= v.use_words %>" <%= x.canManage ? '' : 'disabled' %>></label>
+      <label><%= tr('Words to avoid') %><input name="avoid_words" maxlength="500" value="<%= v.avoid_words %>" <%= x.canManage ? '' : 'disabled' %>></label>
+      <label><%= tr('Notes') %><textarea name="notes" rows="3" maxlength="1000" <%= x.canManage ? '' : 'disabled' %>><%= v.notes %></textarea></label>
+      <% if (x.canManage) { %><button class="btn" type="submit"><%= tr('Save brand voice') %></button><% } %>
+    </form>
+  </section>
+  <% if (x.canManage) { %>
+  <section class="panel" id="voice-sample"><h3><%= tr('Build the voice from your own writing') %></h3>
+    <p class="note"><%= tr('Paste a few paragraphs you wrote (a web page, an email, a post) or give the address of a page. RankHub counts your sentence length, contractions and the words you repeat, and fills the tone and the words to use when they are empty. Plain counting, no AI. The text and address are kept with the voice.') %></p>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="build-voice">
+      <label><%= tr('Your writing') %><textarea name="sample_text" rows="6" maxlength="30000"><%= v.sample_text %></textarea></label>
+      <label><%= tr('or the address of a page') %><input name="sample_url" maxlength="500" value="<%= v.sample_url %>" placeholder="https://example.com/about"></label>
+      <label class="row"><input type="checkbox" name="replace" value="1"> <%= tr('Replace the tone and words I already saved') %></label>
+      <button class="btn" type="submit"><%= tr('Build the voice') %></button>
+    </form>
+  </section>
+  <% } %>
+<% } else { const ed = x.editing; %>
+  <% if (x.canManage) { %>
+  <section class="panel" data-board-from-site><h3><%= tr('Start from a website address') %></h3>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="create-from-site">
+      <label><%= tr('Website address') %><input name="url" required maxlength="500" placeholder="https://example.com"></label>
+      <p class="note"><%= tr('Reads that one page and makes a draft kit from its most used colours, its logo and the fonts it names. Check it, then make it active.') %></p>
+      <button class="btn" type="submit"><%= tr('Make a draft kit') %></button>
+    </form>
+  </section>
+  <% } %>
+  <% if (x.canManage && (x.adding || ed || !x.boards.length)) { const c = ed ? ed.colors : {}; const f = ed ? ed.fonts : {}; %>
+  <section class="panel" data-board-form><h3><%= ed ? 'Edit design kit' : 'Add a design kit' %></h3>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-board"><% if (ed) { %><input type="hidden" name="board_id" value="<%= ed.id %>"><% } %>
+      <label><%= tr('Title') %><input name="title" required maxlength="120" value="<%= ed ? ed.title : '' %>" placeholder="<%= tr('Acme Roofing') %>"></label>
+      <label><%= tr('Status') %><select name="status"><% ['draft', 'active', 'archived'].forEach(s => { %><option value="<%= s %>" <%= (ed ? ed.status : 'draft') === s ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
+      <label>Logo address (https://)<input name="logo_url" maxlength="500" value="<%= ed ? ed.logo.url : '' %>"></label>
+      <label><%= tr('Logo description') %><input name="logo_alt" maxlength="120" value="<%= ed ? ed.logo.alt : '' %>"></label>
+      <label>Second logo address (https://, optional: a mark or a light version)<input name="logo2_url" maxlength="500" value="<%= ed ? ed.logo2 : '' %>"></label>
+      <% x.colorKeys.forEach(k => { %><label><%= x.colorLabels[k] %> <%= tr('(like #1f2937)') %><input name="color_<%= k %>" maxlength="7" value="<%= c[k] || '' %>" placeholder="#1f2937"></label><% }) %><label><%= tr('Extra colours for forms, surveys and quizzes (up to 6, comma separated)') %><input name="custom_colors" value="<%= (c.custom || []).join(', ') %>" placeholder="<%= tr('#0ea5e9, #f59e0b') %>"></label>
+      <label><%= tr('Heading font (name)') %><input name="font_heading" maxlength="40" value="<%= f.heading || '' %>" placeholder="<%= tr('Arial') %>"></label>
+      <label><%= tr('Body font (name, used in emails)') %><input name="font_body" maxlength="40" value="<%= f.body || '' %>" placeholder="<%= tr('Georgia') %>"></label>
+      <label><%= tr('More fonts (up to 3 names, comma separated; five fonts in all)') %><input name="font_extra" maxlength="130" value="<%= (f.extra || []).join(', ') %>" placeholder="<%= tr('Lora, Roboto') %>"></label>
+      <label><%= tr('Button corner radius (0-24)') %><input name="button_radius" inputmode="numeric" style="width:6em" value="<%= ed ? ed.buttonRadius : 6 %>"></label>
+      <button class="btn" type="submit"><%= tr('Save design kit') %></button>
+    </form>
+  </section>
+  <% } %>
+  <% if (!x.boards.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'Create your first brand board', hint: 'A design kit keeps your logo, colours and fonts in one place. The one you mark as default styles your emails.', primary: null, secondary: null } }) %>
+  <% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Title') %></th><th><%= tr('Colours') %></th><th><%= tr('Updated on') %></th><th><%= tr('Status') %></th><th></th></tr></thead>
+    <tbody><% x.boards.forEach(b => { %>
+      <tr data-board="<%= b.id %>"><td><a href="<%= base %>?project=<%= pid %>&edit=<%= b.id %>"><%= b.title %></a><% if (b.isDefault) { %> <span class="chip chip-good"><%= tr('used for emails') %></span><% } %></td>
+        <td><% Object.entries(b.colors).forEach(([k, v]) => { %><span title="<%= k %> <%= v %>" style="display:inline-block;width:18px;height:18px;border-radius:4px;border:1px solid currentColor;background:<%= v %>;margin-right:4px"></span><% }) %></td>
+        <td class="mono"><%= day(b.updatedAt) %></td><td><%= b.status %></td>
+        <td><% if (x.canManage) { %>
+          <% if (b.status === 'active' && !b.isDefault) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="set-default-board"><input type="hidden" name="board_id" value="<%= b.id %>"><button class="btn-ghost" type="submit"><%= tr('Use for emails') %></button></form><% } %>
+          <% if (b.status !== 'active') { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="set-board-status"><input type="hidden" name="board_id" value="<%= b.id %>"><input type="hidden" name="status" value="active"><button class="btn-ghost" type="submit"><%= tr('Make active') %></button></form><% } %>
+          <% if (b.status !== 'archived') { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="set-board-status"><input type="hidden" name="board_id" value="<%= b.id %>"><input type="hidden" name="status" value="archived"><button class="btn-ghost" type="submit"><%= tr('Archive') %></button></form><% } %>
+          <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="delete-board"><input type="hidden" name="board_id" value="<%= b.id %>"><label><input type="checkbox" name="confirm" value="1" required> <%= tr('sure') %></label> <button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form>
+        <% } %></td></tr>
+    <% }) %></tbody></table></div></section>
+  <p class="note"><%= tr('The kit marked "used for emails" sets the button colour and shape, the font and the logo at the top of emails you build in Campaigns. The same kits are available over the API as design kits.') %></p>
+  <% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

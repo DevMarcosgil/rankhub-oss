@@ -1,0 +1,512 @@
+{
+ "generated": "2026-10-04",
+ "source": "JobNimbus batch 4 (JN-181 recipe library, JN-182 starter automations): support.jobnimbus.com/automations recipes rebuilt on RankHub's workflow engine. Each one is created as a DRAFT; nothing runs until an owner publishes it.",
+ "recipes": [
+  {
+   "key": "new_lead_task",
+   "name": "New lead: call within the hour",
+   "jn": "JN-181",
+   "description": "Every new contact gets a call task for today.",
+   "definition": { "trigger": { "type": "contact_created", "filters": {} }, "steps": [
+    { "id": "task", "type": "add_task", "config": { "title": "Call new lead {{contact.name}}", "due_in_days": "0" } }
+   ] }
+  },
+  {
+   "key": "estimate_follow_up",
+   "name": "Estimate follow up (no reply in 3 days)",
+   "jn": "JN-182",
+   "description": "Starter automation \"Estimate Follow Up\": three days after an estimate is sent, if it is still unanswered, a follow-up task.",
+   "definition": { "trigger": { "type": "estimates", "filters": { "status": "sent" } }, "steps": [
+    { "id": "wait", "type": "wait", "config": { "amount": "3", "unit": "days" } },
+    { "id": "check", "type": "if_else", "config": { "field": "doc.status", "op": "eq", "value": "sent", "then": "task", "else": "end" } },
+    { "id": "task", "type": "add_task", "config": { "title": "Follow up on the estimate for {{contact.name}}", "due_in_days": "0" } }
+   ] }
+  },
+  {
+   "key": "invoice_balance_due",
+   "name": "Invoice balance due: reminder at 7 days late",
+   "jn": "JN-099",
+   "description": "Starter automation \"Invoice Balance Due\": 7 days past due, email the invoice link (only when Outbound email is on) and add a call task.",
+   "definition": { "trigger": { "type": "invoice_overdue", "filters": { "days": "7" } }, "steps": [
+    { "id": "email", "type": "send_invoice", "config": {} },
+    { "id": "task", "type": "add_task", "config": { "title": "Call {{contact.name}} about the overdue invoice", "due_in_days": "0" } }
+   ] }
+  },
+  {
+   "key": "invoice_auto_send",
+   "name": "Email each invoice when it is issued",
+   "jn": "JN-100",
+   "description": "When an invoice is issued, email the customer its link (only when Outbound email is on).",
+   "definition": { "trigger": { "type": "invoice", "filters": { "status": "issued" } }, "steps": [
+    { "id": "email", "type": "send_invoice", "config": {} }
+   ] }
+  },
+  {
+   "key": "payment_receipt",
+   "name": "Payment received: email a receipt",
+   "jn": "JN-106",
+   "description": "Every recorded payment emails the customer a receipt with the balance left (only when Outbound email is on).",
+   "definition": { "trigger": { "type": "payment_received", "filters": {} }, "steps": [
+    { "id": "receipt", "type": "send_receipt", "config": {} }
+   ] }
+  },
+  {
+   "key": "sold_production_checklist",
+   "name": "Deal won: production checklist task",
+   "jn": "JN-181",
+   "description": "A won deal becomes a field job; this adds the production checklist task on that job.",
+   "definition": { "trigger": { "type": "opportunity_status_changed", "filters": { "status": "won" } }, "steps": [
+    { "id": "task", "type": "create_job_task", "config": { "title": "Production checklist for {{job.code}}: order materials, permit, schedule crew", "due_in_days": "1" } },
+    { "id": "note", "type": "add_job_note", "config": { "body": "Sold. Production checklist task created by a workflow." } }
+   ] }
+  },
+  {
+   "key": "completed_review_request",
+   "name": "Job completed: thank you + review request",
+   "jn": "JN-182",
+   "description": "Starter automation \"Thank You + Review\": one day after a job reaches Completed, plan a review request (drafted per the Reputation setting).",
+   "definition": { "trigger": { "type": "job_stale_status", "filters": { "status": "Completed", "days": "1" } }, "steps": [
+    { "id": "review", "type": "send_review_request", "config": {} }
+   ] }
+  },
+  {
+   "key": "stale_bid_nudge",
+   "name": "Bid Submitted for 14 days: nudge the rep",
+   "jn": "JN-181",
+   "description": "Stale-status nudge: a job sitting 14 days in Bid Submitted gets a task and a Job Log note.",
+   "definition": { "trigger": { "type": "job_stale_status", "filters": { "status": "Bid Submitted", "days": "14" } }, "steps": [
+    { "id": "task", "type": "create_job_task", "config": { "title": "{{job.code}} has sat 14 days in Bid Submitted: call {{contact.name}}", "due_in_days": "0" } },
+    { "id": "note", "type": "add_job_note", "config": { "body": "14 days in Bid Submitted; follow-up task created." } }
+   ] }
+  },
+  {
+   "key": "estimate_accepted_sold",
+   "name": "Estimate accepted: move the job to Sold",
+   "jn": "JN-178",
+   "description": "When the customer accepts an estimate, the job moves from Bid Submitted to Sold (only from Bid Submitted).",
+   "definition": { "trigger": { "type": "estimates", "filters": { "status": "accepted" } }, "steps": [
+    { "id": "move", "type": "change_job_status", "config": { "status": "Sold", "from_status": "Bid Submitted" } }
+   ] }
+  },
+  {
+   "key": "inbound_lead",
+   "name": "Inbound webhook lead: tag + task",
+   "jn": "JN-223",
+   "description": "A lead posted to an inbound hook (Zapier, a lead site) is tagged and gets a call task. Create the hook with \"Create a contact\" ticked.",
+   "definition": { "trigger": { "type": "inbound_webhook", "filters": {} }, "steps": [
+    { "id": "tag", "type": "add_contact_tag", "config": { "tag": "webhook-lead" } },
+    { "id": "task", "type": "add_task", "config": { "title": "Call web lead {{contact.name}}", "due_in_days": "0" } }
+   ] }
+  },
+  {
+   "key": "deal_lost_note",
+   "name": "Deal lost: note on the job",
+   "jn": "JN-181",
+   "description": "When a deal is marked lost, write it into the job's Job Log and ask someone to confirm the job is canceled.",
+   "definition": { "trigger": { "type": "opportunity_status_changed", "filters": { "status": "lost" } }, "steps": [
+    { "id": "note", "type": "add_job_note", "config": { "body": "Deal marked lost. Confirm the job is canceled." } },
+    { "id": "task", "type": "create_job_task", "config": { "title": "Confirm {{job.code}} is canceled", "due_in_days": "1" } }
+   ] }
+  },
+  {
+   "key": "task_overdue_alert",
+   "name": "Task 1 day overdue: alert the team",
+   "jn": "JN-172",
+   "description": "A task a day past due posts an internal notification to CRM activity.",
+   "definition": { "trigger": { "type": "task_due", "filters": { "days": "1" } }, "steps": [
+    { "id": "alert", "type": "internal_notification", "config": { "message": "A task for {{contact.name}} is a day overdue." } }
+   ] }
+  },
+  {
+   "key": "won_to_zapier",
+   "name": "Deal won: send to Zapier",
+   "jn": "JN-183",
+   "description": "Posts the contact and job to your outbound webhook endpoint when a deal is won (add the endpoint under Connections first).",
+   "definition": { "trigger": { "type": "opportunity_status_changed", "filters": { "status": "won" } }, "steps": [
+    { "id": "hook", "type": "webhook_custom_webhook", "config": {} }
+   ] }
+  },
+  {
+   "key": "inspection_reminder",
+   "name": "Inspection booked: reminder draft",
+   "jn": "JN-182",
+   "description": "Starter automation \"Inspection Appointment Reminder\": when an appointment is booked, draft a reminder email in the conversation (drafted, not sent).",
+   "definition": { "trigger": { "type": "appointment_booked", "filters": {} }, "steps": [
+    { "id": "draft", "type": "draft_email", "config": { "subject": "Your roof inspection", "body": "Hello {{contact.first_name}}, this is a reminder about your inspection appointment. Reply here if you need to change the time." } }
+   ] }
+  },
+  {
+   "key": "first_job_review_request",
+   "name": "First job done: Google review request, once per customer",
+   "jn": "CRR-REVIEW-1",
+   "description": "One day after a customer's job sits in Completed, Invoiced or Paid, email them the review link from Reputation settings, then tag them review-requested. A contact who already carries that tag is skipped, so a repeat job never asks twice.",
+   "definition": { "trigger": { "type": "job_stale_status", "filters": { "status": "Completed|Invoiced|Paid", "days": "1" } }, "steps": [
+    { "id": "check", "type": "if_else", "config": { "field": "tag", "op": "has", "value": "review-requested", "then": "done", "else": "ask" } },
+    { "id": "ask", "type": "send_review_request", "config": { "channel": "email", "kind": "review" } },
+    { "id": "tag", "type": "add_contact_tag", "config": { "tag": "review-requested" } },
+    { "id": "done", "type": "end", "config": {} }
+   ] }
+  },
+  {
+   "key": "rf_signed_set_stage",
+   "name": "Proposal signed: move the job to Sold",
+   "jn": "RF-J",
+   "description": "When a customer signs a proposal, move the job to the Sold status. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "proposal.signed",
+     "filters": {}
+    },
+    "steps": [
+     {
+      "id": "move",
+      "type": "change_job_status",
+      "config": {
+       "status": "Sold"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "rf_sent_set_stage",
+   "name": "Proposal sent: move the job to Bid Submitted",
+   "jn": "RF-J",
+   "description": "When a proposal is shared, move the job to Bid Submitted. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "proposal.sent",
+     "filters": {}
+    },
+    "steps": [
+     {
+      "id": "move",
+      "type": "change_job_status",
+      "config": {
+       "status": "Bid Submitted"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "rf_proposal_waiting_email",
+   "name": "Proposal waiting a day: draft a reminder email",
+   "jn": "RF-J",
+   "description": "When a proposal has sat unanswered for a day, draft a reminder to the customer in their conversation. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "proposal_stale",
+     "filters": {
+      "days": "1"
+     }
+    },
+    "steps": [
+     {
+      "id": "mail",
+      "type": "draft_email",
+      "config": {
+       "subject": "Following up on your roof proposal",
+       "body": "Hi {{customer.first_name}}, just checking in on the proposal for {{job.address}}. Reply here if you have questions or want to change anything. {{job.owner}}"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "rf_signed_job_value",
+   "name": "Proposal signed: set the job value",
+   "jn": "RF-J",
+   "description": "When a proposal is signed, set the job value to all signed proposals plus signed change orders. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "proposal.signed",
+     "filters": {}
+    },
+    "steps": [
+     {
+      "id": "value",
+      "type": "set_job_value",
+      "config": {
+       "rule": "won_total"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "rf_declined_job_value",
+   "name": "Proposal declined: set the job value",
+   "jn": "RF-J",
+   "description": "When a proposal is declined, set the job value to the most recent declined proposal. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "proposal.declined",
+     "filters": {}
+    },
+    "steps": [
+     {
+      "id": "value",
+      "type": "set_job_value",
+      "config": {
+       "rule": "latest_lost"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "rf_new_lead_email",
+   "name": "New lead job: draft a welcome email",
+   "jn": "RF-J",
+   "description": "When a job lands in Needs Bid, draft a welcome email to the customer. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "job.status",
+     "filters": {
+      "to": "Needs Bid"
+     }
+    },
+    "steps": [
+     {
+      "id": "mail",
+      "type": "draft_email",
+      "config": {
+       "subject": "Thanks for reaching out, {{customer.first_name}}",
+       "body": "Hi {{customer.first_name}}, thanks for contacting us about {{job.address}}. We will be in touch shortly to set up a time to look at the roof. {{job.owner}}"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "rf_new_lead_waiting_email",
+   "name": "Lead untouched for a day: draft a check-in email",
+   "jn": "RF-J",
+   "description": "When a job has stayed in Needs Bid for a day, draft a check-in email. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "job_stale_status",
+     "filters": {
+      "status": "Needs Bid",
+      "days": "1"
+     }
+    },
+    "steps": [
+     {
+      "id": "mail",
+      "type": "draft_email",
+      "config": {
+       "subject": "Still need a roofer, {{customer.first_name}}?",
+       "body": "Hi {{customer.first_name}}, we reached out about {{job.address}}. Reply with a good time to talk and we will set up your inspection. {{job.owner}}"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "rf_new_lead_text",
+   "name": "New lead job: draft a welcome text, business hours only",
+   "jn": "RF-J",
+   "description": "When a job lands in Needs Bid, draft a welcome text. The workflow time window holds it until the next weekday morning. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "job.status",
+     "filters": {
+      "to": "Needs Bid"
+     }
+    },
+    "steps": [
+     {
+      "id": "text",
+      "type": "draft_sms",
+      "config": {
+       "body": "Hi {{customer.first_name}}, thanks for contacting us about {{job.address}}. We will reach out shortly. - {{job.owner}}"
+      }
+     }
+    ],
+    "settings": {
+     "time_window": {
+      "days": [
+       1,
+       2,
+       3,
+       4,
+       5
+      ],
+      "start": "08:00",
+      "end": "17:00"
+     }
+    }
+   }
+  },
+  {
+   "key": "rf_completed_tasks",
+   "name": "Job completed: follow-up tasks",
+   "jn": "RF-J",
+   "description": "When a job moves to Completed, create two tasks: a thank-you note and a testimonial request. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "job.status",
+     "filters": {
+      "to": "Completed"
+     }
+    },
+    "steps": [
+     {
+      "id": "t1",
+      "type": "create_job_task",
+      "config": {
+       "title": "Send a thank-you note to the customer for {{job.address}}",
+       "due_in_days": "2"
+      }
+     },
+     {
+      "id": "t2",
+      "type": "create_job_task",
+      "config": {
+       "title": "Ask the customer for a testimonial",
+       "due_in_days": "3"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "rf_appointment_email",
+   "name": "Appointment booked: draft a confirmation email",
+   "jn": "RF-J",
+   "description": "When an appointment is booked, draft a confirmation email to the customer. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "appointment_booked",
+     "filters": {}
+    },
+    "steps": [
+     {
+      "id": "mail",
+      "type": "draft_email",
+      "config": {
+       "subject": "Your roof inspection is confirmed",
+       "body": "Hi {{customer.first_name}}, your inspection at {{job.address}} is confirmed. Reply here if you need to change the time. {{job.owner}}"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "rf_appointment_text",
+   "name": "Appointment booked: draft a confirmation text, business hours only",
+   "jn": "RF-J",
+   "description": "When an appointment is booked, draft a confirmation text, held to business hours by the time window. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "appointment_booked",
+     "filters": {}
+    },
+    "steps": [
+     {
+      "id": "text",
+      "type": "draft_sms",
+      "config": {
+       "body": "Hi {{customer.first_name}}, your inspection is confirmed. Reply if you need to change the time."
+      }
+     }
+    ],
+    "settings": {
+     "time_window": {
+      "days": [
+       1,
+       2,
+       3,
+       4,
+       5
+      ],
+      "start": "08:00",
+      "end": "17:00"
+     }
+    }
+   }
+  },
+  {
+   "key": "rf_appointment_reminder_email",
+   "name": "Appointment a day away: draft a reminder email",
+   "jn": "RF-J",
+   "description": "One day before the appointment, draft a reminder email. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "appointment_booked",
+     "filters": {}
+    },
+    "steps": [
+     {
+      "id": "wait",
+      "type": "wait",
+      "config": {
+       "mode": "until_date",
+       "date_field": "appointment.start",
+       "offset_amount": "1",
+       "offset_unit": "days",
+       "offset_dir": "before",
+       "if_past": "end"
+      }
+     },
+     {
+      "id": "mail",
+      "type": "draft_email",
+      "config": {
+       "subject": "Reminder: your roof inspection is coming up",
+       "body": "Hi {{customer.first_name}}, a reminder that your inspection at {{job.address}} is coming up. {{job.owner}}"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "rf_appointment_reminder_text",
+   "name": "Appointment a day away: draft a reminder text",
+   "jn": "RF-J",
+   "description": "One day before the appointment, draft a reminder text, held to business hours by the time window. Loads as a draft, nothing runs until you publish it.",
+   "definition": {
+    "trigger": {
+     "type": "appointment_booked",
+     "filters": {}
+    },
+    "steps": [
+     {
+      "id": "wait",
+      "type": "wait",
+      "config": {
+       "mode": "until_date",
+       "date_field": "appointment.start",
+       "offset_amount": "1",
+       "offset_unit": "days",
+       "offset_dir": "before",
+       "if_past": "end"
+      }
+     },
+     {
+      "id": "text",
+      "type": "draft_sms",
+      "config": {
+       "body": "Hi {{customer.first_name}}, a reminder that your inspection is coming up. Reply if you need to change the time."
+      }
+     }
+    ],
+    "settings": {
+     "time_window": {
+      "days": [
+       1,
+       2,
+       3,
+       4,
+       5
+      ],
+      "start": "08:00",
+      "end": "17:00"
+     }
+    }
+   }
+  }
+ ]
+}

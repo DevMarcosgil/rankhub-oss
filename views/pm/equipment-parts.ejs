@@ -1,0 +1,40 @@
+<section class="pmo-panel">
+  <h2><%= tr('Parts for order #') %><%= machine.work_order_id %></h2>
+  <p><%= tr('Shared across all properties. A reservation holds the full quantity. If there is too little stock, the full request waits for replenishment. Recording use deducts stock.') %></p>
+  <p><a href="/ros/grow/stock?project=<%= projectId %>"><%= tr('Stock room · add parts, set supplier terms or record a delivery') %></a></p>
+  <% const active=order&&!['canceled','declined'].includes(order.status);
+  if(active&&room.items.length){ %>
+    <form method="post" action="<%= href %>">
+      <%- include('equipment-fields.ejs') %>
+      <input type="hidden" name="stockRevision" value="<%= room.revision %>">
+      <div class="pmo-grid">
+        <label><%= tr('Supply') %><select name="key" required><option value="">Choose a part</option>
+          <% for(const i of room.items){ if(!i.paused){ %>
+            <option value="<%= i.key %>"><%= i.name %> · <%= i.available %> <%= i.unit %> free<%= i.source?'':' · No supplier' %></option>
+          <% } } %>
+        </select></label>
+        <label><%= tr('Quantity') %><input name="quantity" value="1" inputmode="decimal" required maxlength="24"></label>
+      </div>
+      <label class="pme-check"><input type="checkbox" value="1" name="auto" checked><%= tr('Prepare a draft order for any uncovered demand with supplier terms. Nothing is sent.') %></label>
+      <button class="pmo-button pmo-primary" name="action" value="reserve"><%= tr('Reserve or request') %></button>
+    </form>
+  <% } %>
+  <% for(const part of parts){ if(part.closed_at||part.work_order_id!==machine.work_order_id) continue; %>
+    <div class="pme-hold">
+      <b><%= part.name %> · <%= fmtQty(part.quantity_milli) %> <%= part.unit %> · <%= part.status==='needed'?'Waiting for stock':'Reserved' %></b>
+      <small><%= tr('Allocation #') %><%= part.allocation %></small>
+      <% if(part.draft_order_id){ %><p><a href="/ros/grow/stock?project=<%= projectId %>#order-<%= part.draft_order_id %>"><%= tr('Check replenishment order #') %><%= part.draft_order_id %></a></p><% } %>
+      <form method="post" action="<%= href %>" class="pmo-actions">
+        <%- include('equipment-fields.ejs') %>
+        <input type="hidden" name="stockRevision" value="<%= room.revision %>">
+        <input type="hidden" name="allocation" value="<%= part.allocation %>">
+        <% if(active){ %>
+          <% if(part.status==='needed'){ %><button class="pmo-button" name="action" value="fill"><%= tr('Reserve after delivery') %></button>
+          <% } else { %><button class="pmo-button" name="action" value="use"><%= tr('Record full quantity used') %></button><% } %>
+        <% } %>
+        <button class="pmo-button" name="action" value="release"><%= tr('Release') %></button>
+      </form>
+      <small><%= tr('Releasing a hold keeps any purchase drafts. Review them in the stock room.') %></small>
+    </div>
+  <% } %>
+</section>

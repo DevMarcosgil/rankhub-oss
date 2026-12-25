@@ -1,0 +1,53 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/seo-ai-export.ejs') %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% const x = vm.extra || {}; const isPrint = typeof printMode !== 'undefined' && printMode; const a = x.audit; %>
+<% if (!isPrint) { %>
+<section class="panel">
+  <form method="post" action="/local/gbp-audit" class="row">
+    <input type="hidden" name="run" value="1"><input type="hidden" name="action" value="run">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <% if (x.presets && x.presets.length) { %>
+    <label><%= tr('Profile') %><select name="asset" required><option value=""><%= tr('Choose a profile') %></option><% x.presets.forEach(p => { %><option value="<%= p.slug %>" <%= p.cid === x.cid ? 'selected' : '' %>><%= p.name %> (<%= p.cid %>)</option><% }) %></select></label>
+    <% } else { %>
+    <label><%= tr('GBP CID') %><input type="text" name="cid" value="<%= x.cid || '' %>" inputmode="numeric" placeholder="9914071330704883930" required></label>
+    <% } %>
+    <button class="btn" type="submit"><%= tr('Run audit') %><%- include('../partials/price-hint.ejs', { usd: x.costUsd }) %><%= showPrices(auth) ? ' ' + x.costBreakdown : '' %></button>
+    <label class="row" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="force" value="1"> <%= tr('force re-run') %></label>
+  </form>
+  <p class="note"><%= tr('Nothing runs until you press Run. The result is cached for 1 day: a repeat inside a day is free and shows the saved audit. DataForSEO\'s review and post endpoints are queue-only, so a fresh run finishes within a few minutes after the next job tick.') %><% if (a && a.cost) { %> <%= showPrices(auth) ? 'Last run cost $' + a.cost.toFixed(4) + '.' : '' %><% } %></p>
+</section>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (vm.state === 'ok' && !isPrint) { %>
+<section class="panel">
+  <h3><%= tr('Review reply drafts') %></h3>
+  <% if (!x.claude) { %>
+    <div class="state state-needs"><strong><%= tr('Needs a connection.') %></strong> <span><%= tr('Reply drafts need the Claude key.') %></span> <div class="needs"><span><%= tr('Requires: Claude API key') %></span> <code><%= tr('ANTHROPIC_API_KEY') %></code></div></div>
+  <% } else if (!x.reviewsAvailable) { %>
+    <p class="note"><%= tr('No unanswered reviews were found in the newest 20, so there is nothing to draft.') %></p>
+  <% } else { %>
+    <form method="post" action="/local/gbp-audit" class="row">
+      <input type="hidden" name="run" value="1"><input type="hidden" name="action" value="draft"><input type="hidden" name="cid" value="<%= x.cid %>">
+      <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+      <button class="btn-ghost" type="submit"><%= tr('Draft replies for') %> <%= x.reviewsAvailable %> <%= tr('unanswered review(s)') %></button>
+      <span class="note"><%= tr('Uses the Claude API (a few cents). Drafts follow bible B2, pass the publish gate, and are never posted by RankHub.') %></span>
+    </form>
+  <% } %>
+  <% if (x.drafts && x.drafts.length) { %>
+  <ul class="stack" style="list-style:none;padding:0;margin-top:10px">
+    <% x.drafts.forEach(d => { %>
+    <li class="card">
+      <p class="small muted"><strong><%= d.author || 'Anonymous' %></strong> · <%= d.rating || '?' %> <%= tr('of 5 · gate:') %> <%= d.gate %></p>
+      <p class="small"><em><%= d.review || '(rating only)' %></em></p>
+      <p><%= d.draft %></p>
+    </li>
+    <% }) %>
+  </ul>
+  <% } %>
+</section>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

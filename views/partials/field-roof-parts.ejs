@@ -1,0 +1,60 @@
+<%# Roof parts picker (src/tools/field-roof-parts.js). Locals: rp (panel data), kind ('proposal' | 'template'), p / tpl, pid, hidden, canEdit.
+    Every live catalog item is listed, grouped by category in collapsed groups. The search box and the brand filter hide rows in the
+    browser only; the form always posts the ticks of the whole list. A part with no price is ticked like any other. %>
+<% const isTpl = kind === 'template'; const target = isTpl ? '/field/templates' : '/field/proposal'; const owner = isTpl ? tpl : p; %>
+<div class="panel roofr rp-panel" id="roof-parts">
+  <h3><%= tr('Roof parts') %></h3>
+  <% if (rp.unavailable) { %><p class="muted"><%= tr('This proposal\'s template was removed, so its parts cannot be changed. Create a new proposal from a template.') %></p>
+  <% } else if (rp.empty) { %><p class="muted"><%= tr('The catalog is empty. Press') %> <strong><%= tr('Load all roof parts') %></strong> <%= tr('on the') %> <a href="/field/catalog?project=<%= pid %>"><%= tr('Catalog') %></a> <%= tr('page to add every part of a roof job; no price is needed.') %></p>
+  <% } else { %>
+  <p class="muted"><%= tr('Tick every part this option needs, priced or not. A part with no price stays on the') %> <%= isTpl ? 'template' : 'estimate' %>; <%= isTpl ? 'type the price on the Catalog page or on the proposal line' : 'type its price on the line above and the draft reprices' %>. <%= rp.total %> <%= tr('parts,') %> <%= rp.unpriced %> <%= tr('with no price yet,') %> <%= rp.ticked %> <%= tr('on this option.') %></p>
+  <form method="get" action="<%= target %>" class="row rp-option">
+    <input type="hidden" name="project" value="<%= pid %>"><% if (isTpl) { %><input type="hidden" name="template" value="<%= owner.id %>"><% } else { %><input type="hidden" name="id" value="<%= owner.id %>"><% } %>
+    <label><%= tr('Option') %> <select name="parts_option"><% rp.options.forEach(o => { %><option value="<%= o.key %>"<%= o.key === rp.option ? ' selected' : '' %>><%= o.label %> (<%= o.count %>)</option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Show') %></button>
+  </form>
+  <div class="row rp-filter">
+    <label><%= tr('Search') %><input type="search" id="rp-q" maxlength="80" placeholder="<%= tr('name, SKU or brand') %>" autocomplete="off"></label>
+    <label><%= tr('Brand') %><select id="rp-brand"><option value="">All brands</option><% rp.brands.forEach(b => { %><option value="<%= b %>"><%= b %></option><% }) %></select></label>
+    <span class="muted" id="rp-count" aria-live="polite"></span>
+  </div>
+  <form method="post" action="<%= target %>" class="rp-form" id="rp-form">
+    <%- hidden(isTpl ? 'parts' : 'set-parts') %><input type="hidden" name="revision" value="<%= owner.revision %>"><input type="hidden" name="option" value="<%= rp.option %>"><% if (isTpl) { %><input type="hidden" name="template_id" value="<%= owner.id %>"><% } %>
+    <% rp.groups.forEach(g => { %>
+    <details class="rp-group"<%= g.ticked ? ' open' : '' %>>
+      <summary><%= g.name %> <span class="muted">· <%= g.ticked %> <%= tr('ticked of') %> <span class="rp-n"><%= g.items.length %></span><%= g.unpriced ? ' · ' + g.unpriced + ' with no price yet' : '' %></span></summary>
+      <ul class="rp-list">
+        <% g.items.forEach(it => { %>
+        <li class="rp-row" data-find="<%= (it.name + ' ' + (it.sku || '') + ' ' + it.brand).toLowerCase() %>" data-brand="<%= it.brand %>">
+          <label><input type="checkbox" name="pick" value="<%= it.id %>"<%= it.ticked ? ' checked' : '' %><%= rp.can_edit ? '' : ' disabled' %>> <span class="rp-name"><%= it.name %></span></label>
+          <span class="rp-meta muted"><%= it.unit %> · <%= it.priced ? '$' + (it.cost_cents / 100).toFixed(2) : 'no price yet' %><%= it.brand !== 'No brand' ? ' · ' + it.brand : '' %></span>
+        </li>
+        <% }) %>
+      </ul>
+    </details>
+    <% }) %>
+    <% if (rp.can_edit) { %><button class="btn" type="submit"><%= tr('Save roof parts') %></button><% } else { %><p class="muted"><%= tr('Changing parts needs the "money.edit" permission.') %></p><% } %>
+  </form>
+  <script>
+  (function () {
+    var q = document.getElementById('rp-q'), b = document.getElementById('rp-brand'), out = document.getElementById('rp-count'), form = document.getElementById('rp-form');
+    if (!q || !b || !form) return;
+    var groups = [].slice.call(form.querySelectorAll('details.rp-group'));
+    function apply() {
+      var term = q.value.trim().toLowerCase(), brand = b.value, shown = 0, active = !!(term || brand);
+      groups.forEach(function (g) {
+        var n = 0;
+        [].forEach.call(g.querySelectorAll('li.rp-row'), function (li) {
+          var hit = (!term || li.getAttribute('data-find').indexOf(term) >= 0) && (!brand || li.getAttribute('data-brand') === brand);
+          li.hidden = !hit; if (hit) n++;
+        });
+        g.hidden = n === 0; shown += n;
+        if (active && n) g.open = true;
+      });
+      out.textContent = active ? shown + ' parts match' : '';
+    }
+    q.addEventListener('input', apply); b.addEventListener('change', apply);
+  })();
+  </script>
+  <% } %>
+</div>

@@ -1,0 +1,115 @@
+<%# Lane 3: the Photos grid shared by /field/photos and the job Photos tab. Locals: ph (photosView), pid, base (page url without query). %>
+<% const sep = base.includes('?') ? '&' : '?'; const trashUrl = base + sep + 'trash=1'; const liveUrl = base; %>
+<div id="ph-root" data-project="<%= pid %>" data-job="<%= ph.job ? ph.job.id : '' %>" data-trash="<%= ph.trash ? 1 : 0 %>">
+<div class="photo-actions">
+<% if (typeof jobPhotosTab === 'undefined' || !jobPhotosTab) { %><div class="photo-job-label"><% if (ph.job) { %><strong class="mono"><%= ph.job.job_code %></strong> <%= ph.job.customer_name || '' %> <span class="muted"><%= ph.job.address || '' %></span><% } else { %><strong><%= tr('All photos') %></strong><% } %></div><% } %>
+<% if (ph.can_upload && ph.job) { %><%# fix-photos-camera (2026-10-06): upload photos straight to this job (phone photo library, HEIC included) %>
+<form class="panel ph-add" data-photo-add data-project="<%= pid %>" data-job="<%= ph.job.id %>" onsubmit="return false">
+  <label class="btn ph-add-btn"><%= tr('Add photos') %><input type="file" name="photos" multiple accept="image/*" class="ph-add-input"></label>
+  <a class="btn-ghost" href="/field/camera?project=<%= pid %>&job_id=<%= ph.job.id %>"><%= tr('Open Camera') %></a>
+  <details class="ph-import-options"><summary><%= tr('Upload options') %></summary>
+  <label><%= tr('Stage') %><select name="stage"><% (ph.stages || []).forEach(s => { %><option value="<%= s %>" <%= s === 'other' ? 'selected' : '' %>><%= tr(s.charAt(0).toUpperCase() + s.slice(1)) %></option><% }) %></select></label>
+  <%# photo-inbox 2026-10-23: copy picked Google Photos straight onto this job (public/gphotos-picker.js) %>
+  <button type="button" class="btn-ghost" data-gphotos-start data-project="<%= pid %>" data-job="<%= ph.job.id %>" data-next="/field/photos?project=<%= pid %>&job=<%= ph.job.id %>"><%= tr('From Google Photos') %></button>
+  <a class="btn-ghost" href="/field/photo-inbox?project=<%= pid %>"><%= tr('Photo Inbox') %></a>
+  <span class="muted small" data-gphotos-status role="status" aria-live="polite" hidden></span>
+  </details>
+  <span class="muted" data-photo-add-status role="status"></span>
+</form>
+<script src="<%= asset('/static/gphotos-picker.js') %>" defer></script>
+<script src="<%= asset('/static/camera-core.js') %>"></script>
+<script src="<%= asset('/static/camera.js') %>"></script>
+<% } %>
+<span class="ph-links">
+    <% if (ph.trash) { %><a href="<%= liveUrl %>"><%= tr('Back to photos') %></a><% } else { %><a href="<%= trashUrl %>"><%= tr('Trash') %></a><% } %>
+    <button type="button" class="btn-ghost" id="ph-select-toggle"><%= tr('Select') %></button>
+  </span>
+</div>
+<% if (!ph.items.length) { %><p class="muted"><%= ph.trash ? tr('Trash is empty.') : (ph.can_upload && ph.job ? tr('No photos yet. Add some above or take them with the Camera.') : tr('No photos yet. Take some with the Camera.')) %></p><% } %>
+
+<div id="ph-bar" class="panel ph-bar" hidden>
+  <span><strong id="ph-count">0</strong> <%= tr('selected') %></span>
+  <% if (ph.trash) { %>
+  <button type="button" class="btn" data-act="restore"><%= tr('Restore') %></button>
+  <% } else { %>
+  <label><%= tr('Tag') %><select id="ph-tag"><option value=""><%= tr('Pick a tag') %></option><% ph.tags.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label>
+  <input id="ph-newtag" placeholder="<%= tr('New tag') %>" maxlength="60" aria-label="<%= tr('New tag name') %>">
+  <button type="button" class="btn-ghost" data-act="tag"><%= tr('Tag') %></button>
+  <label><%= tr('Move to') %><select id="ph-move"><option value=""><%= tr('Pick a job') %></option><option value="none"><%= tr('Needs job') %></option><% ph.jobs.forEach(j => { %><option value="<%= j.id %>"><%= j.job_code %> <%= j.customer_name || '' %></option><% }) %></select></label>
+  <button type="button" class="btn-ghost" data-act="move"><%= tr('Move') %></button>
+  <button type="button" class="btn-ghost" data-act="pair"><%= tr('Make pair') %></button>
+  <button type="button" class="btn-ghost" data-act="gallery"><%= tr('Add to gallery') %></button>
+  <button type="button" class="btn-ghost" data-act="download"><%= tr('Download selected') %></button>
+  <button type="button" class="btn-ghost" data-act="trash"><%= tr('Trash') %></button>
+  <% } %>
+  <span id="ph-msg" class="muted" role="status"></span>
+</div>
+
+<% if (!ph.trash && ph.pairs.length) { %>
+<section class="panel ph-pairs"><h3><%= tr('Before / after') %></h3>
+  <% ph.pairs.forEach(pr => { %>
+  <figure class="ph-pair" data-pair="<%= pr.id %>">
+    <div class="ph-pair-row">
+      <div><img loading="lazy" alt="<%= tr('Before') %>" src="/api/v1/field/photos/<%= pr.before_photo_id %>/thumb?project=<%= pid %>"><span class="chip"><%= tr('Before') %></span></div>
+      <div><img loading="lazy" alt="<%= tr('After') %>" src="/api/v1/field/photos/<%= pr.after_photo_id %>/thumb?project=<%= pid %>"><span class="chip chip-good"><%= tr('After') %></span></div>
+    </div>
+    <% if (pr.title) { %><figcaption><%= pr.title %></figcaption><% } %>
+    <button type="button" class="btn-ghost" data-remove-pair="<%= pr.id %>"><%= tr('Remove pair') %></button>
+  </figure>
+  <% }) %>
+</section>
+<% } %>
+
+<% ph.groups.forEach(g => { %>
+<section class="ph-stage" data-stage="<%= g.stage %>"><h3><%= tr(g.stage.charAt(0).toUpperCase() + g.stage.slice(1)) %> <span class="chip"><%= g.items.length %></span></h3>
+  <% g.days.forEach(d => { %>
+  <h4 class="ph-day"><%= d.day %></h4>
+  <div class="ph-grid">
+    <% d.items.forEach(p => { %>
+    <label class="ph-cell" data-id="<%= p.id %>">
+      <input type="checkbox" class="ph-sel" value="<%= p.id %>" aria-label="Select photo <%= p.id %>" hidden>
+      <% if (p.has_thumb) { %><img loading="lazy" alt="<%= p.caption || ('Photo ' + p.id) %>" src="<%= p.thumb_url %>"><% } else { %><span class="ph-nothumb"><%= p.kind %></span><% } %>
+      <% if (p.kind === 'video') { %><span class="chip"><%= tr('video') %></span><% } %>
+      <% if (p.projection === 'equirect') { %><span class="chip">360</span><% } %>
+      <% if (p.pair_id) { %><span class="chip"><%= tr('dual') %><%= p.pair_role ? ' · ' + p.pair_role : '' %></span><% } %>
+      <span class="ph-cap"><%= p.caption || '' %></span>
+      <% if (p.tags && p.tags.length) { %><span class="ph-tags"><% p.tags.forEach(t => { %><span class="chip"><%= t %></span> <% }) %></span><% } %>
+      <a class="ph-open" href="/field/photo?project=<%= pid %>&id=<%= p.id %>"><%= tr('Open') %></a>
+    </label>
+    <% }) %>
+  </div>
+  <% }) %>
+</section>
+<% }) %>
+
+<% if (ph.next) { %><p><a class="btn-ghost" href="<%= base + sep %>cursor=<%= ph.next %><%= ph.trash ? '&trash=1' : '' %>"><%= tr('Older photos') %></a></p><% } %>
+
+<% if (ph.geofence) { const g = ph.geofence; %><%# r11 photos (BQ-13): the job's Camera auto-filing circle %>
+<details class="panel ph-geo"><summary><%= tr('Camera auto-filing:') %> <%= g.radius_m %> <%= tr('m around this job') %><%= g.default ? ' ' + tr('(default)') : '' %><%= g.lat == null ? ' ' + tr('· needs the job location') : '' %></summary>
+  <p class="muted"><%= tr('When a phone\'s GPS fix is inside this circle, the Camera picks this job by itself. Two overlapping jobs: the Camera asks. A crew only ever sees jobs it is assigned to.') %></p>
+  <% if (g.lat == null) { %><p class="muted"><%= tr('This job has no map location yet, so nothing is auto-filed to it.') %></p><% } %>
+  <% if (g.can_edit) { %><form class="row" data-geofence-form data-job="<%= g.job_id %>">
+    <label><%= tr('Radius in metres') %><input type="number" name="radius_m" min="<%= g.min_m %>" max="<%= g.max_m %>" step="5" value="<%= g.radius_m %>" inputmode="numeric"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save radius') %></button>
+    <button class="btn-ghost" type="button" data-geofence-reset><%= tr('Use default (') %><%= g.default_m %> m)</button>
+    <span class="muted" data-geofence-msg role="status"></span>
+  </form><% } %>
+</details>
+<% } %>
+
+<% if (!ph.trash) { %>
+<%# r11 photos (BQ-31): the photos' stored GPS on a map (MapLibre, vendored; KyFromAbove imagery through our own tile proxy).
+    Staff pages only: the public share pages never carry coordinates. %>
+<details class="panel ph-map" data-ph-map-panel <%= ph.job && ph.mapped.length ? 'open' : '' %>><summary><%= tr('Photo map (') %><%= ph.mapped.length %> <%= tr('with a location)') %></summary>
+  <% if (!ph.mapped.length) { %><p class="muted"><%= tr('None of these photos carry a GPS location.') %></p><% } else { %>
+  <div id="ph-map" class="ph-map-canvas" style="width:100%;height:320px;border-radius:6px;overflow:hidden" role="img" aria-label="Map of <%= ph.mapped.length %> photo locations"></div>
+  <p class="muted small" data-ph-map-msg><%= tr('Each dot is where a photo was taken. Tap a dot to open the photo. Imagery: KyFromAbove (Kentucky only).') %></p>
+  <script type="application/json" id="ph-map-data"><%- JSON.stringify({ project: pid, points: ph.mapped.map(m => ({ id: m.id, lat: m.lat, lng: m.lng, caption: m.caption || '' })), job: ph.geofence && ph.geofence.lat != null ? { lat: ph.geofence.lat, lng: ph.geofence.lng, radius_m: ph.geofence.radius_m, code: ph.job ? ph.job.job_code : '' } : null }).replace(/</g, '\\u003c') %></script>
+  <div class="table-wrap"><table><thead><tr><th><%= tr('Photo') %></th><th><%= tr('Latitude') %></th><th><%= tr('Longitude') %></th><th></th></tr></thead><tbody>
+  <% ph.mapped.forEach(m => { %><tr><td><a href="/field/photo?project=<%= pid %>&id=<%= m.id %>"><%= m.caption || ('Photo ' + m.id) %></a></td><td class="mono"><%= m.lat.toFixed(5) %></td><td class="mono"><%= m.lng.toFixed(5) %></td><td><a href="<%= m.maps_url %>" target="_blank" rel="noopener noreferrer"><%= tr('Open in Google Maps') %></a></td></tr><% }) %>
+  </tbody></table></div>
+  <% } %>
+</details>
+<% } %>
+</div>
+<script src="<%= asset('/static/field-photos.js') %>" defer></script>

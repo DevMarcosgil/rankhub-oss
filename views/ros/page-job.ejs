@@ -1,0 +1,50 @@
+<%#
+  ROS native Job detail — renders the suite ros-job-detail fragment from the
+  SAME buildJobDetailViewModel the /api/ros/v2/jobs/:id endpoint returns,
+  plus the job's photo strip (adapter photo shapes carry servable URLs).
+%>
+<%- include('../partials/ros-native-head.ejs', { pageTitle: jobView.job_code || 'Job' }) %>
+<% if (jobView.id) { %><%- include('./ros-job-subnav.ejs', { jobId: jobView.id, projectId, currentTool: 'detail' }) %><% } %>
+<% if (jobView.id && projectId) { %>
+  <nav class="ros-header-actions">
+    <a class="ros-btn ros-btn-primary" href="/ros/jobs/<%= jobView.id %>/hub?project=<%= projectId %>"><%= typeof lang !== 'undefined' && lang === 'es' ? 'Centro del trabajo y siguiente paso' : 'Job Command Hub & Next Step' %></a>
+    <% if (typeof canUseServicePlans === 'undefined' || canUseServicePlans !== false) { %>
+      <a class="ros-btn ros-btn-secondary" href="/ros/service-plans?project=<%= projectId %>&amp;job=<%= jobView.id %>"><%= typeof lang !== 'undefined' && lang === 'es' ? 'Cambios y seguimiento' : 'Change orders & follow-up' %></a>
+    <% } %>
+    <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= jobView.id %>/brief?project=<%= projectId %>"><%= typeof lang !== 'undefined' && lang === 'es' ? 'Plan de trabajo' : 'Job brief' %></a>
+  </nav>
+<% } %>
+<%- include('../partials/ros-job-detail.ejs', { jobView: jobView, statuses: typeof view !== 'undefined' && view ? view.statuses : undefined }) %>
+
+<% if (photos && photos.length) { %>
+<% const _photoUrls = []; const _photoCaps = []; photos.forEach(function (p) { const _src = p.thumb_url && typeof projectId !== 'undefined' && projectId && !String(p.thumb_url).includes('project=') ? p.thumb_url + (String(p.thumb_url).includes('?') ? '&' : '?') + 'project=' + encodeURIComponent(String(projectId)) : p.thumb_url; _photoUrls.push(_src); _photoCaps.push((p.label || tr('Job photo')) + (p.phase ? ' · ' + tr(p.phase) : '')); }); %>
+<section class="ros-card" aria-label="<%= tr('Job photos') %>">
+  <h2 class="ros-h2"><%= tr('Photos') %> (<%= photos.length %>)</h2>
+  <div class="ros-photo-tile" data-ros-photo-tile data-photos="<%= JSON.stringify(_photoUrls) %>" data-captions="<%= JSON.stringify(_photoCaps) %>">
+    <div class="ros-photo-frame">
+      <img src="<%= _photoUrls[0] %>" alt="<%= photos[0].label || tr('Job photo') %>" loading="lazy">
+      <% if (photos.length > 1) { %>
+        <button type="button" class="ros-photo-prev" aria-label="<%= tr('Previous photo') %>">&lsaquo;</button>
+        <button type="button" class="ros-photo-next" aria-label="<%= tr('Next photo') %>">&rsaquo;</button>
+        <span class="ros-photo-count">1 / <%= photos.length %></span>
+      <% } %>
+    </div>
+    <p class="ros-photo-caption ros-muted"><%= _photoCaps[0] %></p>
+  </div>
+</section>
+<% } %>
+
+<% if ((jobView.proposals && jobView.proposals.length) || (jobView.estimates && jobView.estimates.length)) { %>
+<section class="ros-card" aria-label="<%= tr('Estimates and proposals') %>">
+  <h2 class="ros-h2"><%= tr('Estimates & Proposals') %></h2>
+  <ul class="ros-list">
+    <% (jobView.estimates || []).forEach(function (e) { %>
+      <li class="ros-list-item"><a href="<%= e.href %>"><%= e.title %></a> · <%= tr(String(e.status || '').replace(/_/g, ' ')) %> · <%= e.amount_display || '' %></li>
+    <% }); %>
+    <% (jobView.proposals || []).forEach(function (p) { %>
+      <li class="ros-list-item"><a href="<%= p.href %>"><%= p.title %></a> · <%= tr(String(p.status || '').replace(/_/g, ' ')) %> · <%= p.amount_display || '' %></li>
+    <% }); %>
+  </ul>
+</section>
+<% } %>
+<%- include('../partials/ros-native-foot.ejs') %>

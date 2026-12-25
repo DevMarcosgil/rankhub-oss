@@ -1,0 +1,26 @@
+CREATE TABLE IF NOT EXISTS va_workspace_plans (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  workspace_id BIGINT UNSIGNED NOT NULL,
+  project_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  plan_code VARCHAR(32) NOT NULL DEFAULT 'free',
+  monthly_price_cents INT NOT NULL DEFAULT 0,
+  billing_model VARCHAR(32) NOT NULL DEFAULT 'flat_workspace',
+  status VARCHAR(32) NOT NULL DEFAULT 'active',
+  updated_by VARCHAR(120) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_va_workspace_plans_ws (workspace_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS va_plan_grant_overrides (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  workspace_id BIGINT UNSIGNED NOT NULL,
+  project_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  app_key VARCHAR(48) NOT NULL,
+  grant_source VARCHAR(32) NOT NULL DEFAULT 'plan_bundle',
+  granted TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_va_plan_grants_ws_app (workspace_id, app_key)
+) ENGINE=InnoDB;

@@ -1,0 +1,65 @@
+<link rel="stylesheet" href="<%= asset('/static/setup-wizard.css') %>">
+<div class="setup-wizard">
+  <header class="sw-lead">
+    <div>
+      <p class="sw-tag"><%= project ? project.name : tr('New account') %></p>
+      <h1><%= tr('Set up your business') %></h1>
+      <p><%= tr('Work through the checklist in any order. You can skip a step and come back whenever you need it.') %></p>
+    </div>
+    <% if (progress) { %>
+      <div class="sw-summary"><strong><%= tr('{handled} of {total} handled', progress) %></strong>
+        <progress value="<%= progress.handled %>" max="<%= progress.total %>" aria-label="<%= tr('Setup progress') %>"></progress>
+        <span><%= tr('{n} done', { n: progress.done }) %> · <%= tr('{n} skipped', { n: progress.skipped }) %></span>
+      </div>
+    <% } %>
+  </header>
+  <% if (flash) { %><p class="sw-flash" role="status"><%= tr(flash) %></p><% } %>
+  <% if (verifyFirst) { %>
+    <p class="sw-error" role="alert"><%= tr('Verify your email before saving setup details.') %> <a href="/account"><%= tr('Check verification status') %></a></p>
+  <% } %>
+  <% if (!project) { %>
+    <section class="sw-block"><h2><%= tr('First, add your business') %></h2>
+      <p><%= tr('All you need is the business name. Add a website when you have one.') %></p>
+      <a class="btn" href="<%= base %>/business"><%= tr('Add my business') %></a>
+      <% if (contractorAvailable) { %><a class="sw-link" href="/onboarding/contractor"><%= tr('Explore trade starter kits') %></a><% } %>
+      <a class="sw-link" href="<%= exitHref %>"><%= tr('Start using RankHub') %></a>
+    </section>
+  <% } else { %>
+    <% if (resume) { %>
+      <a class="sw-link" href="<%= base %>/<%= resume.next %><%= qs %>"><%= tr('Continue with') %> <%= tr(resume.label) %> →</a>
+    <% } %>
+    <ol class="sw-list">
+      <% for (const s of allSteps) { const st = steps[s.key].status; const verb = st === 'pending' ? tr('Start') : tr('Review'); %>
+        <li class="sw-item">
+          <div>
+            <strong><%= tr(s.label) %></strong>
+            <span><%= tr(s.short) %></span>
+            <small><%= tr(s.unlocks) %></small>
+          </div>
+          <span class="sw-chip sw-<%= st %>"><%= st === 'done' ? tr('Done') : st === 'skipped' ? tr('Skipped') : tr('To do') %></span>
+          <a class="btn <%= st === 'pending' ? '' : 'btn-ghost' %>" aria-label="<%= verb %> <%= tr(s.label) %>" href="<%= base %>/<%= s.key %><%= qs %>"><%= verb %></a>
+        </li>
+      <% } %>
+    </ol>
+    <section class="sw-block">
+      <h2><%= tr('Accounts and seats') %></h2>
+      <p><%= tr('Each person signs in with their own email. Seats and roles apply across this account.') %></p>
+      <% if (seats) { %><p><strong><%= seats.tierLabel %></strong> · <%= tr('{used} in use, {pending} pending', seats) %> · <%= tr(seats.hard ? 'Plan limit of {limit}' : 'Suggested size of {limit}', seats) %></p><% } %>
+      <ul class="sw-people">
+        <% for (const m of members) { %><li><strong><%= m.name || m.email %></strong> · <%= m.role %></li><% } %>
+        <% for (const p of pendingInvites) { %><li><%= p.email %> · <%= tr('invited as') %> <%= p.role %> · <%= tr('waiting') %></li><% } %>
+      </ul>
+      <a class="sw-link" href="<%= base %>/team<%= qs %>"><%= tr('Plan or invite your team') %></a>
+      <a class="sw-link" href="/settings/members"><%= tr('Manage all members') %></a>
+      <% if (harness) { %><a class="sw-link" href="<%= harness %>"><%= tr('Set up AI models in Harness') %></a><% } %>
+    </section>
+    <% if (!verifyFirst) { %>
+      <form method="post" action="<%= base %>/dismiss" class="sw-dismiss">
+        <input type="hidden" name="project" value="<%= project.id %>">
+        <p><%= tr('You can return to setup from Onboarding.') %></p>
+        <button class="btn" type="submit"><%= tr('Start using RankHub') %></button>
+      </form>
+    <% } else { %><a class="sw-link" href="<%= exitHref %>"><%= tr('Start using RankHub') %></a><% } %>
+  <% } %>
+  <a class="sw-link" href="<%= ros ? '/setup' : '/ros/setup' %><%= qs %>"><%= ros ? tr('Open Classic setup') : tr('Open ROS setup') %></a>
+</div>

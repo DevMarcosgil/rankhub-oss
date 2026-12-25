@@ -1,0 +1,145 @@
+<%
+const {vertical,months,requestedMonths,goal,reserve,trials,adLimit,hourLimit,recommended,tied,rationale,method,plans}=channels;
+const realty=vertical==='realty';
+const first=state.month+1,last=state.month+months;
+const period=months===1?'Month '+first:'Months '+first+'–'+last;
+const goals={profit:'Profit leader',reach:'Territory leader',resilience:'Resilient business'};
+const unit=realty?'Closings':'Jobs';
+const hold=plans.find(p=>p.id==='hold');
+const top=plans.find(p=>p.id===recommended);
+const joint=plans.filter(p=>tied.includes(p.id));
+const title=top?top.label:joint.length===plans.length?'All plans tie':joint.length?joint.map(p=>p.label).join(' · '):'No clear leader';
+const change=(n,format=String)=>(n>0?'+':'')+format(n);
+const sign=n=>n>0?'mx-gain':n<0?'mx-loss':'';
+const cases=n=>n+' of '+trials;
+const results=[
+  ['Period profit','profit',money],
+  ['Profit vs. hold','deltaProfit',n=>change(n,money)],
+  [unit,'sales'],
+  [unit+' vs. hold','deltaSales',n=>change(n)],
+  ...(realty?[['Pending fees','pending',money]]:[]),
+  ['Lowest month-end cash','lowCash',money],
+  ['Areas led at end','territories'],
+  ['Below reserve','belowReserve'],
+  ['Negative cash','deficits'],
+  ['Spending capped','cappedCases']
+];
+const activity=[
+  ['Ad spend','adSpend',money],
+  ['Marketing hours','effortHours'],
+  ['All inquiries','leads'],
+  [realty?'Files signed':'Jobs booked','bookings'],
+  ['Turned away','missed'],
+  ['Search bookings','searchBookings'],
+  ['Ad bookings','paidBookings'],
+  ['Prospecting bookings','outreachBookings']
+];
+function sheet(rows,label){ %>
+  <div class="mc-sheet" role="region" aria-label="<%= label %>" tabindex="0">
+    <table aria-label="<%= label %>">
+      <thead><tr><th scope="col"><%= tr('Measure') %></th>
+        <% for(const p of plans){ %><th scope="col"><%= p.label %></th><% } %>
+      </tr></thead>
+      <tbody>
+        <% for(const [name,key,format=String] of rows){ %>
+          <tr>
+            <th scope="row"><%= name %></th>
+            <% for(const p of plans){const v=p[key]; %>
+              <td>
+                <% if(p===hold&&(key==='deltaProfit'||key==='deltaSales')){ %><%= tr('Reference') %>
+                <% }else if(typeof v==='number'){ %><%= cases(v) %>
+                <% }else{ %>
+                  <%= format(v.median) %>
+                  <% if(v.low!==v.high){ %><small><%= format(v.low) %> <%= tr('to') %> <%= format(v.high) %></small><% } %>
+                <% } %>
+              </td>
+            <% } %>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+<% } %>
+<section class="mc mx pl-panel" id="market-channels" aria-labelledby="mx-heading" tabindex="-1">
+  <span class="pl-tag"><%= tr('Marketing channels ·') %> <%= realty?'Real estate':'Home services' %> <%= tr('· Simulation') %></span>
+  <h2 id="mx-heading"><%= period %> · <%= goals[goal] %></h2>
+  <p class="mg-tip" data-channels-stale hidden><%= tr('The draft changed. Compare channels again to update these results.') %></p>
+  <div class="mx-result">
+    <div>
+      <span class="pl-tag"><%= top?'Highest ranked mix':joint.length?'Shared first place':'Simulated ranking' %></span>
+      <h3><%= title %></h3>
+      <p><%= rationale %></p>
+    </div>
+    <dl>
+      <div><dt><%= tr('Draft ads') %></dt><dd><%= money(adLimit) %></dd></div>
+      <div><dt><%= tr('Marketing time') %></dt><dd><%= hourLimit %> h</dd></div>
+      <div><dt><%= tr('Cash reserve') %></dt><dd><%= money(reserve) %></dd></div>
+    </dl>
+  </div>
+  <% if(!hourLimit&&!adLimit){ %>
+    <p class="mg-tip"><%= tr('The draft has no ad spend or marketing hours. Each mix starts with the same inputs.') %></p>
+  <% } %>
+  <p><%= tr('Each mix faces the same') %> <%= trials %> <%= tr('simulated markets.') %> <strong><%= tr('Hold') %></strong> <%= tr('pauses new marketing. Each mark compares one market’s profit with hold.') %>
+    <% if(months<requestedMonths){ %><%= tr('The campaign ends in month') %> <%= last %><%= tr(', so this comparison stops there.') %><% } %></p>
+  <% if(realty){ %>
+    <p class="mx-fees"><%= tr('Signed files close two months later. Fees still pending at the end of month') %> <%= last %> <%= tr('stay outside cash, profit and closings.') %></p>
+  <% } %>
+  <div class="mx-heading">
+    <h3><%= tr('Median results') %></h3>
+    <span class="mx-load"><%= tr('Loading a mix replaces the draft for month') %> <%= first %> <%= tr('only.') %></span>
+    <a href="#orders"><%= tr('Return to draft ↑') %></a>
+  </div>
+  <div class="mx-plans">
+    <% for(const p of plans){
+      const best=p===top,shared=!top&&joint.includes(p);
+      const o=p.order,even=trials-p.ahead-p.behind;
+    %>
+      <article class="mx-card<%= best?' mx-best':'' %>" aria-labelledby="mx-<%= p.id %>">
+        <div class="mx-name">
+          <h4 id="mx-<%= p.id %>"><%= p.label %></h4>
+          <% if(best||shared){ %><span><%= best?'First':'Joint first' %></span><% } %>
+        </div>
+        <small><%= tr('Period profit') %></small>
+        <div class="mx-profit">
+          <strong class="<%= sign(p.profit.median) %>"><%= money(p.profit.median) %></strong>
+          <% if(p!==hold){ %><span class="<%= sign(p.deltaProfit.median) %>"><%= change(p.deltaProfit.median,money) %> <%= tr('vs. hold') %></span><% } %>
+        </div>
+        <% if(p===hold){ %>
+          <p class="mx-reference"><%= tr('Hold is the reference. Existing search visibility and referrals can still bring in work.') %></p>
+        <% }else{ %>
+          <div class="mx-marks" aria-hidden="true">
+            <% for(let i=0;i<trials;i++){ %><i class="<%= i<p.ahead?'mx-up':i<p.ahead+even?'mx-even':'mx-down' %>"></i><% } %>
+          </div>
+          <div class="mx-counts">
+            <span class="mx-gain"><%= p.ahead %> <%= tr('higher') %></span><span><%= even %> <%= tr('tied') %></span><span class="mx-loss"><%= p.behind %> <%= tr('lower') %></span>
+          </div>
+        <% } %>
+        <dl>
+          <div><dt><%= unit %></dt><dd><%= p.sales.median %><% if(p!==hold){ %> <span class="<%= sign(p.deltaSales.median) %>">(<%= change(p.deltaSales.median) %> <%= tr('vs. hold)') %></span><% } %></dd></div>
+          <% if(realty){ %><div><dt><%= tr('Pending fees') %></dt><dd><%= money(p.pending.median) %></dd></div><% } %>
+          <div><dt><%= tr('Turned away') %></dt><dd class="<%= p.missed.median?'mx-risk':'' %>"><%= p.missed.median %></dd></div>
+          <div><dt><%= tr('Below reserve') %></dt><dd class="<%= p.belowReserve?'mx-risk':'' %>"><%= cases(p.belowReserve) %></dd></div>
+        </dl>
+        <small class="mx-order"><strong><%= tr('Month') %> <%= first %></strong> · <%= money(o.ads) %> <%= tr('ads ·') %> <%= o.seo %> <%= tr('h SEO ·') %> <%= o.prospect %> <%= tr('h prospecting') %></small>
+        <button type="button" hidden class="pl-btn <%= best?'':'alt' %>" data-plan-id="<%= p.id %>" data-plan-order="<%= JSON.stringify(o) %>"><%= p.id==='entered'?'Restore my draft':'Load '+p.label %></button>
+      </article>
+    <% } %>
+  </div>
+  <p><span class="mx-load"><%= tr('Use') %> <strong><%= tr('Restore my draft') %></strong> <%= tr('to undo a mix.') %> </span><%= tr('Only') %> <strong><%= tr('Play month') %></strong> <%= tr('saves a turn.') %></p>
+  <small><%= tr('Changes show the median of paired differences. A market counts as below reserve if any month ends below') %> <%= money(reserve) %><%= tr('. Turned away counts requests the team lacked capacity to serve.') %></small>
+  <small class="mc-hint"><%= tr('Scroll sideways in each table to see all six mixes.') %></small>
+  <details class="mg-more">
+    <summary><%= tr('Profit, cash and territory') %></summary>
+    <p><%= tr('Figures show medians with the lowest and highest results underneath when they differ. Risk counts show how many markets had at least one affected month.') %></p>
+    <% sheet(results,'Simulated financial and territory results'); %>
+  </details>
+  <details class="mg-more">
+    <summary><%= tr('Marketing effort, inquiries and bookings') %></summary>
+    <p><%= tr('Each figure is the median total for the period. Smaller figures show the range. Bookings can also come from') %> <%= realty?'referrals':'returning customers and referrals' %><%= tr('. Each channel’s median is calculated separately.') %></p>
+    <% sheet(activity,'Simulated marketing effort and demand'); %>
+  </details>
+  <details class="mg-more">
+    <summary><%= tr('How the mixes work') %></summary>
+    <p><%= method %></p>
+  </details>
+</section>

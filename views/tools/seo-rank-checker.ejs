@@ -1,0 +1,49 @@
+<%- include('../partials/page-head.ejs') %>
+<% const ex = vm.extra || {}; const isPrint = typeof printMode !== 'undefined' && printMode; const kws = ex.keywords || []; %>
+<% if (!isPrint) { %>
+<section class="panel">
+  <h3><%= tr('Domain and keywords') %></h3>
+  <form method="get" action="<%= toolPath(toolkit.key, tool.slug) %>" class="row" id="rc-form">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <label><%= tr('Domain') %><input type="text" name="domain" value="<%= ex.domain || input.domain %>" placeholder="<%= tr('example.com') %>" required></label>
+    <label><%= tr('Location') %><select name="location"><% locations.forEach(l => { %><option value="<%= l.code %>" <%= input.location === l.code ? 'selected' : '' %>><%= l.short %></option><% }) %></select></label>
+    <label><%= tr('Device') %><select name="device"><option value="desktop" <%= input.device === 'desktop' ? 'selected' : '' %>>Desktop</option><option value="mobile" <%= input.device === 'mobile' ? 'selected' : '' %>>Mobile</option></select></label>
+    <label style="flex-basis:100%"><%= tr('Keywords, one per line (up to') %> <%= ex.max %>)<textarea name="keywords" id="rc-kws" rows="6" style="width:100%" placeholder="<%= tr('roof repair richmond ky&#10;flat roof repair lexington') %>"><%= kws.join('\n') %></textarea></label>
+    <input type="hidden" name="run" value="1">
+    <button class="btn-ghost" type="submit"><%= showPrices(auth) ? 'Show price' : 'Preview' %></button>
+    <button class="btn" type="submit" name="f" value="1"><%= tr('Run') %></button>
+    <span class="note" id="rc-price"><%= tr('Each keyword not already cached today is one live SERP call') %><%= priceHint(ex.unit, auth, { bare: true, sep: ' at' }) %>.</span>
+  </form>
+</section>
+<script>
+(function () {
+  var head = document.querySelector('form.inputs'); if (head) head.style.display = 'none';
+  var ta = document.getElementById('rc-kws'), out = document.getElementById('rc-price'), unit = <%= showPrices(auth) ? Number(ex.unit) : 'null' %>, max = <%= Number(ex.max) %>;
+  function upd() {
+    var seen = {}, n = 0;
+    ta.value.split(/[\r\n,]+/).forEach(function (k) { k = k.trim().toLowerCase().replace(/\s+/g, ' '); if (k && !seen[k]) { seen[k] = 1; n++; } });
+    var c = Math.min(n, max);
+    out.textContent = c + ' keyword' + (c === 1 ? '' : 's') + (n > max ? ' (' + (n - max) + ' over the limit dropped)' : '') + (unit == null ? '. Keywords already cached today are not fetched again.' : ': at most ' + c + ' x $' + unit.toFixed(4) + ' = $' + (c * unit).toFixed(4) + ' if none are cached. Cached keywords cost nothing.');
+  }
+  ta.addEventListener('input', upd); upd();
+})();
+</script>
+<% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (!isPrint && vm.state === 'ok' && project && kws.length) { %>
+<section class="panel">
+  <form method="post" action="/x/keywords/track" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <input type="hidden" name="keywords" value="<%= kws.join('\n') %>">
+    <input type="hidden" name="location_code" value="<%= input.location %>">
+    <input type="hidden" name="device" value="<%= input.device %>">
+    <input type="hidden" name="back" value="/seo/rank-checker?project=<%= project.id %>">
+    <button class="btn" type="submit"><%= tr('Track these') %> <%= kws.length %> <%= tr('in Position Tracking') %></button>
+    <span class="note"><%= tr('Adds them to') %> <%= project.name %><%= tr('\'s daily rank tracking (plan keyword cap applies). Checking here never tracks anything by itself.') %></span>
+  </form>
+</section>
+<% } %>
+<% if (query && query.tracked != null) { %><p class="flash"><%= query.tracked %> <%= tr('keyword(s) sent to Position Tracking.') %> <a href="/seo/position-tracking"><%= tr('Open') %></a></p><% } %>
+<%- include('../partials/tool-foot.ejs') %>

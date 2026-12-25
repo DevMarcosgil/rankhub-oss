@@ -1,0 +1,76 @@
+<% const money = (c) => (c == null ? '' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })); %>
+<link rel="stylesheet" href="<%= asset('/static/booking-page.css') %>">
+<section class="card auth">
+<% if (list) { %>
+  <div class="bk" data-bk="list"<%- accentStyle ? ' style="' + accentStyle + '"' : '' %>>
+  <h1><%= typeof heading !== 'undefined' && heading ? heading : 'Book an appointment' %></h1>
+  <% if (typeof groupDesc !== 'undefined' && groupDesc) { %><div class="bk-desc muted"><%- groupDesc %></div><% } %>
+  <% if (!list.length) { %><p class="muted">None of these calendars is taking bookings right now.</p><% } else { %>
+  <ul class="bk-list"><% list.forEach(item => { %><li><strong><a href="<%= item.href %>"><%= item.name %></a></strong> <span class="muted"><%= item.duration_minutes %> minutes</span><% if (item.staff) { %> <span class="bk-badge"><%= item.staff %></span><% } %><% if (item.desc) { %><div class="bk-desc"><%- item.desc %></div><% } %></li><% }) %></ul>
+  <% } %>
+  </div>
+<% } else if (!calendar) { %>
+  <h1><%= tr('Booking unavailable') %></h1>
+  <p class="muted"><%= tr('This calendar is paused or does not exist.') %></p>
+<% } else if (receipt && receipt.honeypot) { %>
+  <h1><%= calendar.name %></h1><p><%= tr('Thank you.') %></p>
+<% } else if (receipt) { %>
+  <div class="bk" data-bk="<%= calendar.token %>" data-receipt="1"<%- accentStyle ? ' style="' + accentStyle + '"' : '' %>>
+  <h1><%= tr("You're booked") %></h1>
+  <p><strong><%= calendar.name %></strong> · <%= receipt.label %></p>
+  <% if (receipt.labels) { %><p class="muted">Repeats <%= receipt.labels.length %> times:</p><ul><% receipt.labels.forEach(l => { %><li><%= l %></li><% }) %></ul><% } %>
+  <% if (receipt.meeting_url) { %><p>Video meeting: <a href="<%= receipt.meeting_url %>" rel="noopener noreferrer"><%= receipt.meeting_url %></a></p>
+  <% } else if (receipt.meeting_status === 'pending') { %><p class="muted">Your video link is being made. It will show on your booking page in a minute.</p><% } %>
+  <% if (receipt.location && !receipt.meeting_url) { %><p>Where: <%= receipt.location.label %><%= receipt.location.value && receipt.location.type !== 'custom' ? ': ' + receipt.location.value : '' %></p><% } %>
+  <% if (noticesOn) { %><p class="muted">Keep this link to cancel or reschedule. A confirmation is also sent when the business has it switched on.</p><% } else { %><p class="muted">Save this link to cancel or reschedule. It is the only copy; no email is sent.</p><% } %>
+  <p><a href="<%= receipt.manage_path %>"<%- embed ? ' target="_top"' : '' %>><%= tr('Manage this appointment') %></a></p>
+  <% if (receipt.pay && receipt.pay.url) { %><p><strong>Payment due: $<%= (receipt.pay.amount_cents / 100).toFixed(2) %></strong><%= receipt.pay.visits ? ' for all ' + receipt.pay.visits + ' visits' : '' %> to keep this time. It is held for <%= receipt.pay.hold_minutes %> minutes.</p><% if (receipt.pay.coupon) { %><p class="muted">Coupon <%= receipt.pay.coupon.code %> took off $<%= (receipt.pay.coupon.discount_cents / 100).toFixed(2) %>.</p><% } else if (receipt.pay.coupon_error) { %><p class="muted"><%= receipt.pay.coupon_error %> The full price is shown.</p><% } %><p><a class="btn" href="<%= receipt.pay.url %>">Pay now</a></p><% } else if (receipt.pay && receipt.pay.paid) { %><p>Your payment was received.</p><% } %>
+  </div>
+<% } else if (appointment) { %>
+  <h1><%= calendar.name %></h1>
+  <% if (error) { %><p class="error"><%= error %></p><% } %>
+  <p><strong><%= appointment.label %></strong> · status: <%= appointment.status %></p>
+  <% if (appointment.meeting_url) { %><p>Video meeting: <a href="<%= appointment.meeting_url %>" rel="noopener noreferrer"><%= appointment.meeting_url %></a></p>
+  <% } else if (appointment.meeting_status === 'pending') { %><p class="muted">Your video link is being made. Refresh in a minute.</p><% } %>
+  <% if (appointment.meeting_choice && !appointment.meeting_url) { %><p>Where: <%= appointment.meeting_choice.label %><%= appointment.meeting_choice.value && appointment.meeting_choice.type !== 'custom' ? ': ' + appointment.meeting_choice.value : '' %></p><% } %>
+  <% if (appointment.status !== 'cancelled' && changeClosed) { %><p class="muted"><%= changeClosed %></p>
+  <% } else if (appointment.status !== 'cancelled') { %>
+  <form method="post" action="/b/<%= calendar.token %>/manage/<%= appointment.id %>"><input type="hidden" name="t" value="<%= manage.t %>"><input type="hidden" name="action" value="cancel"><button class="btn-ghost" type="submit"><%= tr('Cancel this appointment') %></button></form>
+  <% if (appointment.series_upcoming > 1) { %><form method="post" action="/b/<%= calendar.token %>/manage/<%= appointment.id %>"><input type="hidden" name="t" value="<%= manage.t %>"><input type="hidden" name="action" value="cancel"><input type="hidden" name="scope" value="series"><button class="btn-ghost" type="submit">Cancel this and the <%= appointment.series_upcoming - 1 %> later repeat<%= appointment.series_upcoming - 1 === 1 ? '' : 's' %></button></form><% } %>
+  <% if (slots) { %>
+  <h2><%= tr('Reschedule') %></h2>
+  <p><a href="?t=<%= manage.t %>&date=<%= prev %>"><%= tr('‹ Previous day') %></a> · <strong><%= slots.date %></strong> · <a href="?t=<%= manage.t %>&date=<%= next %>"><%= tr('Next day ›') %></a></p>
+  <% if (!slots.items.length) { %><p class="muted"><%= tr('No open times on this day.') %></p><% } else { %>
+  <form method="post" action="/b/<%= calendar.token %>/manage/<%= appointment.id %>" class="stack">
+    <input type="hidden" name="t" value="<%= manage.t %>"><input type="hidden" name="action" value="reschedule"><input type="hidden" name="expected_start_at" value="<%= appointment.start_at %>">
+    <% slots.items.forEach((s, i) => { %><label><input type="radio" name="start_at" value="<%= s.start_at %>" <%= i === 0 ? 'required' : '' %>> <%= s.label %></label><% }) %>
+    <button class="btn" type="submit">Move my appointment</button>
+  </form>
+  <% } %>
+  <% } else if (appointment.event_id != null) { %><p class="muted">To change the time, cancel this booking and book another time of the event.</p><% } %>
+  <% } %>
+<% } else if (!slots) { %>
+  <h1><%= calendar.name %></h1>
+  <% if (error) { %><p class="error"><%= error %></p><% } %>
+<% } else { %>
+  <% const hasMenu = !!(menu && menu.services); const hasSlots = !!(slots.items && slots.items.length); %>
+  <div class="bk<%= calendar.layout === 'compact' ? ' bk-compact' : '' %><%= calendar.widget_order === 'form_first' ? ' bk-form-first' : '' %>" data-bk="<%= calendar.token %>"<%- accentStyle ? ' style="' + accentStyle + '"' : '' %>>
+  <h1><%= calendar.name %></h1>
+  <% if (richDesc) { %><div class="bk-desc muted"><%- richDesc %></div><% } %>
+  <% const details = include('../partials/bk-details.ejs'); const times = include('../partials/bk-times.ejs'); %>
+  <% if (calendar.widget_order === 'form_first') { %><%- details %><%- times %><% } else { %><%- times %><%- hasSlots ? details : '' %><% } %>
+  <% if (hasSlots || (calendar.widget_order === 'form_first' && !slots.needs_service)) { %>
+  <form id="bk-post" method="post" action="<%= base %>" class="stack">
+    <input type="hidden" name="request_key" value="<%= requestKey %>"><% if (typeof otl !== 'undefined' && otl) { %><input type="hidden" name="otl" value="<%= otl %>"><% } %>
+    <% if (hasMenu) { %><input type="hidden" name="service_id" value="<%= want.service_id %>"><input type="hidden" name="addon_ids" value="<%= (want.addon_ids || []).join(',') %>"><% if (want.staff_user_id) { %><input type="hidden" name="staff_user_id" value="<%= want.staff_user_id %>"><% } %><% } %>
+    <% if (pickDuration && pickDuration !== calendar.duration_minutes) { %><input type="hidden" name="duration" value="<%= pickDuration %>"><% } %>
+    <% if (embed) { %><input type="hidden" name="embed" value="1"><% } %>
+    <% if (payOn) { %><label>Coupon code (optional)<input name="coupon" maxlength="32" autocomplete="off" value="<%= values.coupon || '' %>"></label><% } %>
+    <div class="bk-hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <button class="btn" type="submit"><%= calendar.button_text || 'Book' %></button>
+  </form>
+  <% } %>
+  </div>
+<% } %>
+</section>
+<script src="<%= asset('/static/booking-page.js') %>" defer></script>

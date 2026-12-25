@@ -1,0 +1,84 @@
+<%# Member portal lesson page. Text is printed escaped; an embed or video link opens in a sandboxed frame; a quiz is sent without its answers. %>
+<p><a href="<%= base %>/course/<%= course.id %>">&larr; <%= course.title %></a></p>
+<% if (typeof player !== 'undefined' && player && player.theme) { %><div class="player theme-<%= player.theme %>"><% } %>
+<h1><%= lesson.title %></h1>
+<% if (section) { %><p class="muted"><%= section %></p><% } %>
+<% if (flash) { %><p class="flash"><%= flash %></p><% } %>
+<% if (typeof order_blocked !== 'undefined' && order_blocked) { %>
+  <p class="panel">Finish the lesson before this one first.</p>
+<% } else if (locked) { %>
+  <p class="panel">This lesson opens on <strong><%= opens %></strong>.</p>
+<% } else { %>
+  <% if (lesson.thumbnail_url) { %><p><img src="<%= lesson.thumbnail_url %>" alt="" style="max-width:100%;border-radius:8px"></p><% } %>
+  <% if (lesson.kind === 'page' && lesson.page_url) { %>
+    <p><iframe src="<%= lesson.page_url %>" title="<%= lesson.title %>" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" loading="lazy"></iframe></p>
+  <% } else if (lesson.kind === 'audio' && lesson.media_url) { %>
+    <p><audio id="lesson-audio" controls preload="metadata" src="<%= lesson.media_url %>" style="width:100%"></audio></p>
+    <p><label>Speed <select data-speed-for="lesson-audio"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label></p>
+    <script src="<%= base %>/audio.js" defer></script>
+  <% } else if (lesson.kind === 'video' && lesson.video_file) { %>
+    <p><video controls preload="metadata" src="<%= lesson.media_url %>" style="width:100%">
+      <% (typeof captions !== 'undefined' && captions ? captions : []).forEach(c => { %><track kind="captions" src="<%= base %>/lesson/<%= lesson.id %>/caption/<%= c.id %>" srclang="<%= c.language %>" label="<%= c.label %>"><% }) %>
+    </video></p>
+  <% } else if (lesson.kind === 'video' || lesson.kind === 'embed') { %>
+    <p><iframe src="<%= lesson.media_url %>" title="<%= lesson.title %>" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" allow="fullscreen" referrerpolicy="no-referrer" loading="lazy"></iframe></p>
+  <% } %>
+  <% if (lesson.kind === 'file' && lesson.media_url) { %><p><a class="btn" href="<%= lesson.media_url %>" rel="noopener noreferrer" target="_blank">Open the file</a></p><% } %>
+  <% lesson.paragraphs.forEach(p => { %><p class="body"><%= p %></p><% }) %>
+
+  <% if (lesson.kind === 'quiz') { %>
+    <% if (!quiz) { %><p class="muted">This quiz is not ready yet.</p><% } else { %>
+    <section class="panel">
+      <h2><%= quiz.title %></h2>
+      <p class="muted">Pass mark <%= quiz.pass_pct %>%. Attempts used: <%= quiz.attempts %><%= quiz.max_attempts ? ' of ' + quiz.max_attempts : '' %>.<% if (quiz.best != null) { %> Best score <%= quiz.best %>%.<% } %></p>
+      <% if (quiz.passed) { %><p><span class="chip ok">Passed</span></p>
+      <% } else if (quiz.max_attempts && quiz.attempts >= quiz.max_attempts) { %><p class="flash err">You have used all your attempts.</p>
+      <% } else { %>
+      <form method="post" action="<%= base %>/lesson/<%= lesson.id %>/quiz">
+        <% quiz.questions.forEach(qn => { %>
+        <fieldset class="q"><legend><strong><%= qn.label %></strong></legend>
+          <% qn.options.forEach((o, i) => { %><label><input type="<%= qn.type === 'multi' ? 'checkbox' : 'radio' %>" name="a_<%= qn.key %>" value="<%= i %>"> <%= o %></label><% }) %>
+        </fieldset>
+        <% }) %>
+        <button type="submit">Submit answers</button>
+      </form>
+      <% } %>
+    </section>
+    <% } %>
+  <% } else if (lesson.kind === 'assignment') { %>
+    <section class="panel">
+      <h2>Your answer</h2>
+      <% if (submission) { %>
+        <p>Sent <%= submission.sent %> · <span class="chip <%= submission.status === 'passed' ? 'ok' : '' %>"><%= submission.status === 'submitted' ? 'waiting for review' : submission.status %></span></p>
+        <% if (submission.feedback) { %><p class="body"><%= submission.feedback %></p><% } %>
+      <% } %>
+      <% if (!submission || submission.status === 'failed') { %>
+      <form method="post" action="<%= base %>/lesson/<%= lesson.id %>/assignment"><textarea name="body" maxlength="8000" required></textarea><p><button type="submit">Send answer</button></p></form>
+      <% } %>
+    </section>
+  <% } else if (!done) { %>
+    <form method="post" action="<%= base %>/lesson/<%= lesson.id %>/complete"><button type="submit">Mark as done</button></form>
+  <% } %>
+
+  <% if (done) { %><p><span class="chip ok">Done</span></p><% } %>
+  <% if (next_id) { %><p><a href="<%= base %>/lesson/<%= next_id %>">Next lesson &rarr;</a></p><% } %>
+
+  <% if (typeof comments !== 'undefined' && comments && comments.mode !== 'off') { %>
+  <section class="panel">
+    <h2>Comments</h2>
+    <% if (!comments.items.length) { %><p class="muted">No comments yet.</p><% } %>
+    <% comments.items.forEach(c => { %>
+    <div class="cmt">
+      <p><span class="who"><%= c.author %></span> <span class="muted"><%= new Date(c.created_at).toISOString().slice(0, 10) %></span></p>
+      <p class="body"><%= c.body %></p>
+    </div>
+    <% }) %>
+    <% if (comments.mode === 'locked') { %><p class="muted">Comments are locked for this lesson.</p><% } else { %>
+    <form method="post" action="<%= base %>/lesson/<%= lesson.id %>/comment">
+      <p><input type="text" name="body" maxlength="3000" required placeholder="Write a comment"> <button type="submit">Comment</button></p>
+    </form>
+    <% } %>
+  </section>
+  <% } %>
+<% } %>
+<% if (typeof player !== 'undefined' && player && player.theme) { %></div><% } %>

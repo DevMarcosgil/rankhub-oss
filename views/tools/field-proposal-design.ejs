@@ -1,0 +1,143 @@
+<%- include('../partials/page-head.ejs') %>
+<link rel="stylesheet" href="<%= asset('/static/proposal-builder.css') %>">
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.p; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash">Saved.</p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && p) { const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}"><input type="hidden" name="id" value="${p.id}">`; const draft = p.status === 'draft'; const canEdit = !x.perms || x.perms.money_edit; const editable = draft && canEdit; const D = x.design || { page_choices: [], page_blurbs: {}, ai_topics: [], ai_configured: false }; const sections = (x.layout && x.layout.sections) || []; const editId = x.design_edit || ''; const editSec = sections.find(s => s.id === editId && s.type === 'text') || null; const rid = `<input type="hidden" name="revision" value="${p.revision}"><input type="hidden" name="view" value="design">`; %>
+<div class="panel roofr">
+  <h2 class="mono"><%= p.number || ('Draft #' + p.id) %> <span class="chip"><%= p.status.replace('_', ' ') %></span></h2>
+  <p><a href="/field/job?project=<%= pid %>&job=<%= p.job.id %>" class="mono"><%= p.job.job_code %></a> · <strong><%= p.job.customer_name %></strong> · <%= p.job.address %></p>
+  <p class="row"><a class="btn-ghost" href="/field/proposal/<%= p.id %>/preview?project=<%= pid %>" target="_blank" rel="noopener">Preview as the customer</a></p>
+</div>
+
+<nav class="pb-tabs" aria-label="Proposal views">
+  <a href="/field/proposal?project=<%= pid %>&id=<%= p.id %>">Build</a>
+  <a class="pb-tab-on" href="/field/proposal?project=<%= pid %>&id=<%= p.id %>&view=design" aria-current="page">Design</a>
+</nav>
+
+<div class="panel roofr pb-design">
+  <h3>Cover</h3>
+  <p class="muted">The first page the customer sees. Pick a layout, a title, and the cover photo.</p>
+  <% if (x.cover_preview) { %>
+  <div class="pb-cover-card" data-pb-cover-card>
+    <div class="pb-cover-kicker">Proposal · <%= p.job.job_code %></div>
+    <div class="pb-cover-title" data-pb-cover-title-view><%= x.cover_preview.title %></div>
+    <div class="pb-cover-note" data-pb-cover-note><%= x.cover_preview.note %></div>
+  </div>
+  <% } %>
+  <form method="post" action="/field/proposal" class="inputs">
+    <%- hidden('save-layout') %><%- rid %><input type="hidden" name="op" value="cover">
+    <fieldset><legend>Cover layout</legend>
+      <div class="pb-layout-cards">
+      <% (x.layout.cover_layouts || []).forEach(l => { %>
+        <label class="pb-layout-card"><input type="radio" name="cover_layout" value="<%= l.key %>" data-pb-cover-layout <%= (p.cover_layout || 'classic') === l.key ? 'checked' : '' %> <%= editable ? '' : 'disabled' %>><strong><%= l.label %></strong><span><%= l.note %></span></label>
+      <% }) %>
+      </div>
+    </fieldset>
+    <label>Cover title (blank = "Proposal" and its number)<input name="cover_title" data-pb-cover-title value="<%= p.cover_title || '' %>" maxlength="120" <%= editable ? '' : 'disabled' %>></label>
+    <% if (editable) { %><button class="btn" type="submit">Save cover</button><% } %>
+  </form>
+
+  <h4>Cover photo</h4>
+  <p class="muted">Pick one of this job's photos, upload a new one, or leave it off. The photo you pick is the one on the cover.</p>
+  <form method="post" action="/field/proposal" class="inputs" id="pb-cover-photo-form">
+    <%- hidden('update-proposal') %><input type="hidden" name="revision" value="<%= p.revision %>"><input type="hidden" name="view" value="design">
+    <input type="hidden" name="cover_photo_id" id="pb-cover-photo-id" value="<%= p.cover_photo_id || '' %>">
+    <div class="pb-photo-grid" role="radiogroup" aria-label="Cover photo">
+      <button type="button" class="pb-photo-tile <%= !p.cover_photo_id ? 'pb-photo-on' : '' %>" data-pb-cover-pick="" <%= editable ? '' : 'disabled' %>><span class="pb-photo-none">No photo</span></button>
+      <% (x.job_photos || []).forEach(ph => { %>
+      <button type="button" class="pb-photo-tile <%= Number(p.cover_photo_id) === Number(ph.id) ? 'pb-photo-on' : '' %>" data-pb-cover-pick="<%= ph.id %>" <%= editable ? '' : 'disabled' %>><img src="/api/v1/field/photos/<%= ph.id %>/thumb?project=<%= pid %>" alt="<%= ph.caption || ('Photo ' + ph.id) %>" loading="lazy"><span><%= ph.caption || ('Photo #' + ph.id) %></span></button>
+      <% }) %>
+    </div>
+    <% if (editable) { %><button class="btn" type="submit">Save cover photo</button><% } %>
+  </form>
+  <% if (editable) { %>
+  <div class="rp-upload" data-rp-upload data-project="<%= pid %>" data-job="<%= p.job.id %>"><label>Upload a new photo from this device (JPEG, PNG or HEIC)<input type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple data-rp-file></label> <span class="muted" data-rp-status role="status" aria-live="polite"></span></div>
+  <p class="muted">Uploads go to the job's photos. After an upload finishes, reload this page and the new photo is in the grid above.</p>
+  <script src="<%= asset('/static/field-proposal-photos.js') %>" defer></script>
+  <% } %>
+</div>
+
+<div class="panel roofr pb-design">
+  <h3>Pages</h3>
+  <p class="muted">The pages of this proposal, in order. Move them, hide them, rename them, or write them. The customer signs one document made of these pages.</p>
+  <ol class="pb-pages">
+  <% sections.forEach(sec => { const fixed = ['cover', 'estimate'].includes(sec.type); %>
+    <li class="pb-page-card">
+      <div class="pb-page-main">
+        <strong><%= sec.name %></strong> <span class="chip"><%= (x.layout.type_labels || {})[sec.type] || sec.type %></span><% if (!sec.visible) { %> <span class="chip">hidden</span><% } %>
+        <p class="muted"><%= (D.page_blurbs || {})[sec.type] || '' %></p>
+      </div>
+      <% if (editable) { %>
+      <div class="pb-page-actions">
+        <form method="post" action="/field/proposal" class="row"><%- hidden('save-layout') %><%- rid %><input type="hidden" name="section_id" value="<%= sec.id %>">
+          <% if (sec.type !== 'cover') { %><button class="btn-ghost" name="op" value="up" type="submit">Move up</button><button class="btn-ghost" name="op" value="down" type="submit">Move down</button><% } %>
+          <% if (!fixed) { %><button class="btn-ghost" name="op" value="<%= sec.visible ? 'hide' : 'show' %>" type="submit"><%= sec.visible ? 'Hide' : 'Show' %></button><% if (sec.type !== 'pdf') { %><button class="btn-ghost" name="op" value="remove" type="submit">Remove</button><% } %><% } %>
+        </form>
+        <% if (sec.type === 'text') { %><a class="btn" href="/field/proposal?project=<%= pid %>&id=<%= p.id %>&view=design&edit=<%= sec.id %>">Write this page</a><% } %>
+        <% if (sec.type === 'intro' || sec.type === 'terms' || sec.type === 'warranty') { %><a class="btn-ghost" href="/field/proposal?project=<%= pid %>&id=<%= p.id %>#pb-terms">Edit in Build</a><% } %>
+      </div>
+      <% } %>
+    </li>
+  <% }) %>
+  </ol>
+
+  <% if (editable) { %>
+  <h4>Add a page</h4>
+  <div class="pb-add-grid">
+  <% D.page_choices.forEach(c => { %>
+    <% if (c.type === 'pdf') { %>
+    <form method="post" action="/field/proposal" enctype="multipart/form-data" class="pb-add-card">
+      <%- hidden('add-attachment') %><input type="hidden" name="revision" value="<%= p.revision %>"><input type="hidden" name="view" value="design">
+      <strong><%= c.label %></strong><span><%= c.blurb %></span>
+      <label>PDF file<input type="file" name="attachment" accept="application/pdf,.pdf" required></label>
+      <button class="btn" type="submit">Upload PDF page</button>
+    </form>
+    <% } else { %>
+    <form method="post" action="/field/proposal" class="pb-add-card">
+      <%- hidden('save-layout') %><%- rid %><input type="hidden" name="op" value="add"><input type="hidden" name="type" value="<%= c.type %>">
+      <strong><%= c.label %></strong><span><%= c.blurb %></span>
+      <% if (c.type === 'text') { %><label>Page heading<input name="name" maxlength="80" placeholder="e.g. Why choose us"></label><% } %>
+      <button class="btn" type="submit" <%= (x.layout.addable || []).includes(c.type) ? '' : 'disabled' %>><%= (x.layout.addable || []).includes(c.type) ? 'Add page' : 'Already on this proposal' %></button>
+    </form>
+    <% } %>
+  <% }) %>
+  </div>
+  <% } %>
+</div>
+
+<% if (editSec) { %>
+<link rel="stylesheet" href="<%= asset('/static/vendor/vditor/dist/index.css') %>">
+<div class="panel roofr pb-design" id="pb-editor">
+  <h3>Write: <%= editSec.name %></h3>
+  <p class="muted">Write the page in the document editor — headings, lists, tables, like a Google Doc. Drop in customer details with the chips, and check the preview — it renders exactly what the customer page and the PDF show.</p>
+  <form method="post" action="/field/proposal" class="inputs" id="pb-page-form">
+    <%- hidden('save-layout') %><%- rid %><input type="hidden" name="op" value="rename"><input type="hidden" name="section_id" value="<%= editSec.id %>"><input type="hidden" name="text_format" value="rich">
+    <label>Page heading<input name="name" value="<%= editSec.name %>" maxlength="80"></label>
+    <label>Page text<textarea name="content" rows="14" maxlength="8000" class="lh-content" id="pb-page-text"><%= (x.ai_page && x.ai_page.section_id === editSec.id) ? ((editSec.content || '').trim() ? (editSec.content + '\n\n' + x.ai_page.content) : x.ai_page.content) : (editSec.content || '') %></textarea></label>
+    <div id="pb-doc-editor" class="pb-doc-editor"></div>
+    <%- include('../partials/field-rich-toolbar.ejs') %>
+    <% (x.layout.tag_groups || []).forEach(g => { %><p class="row pb-tags"><span class="muted"><%= g.group %>:</span><% g.tags.forEach(t => { %><button type="button" class="btn-ghost" data-pb-tag="<%= t[0] %>"><%= t[1] %></button><% }) %></p><% }) %>
+    <%- include('../partials/field-pills.ejs', { pills: x.layout.pills }) %>
+    <p class="row"><button class="btn" type="submit">Save page</button> <button class="btn-ghost" type="button" data-pb-preview>Preview</button></p>
+    <div class="pb-preview" data-pb-preview-box hidden><h4>Preview</h4><div data-pb-preview-body></div></div>
+  </form>
+
+  <% if (D.ai_configured) { %>
+  <form method="post" action="/field/proposal" class="inputs pb-ai">
+    <%- hidden('ai-page') %><input type="hidden" name="section_id" value="<%= editSec.id %>"><input type="hidden" name="view" value="design">
+    <h4>Write it with AI</h4>
+    <p class="muted">Pick a topic or say what the page should cover. The AI drafts into the editor above — nothing is saved or sent until you press Save page. It never invents prices, dates, or warranty lengths.</p>
+    <label>Topic<select name="ai_topic"><option value="">Custom (write below)</option><% D.ai_topics.forEach(t => { %><option value="<%= t.key %>"><%= t.label %></option><% }) %></select></label>
+    <label>Or say what the page should cover<textarea name="ai_instruction" rows="3" maxlength="1000" placeholder="e.g. A page about how we protect the yard and driveway during a tear-off"></textarea></label>
+    <button class="btn" type="submit">Draft with AI</button>
+    <% if (x.ai_page && x.ai_page.section_id === editSec.id) { %><p class="flash">AI draft added below your text in the editor — edit it, then Save page.</p><% } %>
+  </form>
+  <% } else { %>
+  <p class="muted">AI page drafting is not set up for this workspace yet.</p>
+  <% } %>
+</div>
+<% } %>
+<script src="<%= asset('/static/vendor/vditor/dist/index.min.js') %>" defer></script>
+<script src="<%= asset('/static/proposal-builder.js') %>" defer></script>
+<% } %>

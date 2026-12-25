@@ -1,0 +1,169 @@
+<%
+  const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  const spanish = typeof lang !== 'undefined' && lang === 'es';
+  const t = (en, es) => spanish ? es : ct(en);
+  const { job, customers, plans, reminders, changeOrders, canEdit, canEditJobs, canMoney, canEditMoney } = view;
+  const hasCustomer = job ? Boolean(job.customer_id) : customers.length > 0;
+  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+  const dollars = (cents) => cents == null || !Number.isSafeInteger(Number(cents))
+    ? t('Price not set', 'Sin precio') : money.format(Number(cents) / 100);
+  const dates = new Intl.DateTimeFormat(spanish ? 'es-US' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const dateLabel = (day) => {
+    const date = new Date(String(day || '').slice(0, 10) + 'T00:00:00Z');
+    return Number.isNaN(date.valueOf()) ? t('Date not set', 'Sin fecha') : dates.format(date);
+  };
+  const cadence = {
+    monthly: t('Monthly', 'Cada mes'), quarterly: t('Every 3 months', 'Cada 3 meses'),
+    semi_annual: t('Every 6 months', 'Cada 6 meses'), annual: t('Yearly', 'Cada año'),
+  };
+  const statuses = {
+    pending_approval: t('Pending approval', 'Pendiente de aprobación'),
+    approved: t('Approved', 'Aprobada'), declined: t('Declined', 'Rechazada'), rejected: t('Rejected', 'Rechazada'),
+    canceled: t('Canceled', 'Cancelada'), cancelled: t('Canceled', 'Cancelada'),
+  };
+  const title = job ? t('Job follow-up', 'Seguimiento del trabajo') : t('Service plans', 'Planes de servicio');
+  const groups = [];
+  if (job && canMoney) groups.push({
+    key: 'change_order', title: t('Change orders', 'Órdenes de cambio'), rows: changeOrders,
+    canAdd: canEditJobs && canEditMoney, action: '/api/ros/v2/jobs/' + job.id + '/change-orders',
+    add: t('Add a change order', 'Agregar una orden de cambio'), save: t('Save for review', 'Guardar para revisión'),
+    hint: t('Extra work stays pending until approved. Saving leaves the invoice unchanged.', 'El trabajo adicional queda pendiente de aprobación. Guardarlo no modifica la factura.'),
+  });
+  groups.push({
+    key: 'plan', title: t('Recurring visits', 'Visitas periódicas'), rows: plans,
+    canAdd: canEdit && hasCustomer, action: '/api/ros/v2/recurring/plans',
+    add: t('Add a service plan', 'Agregar un plan'), save: t('Save plan', 'Guardar plan'),
+    hint: t('Set the next visit and how often to return. No automatic billing.', 'Elige la próxima visita y la frecuencia. No hay cobros automáticos.'),
+  }, {
+    key: 'reminder', title: t('Reminders', 'Recordatorios'), rows: reminders,
+    canAdd: canEdit && hasCustomer, action: '/api/ros/v2/customers/maintenance-reminder',
+    add: t('Add a reminder', 'Agregar un recordatorio'), save: t('Save reminder', 'Guardar recordatorio'),
+    hint: t('Save a follow-up for your team. The customer receives no message.', 'Guarda un recordatorio para tu equipo. El cliente no recibirá mensajes.'),
+  });
+%>
+<%- include('../partials/ros-native-head.ejs', { pageTitle: title }) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-service-plans.css') %>">
+<section class="ros-service" lang="<%= spanish ? 'es' : 'en' %>">
+  <% if (!job) { %>
+    <%- include('../partials/ros-unified-tabs.ejs', { family: 'repeat-visits', active: 'all', projectId }) %>
+  <% } %>
+  <header>
+    <h1><%= title %></h1>
+    <% if (job) { %>
+      <a class="service-context" href="/ros/jobs/<%= job.id %>?project=<%= projectId %>"><%= job.job_code || '#' + job.id %> · <%= job.customer_name || t('Open job', 'Ver trabajo') %> ↗</a>
+    <% } %>
+  </header>
+  <% if (groups.some(g => g.rows.length)) { %>
+    <nav aria-label="<%= t('Jump to a section', 'Ir a una sección') %>">
+      <% groups.forEach(g => { %><a href="#service-<%= g.key %>"><%= g.title %></a><% }) %>
+    </nav>
+  <% } %>
+  <% if (!hasCustomer && canEdit) { %>
+    <p class="service-note">
+      <% if (job) { %>
+        <%= t('This job has no linked customer.', 'Este trabajo no tiene cliente asociado.') %>
+        <a href="/ros/service-plans?project=<%= projectId %>"><%= t('Choose a customer in service plans', 'Elegir un cliente en planes de servicio') %></a>
+      <% } else { %>
+        <a href="/ros/customers?project=<%= projectId %>"><%= t('Add a customer first', 'Agrega un cliente primero') %></a>
+      <% } %>
+    </p>
+  <% } %>
+  <noscript><p><%= t('Turn on JavaScript to save changes.', 'Activa JavaScript para guardar cambios.') %></p></noscript>
+  <% groups.forEach(({ key, title: heading, hint, rows, canAdd, action, add, save }) => { %>
+    <section class="service-group" aria-labelledby="service-<%= key %>">
+      <h2 id="service-<%= key %>"><%= heading %> <span><%= rows.length %></span></h2>
+      <% if (canAdd) { %>
+        <p class="service-hint"><%= hint %></p>
+        <details class="service-new" name="service-create">
+          <summary><%= add %></summary>
+          <form action="<%= action %>" method="post" data-service-form="<%= key %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <fieldset>
+              <legend><%= add %></legend>
+              <% if (key !== 'change_order') { %>
+                <% if (job) { %>
+                  <input type="hidden" name="customer_id" value="<%= job.customer_id %>">
+                  <p class="service-person"><%= job.customer_name || '#' + job.customer_id %></p>
+                <% } else { %>
+                  <label for="<%= key %>-customer"><%= t('Customer', 'Cliente') %></label>
+                  <select id="<%= key %>-customer" name="customer_id" class="ros-input" required>
+                    <option value=""><%= t('Choose a customer', 'Elige un cliente') %></option>
+                    <% customers.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %>
+                  </select>
+                <% } %>
+              <% } %>
+              <% if (key === 'plan') { %>
+                <label for="plan-title"><%= t('Service', 'Servicio') %></label>
+                <input id="plan-title" class="ros-input" name="title" required minlength="3" maxlength="120" placeholder="<%= t('Gutter cleaning', 'Limpieza de canaletas') %>">
+                <label for="plan-date"><%= t('Next visit', 'Próxima visita') %></label>
+                <input id="plan-date" class="ros-input" type="date" name="next_due_date" required>
+                <label for="plan-cadence"><%= t('Repeat', 'Frecuencia') %></label>
+                <select id="plan-cadence" name="cadence" class="ros-input" required>
+                  <% Object.entries(cadence).forEach(([value, label]) => { %>
+                    <option value="<%= value %>" <%= value === 'annual' ? 'selected' : '' %>><%= label %></option>
+                  <% }) %>
+                </select>
+                <% if (canMoney && canEditMoney) { %>
+                  <label for="plan-price"><%= t('Price per visit in USD (optional)', 'Precio por visita en USD (opcional)') %></label>
+                  <input id="plan-price" name="price" class="ros-input" inputmode="decimal" maxlength="16" placeholder="150.00">
+                <% } %>
+              <% } else if (key === 'reminder') { %>
+                <% if (job) { %><input type="hidden" name="job_id" value="<%= job.id %>"><% } %>
+                <label for="reminder-topic"><%= t('What needs checking?', '¿Qué hay que revisar?') %></label>
+                <input id="reminder-topic" class="ros-input" name="topic" maxlength="120" required placeholder="<%= t('Inspect the roof', 'Revisar el techo') %>">
+                <label for="reminder-months"><%= t('Follow up in', 'Hacer seguimiento en') %></label>
+                <select id="reminder-months" class="ros-input" name="interval_months" required>
+                  <% [6, 12, 24].forEach(n => { %><option value="<%= n %>" <%= n === 12 ? 'selected' : '' %>><%= n %> <%= t('months', 'meses') %></option><% }) %>
+                </select>
+              <% } else { %>
+                <label for="order-description"><%= t('Extra work', 'Trabajo adicional') %></label>
+                <textarea id="order-description" class="ros-input" name="description" rows="2" required minlength="3" maxlength="300" placeholder="<%= t('Replace three sheets of decking', 'Cambiar tres paneles del techo') %>"></textarea>
+                <label for="order-reason"><%= t('Reason for the change', 'Motivo del cambio') %></label>
+                <input id="order-reason" class="ros-input" name="reason" maxlength="150" required>
+                <label for="order-price"><%= t('Additional cost in USD', 'Costo adicional en USD') %></label>
+                <input id="order-price" name="price" class="ros-input" inputmode="decimal" maxlength="16" required placeholder="450.00">
+              <% } %>
+              <button type="submit" class="ros-btn ros-btn-primary" disabled><%= save %></button>
+            </fieldset>
+            <p role="status" aria-live="polite" tabindex="-1"></p>
+          </form>
+        </details>
+      <% } else if (!rows.length) { %>
+        <p class="service-hint"><%= t('Nothing saved yet.', 'Aún no hay registros.') %></p>
+      <% } %>
+      <% rows.forEach(row => {
+        const change = key === 'change_order';
+        const plan = key === 'plan';
+        const due = plan ? row.next_due_date : row.due_date;
+      %>
+        <details class="service-record" id="<%= key %>-<%= row.id %>">
+          <summary>
+            <span>
+              <strong><%= change ? row.description : plan ? row.title : row.topic %></strong>
+              <% if (!change) { %>
+                <span><%= row.customer_name || '#' + row.customer_id %> · <time datetime="<%= due %>"><%= dateLabel(due) %></time></span>
+              <% } else { %>
+                <span><%= dollars(row.amount_cents) %> · <%= statuses[row.status] || t('Review status', 'Revisar estado') %></span>
+              <% } %>
+            </span>
+          </summary>
+          <% if (change) { %>
+            <p><%= row.reason %></p>
+          <% } else if (plan) { %>
+            <p><%= cadence[row.cadence] %><% if (!row.active) { %> · <%= t('Paused', 'En pausa') %><% } %><% if (canMoney) { %> · <%= dollars(row.price_cents) %><% } %></p>
+          <% } else { %>
+            <p><%= row.interval_months %> <%= t('months', 'meses') %></p>
+          <% } %>
+          <% if (row.job_id) { %>
+            <a href="/ros/jobs/<%= row.job_id %>?project=<%= projectId %>"><%= t('Open job', 'Ver trabajo') %> #<%= row.job_id %></a>
+          <% } %>
+        </details>
+      <% }); %>
+    </section>
+  <% }); %>
+  <% if (!job && canMoney && canEditJobs && canEditMoney) { %>
+    <a class="service-context" href="/ros/jobs?project=<%= projectId %>"><%= t('Choose a job to add a change order', 'Elige un trabajo para agregar una orden de cambio') %> →</a>
+  <% } %>
+</section>
+<script type="module" src="<%= asset('/static/ros-service-plans.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

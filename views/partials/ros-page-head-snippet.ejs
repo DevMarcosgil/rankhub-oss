@@ -1,0 +1,60 @@
+<%# Drop-in snippet for views/partials/page-head.ejs (Zones 1 & 2) %>
+<%# Ensures ALL 340 active routes (including /settings/*, /books/*, /library/dock, /field/search) stay in ROS %>
+<% if ((typeof uiShell === 'undefined' ? 'ros' : uiShell) === 'ros' && !(typeof rosGuarded !== 'undefined' && rosGuarded)) { %>
+  <link rel="stylesheet" href="<%= asset('/static/ros-universal-schema.css') %>">
+<% } %>
+<%# Set on the body element: data-shell set to uiShell when defined, else 'ros' %>
+<%# Zone 1 Sticky Brand Topbar (include whenever uiShell === 'ros'): %>
+<% if ((typeof uiShell === 'undefined' ? 'ros' : uiShell) === 'ros') { %>
+  <% const topText = typeof crewTr === 'function' ? crewTr : s => s; %><nav class="ros-topbar" aria-label="<%= topText('App navigation') %>">
+    <% if (typeof rosBack !== 'undefined' && rosBack) { %>
+      <a class="ros-nav-btn" href="<%= rosBack.back_url %>">&larr; <%= topText(rosBack.back_label) %></a>
+    <% } else { %>
+      <a class="ros-nav-btn" href="/library/app/today"><%= topText('Today') %></a>
+    <% } %>
+    <% if (typeof nativeNav !== 'undefined' && nativeNav) {
+      const es = typeof lang !== 'undefined' && lang === 'es';
+      const top = rosSchema.zones.topbar;
+    %>
+      <% if (nativeNav.projects.length > 1) { %>
+        <details class="ros-company-menu">
+          <summary class="ros-company-pill" aria-label="<%= es ? 'Cambiar empresa' : 'Switch business' %>">
+            <span class="ros-company-pill-name"><%= top.project_name %></span> ▾
+          </summary>
+          <form action="<%= nativeNav.switchPath %>" method="get">
+            <% for (const business of nativeNav.projects) { %>
+              <button type="submit" name="project" value="<%= business.id %>" aria-current="<%= Number(projectId) === Number(business.id) ? 'true' : 'false' %>"><%= business.name %></button>
+            <% } %>
+          </form>
+        </details>
+      <% } else { %>
+        <span class="ros-company-pill"><span class="ros-company-pill-name"><%= top.project_name %></span></span>
+      <% } %>
+      <% if (nativeNav.persistView) { %>
+        <form action="/library/view" method="post">
+          <input type="hidden" name="view" value="classic">
+          <input type="hidden" name="next" value="<%= top.classic_toggle_href %>">
+          <button type="submit" class="ros-nav-btn"><%= es ? 'Clásico' : 'Classic' %></button>
+        </form>
+      <% } else { %>
+        <a class="ros-nav-btn" href="<%= top.classic_toggle_href %>" data-allow-classic="true"><%= es ? 'Clásico' : 'Classic' %></a>
+      <% } %>
+    <% } else { %>
+    <button type="button" class="ros-company-pill" data-ros-open-business-switcher="true">
+      <span class="ros-company-pill-name"><%= (typeof rosSchema !== 'undefined' && rosSchema?.zones?.topbar?.project_name) || topText('Select Business') %></span>
+    </button>
+    <a class="ros-nav-btn" href="<%= (typeof rosSchema !== 'undefined' && rosSchema?.zones?.topbar?.classic_toggle_href) || '?mode=classic' %>" data-allow-classic="true"><%= topText('Classic') %></a>
+    <% } %>
+    <%# Top-level Automations tab (owner order, 2026-12-14): ROS has no pill row, so the tab lives in this topbar, after the view toggle. %>
+    <% const _autoPid = (typeof projectId !== 'undefined' && projectId) ? projectId
+      : (typeof project_id !== 'undefined' && project_id ? project_id
+      : (typeof classicProject !== 'undefined' && classicProject ? classicProject.id
+      : (typeof project !== 'undefined' && project ? project.id : null)));
+       const _autoOn = typeof currentPath !== 'undefined' && (currentPath === '/ros/flows' || currentPath === '/flows'); %>
+    <% if (typeof flowsEnabled === 'undefined' || flowsEnabled) { %>
+    <a class="ros-nav-btn<%= _autoOn ? ' active' : '' %>" href="<%= _autoPid ? '/ros/flows?project=' + _autoPid : '/ros/flows' %>"<%- _autoOn ? ' aria-current="page"' : '' %>><%= topText('Automations') %></a>
+    <% } %>
+    <button type="button" class="rh-theme-btn" data-rh-theme-toggle aria-pressed="false" aria-label="<%= topText('Switch light or dark theme') %>"><span data-rh-theme-label>Light</span></button>
+    <%- include('language-switcher.ejs') %>
+  </nav>
+<% } %>

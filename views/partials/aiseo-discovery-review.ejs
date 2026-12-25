@@ -1,0 +1,74 @@
+<% if (phase === 'fields') { %>
+  <p><%= tr('Enter observations from your own tests. Use the same market and prompts each quarter.') %></p>
+  <div class="inputs">
+    <label><%= tr('Quarter') %> <input name="quarter" placeholder="<%= tr('YYYY-Q1') %>" maxlength="7" required value="<%= fields.quarter || '' %>"></label>
+    <label><%= tr('Market') %> <input name="market" maxlength="160" required value="<%= fields.market || '' %>"></label>
+  </div>
+  <fieldset>
+    <legend><%= tr('Voice assistant test panel') %></legend>
+    <p><%= tr('Ask the same ten hiring questions on Siri, Alexa and Google Assistant or Gemini. Type business names as heard, separated with') %> <code>|</code><%= tr('. Enter') %> <code><%= tr('none') %></code> <%= tr('if no business was named,') %> <code><%= tr('unavailable') %></code> <%= tr('if you could not run the test, or leave untested answers blank.') %></p>
+    <div class="inputs">
+      <label><%= tr('Observation date') %> <input type="date" name="voiceDate" value="<%= fields.voiceDate || '' %>"></label>
+      <label><%= tr('Devices and settings') %> <input name="voiceDevices" maxlength="300" value="<%= fields.voiceDevices || '' %>"></label>
+      <label><%= tr('Evidence reference') %> <input name="voiceEvidence" maxlength="500" value="<%= fields.voiceEvidence || '' %>"></label>
+      <label><%= tr('Business aliases, separated with |') %> <input name="brandAliases" maxlength="210" value="<%= fields.brandAliases || '' %>"></label>
+    </div>
+    <% for (let index = 0; index < voiceQuestions; index++) { const key = suffix => 'voice_' + index + '_' + suffix; %>
+      <details <%= index === 0 || fields[key('prompt')] ? 'open' : '' %>>
+        <summary><%= tr('Hiring question') %> <%= index + 1 %></summary>
+        <label><%= tr('Exact question') %> <input name="<%= key('prompt') %>" maxlength="400" value="<%= fields[key('prompt')] || '' %>"></label>
+        <% for (const [slug, assistant] of voiceAssistants) { %>
+          <label><%= assistant %> <%= tr('named') %> <input name="<%= key(slug) %>" maxlength="400" value="<%= fields[key(slug)] || '' %>"></label>
+        <% } %>
+      </details>
+    <% } %>
+  </fieldset>
+  <fieldset>
+    <legend><%= tr('Search, listings and messages') %></legend>
+    <details>
+      <summary><%= tr('Surface names and what to check') %></summary>
+      <dl><% for (const [label, instruction] of discoverySurfaces) { %><dt><%= label %></dt><dd><%= instruction %></dd><% } %></dl>
+    </details>
+    <p><%= tr('One tab-separated row per observation. Columns are surface, status (') %><code><%= tr('confirmed') %></code>, <code><%= tr('gap') %></code> <%= tr('or') %> <code><%= tr('unknown') %></code><%= tr('), date (YYYY-MM-DD), observation and evidence reference.') %></p>
+    <label><%= tr('Surface observations') %> <textarea name="surfaceLog" rows="6" maxlength="16000" spellcheck="false"><%= fields.surfaceLog || '' %></textarea></label>
+  </fieldset>
+  <fieldset>
+    <legend><%= tr('YouTube search results') %></legend>
+    <label><%= tr('Channel or video and search settings') %> <input name="youtubeContext" maxlength="400" value="<%= fields.youtubeContext || '' %>"></label>
+    <p><%= tr('Record the position from YouTube search for each exact keyword. Use one tab-separated row per date and query, with date, query, result position or') %> <code><%= tr('not-seen') %></code><%= tr(', and evidence. For') %> <code><%= tr('not-seen') %></code><%= tr(', include how many results you checked in the evidence.') %></p>
+    <label><%= tr('Keyword observations') %> <textarea name="youtubeLog" rows="5" maxlength="16000" spellcheck="false"><%= fields.youtubeLog || '' %></textarea></label>
+  </fieldset>
+<% } else if (result) { %>
+  <% if (result.errors.length) { %>
+    <div role="alert"><h3><%= tr('Check these fields') %></h3><ul><% for (const error of result.errors) { %><li><%= error %></li><% } %></ul></div>
+  <% } %>
+  <% if (result.voice.rows.length) { %>
+    <h3><%= tr('Voice panel for') %> <%= result.quarter %></h3>
+    <ul>
+      <% for (const row of result.voice.summary) { %>
+        <li><%= row.assistant %> <%= tr('named this business for') %> <%= row.namedProject %> <%= tr('of') %> <%= row.checked %> <%= tr('checked.') %> <%= row.pending %> <%= tr('of 10 still need a result') %><%= row.unavailable ? ' (' + row.unavailable + ' unavailable)' : '' %>.</li>
+      <% } %>
+    </ul>
+    <ol>
+      <% for (const row of result.voice.rows) { %>
+        <li value="<%= row.position %>"><strong><%= row.prompt %></strong>
+          <ul><% for (const answer of row.answers) { %>
+            <li><%= answer.assistant %> — <%= answer.names.length ? answer.names.join(', ') : ({ none: 'No business named', pending: 'Untested', unavailable: 'Unavailable' })[answer.status] %></li>
+          <% } %></ul>
+        </li>
+      <% } %>
+    </ol>
+  <% } %>
+  <% if (result.surfaceFindings.length) { %>
+    <h3><%= tr('Discovery observations') %></h3>
+    <ul><% for (const row of result.surfaceFindings) { %><li><strong><%= row.surface %> · <%= row.status %></strong> · <%= row.observedOn %>. <%= row.observation %> (<%= row.source %>)</li><% } %></ul>
+  <% } %>
+  <% if (result.youtubeRows.length) { %>
+    <h3><%= tr('YouTube keyword observations') %></h3>
+    <ul><% for (const row of result.youtubeRows) { %><li><strong><%= row.query %></strong> · <%= row.observedOn %> · <%= row.rank ? 'Position ' + row.rank : 'Not seen' %> (<%= row.source %>)</li><% } %></ul>
+  <% } %>
+  <% if (result.voice.rows.length || result.surfaceFindings.length || result.youtubeRows.length) { %>
+    <label for="aiseo-discovery-copy"><%= tr('Copy the observations to your project records') %></label>
+    <textarea id="aiseo-discovery-copy" readonly rows="8"><%= result.copyJson %></textarea>
+  <% } %>
+<% } %>

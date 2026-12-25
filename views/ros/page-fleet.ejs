@@ -1,0 +1,228 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Fleet readiness') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/fleet-care.css') %>">
+<%
+ const base='/ros/grow/fleet?project='+projectId;
+ const resources='/ros/grow/resources?project='+projectId;
+ const href=i=>base+'&key='+encodeURIComponent(i.key);
+ const i=view.selected;
+ const title={ready:'On track',blocked:'Unavailable',overdue:'Overdue',due:'Due soon',unconfigured:'No plan'};
+ const action={vehicle:'Registered vehicle',asset:'Added equipment',meter:'Meter reading',undoMeter:'Reading reversed',plan:'Scheduled',service:'Serviced',repair:'Repaired',retire:'Stopped plan',stop:'Removed from service',resume:'Returned to service',documents:'Updated dates'};
+ const meters=r=>[r.miles==null?'':r.miles.toLocaleString('en-US')+' mi',r.hours==null?'':r.hours.toLocaleString('en-US')+' hr'].filter(Boolean).join(' · ');
+ const fmt=on=>on?new Date(on+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}):'No date';
+ const dates=view.items.flatMap(x=>[['Insurance',x.insurance],['Registration',x.registration],...x.plans.map(p=>[p.title,p.dueOn])].filter(([,on])=>on).map(([label,on])=>({item:x,label,on}))).sort((a,b)=>a.on.localeCompare(b.on));
+ const deadlines=view.items.filter(x=>x.status==='overdue'||x.status==='due').length;
+%>
+<div class="rs-board fleet">
+  <% if(error){ %><p class="rs-warn" role="alert"><%=error%></p><% } %>
+  <header class="rs-hero">
+    <span class="rs-kicker"><%=view.name%> · <%=fmt(view.today)%> <%= tr('UTC') %></span>
+    <h1><%= tr('Fleet readiness') %></h1>
+    <p><%= tr('Check availability, update meters and plan service before sending equipment into the field.') %></p>
+    <nav class="rs-totals" aria-label="<%= tr('Fleet overview') %>">
+      <a href="#register"><strong><%=view.items.length%></strong><%= tr('Units') %></a>
+      <a href="#register"><strong><%=view.items.filter(x=>x.blocked).length%></strong><%= tr('Unavailable') %></a>
+      <a href="#register"><strong><%=deadlines%></strong><%= tr('Due / overdue') %></a>
+    </nav>
+    <p class="rs-caption"><%= tr('Unavailable units count once. Review their service and renewal alerts in the register.') %></p>
+  </header>
+  <nav class="rs-links" aria-label="<%= tr('Fleet navigation') %>">
+    <a href="<%=resources%>#equipment"><%= tr('Resource board') %></a>
+    <a href="#add"><%= tr('Add a unit') %></a>
+    <a href="#calendar"><%= tr('Calendar (') %><%=dates.length%>)</a>
+    <% if(i){ %><a href="#history"><%= tr('History') %></a><% } %>
+  </nav>
+  <section class="ros-card" id="add">
+    <h2><%= tr('Register a unit') %></h2>
+    <p><%= tr('Active Field vehicles, equipment and eligible Books assets appear automatically. Check the list before adding a unit.') %></p>
+    <% for(const vehicle of [true,false]){ %>
+      <details class="rs-new" <%=!i && vehicle?'open':''%>>
+        <summary><%=vehicle?'Add vehicle':'Add equipment'%></summary>
+        <form method="post" action="<%=base%>" class="rs-grid">
+          <input type="hidden" name="revision" value="<%=view.revision%>">
+          <label><%= tr('Unit name') %><input name="name" required maxlength="80" placeholder="<%=vehicle?'Service truck 3':'Shop compressor'%>"></label>
+          <% if(vehicle){ %>
+            <label><%= tr('Unit number') %><input name="number" maxlength="20"></label>
+          <% }else{ %>
+            <label><%= tr('Category') %><input name="category" maxlength="60"></label>
+            <label><%= tr('Location') %><input name="location" maxlength="120"></label>
+          <% } %>
+          <label><%= tr('Odometer · miles') %><input name="miles" type="number" min="0" step="1" inputmode="numeric"></label>
+          <label><%= tr('Meter · hours') %><input name="hours" type="number" min="0" step="0.1" inputmode="decimal"></label>
+          <label><%= tr('Insurance expires') %><input name="insurance" type="date"></label>
+          <label><%= tr('Registration expires') %><input name="registration" type="date"></label>
+          <button name="action" value="<%=vehicle?'vehicle':'asset'%>"><%= tr('Register') %> <%=vehicle?'vehicle':'equipment'%></button>
+        </form>
+        <p><%=vehicle?'Creates a Field vehicle and its empty stock location.':'Creates a Field equipment record.'%> <%= tr('No purchases or accounting entries are posted.') %></p>
+      </details>
+    <% } %>
+  </section>
+  <% if(i){ %>
+  <div class="fleet-layout">
+    <section class="ros-card" id="register">
+      <h2><%= tr('Register') %></h2>
+      <div hidden data-rs-filter>
+        <label><%= tr('Find a unit') %><input type="search" data-rs-query placeholder="<%= tr('Name, number or alert') %>"></label>
+        <label class="rs-check"><input type="checkbox" data-rs-ready> <%= tr('Needs attention') %></label>
+        <p data-rs-total aria-live="polite"></p>
+      </div>
+      <% for(const x of view.items){ %>
+        <div class="rs-line" data-rs-item data-ready="<%=x.status!=='ready'%>">
+          <a href="<%=href(x)%>#unit" <%-x===i?'aria-current="true"':''%> data-rs-search class="fleet-unit">
+            <span class="rs-row"><strong><%=x.name%></strong><span class="<%=x.status==='ready'?'rs-ok':'rs-alert'%>"><%=title[x.status]%></span></span>
+            <small><%=x.source%><%=meters(x)?' · '+meters(x):''%></small>
+            <% for(const message of x.alerts){ %><small><%=message%></small><% } %>
+            <% if(!x.alerts.length && x.nextDueOn){ %><small><%= tr('Next date ·') %> <%=fmt(x.nextDueOn)%></small><% } %>
+          </a>
+        </div>
+      <% } %>
+    </section>
+    <div>
+      <section id="unit" class="ros-card">
+        <span class="rs-row"><h2><%=i.name%></h2><span class="<%=i.status==='ready'?'rs-ok':'rs-alert'%>"><%=title[i.status]%></span></span>
+        <p><%=i.source%> · <a href="<%=resources%>#<%=i.key%>"><%= tr('Review assignments') %></a></p>
+        <% if(i.reason){ %><p class="rs-warn"><%= tr('Out of service ·') %> <%=i.reason%></p><% } %>
+        <% for(const msg of i.alerts){ %><p><strong><%=msg%></strong></p><% } %>
+        <div class="rs-line">
+          <strong><%=meters(i)||'No readings yet'%></strong>
+          <% if(i.lastReadOn){ %><p><%= tr('Recorded') %> <%=fmt(i.lastReadOn)%></p><% } %>
+          <details class="rs-new">
+            <summary><%= tr('Log a reading') %></summary>
+            <form method="post" action="<%=href(i)%>" class="rs-grid">
+              <%- include('fleet-fields.ejs',{view,i,reading:true}) %>
+              <label><%= tr('Purpose or reference') %><input name="note" maxlength="240"></label>
+              <button name="action" value="meter"><%= tr('Save reading') %></button>
+            </form>
+          </details>
+          <% if(view.history[0]?.action==='meter' && view.history[1]){ %>
+            <details>
+              <summary><%= tr('Reverse the last reading') %></summary>
+              <p><%= tr('Restore') %> <%=meters(view.history[1])||'the previous blank reading'%><%= tr('. Both entries remain in the history.') %></p>
+              <form method="post" action="<%=href(i)%>" class="rs-grid">
+                <%- include('fleet-fields.ejs',{view,i}) %>
+                <label><%= tr('Reason for correction') %><input name="note" required maxlength="240"></label>
+                <button class="rs-secondary" name="action" value="undoMeter"><%= tr('Reverse reading') %></button>
+              </form>
+            </details>
+          <% } %>
+        </div>
+        <strong><%= tr('Insurance ·') %> <%=fmt(i.insurance)%></strong><br>
+        <strong><%= tr('Registration ·') %> <%=fmt(i.registration)%></strong>
+        <details>
+          <summary><%= tr('Record renewal dates') %></summary>
+          <form method="post" action="<%=href(i)%>" class="rs-grid">
+            <%- include('fleet-fields.ejs',{view,i}) %>
+            <label><%= tr('Insurance expires') %><input name="insurance" type="date" value="<%=i.insurance||''%>"></label>
+            <label><%= tr('Registration expires') %><input name="registration" type="date" value="<%=i.registration||''%>"></label>
+            <label><%= tr('Document reference') %><input name="note" maxlength="240"></label>
+            <button name="action" value="documents"><%= tr('Save dates') %></button>
+          </form>
+          <p><%= tr('Blank fields retain saved dates. Keep sensitive policy details out of the reference.') %></p>
+        </details>
+        <details>
+          <summary><%=i.reason?'Return to service':'Take out of service'%></summary>
+          <p><%= tr('Unavailable units cannot receive new board reservations. Existing holds and work orders need manual review.') %></p>
+          <form method="post" action="<%=href(i)%>" class="rs-grid">
+            <%- include('fleet-fields.ejs',{view,i}) %>
+            <label><%=i.reason?'Inspection or release record':'Reason for downtime'%><input name="note" maxlength="240" required></label>
+            <button name="action" value="<%=i.reason?'resume':'stop'%>"><%=i.reason?'Return to service':'Take out of service'%></button>
+          </form>
+        </details>
+      </section>
+      <section class="ros-card">
+        <h2><%= tr('Preventive service') %></h2>
+        <p><%= tr('The first limit reached determines when service is due. Alerts begin 30 days ahead or within the final 10% of a meter interval.') %></p>
+        <% for(const p of i.plans){ %>
+          <div class="rs-line">
+            <div class="rs-row"><h3><%=p.title%></h3><span class="<%=p.status==='ready'?'rs-ok':'rs-alert'%>"><%=title[p.status]%></span></div>
+            <p><%= tr('Due at') %> <strong><%=p.limit%></strong></p>
+            <% const repeat=[p.everyDays?p.everyDays+' days':'',p.everyMiles?p.everyMiles+' mi':'',p.everyHours?p.everyHours+' hr':''].filter(Boolean); %>
+            <p><%=repeat.length?'Repeats every '+repeat.join(' or '):'One time'%><%=p.lastServiceOn?' · Last done '+fmt(p.lastServiceOn):''%></p>
+            <details class="rs-new">
+              <summary><%= tr('Record service') %></summary>
+              <form method="post" action="<%=href(i)%>" class="rs-grid">
+                <input type="hidden" name="planId" value="<%=p.id%>">
+                <%- include('fleet-fields.ejs',{view,i,reading:true,work:true,plan:p}) %>
+                <button name="action" value="service"><%= tr('Complete service') %></button>
+              </form>
+            </details>
+            <details>
+              <summary><%= tr('Stop this plan') %></summary>
+              <form method="post" action="<%=href(i)%>" class="rs-grid">
+                <%- include('fleet-fields.ejs',{view,i}) %>
+                <input type="hidden" name="planId" value="<%=p.id%>">
+                <label><%= tr('Reason') %><input name="note" required maxlength="240"></label>
+                <button name="action" value="retire" class="rs-secondary"><%= tr('Stop future reminders') %></button>
+              </form>
+            </details>
+          </div>
+        <% } %>
+        <details class="rs-new" <%=i.plans.length?'':'open'%>>
+          <summary><%= tr('Add a service plan') %></summary>
+          <p><%= tr('Use a date alone for a one-time check. Enter intervals to repeat from each service. Set a first target for a unit already in use. Otherwise the plan starts from today and the current meters.') %></p>
+          <form method="post" action="<%=href(i)%>" class="rs-grid">
+            <%- include('fleet-fields.ejs',{view,i}) %>
+            <label><%= tr('Service') %><input name="title" placeholder="<%= tr('Oil change') %>" required maxlength="120"></label>
+            <label><%= tr('First due date') %><input type="date" name="dueOn"></label>
+            <label><%= tr('Every · days') %><input name="days" type="number" min="1" max="3650"></label>
+            <% if(i.miles!=null){ %>
+              <label><%= tr('Every · miles') %><input name="everyMiles" type="number" min="1"></label>
+              <label><%= tr('First due · miles') %><input name="firstMiles" type="number" min="0"></label>
+            <% } %>
+            <% if(i.hours!=null){ %>
+              <label><%= tr('Every · hours') %><input name="everyHours" type="number" min="0.1" step="0.1"></label>
+              <label><%= tr('First due · hours') %><input name="firstHours" type="number" min="0" step="0.1"></label>
+            <% } %>
+            <button name="action" value="plan"><%= tr('Schedule service') %></button>
+          </form>
+          <p><%= tr('Log a reading to enable intervals for that meter.') %></p>
+        </details>
+        <details>
+          <summary><%= tr('Record unscheduled repair') %></summary>
+          <form method="post" action="<%=href(i)%>" class="rs-grid">
+            <%- include('fleet-fields.ejs',{view,i,reading:true,work:true}) %>
+            <button name="action" value="repair"><%= tr('Log repair') %></button>
+          </form>
+        </details>
+        <p><%= tr('Costs stay in the maintenance record. Enter expenses separately in Books. Service and repairs leave any downtime hold in place.') %></p>
+      </section>
+    </div>
+  </div>
+  <details class="ros-card" id="history">
+    <summary><%= tr('Recent history ·') %> <%=i.name%></summary>
+    <% if(view.yearToDate){ const y=view.yearToDate; %>
+      <p><strong><%=view.year%> <%= tr('to date ·') %> <%=(y.knownCents/100).toLocaleString('en-US',{style:'currency',currency:'USD'})%></strong> <%= tr('documented across') %> <%=y.workCount%> <%= tr('service and repair records.') %> <%=y.missingCosts%> <%= tr('without a cost.') %></p>
+    <% } %>
+    <form method="get" action="/ros/grow/fleet" class="rs-grid">
+      <input type="hidden" name="key" value="<%=i.key%>">
+      <input type="hidden" name="project" value="<%=projectId%>">
+      <input type="hidden" name="format" value="csv">
+      <label><%= tr('Calendar year') %><input name="year" type="number" min="1900" max="<%=view.year%>" value="<%=view.year%>" required></label>
+      <button><%= tr('Download unit history (.csv)') %></button>
+    </form>
+    <p><%= tr('Latest 60 changes, in entry order.') %></p>
+    <% for(const h of view.history){ %>
+      <div class="rs-line">
+        <div class="rs-row"><strong><%=action[h.action]%> <%=h.title%></strong><span><%=fmt(h.on)%></span></div>
+        <p><%=[h.note,h.vendor,h.costCents==null?'':(Number(h.costCents)/100).toLocaleString('en-US',{style:'currency',currency:'USD'})].filter(Boolean).join(' · ')%></p>
+        <% if(h.action==='documents'){ %><p><%= tr('Insurance ·') %> <%=fmt(h.insurance)%> <%= tr('/ Registration ·') %> <%=fmt(h.registration)%></p><% } %>
+        <% if(meters(h)){ %><small><%=meters(h)%></small><% } %>
+      </div>
+    <% } %>
+  </details>
+  <% }else{ %><p id="register"><%= tr('Register a unit to start its service history.') %></p><% } %>
+  <section id="calendar" class="ros-card">
+    <div class="rs-row"><h2><%= tr('Fleet calendar') %></h2>
+      <% if(dates.some(d=>d.on>=view.today)){ %><a href="<%=base%>&amp;format=ics"><%= tr('Download upcoming dates (.ics)') %></a><% } %>
+    </div>
+    <p><%= tr('Import upcoming service and renewal dates into your calendar for a one-week reminder. Downloads are snapshots. Replace older imports when dates change.') %></p>
+    <% if(!dates.length){ %><p><%= tr('No calendar deadlines. Meter limits appear with each unit.') %></p><% } %>
+    <% for(const row of dates){ %>
+      <div class="rs-row rs-line"><a href="<%=href(row.item)%>#unit"><%=row.item.name%> · <%=row.label%></a>
+        <span class="<%=row.on<view.today?'rs-alert':''%>"><%=fmt(row.on)%></span>
+      </div>
+    <% } %>
+  </section>
+</div>
+<script defer src="<%=asset('/static/strategy-resources.js')%>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

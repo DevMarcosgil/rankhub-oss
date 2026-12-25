@@ -1,0 +1,133 @@
+<%# Staff-side Jobber parity UI partials:
+    part = 'booking_settings' | 'job_booking_badge' | 'followup_policy' | 'change_requests' | 'client_work_overview' %>
+
+<% if (part === 'booking_settings') { const cfg = bookingFieldConfig || {}; %>
+<section class="panel">
+  <h3><%= tr('Field job link (Online Booking)') %></h3>
+  <p class="muted small"><%= tr('Automatically link new online bookings to a scheduled Field assessment or one-off job. No external messages are sent.') %></p>
+  <form method="post" action="<%= action || '' %>" class="stack">
+    <label>
+      <input type="checkbox" name="field_link_enabled" value="1" <%= cfg.enabled ? 'checked' : '' %>>
+      <%= tr('Create or link a Field record when a customer books online') %>
+    </label>
+    <label>
+      <%= tr('Record type') %>
+      <select name="field_link_kind">
+        <option value="assessment" <%= cfg.link_kind !== 'one_off_job' ? 'selected' : '' %>>Scheduled Field assessment</option>
+        <option value="one_off_job" <%= cfg.link_kind === 'one_off_job' ? 'selected' : '' %>>One-off Field job</option>
+      </select>
+    </label>
+    <button class="btn" type="submit"><%= tr('Save booking link settings') %></button>
+  </form>
+</section>
+<% } %>
+
+<% if (part === 'job_booking_badge' && typeof bookingLinks !== 'undefined' && bookingLinks && bookingLinks.length) { %>
+<section class="panel">
+  <h3><%= tr('Linked online booking') %><%= bookingLinks.length === 1 ? '' : 's' %></h3>
+  <ul class="stack">
+    <% bookingLinks.forEach((b) => { %>
+      <li>
+        <span class="badge"><%= b.link_kind === 'assessment' ? 'Assessment' : 'One-off job' %></span>
+        <%= tr('Booking #') %><%= b.booking_id %>
+        <% if (b.scheduled_start) { %> · <span class="muted"><%= b.scheduled_start %></span><% } %>
+      </li>
+    <% }); %>
+  </ul>
+</section>
+<% } %>
+
+<% if (part === 'followup_policy') { const p = followupPolicy || {}; const logs = followupLog || []; %>
+<section class="panel">
+  <h3><%= tr('Quote follow-up policy') %></h3>
+  <p class="muted small"><%= tr('Schedules internal quote follow-ups on a fixed cadence and automatically stops when a quote closes, gets a reply, or receives a change request.') %></p>
+  <form method="post" action="<%= action || '' %>" class="stack">
+    <label>
+      <input type="checkbox" name="enabled" value="1" <%= p.enabled ? 'checked' : '' %>>
+      <%= tr('Enable automated quote follow-ups') %>
+    </label>
+    <label>
+      <%= tr('Follow-up days after quote is sent (comma-separated, e.g. 2, 5, 10)') %>
+      <input type="text" name="cadence_days" value="<%= Array.isArray(p.cadence_days) ? p.cadence_days.join(', ') : '2, 5, 10' %>">
+    </label>
+    <label>
+      <%= tr('Max reminders per quote') %>
+      <input type="number" name="max_reminders" min="0" max="10" value="<%= p.max_reminders ?? 3 %>">
+    </label>
+    <label><input type="checkbox" name="stop_on_reply" value="1" <%= p.stop_on_reply !== false ? 'checked' : '' %>> <%= tr('Stop when customer replies') %></label>
+    <label><input type="checkbox" name="stop_on_change_request" value="1" <%= p.stop_on_change_request !== false ? 'checked' : '' %>> <%= tr('Stop on Client Hub change request') %></label>
+    <label><input type="checkbox" name="stop_on_closed" value="1" <%= p.stop_on_closed !== false ? 'checked' : '' %>> <%= tr('Stop when quote is signed, declined, expired, or converted') %></label>
+    <button class="btn" type="submit"><%= tr('Save follow-up policy') %></button>
+  </form>
+  <% if (logs.length) { %>
+    <h4><%= tr('Recent follow-up activity') %></h4>
+    <ul class="stack">
+      <% logs.slice(0, 10).forEach((l) => { %>
+        <li class="small">
+          <%= tr('Quote #') %><%= l.proposal_id %> <%= tr('· Step') %> <%= l.step_number %> · <span class="badge"><%= l.status %></span>
+          <% if (l.suppression_reason) { %> (<%= l.suppression_reason %>)<% } %>
+        </li>
+      <% }); %>
+    </ul>
+  <% } %>
+</section>
+<% } %>
+
+<% if (part === 'change_requests') { const list = changeRequests || []; %>
+<section class="panel">
+  <h3><%= tr('Client quote change requests') %></h3>
+  <% if (!list.length) { %>
+    <p class="muted small"><%= tr('No client change requests yet.') %></p>
+  <% } else { %>
+    <ul class="stack">
+      <% list.forEach((cr) => { %>
+        <li class="panel">
+          <div>
+            <strong><%= tr('Quote #') %><%= cr.proposal_id %></strong>
+            <% if (cr.requester_name) { %> · <%= cr.requester_name %><% } %>
+            <span class="badge"><%= cr.status %></span>
+          </div>
+          <p><%= cr.message %></p>
+          <% if (cr.status === 'open' && typeof resolveAction !== 'undefined' && resolveAction) { %>
+            <form method="post" action="<%= resolveAction %>" class="row">
+              <input type="hidden" name="id" value="<%= cr.id %>">
+              <button class="btn" type="submit" name="status" value="resolved"><%= tr('Mark resolved') %></button>
+              <button class="btn-ghost" type="submit" name="status" value="dismissed"><%= tr('Dismiss') %></button>
+            </form>
+          <% } %>
+        </li>
+      <% }); %>
+    </ul>
+  <% } %>
+</section>
+<% } %>
+
+<% if (part === 'client_work_overview') { const ov = workOverview || { filter: 'all', counts: {}, items: [] }; const base = overviewBaseUrl || '?'; %>
+<section class="panel">
+  <h3><%= tr('Work overview') %></h3>
+  <div class="row">
+    <% [['all','All'],['requests','Requests'],['quotes','Quotes'],['jobs','Jobs'],['invoices','Invoices']].forEach(([k, label]) => { %>
+      <a class="badge <%= ov.filter === k ? 'good' : 'muted' %>" href="<%= base %>work_filter=<%= k %>">
+        <%= label %> (<%= ov.counts[k] || 0 %>)
+      </a>
+    <% }); %>
+  </div>
+  <% if (!ov.items.length) { %>
+    <p class="muted small"><%= tr('No work items in this view yet.') %></p>
+  <% } else { %>
+    <table>
+      <thead><tr><th><%= tr('Item') %></th><th><%= tr('Type') %></th><th><%= tr('Status') %></th><th><%= tr('Amount') %></th></tr></thead>
+      <tbody>
+        <% ov.items.forEach((it) => { %>
+          <tr>
+            <td><a href="<%= it.href %>"><%= it.title %></a></td>
+            <td><%= it.kindLabel %></td>
+            <td><span class="badge"><%= it.status %></span></td>
+            <td><%= it.amount_cents != null ? ('$' + (it.amount_cents / 100).toFixed(2)) : '—' %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  <% } %>
+</section>
+<% } %>

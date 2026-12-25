@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title><%= heading %> · <%= appName %></title>
+<link rel="icon" href="<%= asset('/static/favicon.svg') %>" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="<%= asset('/static/app.css') %>">
+<style>
+  body.share { background: var(--paper, #f4f4ef); }
+  .share-wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 60px; }
+  .share-head { border-bottom: 2px solid var(--accent, #0f6b5c); padding-bottom: 10px; margin-bottom: 18px; }
+  .share-head h1 { margin: 0 0 4px; font-size: 22px; }
+  .share-head p { margin: 0; color: var(--muted, #7a808a); font-size: 13px; }
+  .table-wrap { overflow-x: auto; }
+  .map-grid { display: grid; gap: 4px; max-width: 360px; margin: 6px 0 14px; }
+  .map-cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line, #e2e2d9); border-radius: 4px; font-family: var(--mono, monospace); background: #fff; }
+  .map-cell.p1 { background: #cfe9d6; } .map-cell.p3 { background: #e3f2e7; } .map-cell.p10 { background: #f8ecd9; } .map-cell.p20 { background: #fbeceb; } .map-cell.none { color: #7a808a; }
+</style>
+</head>
+<body class="share">
+<div class="share-wrap">
+  <header class="share-head">
+    <h1><%= heading %></h1>
+    <p><%= subtitle %> <%= tr('· read-only link ·') %> <%= appName %><% if (locals.pdfHref) { %> · <a href="<%= locals.pdfHref %>"><%= tr('Download PDF') %></a><% } %></p>
+  </header>
+  <% if (kpis && kpis.length) { %>
+  <section class="kpis">
+    <% kpis.forEach(k => { %><div class="kpi"><span class="label"><%= k.label %></span><span class="value mono"><%= typeof k.value === 'number' ? fmt(k.value) : (k.value == null ? '—' : k.value) %></span><% if (k.sub) { %><span class="sub"><%= k.sub %></span><% } %></div><% }) %>
+  </section>
+  <% } %>
+  <% (grids || []).forEach(g => { %>
+  <section class="panel">
+    <h3>"<%= g.keyword %>" · <%= g.n %> x <%= g.n %>, <%= g.radiusKm %> <%= tr('km ·') %> <%= g.when %></h3>
+    <div class="map-grid" style="grid-template-columns: repeat(<%= g.n %>, 1fr);">
+      <% (g.cells || []).forEach(c => { const p = c.position; const cls = p == null ? 'none' : p <= 1 ? 'p1' : p <= 3 ? 'p3' : p <= 10 ? 'p10' : 'p20'; %><div class="map-cell <%= cls %>"><%= p == null ? '—' : p %></div><% }) %>
+    </div>
+  </section>
+  <% }) %>
+  <% (tables || []).forEach(t => { %>
+  <section class="table-block">
+    <div class="table-head"><h3><%= t.title %> <span class="count mono"><%= t.rows.length %></span></h3></div>
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><% t.columns.forEach(c => { %><th class="<%= c.align === 'right' ? 'num' : '' %>"><%= c.label %></th><% }) %></tr></thead>
+        <tbody>
+          <% if (!t.rows.length) { %><tr><td colspan="<%= t.columns.length %>" class="empty-row"><%= t.note || 'No rows.' %></td></tr><% } %>
+          <% t.rows.forEach(r => { %><tr><% t.columns.forEach(c => { const v = r[c.key]; %><td class="<%= c.align === 'right' ? 'num mono' : '' %>"><%= v == null || v === '' ? '—' : (c.kind && typeof v === 'number' ? fmt(v, c.kind) : v) %></td><% }) %></tr><% }) %>
+        </tbody>
+      </table>
+    </div>
+    <% if (t.rows.length && t.note) { %><p class="note"><%= t.note %></p><% } %>
+  </section>
+  <% }) %>
+  <% const computedNote = computed ? plainPrices(computed, null) : ''; if (computedNote) { %><details class="panel"><summary><%= tr('How this is computed') %></summary><p class="note"><%= computedNote %></p></details><% } %>
+  <p class="note"><%= tr('Source:') %> <%= source %><%= tr('. Shared') %> <%= sharedAt %>.</p>
+</div>
+</body>
+</html>

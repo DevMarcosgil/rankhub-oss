@@ -1,0 +1,87 @@
+<section class="pmo-panel">
+  <p class="pmo-kicker"><%= kinds[item.kind] %> #<%= item.id %> · <%= stages[item.status] %></p>
+  <h2><%= item.title %></h2>
+  <% if(hasLot(item.kind)){ %><b><%= tr('Lot') %> <%= item.owners[0].lot %> · <%= item.owners[0].member_name %></b><% } %>
+  <p class="pma-pre"><%= item.description %></p>
+  <% if(isFinancial(item.kind)){ %>
+    <p><%= money(item.amount_cents) %> × <%= item.owners.length %> <%= tr('lots ×') %> <%= item.cycles %> <%= tr('dates') %></p>
+    <strong><%= money(item.amount_cents*item.owners.length*item.cycles) %> <%= tr('total') %></strong>
+    <details><summary><%= tr('Review lots and dates') %></summary>
+      <% for(const m of item.owners){ %><p><%= tr('Lot') %> <%= m.lot %> · <%= m.member_name %></p><% } %>
+      <% for(const date of item.dates){ %><p><%= date %> · <%= money(item.amount_cents*item.owners.length) %></p><% } %>
+    </details>
+    <p><%= tr('Approval records these obligations against the listed owners. It creates no invoices, legal notices or bank transactions. Review any upcoming ownership changes before approval.') %></p>
+    <% if(item.status==='approved'){ %><a href="<%= href+'&tab=balances' %>"><%= tr('Check balances') %></a><% } %>
+  <% } else { %>
+    <p><%= item.kind==='violation'?'Response date':'Review date' %> · <%= item.due %></p>
+  <% } %>
+  <% if(item.kind==='violation'){ %>
+    <a class="pmo-button" href="<%= href+'&item='+item.id+'&letter=1' %>"><%= tr('Open printable draft notice') %></a>
+    <p><%= tr('Verify facts and notice requirements. Nothing is sent automatically.') %></p>
+  <% } %>
+</section>
+<% if(ballots.length){ %>
+  <section class="pmo-panel">
+    <h2><%= item.panel==='board'?'Board':'Architectural committee' %> <%= tr('roll call') %></h2>
+    <p><%= item.kind==='violation'?'A yes vote upholds the violation. ':'' %><%= tr('Approval requires') %> <%= tally.needed %> <%= tr('of') %> <%= tally.total %> <%= tr('yes votes. Abstentions count toward attendance only.') %></p>
+    <b><%= tally.yes %> <%= tr('yes ·') %> <%= tally.present %> <%= tr('present ·') %> <%= tally.left %> <%= tr('unrecorded') %></b>
+    <% if(item.status==='review'){ %><p><%= tr('Enter votes from the meeting record. To correct a mistake, withdraw the proposal and start a fresh vote.') %></p><% } %>
+    <% for(const ballot of ballots){ const voter=members.get(ballot.member_id); %>
+      <details <%= item.status==='review'&&!ballot.choice?'open':'' %>>
+        <summary><%= voter.member_name %> · <%= roles[voter.member_role] %> · <%= choices[ballot.choice]||'Unrecorded' %></summary>
+        <% if(ballot.choice){ %><p><%= tr('Recorded') %> <%= fmtDate(ballot.recorded_at) %> <%= tr('by staff #') %><%= ballot.recorded_by %></p>
+        <% } else if(item.status==='review'){ %>
+          <form method="post" action="<%= href %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="property" value="<%= association.id %>">
+            <input type="hidden" name="item" value="<%= item.id %>">
+            <input type="hidden" name="voter" value="<%= voter.id %>">
+            <div class="pmo-grid">
+              <label><%= tr('Recorded choice') %><select name="choice" required><option value="">Choose</option>
+                <% for(const [key,label] of Object.entries(choices)){ if(voter.ended_at&&key!=='absent') continue; %><option value="<%= key %>"><%= label %></option><% } %>
+              </select></label>
+              <label><%= tr('Minutes reference') %><input name="note" required maxlength="500"></label>
+            </div>
+            <button class="pmo-button" name="action" value="vote"><%= tr('Record for') %> <%= voter.member_name %></button>
+          </form>
+        <% } %>
+      </details>
+    <% } %>
+  </section>
+<% } %>
+<% const steps=[];
+if(item.status==='review'&&tally.outcome){
+  const outcome=item.kind==='violation'&&tally.outcome!=='no_quorum'?(tally.outcome==='approved'?'upheld':'dismissed'):tally.outcome;
+  steps.push(['close','Record decision · '+stages[outcome],'Meeting minutes and reason']);
+}
+if(item.status==='reported') steps.push(['notice','Record notice delivered','When, how and proof of delivery']);
+if(item.status==='notified') steps.push(['hearing','Start board hearing','Hearing details']);
+if(['reported','notified','upheld'].includes(item.status)) steps.push(['cure','Record correction','Inspection or evidence of correction']);
+if(item.status==='no_quorum') steps.push(['reopen','Start a fresh roll call','Meeting date and reference for the new hearing']);
+if(['reported','notified','review','no_quorum'].includes(item.status)) steps.push(['withdraw','Withdraw this case','Reason for withdrawal']);
+if(steps.length){ %>
+  <section class="pmo-panel">
+    <h2><%= tr('Next steps') %></h2>
+    <% for(const [action,label,prompt] of steps){ %>
+      <details><summary><%= label %></summary>
+        <form method="post" action="<%= href %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="property" value="<%= association.id %>">
+          <input type="hidden" name="item" value="<%= item.id %>">
+          <label><%= prompt %><textarea name="note" maxlength="500" required rows="2"></textarea></label>
+          <% if(action==='close'){ %>
+            <label class="pma-check"><input type="checkbox" name="confirm" value="1" required><%= tr('I verified the minutes, attendance, bylaws and decision') %><%= isFinancial(item.kind)?', including the listed lots and amounts':'' %>.</label>
+          <% } %>
+          <button class="pmo-button pmo-primary" name="action" value="<%= action %>"><%= label %></button>
+        </form>
+      </details>
+    <% } %>
+  </section>
+<% } %>
+<section class="pmo-panel">
+  <h2><%= tr('Minutes and history') %></h2>
+  <% for(const event of events){ %>
+    <p><b><%= event.event_name %></b> · <%= event.note %>
+      <small><%= event.created_at.toISOString().slice(0,16).replace('T',' ') %> <%= tr('UTC · Staff #') %><%= event.actor_id %></small></p>
+  <% } %>
+</section>

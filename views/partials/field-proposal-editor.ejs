@@ -1,0 +1,119 @@
+<%# Lane B (Roofr re-audit 2026-10-30) RF-04 / RF-05: inside the proposal Edit form. Per option: pricing mode, profit type
+    (margin on price or markup on cost) and rate. Per line: its own rate (linked to the option rate until unlinked), hide
+    from the customer, section heading. COGS, subtotal and gross profit update as you type; the saved figures come from
+    the server (src/field/proposals.js buildOption). Expects p (the proposal view), x (vm.extra) and money(). %>
+<fieldset class="lb-editor"><legend><%= tr('Pricing by option and line') %></legend>
+  <p class="muted"><%= tr('An option has a profit type and a rate:') %> <strong><%= tr('margin') %></strong> <%= tr('is the share of the price that is profit,') %> <strong><%= tr('markup') %></strong> <%= tr('is added on top of cost. Every line follows the option rate while it is linked; untick') %> <em><%= tr('Linked') %></em> <%= tr('to give a line its own rate (it keeps the rate it had). Untick') %> <em><%= tr('Show') %></em> <%= tr('to keep a line in the total but off the customer page and PDF. A section name groups lines under a heading.') %></p>
+  <%# Proposal Builder v2: the everyday view is short. Mapping, coverage, waste, tax % and gross profit are one tick away. %>
+  <label class="lb-switch"><input type="checkbox" data-pb-adv-toggle> <%= tr('Advanced columns (mapping, coverage, waste, tax %, gross profit)') %></label>
+  <label><input type="hidden" name="multi_select" value="0"><input type="checkbox" name="multi_select" value="1" <%= p.multi_select ? 'checked' : '' %>> <%= tr('Let the customer choose more than one option (each chosen option is added to the signed total)') %></label>
+  <div class="lb-settings">
+    <p class="muted"><%= tr('What the customer page and the PDF show. Quantities, unit prices, line subtotals and section subtotals can each be switched off; the option total always shows.') %></p>
+    <label><input type="hidden" name="show_qty" value="0"><input type="checkbox" name="show_qty" value="1" <%= p.show_qty ? 'checked' : '' %>> <%= tr('Quantities') %></label>
+    <label><input type="hidden" name="show_unit_price" value="0"><input type="checkbox" name="show_unit_price" value="1" <%= p.show_unit_price ? 'checked' : '' %>> <%= tr('Unit prices') %></label>
+    <label><input type="hidden" name="setting__show_line_subtotals" value="0"><input type="checkbox" name="setting__show_line_subtotals" value="1" <%= p.show_line_subtotals !== false ? 'checked' : '' %>> <%= tr('Line subtotals') %></label>
+    <label><input type="hidden" name="setting__show_section_subtotals" value="0"><input type="checkbox" name="setting__show_section_subtotals" value="1" <%= p.show_section_subtotals !== false ? 'checked' : '' %>> <%= tr('Section heading subtotals') %></label>
+    <label><input type="hidden" name="setting__expires" value="0"><input type="checkbox" name="setting__expires" value="1" <%= p.expires !== false ? 'checked' : '' %>> <%= tr('Proposal expires') %></label>
+    <label><%= tr('Days open after it is shared') %><input name="setting__expires_days" type="number" min="1" max="365" step="1" size="4" value="<%= p.expires_days || 30 %>"></label>
+    <p class="muted"><%= p.expires === false ? 'No expiry date will be set.' : (p.expires_at ? 'Expires on the date typed above.' : 'Expires ' + (p.expires_days || 30) + ' days after it is shared; the customer page says so.') %></p>
+    <%# 2026-11-13: offer notes under the options (customer page and PDF). Blank = off. They never change a total. %>
+    <label><%= tr('Trip fee credited toward the repair ($)') %><input name="setting__trip_credit" inputmode="decimal" size="8" value="<%= p.trip_credit_cents ? (p.trip_credit_cents / 100).toFixed(2) : '' %>" placeholder="<%= tr('off') %>"></label>
+    <label><%= tr('Priority scheduling (% added)') %><input name="setting__priority_pct" inputmode="decimal" size="5" value="<%= p.priority_pct ? p.priority_pct : '' %>" placeholder="<%= tr('off') %>"></label>
+    <p class="muted"><%= tr('Each shows one line under the options; option totals and the signed amount do not change. Leave blank for none.') %></p>
+    <%# RX-w8-26: Offer financing (GoodLeap). Disabled until a GoodLeap login is saved; the server refuses it too. %>
+    <label><input type="hidden" name="setting__offer_financing" value="0"><input type="checkbox" name="setting__offer_financing" value="1" <%= p.offer_financing ? 'checked' : '' %> <%= p.financing && !p.financing.connected ? 'disabled' : '' %>> <%= tr('Offer financing (GoodLeap)') %></label>
+    <p class="muted"><%= p.financing && p.financing.connected ? 'When on, the proposal offers financing through GoodLeap in one line under the options. No rate or term is promised; GoodLeap decides those with the customer.' : 'Connect GoodLeap under Settings > Project connections to offer financing.' %></p>
+  </div>
+  <% p.options.forEach(o => { const k = o.key; const perSq = o.pricing === 'per_sq'; const share = (o.mode || 'share') === 'share'; %>
+  <details class="lb-opt" data-opt="<%= k %>" open>
+    <summary><strong><%= o.label %></strong><%= o.extra ? ' (added; lines copied from ' + o.copy_of + ')' : '' %> · <span class="lb-sum"><%= tr('COGS') %> <span data-sum="cost"><%= money(o.cost_cents) %></span> <%= tr('· subtotal') %> <span data-sum="subtotal"><%= o.ready ? money(o.subtotal_cents) : 'incomplete' %></span> <%= tr('· gross profit') %> <span data-sum="gp"><%= o.gross_profit_cents == null ? '—' : money(o.gross_profit_cents) %></span><span data-sum="mg"><%= o.margin_bp == null ? '' : ' (' + (o.margin_bp / 100).toFixed(1) + '% margin)' %></span></span></summary>
+    <% if (perSq) { %><p class="muted"><%= tr('This option is priced per square (below); line rates do not apply to it.') %></p><% } else { %>
+    <div class="row lb-opt-head">
+      <% if (o.extra) { %><label><%= tr('Label') %><input name="oe__<%= k %>__label" maxlength="60" value="<%= o.label %>"></label><% } %>
+      <label><%= tr('Pricing mode') %><select name="oe__<%= k %>__mode" data-mode><option value="share"<%= share ? ' selected' : '' %>>Template rate, shared across lines</option><option value="line"<%= !share ? ' selected' : '' %>>Rate per line (this editor)</option></select></label>
+      <label><%= tr('Profit type') %><select name="oe__<%= k %>__profit_type" data-ptype><option value="margin"<%= o.pricing !== 'markup' ? ' selected' : '' %>>Margin (% of price)</option><option value="markup"<%= o.pricing === 'markup' ? ' selected' : '' %>>Markup (% on cost)</option></select></label>
+      <%# RX-w3-32: Default (%) and Minimum (%) each have an on/off switch, in the option's profit type. Off keeps the typed number but ignores it. %>
+      <label><%= tr('Default') %> <span data-ptype-name><%= o.pricing === 'markup' ? 'markup' : 'margin' %></span> (%)<input name="oe__<%= k %>__rate_pct" data-orate inputmode="decimal" size="7" value="<%= o.rate_bp == null ? '' : (o.rate_bp / 100).toFixed(2) %>" placeholder="e.g. 30"></label>
+      <label class="lb-switch"><input type="hidden" name="oe__<%= k %>__default_on" value="0"><input type="checkbox" name="oe__<%= k %>__default_on" value="1" data-dflt<%= o.default_on === false ? '' : ' checked' %>> <%= tr('Default on') %></label>
+      <label><%= tr('Minimum') %> <span data-ptype-name><%= o.pricing === 'markup' ? 'markup' : 'margin' %></span> (%)<input name="oe__<%= k %>__min_rate_pct" inputmode="decimal" size="7" value="<%= o.min_rate_bp == null ? '' : (o.min_rate_bp / 100).toFixed(2) %>" placeholder="<%= tr('none') %>"></label>
+      <label class="lb-switch"><input type="hidden" name="oe__<%= k %>__min_on" value="0"><input type="checkbox" name="oe__<%= k %>__min_on" value="1" data-minon<%= o.min_on === false ? '' : ' checked' %>> <%= tr('Minimum on') %></label>
+      <label><%= tr('Flat price $ (typed price wins over the calculated subtotal)') %><input name="oe__<%= k %>__subtotal_override" inputmode="decimal" size="10" value="<%= o.subtotal_override_cents == null ? '' : (o.subtotal_override_cents / 100).toFixed(2) %>" placeholder="<%= o.calc_subtotal_cents != null ? (o.calc_subtotal_cents / 100).toFixed(2) : (o.subtotal_cents == null ? '' : (o.subtotal_cents / 100).toFixed(2)) %>"></label>
+      <label><%= tr('Sales tax $ (type to override)') %><input name="oe__<%= k %>__tax_override" inputmode="decimal" size="9" value="<%= o.tax_override_cents == null ? '' : (o.tax_override_cents / 100).toFixed(2) %>" placeholder="<%= o.tax_cents == null ? 'calculated' : (o.tax_cents / 100).toFixed(2) %>"></label>
+    </div>
+    <% if (o.below_min_margin) { %><p class="error"><%= tr('Below the minimum for this option.') %></p><% } %>
+    <p class="muted" data-stale hidden><%= tr('A typed quantity, coverage, waste, unit cost or mapping reprices when you save.') %></p>
+    <% if (o.extra) { %><label><%= tr('Description (shown to the customer)') %><textarea name="oe__<%= k %>__description" rows="2" maxlength="5000"><%= o.description || '' %></textarea></label><% } %>
+    <div class="m-scroll"><table class="data lb-lines pb-lines-compact"><thead><tr><th><%= tr('Line') %></th><th class="pb-adv"><%= tr('Mapping') %></th><th class="num pb-adv"><%= tr('Coverage') %></th><th class="num"><%= tr('Unit cost $') %></th><th class="num pb-adv"><%= tr('Waste %') %></th><th class="num"><%= tr('Qty') %></th><th class="num"><%= tr('COGS') %></th><th class="num"><%= tr('Rate %') %></th><th><%= tr('Linked') %></th><th class="num"><%= tr('Price') %></th><th class="num pb-adv"><%= tr('Sales tax %') %></th><th class="num pb-adv"><%= tr('Gross profit') %></th><th><%= tr('Show') %></th><th><%= tr('Section') %></th><th><%= tr('Remove') %></th></tr></thead><tbody>
+    <% o.lines.forEach(l => { if (l.catalog_id == null) return; const cid = l.catalog_id; const linked = l.linked !== false; const ty = l.typed || {}; const nm = (f) => 'oe__' + k + '__line__' + cid + '__' + f; %>
+      <tr data-line data-cost="<%= l.cost_cents == null ? '' : l.cost_cents %>">
+        <td><%= l.name %></td>
+        <td class="pb-adv"><input name="<%= nm('mapping') %>" data-ledit size="14" value="<%= (ty.measure_keys || []).join('+') %>" placeholder="<%= (l.measure_keys || []).join('+') || 'typed qty' %>" aria-label="Measurement mapping for <%= l.name %>"></td>
+        <td class="num pb-adv"><input name="<%= nm('coverage') %>" data-ledit inputmode="decimal" size="6" value="<%= ty.coverage == null ? '' : ty.coverage %>" placeholder="<%= l.coverage == null ? '' : l.coverage %>" aria-label="Coverage for <%= l.name %>"></td>
+        <td class="num"><input name="<%= nm('unit_cost') %>" data-ledit inputmode="decimal" size="7" value="<%= ty.unit_cost_cents == null ? '' : (ty.unit_cost_cents / 100).toFixed(2) %>" placeholder="<%= l.unit_cost_cents == null ? 'no cost' : (l.unit_cost_cents / 100).toFixed(2) %>" aria-label="Unit cost for <%= l.name %>"></td>
+        <td class="num pb-adv"><input name="<%= nm('waste_pct') %>" data-ledit inputmode="decimal" size="5" value="<%= ty.waste_pct == null ? '' : ty.waste_pct %>" placeholder="<%= l.waste_pct == null ? '' : l.waste_pct %>" aria-label="Waste percent for <%= l.name %>"></td>
+        <td class="num"><input name="<%= nm('qty') %>" data-ledit inputmode="decimal" size="6" value="<%= ty.qty == null ? '' : ty.qty %>" placeholder="<%= l.qty %>" aria-label="Quantity for <%= l.name %>"> <%= l.unit || '' %><%= l.quantity != null && l.quantity !== l.qty ? ' (measured ' + l.quantity + ')' : '' %>
+          <% if (l.type === 'material') { %>
+          <label><%= tr('Round quantity') %>
+            <select name="<%= nm('rounding_mode') %>" data-ledit aria-label="Round quantity for <%= l.name %>">
+              <option value=""<%= l.rounding_mode ? '' : ' selected' %>>Use proposal setting</option>
+              <option value="exact"<%= l.rounding_mode === 'exact' ? ' selected' : '' %>>Exact (2 decimals)</option>
+              <option value="round_up_whole"<%= ['round_up_whole', 'ceil_whole'].includes(l.rounding_mode) ? ' selected' : '' %>>Round up to whole</option>
+              <% if (l.rounding_mode === 'nearest_whole') { %><option value="nearest_whole" selected>Nearest whole (allows zero)</option><% } %>
+              <option value="round_nearest_whole"<%= l.rounding_mode === 'round_nearest_whole' ? ' selected' : '' %>>Nearest whole (minimum 1)</option>
+            </select>
+          </label>
+          <% } %>
+        </td>
+        <td class="num"><%= l.cost_cents == null ? 'no cost yet' : money(l.cost_cents) %></td>
+        <td class="num"><input name="oe__<%= k %>__line__<%= cid %>__rate_pct" data-lrate inputmode="decimal" size="6" value="<%= l.rate_bp == null ? '' : (l.rate_bp / 100).toFixed(2) %>"<%= linked ? ' readonly' : '' %> aria-label="Rate for <%= l.name %>"></td>
+        <td><input type="hidden" name="oe__<%= k %>__line__<%= cid %>__linked" value="0"><input type="checkbox" name="oe__<%= k %>__line__<%= cid %>__linked" value="1" data-linked<%= linked ? ' checked' : '' %> aria-label="<%= tr('Linked to the option rate') %>"></td>
+        <td class="num" data-cell="price"><%= l.line_total_cents == null ? '—' : money(l.line_total_cents) %></td>
+        <td class="num pb-adv"><input name="<%= nm('tax_pct') %>" inputmode="decimal" size="5" value="<%= l.tax_bp == null ? '' : (l.tax_bp / 100).toFixed(2) %>" placeholder="<%= p.tax_rate_bp ? (p.tax_rate_bp / 100).toFixed(2) : '0' %>" aria-label="Sales tax percent for <%= l.name %>"></td>
+        <td class="num pb-adv" data-cell="gp"><%= l.gross_profit_cents == null ? '—' : money(l.gross_profit_cents) %></td>
+        <td><input type="hidden" name="oe__<%= k %>__line__<%= cid %>__show" value="0"><input type="checkbox" name="oe__<%= k %>__line__<%= cid %>__show" value="1"<%= l.show !== false ? ' checked' : '' %> aria-label="<%= tr('Show to the customer') %>"></td>
+        <td><input name="oe__<%= k %>__line__<%= cid %>__section" maxlength="80" size="12" value="<%= l.section || '' %>" placeholder="<%= tr('(none)') %>"></td>
+        <td><input type="hidden" name="<%= nm('remove') %>" value="0"><input type="checkbox" name="<%= nm('remove') %>" value="1" aria-label="Remove <%= l.name %> from this option"></td>
+      </tr>
+    <% }) %>
+    </tbody></table></div>
+    <% } %>
+  </details>
+  <% }) %>
+</fieldset>
+<script>
+(function () {
+  function num(v) { var n = parseFloat(String(v == null ? '' : v).replace('%', '')); return isFinite(n) ? n : null; }
+  // Same integer math as src/field/templates.js priceOf: margin = cost * 10000 / (10000 - bp); markup = cost * (10000 + bp) / 10000.
+  function priceOf(cost, type, pct) { if (cost == null || pct == null) return null; var bp = Math.round(pct * 100); if (type === 'markup') return Math.round(cost * (10000 + bp) / 10000); return bp >= 10000 ? null : Math.round(cost * 10000 / (10000 - bp)); }
+  function money(c) { return c == null ? '—' : '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  document.querySelectorAll('.lb-opt').forEach(function (box) {
+    var ptype = box.querySelector('[data-ptype]'), orate = box.querySelector('[data-orate]'), mode = box.querySelector('[data-mode]'), dflt = box.querySelector('[data-dflt]');
+    if (!ptype || !orate) return;
+    function recalc() {
+      var type = ptype.value, opct = num(orate.value), cost = 0, price = 0, ready = true, dOn = !dflt || dflt.checked;
+      box.querySelectorAll('[data-ptype-name]').forEach(function (n) { n.textContent = type === 'markup' ? 'markup' : 'margin'; });
+      box.querySelectorAll('tr[data-line]').forEach(function (tr) {
+        var c = tr.getAttribute('data-cost'); c = c === '' ? null : Number(c);
+        var linked = tr.querySelector('[data-linked]').checked, inp = tr.querySelector('[data-lrate]');
+        var follows = linked && dOn; // Default off: no line follows the option rate, each keeps its own typed one
+        if (follows) { inp.value = opct == null ? '' : opct.toFixed(2); inp.readOnly = true; } else inp.readOnly = false;
+        var pct = follows ? opct : num(inp.value); var p = priceOf(c, type, pct);
+        tr.querySelector('[data-cell=price]').textContent = money(p);
+        tr.querySelector('[data-cell=gp]').textContent = (p == null || c == null) ? '—' : money(p - c);
+        if (c == null || p == null) ready = false; else { cost += c; price += p; }
+      });
+      box.querySelector('[data-sum=cost]').textContent = money(cost);
+      box.querySelector('[data-sum=subtotal]').textContent = ready ? money(price) : 'incomplete';
+      box.querySelector('[data-sum=gp]').textContent = ready ? money(price - cost) : '—';
+      box.querySelector('[data-sum=mg]').textContent = ready && price > 0 ? ' (' + ((price - cost) / price * 100).toFixed(1) + '% margin)' : '';
+    }
+    box.addEventListener('input', function (e) {
+      var t = e.target;
+      if (t.hasAttribute('data-ledit')) { var st = box.querySelector('[data-stale]'); if (st) st.hidden = false; return; }
+      if (mode && (t === orate || t === ptype || t === dflt || t.hasAttribute('data-lrate') || t.hasAttribute('data-linked'))) mode.value = 'line'; // touching a rate means "price by line"
+      recalc();
+    });
+    box.addEventListener('change', recalc);
+  });
+})();
+</script>

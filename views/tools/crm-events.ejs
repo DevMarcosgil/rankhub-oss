@@ -1,0 +1,64 @@
+<%# GHL parity W8.6 (D-A5-103, D-A5-107): Events. Handler: src/tools/crm-events-w86.js, store: src/crm/event-pages.js, public page: src/routes/event-public.js. Free tickets only. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/events'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+ %>
+<% if (vm.flash) { %><p class="flash" role="status"><%= vm.flash %></p><% } else if (x.savedLabel) { %><p class="flash" role="status"><%= x.savedLabel %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+
+<% if (x.detail) { const d = x.detail; %>
+  <p><a href="<%= base %>?project=<%= pid %>"><%= tr('Back to events') %></a></p>
+  <section class="panel" data-event-detail>
+    <h2><%= d.title %> <span class="chip chip-muted"><%= d.status %></span></h2>
+    <p class="note"><%= tr('Starts') %> <%= d.starts_label %><%= d.ends_label ? ' - ends ' + d.ends_label : '' %> (<%= d.time_zone %>) · <%= d.state %> · <%= d.registrations.length %> <%= tr('sign-up(s)') %><% if (x.checkinOn && d.signups.checked_in !== undefined) { %> · <%= d.signups.checked_in %> <%= tr('checked in') %><% } %></p>
+    <% if (x.publicUrl) { %>
+    <p><%= tr('Public page:') %> <a href="<%= x.publicUrl %>" target="_blank" rel="noopener"><%= x.publicUrl %></a> <span class="note"><%= tr('Copy it now: the address is shown only once, when it is made (the list shows the last 6 characters, ...') %><%= d.token_hint %>).</span></p>
+    <% } else { %>
+    <p class="note"><%= tr('Public page address ends ...') %><%= d.token_hint %><%= tr('. It is shown once, when the event is made. A new address can be made through the API (save with rotate_token).') %></p>
+    <% } %>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?project=<%= pid %>&event=<%= d.id %>&action=set-event-status" class="row">
+      <%- hidden %><input type="hidden" name="event_id" value="<%= d.id %>">
+      <label><%= tr('Status') %> <select name="status"><% x.eventStatuses.forEach(st => { %><option value="<%= st %>"<%= st === d.status ? ' selected' : '' %>><%= st %></option><% }) %></select></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save status') %></button>
+    </form>
+    <form method="post" action="<%= base %>?project=<%= pid %>&event=<%= d.id %>&action=duplicate-event" class="row">
+      <%- hidden %><input type="hidden" name="event_id" value="<%= d.id %>"><button class="btn-ghost" type="submit"><%= tr('Duplicate as draft') %></button>
+    </form>
+    <p><a href="<%= base %>?project=<%= pid %>&edit=<%= d.id %>"><%= tr('Edit this event') %></a></p>
+    <% } %>
+    <label><%= tr('Frame code for another site (shows the event page, no script)') %><textarea readonly rows="3" data-embed><%= x.embed %></textarea></label>
+  </section>
+  <section class="table-block"><div class="table-wrap"><table class="data" data-registrations>
+    <thead><tr><th><%= tr('Name') %></th><th><%= tr('Email') %></th><th class="num"><%= tr('People') %></th><th><%= tr('Signed up') %></th><% if (x.checkinOn && x.canManage) { %><th><%= tr('Check-in') %></th><% } %></tr></thead>
+    <tbody><% d.registrations.forEach(r => { %><tr><td><%= r.contact_name %></td><td><%= r.contact_email %></td><td class="num mono"><%= r.attendees %></td><td class="mono"><%= r.created_at ? new Date(r.created_at).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '' %></td><% if (x.checkinOn && x.canManage) { %><td><% if (r.checked_in_at) { %><span class="chip"><%= tr('Checked in') %></span> <form method="post" action="<%= base %>?project=<%= pid %>&event=<%= d.id %>&action=undo-check-in" style="display:inline"><%- hidden %><input type="hidden" name="event_id" value="<%= d.id %>"><input type="hidden" name="registration_id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Undo') %></button></form><% } else { %><form method="post" action="<%= base %>?project=<%= pid %>&event=<%= d.id %>&action=check-in" style="display:inline"><%- hidden %><input type="hidden" name="event_id" value="<%= d.id %>"><input type="hidden" name="registration_id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Check in') %></button></form><% } %></td><% } %></tr><% }) %>
+    <% if (!d.registrations.length) { %><tr><td colspan="<%= x.checkinOn && x.canManage ? 5 : 4 %>" class="note"><%= tr('No sign-ups yet.') %></td></tr><% } %></tbody></table></div></section>
+<% } else { %>
+  <% if (x.canManage) { const e = x.edit; %>
+  <section class="panel" data-event-form>
+    <h3><%= e ? 'Edit event' : 'New event' %></h3>
+    <form method="post" action="<%= base %>?project=<%= pid %>&action=save-event" class="grid">
+      <%- hidden %><% if (e) { %><input type="hidden" name="event_id" value="<%= e.id %>"><% } %>
+      <label><%= tr('Title') %><input name="title" required maxlength="160" value="<%= e ? e.title : '' %>"></label>
+      <label><%= tr('Web address (slug, optional)') %><input name="slug" maxlength="80" value="<%= e ? e.slug : '' %>" placeholder="<%= tr('spring-open-house') %>"></label>
+      <label><%= tr('Time zone') %><input name="time_zone" required value="<%= e ? e.time_zone : 'America/New_York' %>"></label>
+      <label><%= tr('Starts (local, like 2026-12-05T18:30)') %><input name="starts_at" required pattern="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}" value="<%= e ? e.starts_local : '' %>"></label>
+      <label><%= tr('Ends (optional)') %><input name="ends_at" pattern="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}" value="<%= e && e.ends_at ? e.ends_local : '' %>"></label>
+      <label><%= tr('Location') %><input name="location" maxlength="255" value="<%= e ? e.location || '' : '' %>"></label>
+      <label><%= tr('Capacity (optional)') %><input name="capacity" inputmode="numeric" value="<%= e && e.capacity ? e.capacity : '' %>"></label>
+      <label><%= tr('Description') %><textarea name="description" rows="3" maxlength="4000"><%= e ? e.description || '' : '' %></textarea></label>
+      <label><%= tr('Speakers (one per line)') %><textarea name="speakers" rows="2" maxlength="2000"><%= e ? e.speakers || '' : '' %></textarea></label>
+      <label><%= tr('Notices (one per line)') %><textarea name="notices" rows="2" maxlength="2000"><%= e ? e.notices || '' : '' %></textarea></label>
+      <label><%= tr('Tickets (one per line: name, or name | seats)') %><textarea name="tickets" rows="2"><%= e ? e.tickets.map(t => t.name + (t.capacity ? ' | ' + t.capacity : '')).join('\n') : 'Free' %></textarea></label>
+      <label><%= tr('Status') %><select name="status"><% x.eventStatuses.forEach(st => { %><option value="<%= st %>"<%= e && st === e.status ? ' selected' : '' %>><%= st %></option><% }) %></select></label>
+      <button class="btn" type="submit"><%= tr('Save event') %></button>
+    </form>
+  </section>
+  <% } %>
+  <section class="table-block"><div class="table-wrap"><table class="data" data-events>
+    <thead><tr><th><%= tr('Event') %></th><th><%= tr('Starts') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('People') %></th><th></th></tr></thead>
+    <tbody><% x.events.forEach(ev => { %><tr><td><a href="<%= base %>?project=<%= pid %>&event=<%= ev.id %>"><%= ev.title %></a></td><td class="mono"><%= ev.starts_label %></td><td><%= ev.status %></td><td class="num mono"><%= ev.attendees %></td><td><a href="<%= base %>?project=<%= pid %>&event=<%= ev.id %>"><%= tr('Open') %></a></td></tr><% }) %>
+    <% if (!x.events.length) { %><tr><td colspan="5" class="note"><%= tr('No events yet.') %></td></tr><% } %></tbody></table></div></section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

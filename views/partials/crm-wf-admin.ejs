@@ -1,0 +1,163 @@
+<%# Automation > Admin (GHL parity wave 2, lane 9): workflow settings, folders and who may open them, engagement points, custom triggers,
+    snapshots, premium-step usage with the owner's own bundles, and app actions. locals: x, base, pid, hidden %>
+<% const money = (c) => c == null ? '' : '$' + (Number(c) / 100).toFixed(2); const can = x.canManage; %>
+<% if (!can) { %><p class="note"><%= tr('Only an owner or admin can change these. You can read them.') %></p><% } %>
+
+<section class="panel"><h3><%= tr('Workflow settings') %></h3>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-wf-settings"><input type="hidden" name="form" value="1">
+    <label class="check"><input type="checkbox" name="autosave" value="1" <%= x.wfSettings.autosave ? 'checked' : '' %> <%= can ? '' : 'disabled' %>> <%= tr('Autosave the draft while I edit (publishing is still a click)') %></label>
+    <label class="check"><input type="checkbox" name="company_workflows" value="1" <%= x.wfSettings.company_workflows ? 'checked' : '' %> <%= can ? '' : 'disabled' %>> <%= tr('Company workflows (workflows that start when a company is added or changed)') %></label>
+    <label class="check"><input type="checkbox" name="ai_helper" value="1" <%= x.wfSettings.ai_helper ? 'checked' : '' %> <%= can ? '' : 'disabled' %>> <%= tr('AI helper (build a draft from a request, ask about a workflow, write code for Custom Code)') %></label>
+    <% if (x.wfSettings.ai_helper && !x.claude) { %><p class="note"><%= tr('The AI helper is on, but the server has no Claude API key yet, so it cannot answer.') %></p><% } %>
+    <% if (can) { %><button class="btn" type="submit"><%= tr('Save settings') %></button><% } %>
+  </form>
+  <p class="note"><%= tr('Unchecked boxes are saved as off. The settings are per project.') %></p>
+</section>
+
+<section class="panel"><h3><%= tr('Folders') %></h3>
+  <p class="note"><%= tr('A folder can be limited to the people you pick: only they see its workflows, and only the ones marked Edit can change them. The workspace owner always sees every folder. A folder with no limit is open to everyone who can use workflows.') %></p>
+  <% if (!x.folderList.length) { %><p class="note"><%= tr('No folders yet. A folder you type when creating a workflow appears in the list but has no limits until you create it here.') %></p><% } %>
+  <% x.folderList.forEach(f => { %>
+  <details class="panel"><summary><strong><%= f.name %></strong> · <%= f.workflows %> <%= tr('workflow') %><%= f.workflows === 1 ? '' : 's' %> · <span class="chip <%= f.restricted ? 'chip-bad' : 'chip-muted' %>"><%= f.restricted ? 'limited to ' + f.members.length : 'open' %></span></summary>
+    <% if (can) { %>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="set-folder-access"><input type="hidden" name="folder_id" value="<%= f.id %>">
+      <label class="check"><input type="checkbox" name="restricted" value="1" <%= f.restricted ? 'checked' : '' %>> <%= tr('Limit this folder to the people below') %></label>
+      <% x.users.forEach(u => { const m = f.members.find(mm => Number(mm.user_id) === Number(u.id)); %>
+      <label><%= u.name %><select name="m_<%= u.id %>"><option value="">No access</option><option value="view" <%= m && !m.can_edit ? 'selected' : '' %>>View</option><option value="edit" <%= m && m.can_edit ? 'selected' : '' %>>Edit</option></select></label>
+      <% }) %>
+      <button class="btn-ghost" type="submit"><%= tr('Save access') %></button>
+    </form>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="rename-folder"><input type="hidden" name="folder_id" value="<%= f.id %>"><label><%= tr('Rename') %><input name="name" value="<%= x.nestedFolders && f.parent_id ? f.name.split(' / ').pop() : f.name %>" maxlength="80" required></label><button class="btn-ghost" type="submit"><%= tr('Rename') %></button></form><% if (x.nestedFolders) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="move-folder"><input type="hidden" name="folder_id" value="<%= f.id %>"><label><%= tr('Inside folder') %><select name="parent_id"><option value="">Top level</option><% x.folderList.filter(p => p.id !== f.id).forEach(p => { %><option value="<%= p.id %>" <%= Number(f.parent_id) === Number(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Move folder') %></button></form><% } %>
+    <form method="post" action="<%= base %>" onsubmit="return window.confirm('Delete this folder? Its workflows move out of it; none are deleted.')"><%- hidden %><input type="hidden" name="action" value="delete-folder"><input type="hidden" name="folder_id" value="<%= f.id %>"><button class="link" type="submit"><%= tr('Delete folder') %></button></form>
+    <% } %>
+  </details>
+  <% }) %>
+  <% if (can) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="create-folder"><label><%= tr('New folder') %><input name="name" maxlength="80" required placeholder="<%= tr('Leads') %>"></label><% if (x.nestedFolders) { %><label><%= tr('Inside folder') %><select name="parent_id"><option value="">Top level</option><% x.folderList.forEach(p => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %></select></label><% } %><button class="btn-ghost" type="submit"><%= tr('Create folder') %></button></form><% } %>
+</section><% if (x.assetUsageOn) { %><section class="panel"><h3><%= tr('Where is it used?') %></h3>
+  <p class="note"><%= tr('Find the live workflows that use a tag, a form, an email template or a calendar. Each workflow\'s draft is read: its trigger filters and step settings. Only workflows you may open are listed. Nothing is changed.') %></p>
+  <form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="admin">
+    <label><%= tr('What') %><select name="asset_kind"><% [['tag', 'Tag'], ['form', 'Form'], ['template', 'Email template'], ['calendar', 'Calendar']].forEach(([k, l]) => { %><option value="<%= k %>" <%= x.assetQuery && x.assetQuery.kind === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label><%= tr('Tag name, or the number of the form, template or calendar') %><input name="asset_value" maxlength="80" value="<%= x.assetQuery ? x.assetQuery.value : '' %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Find') %></button>
+  </form>
+  <% if (x.assetError) { %><p class="note"><%= x.assetError %></p><% } %>
+  <% if (x.assetUsage) { %><p class="note"><strong><%= x.assetUsage.count %></strong> <%= tr('workflow') %><%= x.assetUsage.count === 1 ? '' : 's' %> <%= tr('use') %> <%= x.assetUsage.label || (x.assetUsage.kind === 'tag' ? x.assetUsage.value : '#' + x.assetUsage.value) %>.<% if (x.assetUsage.truncated) { %> <%= tr('The first 500 workflows were read.') %><% } %></p>
+  <% if (x.assetUsage.workflows.length) { %><table><thead><tr><th><%= tr('Workflow') %></th><th><%= tr('Folder') %></th><th><%= tr('Status') %></th><th><%= tr('Where') %></th></tr></thead><tbody><% x.assetUsage.workflows.forEach(w => { %><tr><td><%= w.name %></td><td><%= w.folder || 'No folder' %></td><td><%= w.status %></td><td><%= w.uses.map(u => u.where === 'trigger' ? 'Trigger' : 'Step ' + u.step + ' (' + u.type + ')').join(', ') %></td></tr><% }) %></tbody></table><% } %>
+  <% } %>
+</section><% } %><% if (x.datePausesOn) { %><section class="panel"><h3><%= tr('Date pauses') %></h3>
+  <p class="note"><%= tr('A pause stops the chosen workflows from enrolling anyone on the dates you set, for example a closure. Dates are read in UTC. An event that arrives in the window is not enrolled later, and a run that is already going keeps going. Deleting a pause changes no workflow. A pause blocks new enrolments only: contacts already inside a workflow carry on.') %></p>
+  <% if (!x.pauses.length) { %><p class="note"><%= tr('No pauses yet.') %></p><% } %>
+  <% x.pauses.forEach(p => { %><details class="panel"><summary><strong><%= p.name %></strong> · <%= p.starts_on %> <%= tr('to') %> <%= p.ends_on %><%= p.repeat_yearly ? ' every year' : '' %> · <span class="chip <%= p.active_now ? 'chip-bad' : 'chip-muted' %>"><%= p.active_now ? 'paused now' : 'not paused today' %></span></summary>
+    <p class="note"><%= p.workflows.map(w => w.name).join(', ') || 'No workflow you can open' %><% if (p.hidden_count) { %> <%= tr('· and') %> <%= p.hidden_count %> <%= tr('you may not open') %><% } %></p>
+    <% if (can) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="delete-pause"><input type="hidden" name="pause_id" value="<%= p.id %>"><label class="check"><input type="checkbox" name="confirm" value="1" required> <%= tr('Yes, delete this pause') %></label><button class="btn-ghost" type="submit"><%= tr('Delete pause') %></button></form><% } %>
+  </details><% }) %>
+  <% if (can) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-pause">
+    <label><%= tr('Name') %><input name="name" maxlength="80" required placeholder="<%= tr('Holiday closure') %>"></label>
+    <label><%= tr('Starts') %><input type="date" name="starts_on" required></label>
+    <label><%= tr('Ends') %><input type="date" name="ends_on" required></label>
+    <label class="check"><input type="checkbox" name="repeat" value="1"> <%= tr('Repeat every year (same month and day)') %></label>
+    <fieldset><legend><%= tr('Workflows to pause') %></legend><% x.pauseOptions.forEach(w => { %><label class="check"><input type="checkbox" name="workflow_ids" value="<%= w.id %>"> <%= w.name %> <span class="note"><%= w.folder %></span></label><% }) %></fieldset>
+    <button class="btn-ghost" type="submit"><%= tr('Save pause') %></button></form><% } %>
+</section><% } %>
+
+<section class="panel"><h3><%= tr('Engagement points') %></h3>
+  <p class="note"><%= tr('Each contact has an engagement score. Set how many points an action is worth; 0 (the start) means it does not count. The "Contact Engagement Score" trigger fires when a score crosses a number, and the "Modify Contact Engagement Score" step changes it by hand.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-engagement-rules">
+    <% [['w_reply', 'Customer reply'], ['w_click', 'Email link click'], ['w_open', 'Email open'], ['w_form', 'Form submitted'], ['w_booking', 'Appointment booked']].forEach(([k, l]) => { %>
+    <label><%= l %><input type="number" name="<%= k %>" value="<%= x.engagementRules[k] %>" min="-1000" max="1000" step="1" <%= can ? '' : 'disabled' %>></label>
+    <% }) %>
+    <% if (can) { %><button class="btn-ghost" type="submit"><%= tr('Save points') %></button><% } %>
+  </form>
+</section>
+
+<section class="panel"><h3><%= tr('Custom triggers') %></h3>
+  <p class="note"><%= tr('Name an event, then use "Custom Trigger" in a workflow. Fire it for a contact from the API or MCP tool (') %><span class="mono"><%= tr('action=fire-custom-trigger') %></span> <%= tr('with') %> <span class="mono"><%= tr('trigger_key') %></span> <%= tr('and') %> <span class="mono"><%= tr('contact_id') %></span> <%= tr('or') %> <span class="mono"><%= tr('email') %></span><%= tr(') or post') %> <span class="mono">{"trigger":"custom_trigger","trigger_key":"...","email":"..."}</span> <%= tr('to an inbound hook (Connections).') %></p>
+  <% if (x.customTriggers.length) { %><ul class="inline-list"><% x.customTriggers.forEach(t => { %><li><span class="mono"><%= t.trigger_key %></span> · <%= t.label %>
+    <% if (can) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="delete-custom-trigger"><input type="hidden" name="id" value="<%= t.id %>"><button class="link" type="submit"><%= tr('Delete') %></button></form><% } %></li><% }) %></ul><% } else { %><p class="note"><%= tr('None yet.') %></p><% } %>
+  <% if (can) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="create-custom-trigger"><label><%= tr('Key') %><input name="trigger_key" required maxlength="40" placeholder="<%= tr('roof_inspected') %>" pattern="[a-z][a-z0-9_]{1,39}"></label><label><%= tr('Label') %><input name="label" maxlength="80" placeholder="<%= tr('Roof inspected') %>"></label><button class="btn-ghost" type="submit"><%= tr('Add trigger') %></button></form><% } %>
+</section>
+
+<section class="panel"><h3><%= tr('Snapshots') %></h3>
+  <p class="note"><%= tr('A snapshot copies chosen workflows so they can be added to another project of this workspace, or exported to a file and imported into another account. The copy arrives as drafts. Anything that points at this project\'s own records (a stage, a person, a form, a calendar, another workflow) is cleared, so you choose it again before publishing.') %></p>
+  <% if (can && x.allWorkflows.length) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="create-snapshot">
+    <label><%= tr('Snapshot name') %><input name="name" required maxlength="120" placeholder="<%= tr('Lead follow-up pack') %>"></label><label><%= tr('Note') %><input name="note" maxlength="500"></label>
+    <fieldset><legend><%= tr('Workflows') %></legend><% x.allWorkflows.forEach(w => { %><label class="check"><input type="checkbox" name="workflow_ids" value="<%= w.id %>"> <%= w.name %></label><% }) %></fieldset>
+    <button class="btn-ghost" type="submit"><%= tr('Create snapshot') %></button></form>
+  <% } %>
+  <% if (x.snapshots.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Snapshot') %></th><th class="num"><%= tr('Workflows') %></th><th><%= tr('From') %></th><th><%= tr('Created') %></th><th></th></tr></thead><tbody>
+    <% x.snapshots.forEach(sn => { %><tr><td><strong><%= sn.name %></strong><% if (sn.note) { %><br><span class="note"><%= sn.note %></span><% } %></td><td class="num mono"><%= sn.workflow_count %></td><td><%= sn.project_name || '' %></td><td class="mono"><%= fmt(sn.created_at, 'date') %></td>
+      <td><% if (can) { %><form method="post" action="<%= base %>" class="inputs" style="display:inline"><%- hidden %><input type="hidden" name="action" value="apply-snapshot"><input type="hidden" name="snapshot_id" value="<%= sn.id %>">
+        <select name="project_id" aria-label="<%= tr('Add to project') %>"><% x.projects.forEach(p => { %><option value="<%= p.id %>" <%= String(p.id) === String(pid) ? 'selected' : '' %>><%= p.name %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Add as drafts') %></button></form>
+        <a href="<%= base %>?project=<%= pid %>&tab=admin&export=<%= sn.id %>"><%= tr('Export') %></a>
+        <form method="post" action="<%= base %>" style="display:inline" onsubmit="return window.confirm('Delete this snapshot?')"><%- hidden %><input type="hidden" name="action" value="delete-snapshot"><input type="hidden" name="snapshot_id" value="<%= sn.id %>"><button class="link" type="submit"><%= tr('Delete') %></button></form><% } %></td></tr><% }) %>
+  </tbody></table></div><% } else { %><p class="note"><%= tr('No snapshots yet.') %></p><% } %>
+  <% if (x.exportJson) { %><label><%= tr('Snapshot file (copy all of it)') %><textarea readonly rows="6" class="mono" style="width:100%"><%= x.exportJson %></textarea></label><% } %>
+  <% if (can) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="import-snapshot"><label><%= tr('Name for the import') %><input name="name" required maxlength="120"></label><label><%= tr('Snapshot file') %><textarea name="json" rows="3" required class="mono" style="width:100%" placeholder="<%= tr('Paste an exported snapshot') %>"></textarea></label><button class="btn-ghost" type="submit"><%= tr('Import snapshot') %></button></form><% } %>
+</section>
+
+<section class="panel"><h3><%= tr('Premium steps: usage and bundles') %></h3>
+  <p class="note"><%= tr('Steps that reach a provider or run code (webhooks, Google Sheets, Slack, app actions, Analytics, Ads, Meta, custom code) are counted when they really run. Below you can type a rate per execution and a mark-up, and define monthly bundles. Nothing is set for you. Charging a customer for it needs a payment processor account, which is not connected, so this page shows what would be charged and collects nothing.') %></p>
+  <p><strong><%= x.usage.total %></strong> <%= tr('premium step') %><%= x.usage.total === 1 ? '' : 's' %> <%= tr('run in') %> <span class="mono"><%= x.usage.period %></span>
+    <% if (x.usage.charge_cents != null) { %> <%= tr('· at') %> <%= money(x.usage.rate_cents) %> <%= tr('each =') %> <strong><%= money(x.usage.charge_cents) %></strong><% } %></p>
+  <% if (x.usage.by_action.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Step') %></th><th class="num"><%= tr('Runs') %></th></tr></thead><tbody><% x.usage.by_action.forEach(r => { %><tr><td class="mono"><%= r.action_key %></td><td class="num mono"><%= r.n %></td></tr><% }) %></tbody></table></div><% } %>
+  <% if (x.usage.bundle) { const bd = x.usage.bundle; %><p><%= tr('Bundle') %> <strong><%= bd.name %></strong>: <%= bd.used %> <%= tr('of') %> <%= bd.included %> <%= tr('used,') %> <%= bd.remaining %> <%= tr('left') %><% if (bd.overage) { %>, <%= bd.overage %> <%= tr('over (') %><%= money(bd.overage_cents) %>)<% } %> <%= tr('· month total') %> <strong><%= money(bd.total_cents) %></strong></p><% } %>
+  <form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="admin"><label><%= tr('Month') %><input type="month" name="period" value="<%= x.usage.period %>"></label><button class="btn-ghost" type="submit"><%= tr('Show') %></button></form>
+  <% if (can) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-rebill">
+    <label><%= tr('Rate per execution (cents; empty = none)') %><input type="number" name="per_execution_cents" min="0" max="100000" value="<%= x.usage.rebill.per_execution_cents ?? '' %>"></label>
+    <label><%= tr('Mark-up (%)') %><input type="number" name="markup_pct" min="0" max="1000" value="<%= x.usage.rebill.markup_pct || 0 %>"></label>
+    <label><%= tr('Bundle') %><select name="bundle_id"><option value="">None</option><% x.bundles.forEach(bd => { %><option value="<%= bd.id %>" <%= String(bd.id) === String(x.usage.rebill.bundle_id) ? 'selected' : '' %>><%= bd.name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save rate') %></button></form>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="create-bundle">
+    <label><%= tr('Bundle name') %><input name="name" required maxlength="80"></label><label><%= tr('Included executions a month') %><input type="number" name="included_executions" required min="1"></label>
+    <label><%= tr('Monthly price (cents)') %><input type="number" name="monthly_cents" min="0"></label><label><%= tr('Overage per execution (cents)') %><input type="number" name="overage_cents" min="0"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Add bundle') %></button></form>
+  <% } %>
+  <% if (x.bundles.length) { %><ul class="inline-list"><% x.bundles.forEach(bd => { %><li><strong><%= bd.name %></strong> · <%= bd.included_executions %> <%= tr('a month ·') %> <%= money(bd.monthly_cents) %> <%= tr('· overage') %> <%= money(bd.overage_cents) %>
+    <% if (can) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="archive-bundle"><input type="hidden" name="bundle_id" value="<%= bd.id %>"><button class="link" type="submit"><%= tr('Archive') %></button></form><% } %></li><% }) %></ul><% } %>
+</section>
+
+<section class="panel"><h3><%= tr('App actions') %></h3>
+  <p class="note"><%= tr('An app can add its own workflow action. Register it here against one of this project\'s webhook endpoints (Connections); the "App action" step then sends the app a signed request with the inputs you set, and the app calls its own API.') %></p>
+  <% if (x.appActions.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Action') %></th><th><%= tr('App') %></th><th><%= tr('Endpoint') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+    <% x.appActions.forEach(a => { %><tr><td><%= a.label %></td><td class="mono"><%= a.app_key %>.<%= a.action_key %></td><td><%= a.endpoint_name || a.endpoint_id %></td><td><span class="chip <%= a.active ? 'chip-good' : 'chip-muted' %>"><%= a.active ? 'on' : 'off' %></span></td>
+      <td><% if (can) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="set-app-action"><input type="hidden" name="action_id" value="<%= a.id %>"><input type="hidden" name="active" value="<%= a.active ? '0' : '1' %>"><button class="link" type="submit"><%= a.active ? 'Turn off' : 'Turn on' %></button></form>
+        <form method="post" action="<%= base %>" style="display:inline" onsubmit="return window.confirm('Delete this app action?')"><%- hidden %><input type="hidden" name="action" value="delete-app-action"><input type="hidden" name="action_id" value="<%= a.id %>"><button class="link" type="submit"><%= tr('Delete') %></button></form><% } %></td></tr><% }) %></tbody></table></div><% } else { %><p class="note"><%= tr('No app actions yet.') %></p><% } %>
+  <% if (can && x.endpoints.length) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="register-app-action">
+    <label><%= tr('App key') %><input name="app_key" required maxlength="40" placeholder="<%= tr('roofscan') %>"></label><label><%= tr('Action key') %><input name="action_key" required maxlength="40" placeholder="<%= tr('order_report') %>"></label><label><%= tr('Label') %><input name="label" required maxlength="80" placeholder="<%= tr('Order a roof report') %>"></label>
+    <label><%= tr('Endpoint') %><select name="endpoint_id"><% x.endpoints.forEach(e => { %><option value="<%= e.id %>"><%= e.name %><%= e.active ? '' : ' (off)' %></option><% }) %></select></label>
+    <label><%= tr('Inputs (JSON list)') %><input name="fields" maxlength="1500" placeholder='[{"key":"address","label":"Address"}]'></label>
+    <button class="btn-ghost" type="submit"><%= tr('Register action') %></button></form>
+  <% } else if (can) { %><p class="note"><%= tr('Add a webhook endpoint under Connections first.') %></p><% } %>
+</section>
+
+<% if (x.appConnectors) { const ac = x.appConnectors; const byApp = Object.fromEntries(ac.connections.map(c => [c.app_key, c])); %>
+<%# Batch R4 D-A3-072..089: App connectors. Shown only while CRM_APP_CONNECTORS is on. The secret is never sent to the page: only its mask. %>
+<section class="panel" id="app-connectors"><h3><%= tr('App connectors') %></h3>
+  <p class="note"><%= tr('Connect an outside app with its own token or API key. Then use the') %> <strong><%= tr('App connector') %></strong> <%= tr('step to act in that app, and the') %> <strong><%= tr('Marketplace app trigger') %></strong> <%= tr('(app key + event key) to start a workflow when the app posts to its hook address. Nothing is sent to a customer.') %></p>
+  <% if (ac.revealed) { %><p class="note"><%= tr('Value from') %> <%= ac.revealed.app %>: <code class="mono"><%= ac.revealed.value %></code> <%= tr('(paste it where the app asks for it).') %></p><% } %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('App') %></th><th><%= tr('Status') %></th><th><%= tr('Hook address') %></th><th><%= tr('Events in / sent') %></th><th><%= tr('Actions (inputs)') %></th><th></th></tr></thead><tbody>
+  <% ac.catalog.forEach(a => { const c = byApp[a.key]; %><tr>
+    <td><strong><%= a.label %></strong><br><span class="note mono"><%= a.key %> · <%= a.row %></span></td>
+    <td><span class="chip <%= c && c.active ? 'chip-good' : 'chip-muted' %>"><%= c ? (c.active ? 'connected ' + c.mask : 'off') : 'not connected' %></span></td>
+    <td><% if (c && c.active && c.hook_path) { %><code class="mono"><%= c.hook_path %></code><br><span class="note"><%= a.hook_help %></span><% } else { %><span class="note"><%= a.hook_help %></span><% } %></td>
+    <td class="num mono"><%= c ? c.event_count : 0 %> / <%= c ? c.sent_count : 0 %></td>
+    <td><ul class="plain"><% a.actions.forEach(x2 => { %><li><code class="mono"><%= x2.key %></code> <%= x2.label %>: <%= x2.fields.map(f => f.key + (f.required ? '*' : '')).join(', ') %><%= x2.extra ? ' + ' + x2.extra : '' %></li><% }) %></ul>
+      <span class="note"><%= tr('Events:') %> <%= a.events.join(', ') %></span></td>
+    <td><% if (can) { %>
+      <details><summary><%= c && c.active ? 'Replace key' : 'Connect' %></summary>
+      <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="connect-app"><input type="hidden" name="app" value="<%= a.key %>">
+        <p class="note"><%= a.help %></p>
+        <label><%= tr('Secret') %><input name="secret" type="password" required maxlength="2000" autocomplete="off"></label>
+        <% a.settings.forEach(st => { %><label><%= st.label %><input name="<%= st.key %>" required maxlength="300" value="<%= c && c.settings ? (c.settings[st.key] || '') : '' %>"></label><% }) %>
+        <label class="check"><input type="checkbox" name="create_contact" value="1" <%= c && c.create_contact ? 'checked' : '' %>> <%= tr('Make a contact when an event names someone new') %></label>
+        <button class="btn-ghost" type="submit"><%= tr('Save') %></button></form>
+      <% if (a.script) { %><details><summary><%= tr('Apps Script for') %> <%= a.label %></summary><pre class="mono" style="white-space:pre-wrap;max-height:22em;overflow:auto"><%= a.script %></pre></details><% } %>
+      </details>
+      <% if (c && c.active) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="disconnect-app"><input type="hidden" name="app" value="<%= a.key %>"><button class="link" type="submit"><%= tr('Disconnect') %></button></form><% } %>
+      <% if (c && c.has_hook_secret && a.key === 'notion') { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="tab" value="admin"><input type="hidden" name="action" value="reveal-app-hook-secret"><input type="hidden" name="app" value="<%= a.key %>"><button class="link" type="submit"><%= tr('Show verification token') %></button></form><% } %>
+    <% } %></td></tr><% }) %>
+  </tbody></table></div>
+</section>
+<% } %>

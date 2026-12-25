@@ -1,0 +1,136 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Strategy coach') }) %>
+<link rel="stylesheet" href="<%= asset('/static/territory-board.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/growth-campaigns.css') %>">
+<style>.sc-table{border-collapse:collapse;width:100%;font-size:14px}.sc-table th,.sc-table td{border-top:1px solid #29445c;padding:7px 9px;text-align:left;vertical-align:top}</style>
+<%
+const qs = '?project=' + projectId;
+const val = v => v === null || v === undefined ? tr('Unknown') : v;
+const pctv = v => v === null || v === undefined ? tr('Unknown') : v + '%';
+%>
+<div class="territory growth-cp">
+  <header class="tr-top">
+    <div>
+      <small><%= project.name %> <%= tr('· Owner only · Read-only') %></small>
+      <h1><%= tr('Strategy coach') %></h1>
+      <p><%= tr('Month') %> <%= brief.month %> · <%= tr('Previous month') %> <%= brief.previousMonth || '' %> · <%= tr('As of') %> <%= brief.asOf || brief.month %> · <%= brief.monthToDate ? tr('Month to date') : tr('Completed month') %></p>
+    </div>
+    <nav aria-label="<%= tr('Coach tools') %>">
+      <% if (canCampaigns) { %><a href="/ros/grow/campaigns<%= qs %>"><%= tr('Growth campaigns') %></a><% } %>
+      <% if (canTerritory) { %><a href="/ros/grow/territories<%= qs %>"><%= tr('Territory board') %></a><% } %>
+      <% if (canMarket) { %><a href="/ros/grow/market<%= qs %>"><%= tr('Competitor changes') %></a><% } %>
+      <% if (canTasks) { %><a href="/ros/tasks<%= qs %>"><%= tr('Tasks') %></a><% } %>
+    </nav>
+  </header>
+
+<% if (isSimulation) { const sim = brief.simulation; %>
+  <div class="cp-card">
+    <h2><%= tr('Practice / starter — simulation, not real-data coaching') %></h2>
+    <p><%= tr('This view is the practice starter the brief can emit for the') %> <%= sim.vertical %> <%= tr('game. Its starting values are fictional practice values — it is not coaching computed from your real business evidence, and it must not be read as real-data advice.') %></p>
+    <p><%= sim.basis %></p>
+    <h3><%= tr('Evidence the starter was derived from') %></h3>
+    <table class="sc-table"><tbody>
+      <tr><th><%= tr('Search samples') %></th><td><%= val(sim.evidence.samples) %></td></tr>
+      <tr><th><%= tr('Top-three share') %></th><td><%= pctv(sim.evidence.topThreePct) %></td></tr>
+      <tr><th><%= tr('Coverage limited') %></th><td><%= sim.evidence.limited ? tr('Yes') : tr('No') %></td></tr>
+      <tr><th><%= tr('Watched sites') %></th><td><%= val(sim.evidence.watchedSites) %></td></tr>
+      <tr><th><%= tr('Compared sites') %></th><td><%= val(sim.evidence.comparedSites) %></td></tr>
+      <tr><th><%= tr('Growing sites') %></th><td><%= val(sim.evidence.growingSites) %></td></tr>
+      <tr><th><%= tr('Campaign rounds (period)') %></th><td><%= val(sim.evidence.rounds) %></td></tr>
+      <tr><th><%= tr('Inquiries') %></th><td><%= val(sim.evidence.inquiries) %></td></tr>
+      <tr><th><%= tr('Qualified') %></th><td><%= val(sim.evidence.qualified) %></td></tr>
+      <tr><th><%= tr('Wins') %></th><td><%= val(sim.evidence.wins) %></td></tr>
+    </tbody></table>
+    <h3><%= tr('Practice starter') %></h3>
+    <table class="sc-table"><tbody>
+      <tr><th><%= tr('Turns') %></th><td><%= sim.starter.turns %></td></tr>
+      <tr><th><%= tr('Goal') %></th><td><%= sim.starter.goal %></td></tr>
+      <tr><th><%= tr('Difficulty') %></th><td><%= sim.starter.difficulty %></td></tr>
+      <tr><th><%= tr('Practice SEO score') %></th><td><%= sim.starter.player.seo %></td></tr>
+      <tr><th><%= tr('Practice staff') %></th><td><%= sim.starter.player.staff %></td></tr>
+    </tbody></table>
+    <p><%= sim.reply %></p>
+    <p><a href="/ros/grow/strategy-coach<%= qs %>"><%= tr('Open the real-evidence Strategy coach →') %></a></p>
+  </div>
+<% } else { %>
+  <p class="tr-note"><%= tr('These are the prioritized decisions from your real saved evidence — search samples, watched competitors and recorded campaigns. Suggestions for human review only: nothing here executes anything, and no money values are shown.') %></p>
+
+  <div class="cp-card">
+    <h2><%= tr('Prioritized decisions') %></h2>
+    <% if (!brief.decisions.length) { %>
+      <p><%= tr('No decisions in this brief.') %></p>
+    <% } else { %>
+    <table class="sc-table">
+      <thead><tr><th><%= tr('Priority') %></th><th><%= tr('Role') %></th><th><%= tr('Decision') %></th><th><%= tr('Evidence') %></th><th><%= tr('Stop when') %></th><th></th></tr></thead>
+      <tbody>
+      <% for (const d of brief.decisions) { %>
+        <tr>
+          <td><%= d.priority %></td>
+          <td><%= d.role %></td>
+          <td><strong><%= d.code %></strong><br><%= d.instruction %></td>
+          <td><%= d.metric %>: <%= val(d.value) %></td>
+          <td><%= d.stopWhen %></td>
+          <td><% if (d.href) { %><a href="<%= d.href %>"><%= tr('Open') %> →</a><% } %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+
+  <div class="cp-card">
+    <h2><%= tr('Map evidence') %></h2>
+    <table class="sc-table"><tbody>
+      <tr><th><%= tr('Samples') %></th><td><%= val(brief.map.samples) %></td></tr>
+      <tr><th><%= tr('Locations') %></th><td><%= val(brief.map.locations) %></td></tr>
+      <tr><th><%= tr('Searches') %></th><td><%= val(brief.map.searches) %></td></tr>
+      <tr><th><%= tr('First position share') %></th><td><%= pctv(brief.map.firstPct) %></td></tr>
+      <tr><th><%= tr('Top-three share') %></th><td><%= pctv(brief.map.topThreePct) %></td></tr>
+      <tr><th><%= tr('Close to first') %></th><td><%= val(brief.map.closeToFirst) %></td></tr>
+      <tr><th><%= tr('Movement — matched') %></th><td><%= val(brief.map.movement.matched) %></td></tr>
+      <tr><th><%= tr('Movement — gained / lost / held') %></th><td><%= val(brief.map.movement.gained) %> / <%= val(brief.map.movement.lost) %> / <%= val(brief.map.movement.held) %></td></tr>
+      <tr><th><%= tr('Territories — saved / leading / contested / scout / unknown') %></th><td><%= brief.map.territories.saved %> / <%= brief.map.territories.leading %> / <%= brief.map.territories.contested %> / <%= brief.map.territories.scout %> / <%= brief.map.territories.unknown %></td></tr>
+      <tr><th><%= tr('Coverage — omissions / truncated / superseded') %></th><td><%= brief.map.coverage.omissions %> / <%= brief.map.coverage.truncated ? tr('Yes') : tr('No') %> / <%= brief.map.coverage.superseded %></td></tr>
+    </tbody></table>
+  </div>
+
+  <div class="cp-card">
+    <h2><%= tr('Competitor evidence') %></h2>
+    <table class="sc-table"><tbody>
+      <tr><th><%= tr('Watched sites') %></th><td><%= brief.competitors.watched %></td></tr>
+      <tr><th><%= tr('Organic traffic — comparable / growing / declining / unchanged') %></th><td><%= val(brief.competitors.organic.comparable) %> / <%= val(brief.competitors.organic.growing) %> / <%= val(brief.competitors.organic.declining) %> / <%= val(brief.competitors.organic.unchanged) %></td></tr>
+      <tr><th><%= tr('Organic terms — comparable / growing / declining / unchanged') %></th><td><%= val(brief.competitors.keywords.comparable) %> / <%= val(brief.competitors.keywords.growing) %> / <%= val(brief.competitors.keywords.declining) %> / <%= val(brief.competitors.keywords.unchanged) %></td></tr>
+    </tbody></table>
+  </div>
+
+  <% for (const vertical of ['services', 'realty']) { const c = brief.campaigns[vertical]; %>
+  <div class="cp-card">
+    <h2><%= tr('Campaign evidence') %> — <%= vertical %></h2>
+    <table class="sc-table"><tbody>
+      <tr><th><%= tr('Current — total / active / paused / finished / stopped') %></th><td><%= c.current.total %> / <%= c.current.active %> / <%= c.current.paused %> / <%= c.current.finished %> / <%= c.current.stopped %></td></tr>
+      <tr><th><%= tr('Current — over limit / overdue / unmeasured') %></th><td><%= c.current.overLimit %> / <%= c.current.overdue %> / <%= c.current.unmeasured %></td></tr>
+      <tr><th><%= tr('This month — rounds / inquiries / qualified / wins') %></th><td><%= val(c.period.rounds) %> / <%= val(c.period.inquiries) %> / <%= val(c.period.qualified) %> / <%= val(c.period.wins) %></td></tr>
+      <tr><th><%= tr('Previous month — rounds / inquiries / qualified / wins') %></th><td><%= val(c.previous.rounds) %> / <%= val(c.previous.inquiries) %> / <%= val(c.previous.qualified) %> / <%= val(c.previous.wins) %></td></tr>
+      <tr><th><%= tr('Lifetime — rounds / inquiries / qualified / wins') %></th><td><%= val(c.lifetime.rounds) %> / <%= val(c.lifetime.inquiries) %> / <%= val(c.lifetime.qualified) %> / <%= val(c.lifetime.wins) %></td></tr>
+      <tr><th><%= tr('Lifetime — qualified share / close share') %></th><td><%= pctv(c.lifetime.qualifiedPct) %> / <%= pctv(c.lifetime.closePct) %></td></tr>
+    </tbody></table>
+    <% if (c.byTactic.length) { %>
+    <table class="sc-table">
+      <thead><tr><th><%= tr('Tactic') %></th><th><%= tr('Campaigns') %></th><th><%= tr('Rounds') %></th><th><%= tr('Inquiries') %></th><th><%= tr('Qualified') %></th><th><%= tr('Wins') %></th></tr></thead>
+      <tbody><% for (const t of c.byTactic) { %><tr><td><%= t.tactic %></td><td><%= t.campaigns %></td><td><%= val(t.rounds) %></td><td><%= val(t.inquiries) %></td><td><%= val(t.qualified) %></td><td><%= val(t.wins) %></td></tr><% } %></tbody>
+    </table>
+    <% } %>
+    <p><a href="/ros/grow/campaigns<%= qs %>&amp;vertical=<%= vertical %>"><%= tr('Open Growth campaigns') %> →</a></p>
+  </div>
+  <% } %>
+
+  <div class="cp-card">
+    <h2><%= tr('How this brief is built') %></h2>
+    <p><strong><%= tr('Map') %>:</strong> <%= brief.basis.map %></p>
+    <p><strong><%= tr('Coverage') %>:</strong> <%= brief.basis.coverage %></p>
+    <p><strong><%= tr('Competitors') %>:</strong> <%= brief.basis.competitors %></p>
+    <p><strong><%= tr('Campaigns') %>:</strong> <%= brief.basis.campaigns %></p>
+    <p><strong><%= tr('Decisions') %>:</strong> <%= brief.basis.decisions %></p>
+  </div>
+<% } %>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

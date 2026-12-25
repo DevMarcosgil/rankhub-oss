@@ -1,0 +1,103 @@
+<%
+const hsTabs = ['Apps','Widgets',...(screens.games.length ? ['Games'] : [])];
+const hsGroups = {work:'Work',customers:'Customers',money:'Money',growth:'Growth',games:'Games'};
+const hsIcons = {work:'jobs',customers:'crm',money:'billing',growth:'ranks',games:'board'};
+%>
+<link rel="stylesheet" href="<%= asset('/static/ros-screens.css') %>">
+<script defer src="<%= asset('/static/ros-screens.js') %>"></script>
+<section class="hs" data-home-screens="<%= screens.key %>" data-snapshots="<%= screens.snapshotHref || '' %>" aria-label="<%= tr('Home screens') %>" aria-roledescription="carousel">
+  <div class="hs-controls" hidden>
+    <div role="group" aria-label="<%= tr('Choose a home screen') %>" class="hs-tabs">
+      <% hsTabs.forEach((label,i)=>{ %>
+        <button type="button" data-screen="<%= i %>" aria-controls="hs-<%= i %>" aria-pressed="<%= i===0 %>"><%= label %></button>
+      <% }) %>
+    </div>
+    <button type="button" class="hs-gear" data-pick aria-haspopup="dialog"><%- icon('plus',18) %> <%= tr('Widgets') %></button>
+  </div>
+  <noscript><%= tr('Scroll sideways for more screens.') %></noscript>
+  <div class="hs-track" tabindex="0" aria-label="<%= tr('Swipe or use left and right arrow keys') %>">
+    <div class="hs-page" role="group" aria-label="<%= tr('Apps') %>" id="hs-0">
+      <%- include('launcher.ejs') %>
+    </div>
+    <div class="hs-page" role="group" aria-label="<%= tr('Widgets') %>" id="hs-1">
+      <div class="hs-hero">
+        <div><span class="hs-overline"><%= tr('My board') %></span><h2><%= tr('Daily overview') %></h2>
+        <p><%= tr('Pin up to eight tools for this business on this device.') %></p></div>
+        <button type="button" data-pick aria-haspopup="dialog" hidden><%= tr('Edit widgets') %></button>
+      </div>
+      <div class="hs-tools" hidden>
+        <span class="hs-summary" role="status"></span>
+        <button type="button" data-refresh hidden><%= tr('Refresh') %></button>
+        <button type="button" data-arrange aria-pressed="false"><%= tr('Arrange') %></button>
+      </div>
+      <div class="hs-pins"></div>
+      <p class="hs-empty"><%= tr('Choose widgets to bring your most used tools here.') %></p>
+    </div>
+    <% if(screens.games.length){ %>
+    <div class="hs-page" role="group" aria-label="<%= tr('Games') %>" id="hs-2">
+      <div class="hs-hero hs-arcade">
+        <div>
+          <span class="hs-overline"><%= tr('Games · Your progress') %></span>
+          <h2><%= screens.completed %> <%= tr('of') %> <%= screens.games.length %> <%= tr('tracks complete') %></h2>
+          <p><%= screens.passed %> <%= tr('of') %> <%= screens.total %> <%= tr('checks passed ·') %> <%= screens.sessions %> <%= tr('finished') %> <%= screens.sessions===1?'run':'runs' %></p>
+        </div>
+        <a href="<%= learnHref %>"><%= tr('Play') %> &amp; <%= tr('Learn →') %></a>
+      </div>
+      <% const shelf=screens.shelf, recent=shelf?.recent; %>
+      <div class="hs-games">
+        <% if(recent){ %>
+          <a class="hs-resume" data-quick-resume href="<%= learnHref %>&amp;tab=challenges&amp;game=<%= recent.id %>">
+            <img width="100" height="56" alt="" src="<%= asset('/static/play-learn/challenges/'+recent.id+'.svg') %>">
+            <span><%= tr('Resume') %> <%= recent.title %><small><%= tr('Latest unfinished challenge') %></small></span>
+          </a>
+        <% } %>
+        <a href="<%= learnHref %>&amp;tab=challenges" class="hs-quick"><img width="100" height="60" alt="" src="<%= asset('/static/play-learn/challenges/board.svg') %>"><span><%= tr('Quick challenges') %><small><%= shelf&&(shelf.won||shelf.started)?shelf.won+' of '+shelf.total+' won · '+shelf.started+' in progress':'15 playable cases · 6–18 min' %></small></span></a>
+        <% if(marketHref){ %><a class="hs-market" href="<%= marketHref %>"><img alt="" src="<%= asset('/static/play-learn/districts.svg') %>" width="100" height="60"><span><%= tr('Market Campaign') %><small><%= shelf?.campaign?'Month '+shelf.campaign.played+' of '+shelf.campaign.turns:'Build a team and take on your local rivals' %></small></span></a><% } %>
+        <% if(marketHref && shelf?.reminder){ %>
+          <a data-pilot-reminder class="hs-resume" href="<%= marketHref %>&amp;mode=pilot">
+            <span><%= tr('30-day experiment') %><small><%= shelf.reminder.label %> · <%= shelf.reminder.dueDay %> <%= tr('UTC →') %></small></span>
+          </a>
+        <% } %>
+        <% for(const game of screens.games){ %>
+          <a href="<%= game.href %>" data-game="<%= game.id %>">
+            <img alt="" src="<%= asset('/static/play-learn/'+game.id+'.svg') %>" width="100" height="60">
+            <span><%= game.title %><small><%= game.summary %></small></span>
+          </a>
+        <% } %>
+        <a href="<%= learnHref %>#coming-soon" class="hs-soon"><span><%= tr('Coming soon →') %><small><%= tr('Browse 15 game concepts') %></small></span></a>
+      </div>
+    </div>
+    <% } %>
+  </div>
+  <div class="hs-pagination" hidden>
+    <% hsTabs.forEach((name,i)=>{ %><button type="button" aria-label="Show <%= name %>" data-screen="<%= i %>" aria-pressed="<%= i===0 %>"></button><% }) %>
+    <span role="status" class="hs-status"></span>
+  </div>
+  <dialog aria-labelledby="hs-choose">
+    <header>
+      <div class="hs-row"><h2 id="hs-choose"><%= tr('Widget gallery') %></h2><button class="hs-save" type="button" data-done><%= tr('Done') %></button></div>
+      <p><%= tr('Pin a shortcut to open the full tool. Availability depends on your role and apps.') %></p>
+      <div class="hs-row">
+        <input type="search" aria-label="<%= tr('Find widgets') %>" placeholder="<%= tr('Find a widget') %>">
+        <select aria-label="<%= tr('Widget category') %>"><option value="">All categories</option>
+        <% for(const [key,name] of Object.entries(hsGroups))if(screens.widgets.some(w=>w.group===key)){ %>
+          <option value="<%= key %>"><%= name %></option>
+        <% } %></select>
+      </div>
+      <div class="hs-row"><span class="hs-count" role="status"></span><button type="button" data-reset><%= tr('Reset layout') %></button></div>
+    </header>
+    <div class="hs-options">
+      <% for(const w of screens.widgets){ %>
+        <div class="hs-option" data-widget="<%= w.id %>" data-group="<%= w.group %>">
+          <a href="<%= w.href %>" class="hs-widget" data-group="<%= w.group %>">
+            <span class="hs-group"><%- icon(hsIcons[w.group],18) %><%= hsGroups[w.group] %></span>
+            <strong><%= w.title %></strong>
+            <small><%= w.detail %></small>
+            <% if(w.summary){ %><span class="hs-progress"><%= w.summary %></span><% } %>
+          </a>
+          <button type="button" data-pin aria-pressed="false"><%= tr('Pin') %></button>
+        </div>
+      <% } %>
+    </div>
+  </dialog>
+</section>

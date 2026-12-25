@@ -1,0 +1,103 @@
+<%
+  const tr = (en,es) => lang === 'es' ? es : en;
+  const title = tr('Job brief','Plan de trabajo');
+  const current = view.current;
+  const revision = current?.revision || 0;
+  const closed = current?.action === 'close';
+  const path = '/ros/jobs/' + view.job.id + '/brief';
+  const actions = { save: tr('Saved','Guardado'), close: tr('Closed','Cerrado'), reopen: tr('Reopened','Reabierto'), checkin: tr('Checked in','Seguimiento registrado') };
+  const cadence = { daily:tr('Daily','Diario'), weekly:tr('Weekly','Semanal'), fortnightly:tr('Every two weeks','Cada dos semanas') };
+  const fields = [
+    ['outcome',tr('Expected outcome','Resultado esperado'),500,tr('What should be finished?','¿Qué se debe terminar?')],
+    ['may_do',tr('May do','Pasos autorizados'),2000,tr('One step per line, such as taking photos','Un paso por línea, por ejemplo, tomar fotos')],
+    ['ask_first',tr('Ask first','Consultar primero'),2000,tr('For example, changes to scope or price','Por ejemplo, cambios en el alcance o precio')]
+  ];
+%>
+<%- include('../partials/ros-native-head.ejs', { pageTitle: title }) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-work.css') %>">
+<section class="rw rw-brief">
+  <header>
+    <p class="ros-eyebrow"><%= view.job.job_code %> <% if (current) { %>· <%= tr('Version','Versión') %> <%= revision %><% } %></p>
+    <h1 class="ros-h1"><%= title %></h1>
+    <p class="ros-muted"><%= tr('Team instructions only. Saving this brief never changes permissions or sends messages.','Solo son instrucciones para el equipo. Guardar el plan no modifica permisos ni envía mensajes.') %></p>
+  </header>
+  <% if (current) { %>
+    <article class="ros-card">
+      <div class="rw-row">
+        <strong><%= closed ? actions.close : cadence[current.cadence] %></strong>
+        <span><%= tr('Due','Vence') %> <%= current.deadline %></span>
+      </div>
+      <% for (const [key, label] of fields) { %>
+        <h2 class="ros-eyebrow"><%= label %></h2>
+        <p class="rw-lines"><%= current[key] %></p>
+      <% } %>
+      <% if (current.next_check) { %><p><strong><%= tr('Next check-in','Próximo seguimiento') %></strong> · <%= current.next_check %></p><% } %>
+      <% if (current.note) { %><p class="rw-lines"><%= current.note %></p><% } %>
+    </article>
+    <% if (view.canEdit) { %>
+      <form method="post" action="<%= path %>" class="ros-card rw-stack rw-print-hide">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="revision" value="<%= revision %>">
+        <% if (closed) { %>
+          <button class="ros-btn ros-btn-secondary" type="submit" name="action" value="reopen"><%= tr('Reopen brief','Reabrir plan') %></button>
+        <% } else { %>
+          <label class="ros-label"><%= tr('Progress or closeout note','Avance o nota de cierre') %>
+            <textarea class="ros-input" name="note" required maxlength="500" rows="2"></textarea>
+          </label>
+          <div class="rw-row">
+            <button class="ros-btn ros-btn-primary" type="submit" name="action" value="checkin"><%= tr('Log check-in','Registrar seguimiento') %></button>
+            <button class="ros-btn ros-btn-secondary" type="submit" name="action" value="close"><%= tr('Close brief','Cerrar plan') %></button>
+          </div>
+          <small><%= tr('Closing stops reminders for this brief. The job stays open.','Cerrar el plan detiene sus avisos. El trabajo sigue abierto.') %></small>
+        <% } %>
+      </form>
+    <% } %>
+  <% } else if (!view.canEdit) { %>
+    <p><%= tr('No job brief yet.','Aún no hay un plan de trabajo.') %></p>
+  <% } %>
+  <% if (view.canEdit && !closed && !view.canEditInstructions) { %>
+    <p class="ros-muted"><%= tr('You can log progress. Ask the owner to change instructions that include prices.', 'Puedes registrar avances. Pide al dueño que cambie las instrucciones que incluyen precios.') %></p>
+  <% } %>
+  <% if (view.canEdit && !closed && view.canEditInstructions) { %>
+    <details class="ros-card rw-print-hide" <%= current ? '' : 'open' %>>
+      <summary><%= current ? tr('Edit brief','Editar plan') : tr('Set up the brief','Crear plan') %></summary>
+      <form method="post" action="<%= path %>" class="rw-stack">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="revision" value="<%= revision %>">
+        <input type="hidden" name="action" value="save">
+        <% for (const [key, label, max, help] of fields) { %>
+          <label class="ros-label"><%= label %>
+            <textarea name="<%= key %>" class="ros-input" rows="3" required maxlength="<%= max %>" placeholder="<%= help %>"><%= current?.[key] || '' %></textarea>
+          </label>
+        <% } %>
+        <label class="ros-label"><%= tr('Deadline','Fecha límite') %>
+          <input class="ros-input" type="date" name="deadline" required value="<%= current?.deadline || '' %>">
+        </label>
+        <label class="ros-label"><%= tr('Check-in rhythm','Frecuencia de seguimiento') %>
+          <select class="ros-input" name="cadence">
+            <% for (const [key,label] of Object.entries(cadence)) { %>
+              <option value="<%= key %>" <%= current?.cadence===key ? 'selected' : '' %>><%= label %></option>
+            <% } %>
+          </select>
+        </label>
+        <small><%= tr('Saving starts a check-in on Today. Log progress to move the next reminder forward.','Al guardar se crea un aviso para hoy. Registra avances para programar el próximo aviso.') %></small>
+        <button class="ros-btn ros-btn-primary" type="submit"><%= tr('Save brief','Guardar plan') %></button>
+      </form>
+    </details>
+  <% } %>
+  <% if (current) { %>
+    <section class="rw-print-hide">
+      <h2 class="ros-h2"><%= tr('History','Historial') %></h2>
+      <% if (revision > view.history.length) { %><p><%= tr('Showing the latest 50 updates.','Se muestran las últimas 50 actualizaciones.') %></p><% } %>
+      <% for (const row of view.history) { %>
+        <details class="ros-card">
+          <summary><%= actions[row.action] %> · v<%= row.revision %> · <%= row.created_at.toISOString().slice(0,16).replace('T',' ') %> <%= tr('UTC') %></summary>
+          <p><%= tr('Team member','Miembro') %> #<%= row.created_by %> · <%= cadence[row.cadence] %> · <%= row.deadline %></p>
+          <% if (row.note) { %><p class="rw-lines"><%= row.note %></p><% } %>
+          <% for (const [key,label] of fields) { %><p class="rw-lines"><strong><%= label %></strong> · <%= row[key] %></p><% } %>
+        </details>
+      <% } %>
+    </section>
+  <% } %>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

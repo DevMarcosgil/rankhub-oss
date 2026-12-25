@@ -1,0 +1,97 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+   const jobLabels = ['Needs Bid', 'Bid Submitted', 'Sold', 'Scheduled', 'In Progress', 'Completed', 'Invoiced', 'Paid', 'Canceled'];
+   const _cPhone = String(view.contact.phone || '').replace(/[^\d+]/g, '');
+   const _leadParams = new URLSearchParams({ project: String(projectId || '') });
+   if (view.contact.name) _leadParams.set('customer_name', view.contact.name);
+   if (view.contact.phone) _leadParams.set('phone', view.contact.phone);
+   if (view.contact.address) _leadParams.set('address', view.contact.address);
+   _leadParams.set('source', 'repeat_customer');
+%><%- include('../partials/ros-native-head.ejs', { pageTitle: title === 'Customer' ? ct('Customer') : title }) %>
+<section class="ros-screen">
+  <header class="ros-screen-header">
+    <div>
+      <h1 class="ros-h1"><%= view.contact.name %></h1>
+      <% for (const detail of [view.contact.phone, view.contact.email, view.contact.address].filter(Boolean)) { %>
+        <p class="ros-muted"><%= detail %></p>
+      <% } %>
+    </div>
+    <div class="ros-action-row">
+      <a class="ros-btn ros-btn-primary" href="/ros/leads/new?<%= _leadParams.toString() %>"><%= ct('+ Start New Job') %></a>
+      <% if (view.jobs.length && canOpenRelated('/ros/capture/gallery')) { %>
+        <a class="ros-btn ros-btn-secondary" href="/ros/capture/gallery?project=<%= projectId %>&amp;customer=<%= view.contact.id %>"><%= ct('Customer gallery') %></a>
+      <% } %>
+      <% if ((typeof canUseServicePlans === 'undefined' || canUseServicePlans !== false) && (typeof canOpenRelated !== 'function' || canOpenRelated('/ros/service-plans'))) { %>
+        <a class="ros-btn ros-btn-secondary" href="/ros/service-plans?project=<%= projectId %>"><%= ct('Repeat visits & reminders') %></a>
+      <% } %>
+      <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/crm/contacts?project=<%= projectId %>&amp;contact=<%= view.contact.id %>"><%= ct('Edit contact record') %></a>
+    </div>
+  </header>
+  <% if (_cPhone || view.contact.email) { %>
+    <nav class="ros-action-row" aria-label="<%= ct('Quick contact actions') %>">
+      <% if (_cPhone) { %>
+        <a class="ros-btn ros-btn-secondary" href="tel:<%= _cPhone %>"><%= ct('Call') %> <%= view.contact.phone %></a>
+        <a class="ros-btn ros-btn-secondary" href="sms:<%= _cPhone %>"><%= ct('Send Text') %></a>
+      <% } %>
+      <% if (view.contact.email) { %>
+        <a class="ros-btn ros-btn-secondary" href="mailto:<%= view.contact.email %>"><%= ct('Send Email') %></a>
+      <% } %>
+    </nav>
+  <% } %>
+  <%- include('../partials/ros-customer-summary-card.ejs', { customerSummary: view.summary }) %>
+  <% if (view.health) { %>
+  <h2 class="ros-h2"><%= ct('Record health') %></h2>
+  <article class="ros-card">
+    <p><strong><%= view.health.score %>%</strong><% if (view.health.missing && view.health.missing.length) { %> <span class="ros-muted">— missing <%= view.health.missing.map(m => m.label.toLowerCase()).join(', ') %></span><% } %></p>
+  </article>
+  <% } %>
+  <% if (view.contactSummary) { %>
+  <h2 class="ros-h2"><%= ct('Summary') %></h2>
+  <article class="ros-card">
+    <p><%= view.contactSummary.body %></p>
+    <p class="ros-muted">Built from <%= (view.contactSummary.source_counts || {}).notes || 0 %> notes, <%= (view.contactSummary.source_counts || {}).messages || 0 %> messages, <%= (view.contactSummary.source_counts || {}).activities || 0 %> record changes, <%= (view.contactSummary.source_counts || {}).tasks || 0 %> tasks and <%= (view.contactSummary.source_counts || {}).opportunities || 0 %> opportunities on this contact.</p>
+    <div class="ros-action-row"><a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/crm/contacts?project=<%= projectId %>&amp;contact=<%= view.contact.id %>"><%= ct('Regenerate in the full record') %></a></div>
+  </article>
+  <% } %>
+  <% if (view.timeline && view.timeline.items && view.timeline.items.length) { %>
+  <h2 class="ros-h2"><%= ct('Timeline') %></h2>
+  <div class="ros-card-stack">
+    <% for (const item of view.timeline.items) { %>
+      <article class="ros-card">
+        <p class="ros-muted"><%= item.at ? String(item.at).slice(0, 10) : '' %> · <%= item.kind %></p>
+        <h3 class="ros-card-title"><%= item.title %></h3>
+        <% if (item.detail) { %><p class="ros-muted"><%= item.detail %></p><% } %>
+      </article>
+    <% } %>
+  </div>
+  <% } %>
+  <h2 class="ros-h2"><%= ct('Jobs') %></h2>
+  <% if (!view.jobs.length) { %><p class="ros-muted"><%= ct('No jobs yet.') %></p><% } %>
+  <div class="ros-card-stack">
+    <% for (const job of view.jobs) { %>
+      <article class="ros-card">
+        <h3 class="ros-card-title"><%= job.title %></h3>
+        <p class="ros-muted"><%= jobLabels.includes(job.status) ? ct(job.status) : job.status %></p>
+        <div class="ros-action-row">
+          <% if (canOpenRelated('/ros/jobs/:id')) { %>
+            <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= job.id %>?project=<%= projectId %>"><%= ct('Open job') %></a>
+            <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= job.id %>/hub?project=<%= projectId %>"><%= ct('Job command hub') %></a>
+          <% } %>
+        </div>
+      </article>
+    <% } %>
+  </div>
+  <h2 class="ros-h2"><%= ct('Invoices') %></h2>
+  <% if (!view.invoices.length) { %><p class="ros-muted"><%= ct('No invoices yet.') %></p><% } %>
+  <div class="ros-card-stack">
+    <% for (const invoice of view.invoices) { %>
+      <article class="ros-card">
+        <h3 class="ros-card-title"><%= invoice.invoice_number %> · <%= ['draft', 'issued', 'partial', 'paid'].includes(invoice.status) ? ct(invoice.status) : invoice.status %></h3>
+        <p><%= ct('Total') %> <%= money(invoice.total_cents) %><% if (invoice.status !== 'draft') { %> · <%= ct('Balance') %> <%= money(invoice.balance_cents) %><% } %></p>
+        <% if (Number(invoice.balance_cents) > 0 && canOpenRelated('/ros/money/invoices')) { %>
+          <a class="ros-btn ros-btn-secondary" href="/ros/money/invoices?project=<%= projectId %>"><%= ct('Record payment') %></a>
+        <% } %>
+      </article>
+    <% } %>
+  </div>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

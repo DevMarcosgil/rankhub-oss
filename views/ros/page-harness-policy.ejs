@@ -1,0 +1,115 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle:'AI permissions' }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<%
+ const base='/ros/settings/ai-permissions?project='+projectId;
+ const r = policy.record;
+ const money = (x) => x == null ? tr('no cap') : '$' + Number(x).toLocaleString('en-US');
+%>
+<div class="rs-board">
+  <section class="rs-panel">
+    <h1><%= tr('AI permissions') %></h1>
+    <p><%= tr('Signing authority for the AIs connected to this business, written down as policy — enforced by RankHub itself, not by asking the AI nicely.') %> <%= tr('Policy version {version}.', { version: policy.version }) %>
+    <%= tr('Approver:') %> <%= routing.approver_name || tr('you (the workspace owner)') %><%= routing.decision_style ? ' · ' + tr('decisions presented:') + ' ' + routing.decision_style : '' %>.</p>
+    <% if (error) { %><p class="rs-error" role="alert"><%= error %></p><% } %>
+    <% if (notice) { %><p class="rs-notice"><%= notice %></p><% } %>
+    <h2><%= tr('What an AI may do on its own') %></h2>
+    <ul>
+      <li><strong><%= tr('Look things up') %></strong> <%= tr('(Tier 0) — always allowed, always logged.') %></li>
+      <li><strong><%= tr('Drafts and internal notes') %></strong> <%= tr('(Tier 1) — allowed; reversible, nobody outside sees them.') %></li>
+      <li><strong><%= tr('Real changes under {amount}', { amount: money(r.approve_above_usd) }) %></strong> <%= tr('(Tier 2) — allowed when the AI\'s key, this policy and the run\'s budget envelope all agree.') %></li>
+      <li><strong><%= tr('Sends, payments, deletes, access changes, anything over {amount}', { amount: money(r.approve_above_usd) }) %></strong> <%= tr('(Tier 3) — never on the AI\'s say-so. They wait below for your tap.') %></li>
+    </ul>
+    <form method="post" action="<%=base%>">
+      <input type="hidden" name="action" value="save_policy">
+      <div class="rs-grid">
+        <label><%= tr('Sends') %>
+          <select name="sends">
+            <option value="confirm" <%= r.sends === 'confirm' ? 'selected' : '' %>><%= tr('Direct sends use normal checks. AI requests require owner approval.') %></option>
+            <option value="draft_only" <%= r.sends === 'draft_only' ? 'selected' : '' %>><%= tr('Draft only — every send waits for me') %></option>
+            <option value="owner_queue" <%= r.sends === 'owner_queue' ? 'selected' : '' %>><%= tr('Queue every send for my approval') %></option>
+          </select></label>
+        <label><%= tr('Approve anything over ($)') %>
+          <input type="number" name="approve_above_usd" min="0" step="1" value="<%= r.approve_above_usd ?? '' %>"></label>
+        <label><%= tr('Daily send cap (all channels, blank = none)') %>
+          <input type="number" name="daily_send_cap" min="1" step="1" value="<%= r.daily_send_cap ?? '' %>"></label>
+        <label><%= tr('Approvals expire after (minutes)') %>
+          <input type="number" name="approval_ttl_minutes" min="5" step="5" value="<%= r.approval_ttl_minutes ?? 1440 %>"></label>
+        <label><%= tr('Quiet hours start (HH:MM, blank = off)') %>
+          <input type="text" name="quiet_start" value="<%= r.quiet_hours?.start || '' %>" placeholder="21:00"></label>
+        <label><%= tr('Quiet hours end') %>
+          <input type="text" name="quiet_end" value="<%= r.quiet_hours?.end || '' %>" placeholder="08:00"></label>
+        <label><%= tr('Quiet hours time zone') %>
+          <input type="text" name="quiet_tz" value="<%= r.quiet_hours?.tz || '' %>" placeholder="<%= tr('America/New_York') %>"></label>
+        <label><%= tr('Run budget: max calls per run') %>
+          <input type="number" name="env_max_calls" min="1" step="1" value="<%= r.envelope_defaults?.max_calls ?? '' %>"></label>
+        <label><%= tr('Run budget: max spend per run ($, blank = none)') %>
+          <input type="number" name="env_max_cost_usd" min="0" step="1" value="<%= r.envelope_defaults?.max_cost_usd ?? '' %>"></label>
+      </div>
+      <h2><%= tr('Per-agent monthly budgets') %></h2>
+      <p><%= tr('An agent\'s spend is read from the AI work log. At 80% of its cap its results carry a warning; at 100% it pauses — only you can raise a cap.') %></p>
+      <% if (!roles.length) { %><p><%= tr('No agents have spent anything yet, and no caps are set.') %></p><% } %>
+      <% for (const s of roles) { %>
+        <div class="rs-grid">
+          <label><%= s.package ? s.package.name + ' (' + s.role_id + ')' : s.role_id %> — <%= tr('spent {amount} this month', { amount: money(s.month_cost_usd) }) %><%= s.cap_usd_month != null ? ' ' + tr('of {cap} ({pct}%)', { cap: money(s.cap_usd_month), pct: s.pct }) : '' %><%= s.state === 'exhausted' ? ' — ' + tr('PAUSED') : s.state === 'warn' ? ' — ' + tr('near cap') : '' %>
+            <input type="number" name="cap_<%= s.role_id %>" min="0" step="1" value="<%= s.cap_usd_month ?? '' %>" placeholder="<%= tr('Monthly cap $') %>"></label>
+        </div>
+        <% if (s.cap_usd_month != null) { %><div style="background:#e5e7eb;height:8px;border-radius:4px;max-width:420px"><div style="background:<%= s.state === 'exhausted' ? '#b91c1c' : s.state === 'warn' ? '#d97706' : '#15803d' %>;height:8px;border-radius:4px;width:<%= Math.min(100, s.pct || 0) %>%"></div></div><% } %>
+      <% } %>
+      <% if (unroled) { %><p><%= tr('Work with no agent role: {entries} entries, {cost} this month.', { entries: unroled.entries, cost: money(unroled.cost_usd) }) %></p><% } %>
+      <button type="submit"><%= tr('Save AI permissions') %></button>
+    </form>
+  </section>
+
+  <section class="rs-panel">
+    <h2><%= tr('Waiting for your decision') %> (<%= pending.length %>)</h2>
+    <% if (typeof bulkBarHtml !== 'undefined' && bulkBarHtml) { %><%- bulkBarHtml %><% } %>
+    <% if (!pending.length) { %><p><%= tr('Nothing is waiting. Tier 3 actions an AI attempts will appear here.') %></p><% } %>
+    <% for (const a of pending) { %>
+      <article>
+        <h3>#<%= a.id %> — <%= a.tool %><%= a.action ? ' · ' + a.action : '' %> (<%= tr('Tier') %> <%= a.tier %>)</h3>
+        <ul><% for (const f of a.facts || []) { %><li><%= f %></li><% } %></ul>
+<details><summary><%= tr('Review exact action') %></summary><pre><%= JSON.stringify(a.payload, null, 2) %></pre></details>
+        <p><%= tr('Queued') %> <%= a.created_at %> · <%= tr('expires') %> <%= a.expires_at %> · <%= a.reason %></p>
+        <% if (a.decision && Array.isArray(a.decision.attempts) && a.decision.attempts.length) { %><p><%= tr('Last decision attempt refused:') %> <%= a.decision.attempts[a.decision.attempts.length - 1].message %></p><% } %>
+        <form method="post" action="<%=base%>" style="display:inline">
+          <input type="hidden" name="action" value="approve"><input type="hidden" name="approval_id" value="<%= a.id %>"><input type="hidden" name="review_hash" value="<%= a.review_hash %>">
+          <button type="submit"><%= tr('Approve & run it') %></button>
+        </form>
+        <form method="post" action="<%=base%>" style="display:inline">
+          <input type="hidden" name="action" value="reject"><input type="hidden" name="approval_id" value="<%= a.id %>"><input type="hidden" name="review_hash" value="<%= a.review_hash %>">
+          <button type="submit" class="rs-quiet"><%= tr('Reject') %></button>
+        </form>
+      </article>
+    <% } %>
+    <% if (recent.length) { %>
+    <h2><%= tr('Recent decisions') %></h2>
+    <ul><% for (const a of recent) { %><li>#<%= a.id %> <%= a.tool %> — <%= a.status %><%= a.decided_at ? ' · ' + a.decided_at : '' %><%= a.delegated_decision ? ' · ' + tr('decided by your AI under grant') + ' ' + (a.delegated_decision.grant_label || a.delegated_decision.grant_id) : '' %><%= a.bulk_decision ? ' · ' + tr('bulk run') + ' ' + a.bulk_decision.bulk_run_id : '' %><%= a.result && a.result.message ? ' · ' + a.result.message : '' %></li><% } %></ul>
+    <% } %>
+  </section>
+
+  <section class="rs-panel">
+    <h2><%= tr('Delegation grants') %></h2>
+    <p><%= delegation_enabled ? tr('Delegation is ON: your AI can approve the action kinds below, in the projects below, through the same approval record you would tap.') : tr('Delegation is OFF: grants can be prepared, but no agent decision runs until delegation is enabled.') %> <%= tr('Sends, payments, deletes, gate overrides and policy changes can never be granted — they always wait for you.') %></p>
+    <% if (!grants.length) { %><p><%= tr('No grants yet.') %></p><% } %>
+    <ul><% for (const g of grants) { const gStatus = g.revoked_at ? tr('Revoked') : (g.expires_at && new Date(g.expires_at).getTime() <= Date.now() ? tr('Expired') : tr('Active')); %>
+      <li><b><%= g.label %></b> (<%= g.id %>) — <%= gStatus %><br>
+      <% for (const c of g.classes || []) { %><%= c.tool %>: <%= (c.actions || []).join(', ') %><br><% } %>
+      <%= tr('Projects:') %> <%= g.project_ids ? g.project_ids.join(', ') : tr('all projects in this workspace') %> · <%= tr('Cap:') %> <%= g.max_amount_usd == null ? tr('none') : money(g.max_amount_usd) %><br>
+      <%= tr('Stands on:') %> <%= g.instruction_ref %>
+      <% if (gStatus === tr('Active')) { %><form method="post" action="<%=base%>" style="display:inline"><input type="hidden" name="action" value="revoke_grant"><input type="hidden" name="grant_id" value="<%= g.id %>"><button type="submit" class="rs-quiet"><%= tr('Revoke') %></button></form><% } %>
+      </li><% } %></ul>
+    <h3><%= tr('New grant') %></h3>
+    <form method="post" action="<%=base%>">
+      <input type="hidden" name="action" value="create_grant">
+      <label><%= tr('Label') %> <input type="text" name="grant_label" required></label>
+      <label><%= tr('Tool') %> <input type="text" name="grant_tool" required></label>
+      <label><%= tr('Actions (comma-separated)') %> <input type="text" name="grant_actions" required></label>
+      <label><%= tr('Project IDs (comma-separated, blank = all projects)') %> <input type="text" name="grant_projects"></label>
+      <label><%= tr('Max amount per action ($, blank = no cap)') %> <input type="number" name="grant_max_amount_usd" min="0" step="1"></label>
+      <label><%= tr('Your instruction this grant stands on') %> <input type="text" name="grant_instruction_ref" required></label>
+      <label><%= tr('Expires (optional)') %> <input type="date" name="grant_expires_at"></label>
+      <button type="submit"><%= tr('Create grant') %></button>
+    </form>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

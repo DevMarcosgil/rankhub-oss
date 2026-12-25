@@ -1,0 +1,121 @@
+<%
+  const tabs = [['all', 'All'], ['estimate', 'Estimates'], ['insurance', 'Insurance estimates'], ['proposal', 'Proposals'], ['drafts', 'Proposal drafts'], ['instant', 'Instant Estimator']];
+  const href = ({ page = 1, kind = view.filter, draft } = {}) => {
+    const query = new URLSearchParams({ project: projectId, kind });
+    if (draft) query.set('draft', draft);
+    if (view.search && kind !== 'instant' && !draft) query.set('q', view.search);
+    if (page > 1) query.set('page', page);
+    return '/ros/estimates?' + query;
+  };
+  const date = new Intl.DateTimeFormat(lang === 'es' ? 'es-US' : 'en-US', { dateStyle: 'medium', timeZone: 'America/New_York' });
+%>
+<nav class="ros-action-row" aria-label="<%= tr('Document type') %>">
+  <% for (const [kind, label] of tabs) { %>
+    <a class="ros-tab-pill <%= kind === view.filter ? 'is-active' : '' %>" href="<%= href({ kind }) %>" <% if (kind === view.filter) { %>aria-current="page"<% } %>><%= tr(label) %></a>
+  <% } %>
+</nav>
+<% if (view.filter !== 'instant' && view.canStart) { %>
+  <article class="ros-card">
+    <h2 class="ros-h2"><%= tr('Start an estimate') %></h2>
+    <% if (view.startError) { %><p class="ros-muted"><%= view.startError %></p><% } %>
+    <% if (view.jobs && view.jobs.length) { %>
+    <form method="post" action="/ros/estimates/start">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label class="ros-label"><%= tr('Job') %>
+        <select name="job_id" required>
+          <option value=""><%= tr('Choose a job') %></option>
+          <% view.jobs.forEach(function (j) { %><option value="<%= j.id %>"><%= j.job_code %><%= j.customer_name ? ' · ' + j.customer_name : '' %></option><% }); %>
+        </select>
+      </label>
+      <label class="ros-label"><%= tr('Estimate name') %> <input name="name" value="Estimate" maxlength="120" required></label>
+      <label class="ros-label"><%= tr('Kind') %>
+        <select name="kind">
+          <option value="structure"><%= tr('Structure') %></option>
+          <option value="emergency"><%= tr('Emergency') %></option>
+          <option value="contents"><%= tr('Contents') %></option>
+        </select>
+      </label>
+      <button class="ros-btn ros-btn-primary" type="submit"><%= tr('Start estimate') %></button>
+    </form>
+    <p class="ros-muted"><%= tr('The new estimate opens in the estimate editor, where areas and lines are added.') %></p>
+    <% } else { %>
+    <p class="ros-muted"><%= tr('Create a job first — an estimate starts from a job.') %></p>
+    <% } %>
+  </article>
+<% } %>
+<% if (view.filter === 'instant') { %>
+  <section class="ros-card">
+    <h2 class="ros-h2"><%= tr('Instant Estimator') %></h2>
+    <p class="ros-body"><%= view.verified ? tr('Verified measurements are ready. Prices still require a matching rate and roof area.') : tr('Leads can come in. Price ranges wait for verified measurements.') %></p>
+    <div class="ros-action-row">
+      <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/field/estimator?project=<%= projectId %>"><%= tr('Manage links and prices') %></a>
+      <a class="ros-btn ros-btn-secondary" href="/field/estimator-embed?project=<%= projectId %>"><%= tr('Add to website') %></a>
+    </div>
+  </section>
+  <% if (!view.links.length) { %><p class="ros-muted"><%= tr('No estimator links yet.') %></p><% } %>
+  <% for (const link of view.links) { %>
+    <article class="ros-card" id="link-<%= link.id %>">
+      <h2 class="ros-h2"><%= link.name %></h2>
+      <p class="ros-body"><%= link.active ? tr('Active') : tr('Paused') %></p>
+      <div class="ros-grid-2">
+        <div class="ros-kpi-card"><span class="ros-kpi-label"><%= tr('Leads captured') %></span><strong class="ros-kpi-value"><%= link.leads %></strong></div>
+        <div class="ros-kpi-card"><span class="ros-kpi-label"><%= tr('Shown a price') %></span><strong class="ros-kpi-value"><%= link.priced %></strong></div>
+      </div>
+      <% if (canEditMoney) { %>
+        <details>
+          <summary class="ros-btn ros-btn-secondary"><%= link.active ? tr('Pause link') : tr('Resume link') %></summary>
+          <p class="ros-body"><%= link.active ? tr('Visitors will no longer be able to use this link.') : tr('Anyone with this link can submit a request again.') %></p>
+          <form method="post" action="/ros/estimates/instant/<%= link.id %>/status">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="active" value="<%= link.active ? 0 : 1 %>">
+            <button type="submit" class="ros-btn ros-btn-primary"><%= tr('Confirm change') %></button>
+          </form>
+        </details>
+      <% } %>
+    </article>
+  <% } %>
+  <% if (view.links.length === 100) { %><p class="ros-muted"><%= tr('Showing the latest 100 links.') %></p><% } %>
+<% } else { %>
+  <% if (!view.draft) { %>
+    <form role="search" method="get" action="/ros/estimates" class="ros-search-bar">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="kind" value="<%= view.filter %>">
+      <label class="ros-label"><%= tr('Find a customer, job or document') %>
+        <input type="search" class="ros-input" name="q" maxlength="120" value="<%= view.search %>">
+      </label>
+      <button type="submit" class="ros-btn ros-btn-primary"><%= tr('Search') %></button>
+    </form>
+  <% } %>
+  <% if (!view.rows.length) { %>
+    <p class="ros-body"><%= tr('No matching records.') %></p>
+    <% if (view.search) { %><a class="ros-btn ros-btn-secondary" href="/ros/estimates?project=<%= projectId %>&amp;kind=<%= view.filter %>"><%= tr('Clear filters') %></a><% } %>
+  <% } %>
+  <% for (const item of view.rows) { %>
+    <article class="ros-card ros-sales-item">
+      <p class="ros-eyebrow"><%= item.kind === 'proposal' ? tr('Proposal') : item.source === 'field' ? tr('Field estimate') : tr('CRM estimate') %> · <%= tr(item.status) %></p>
+      <h2 class="ros-h2"><%= item.title || item.number || '#' + item.id %></h2>
+      <p class="ros-body"><%= [item.customer, item.jobCode, item.number].filter(Boolean).join(' · ') %></p>
+      <p class="ros-muted"><%= tr('Updated') %> <%= date.format(item.updated) %></p>
+      <% if (item.source === 'field' && item.rcvCents != null && item.rcvCents > 0) { %>
+        <p class="ros-body"><strong>RCV <%= money(item.rcvCents) %></strong><% if (item.netClaimCents != null) { %> · <%= tr('Net claim') %> <%= money(item.netClaimCents) %><% } %></p>
+      <% } else if (item.amount != null) { %><p class="ros-body"><strong><%= money(item.amount) %></strong></p><% } %>
+      <% if (view.draft) { %>
+        <h3 class="ros-card-title"><%= tr('Draft details') %></h3>
+        <% for (const option of item.options) { %>
+          <p class="ros-row-between"><span><%= option.label %></span><strong><%= option.amount == null ? tr('Finish pricing') : money(option.amount) %></strong></p>
+        <% } %>
+        <% if (!item.options.length) { %><p class="ros-muted"><%= tr('No items yet. Open the editor to add pricing.') %></p><% } %>
+      <% } %>
+      <div class="ros-action-row">
+        <% if (!view.draft && item.kind === 'proposal' && item.status === 'draft') { %>
+          <a class="ros-btn ros-btn-primary" href="<%= href({ kind: 'drafts', draft: item.id }) %>"><%= tr('Review draft') %></a>
+        <% } %>
+        <a class="ros-btn ros-btn-secondary" href="<%= item.href %>"><%= tr('Open editor') %></a>
+        <% if (item.jobId && canOpenRelated('/ros/jobs/:id')) { %>
+          <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= item.jobId %>?project=<%= projectId %>"><%= tr('Open job') %></a>
+        <% } %>
+      </div>
+    </article>
+  <% } %>
+  <%- include('./ros-result-pages.ejs', { href }) %>
+<% } %>

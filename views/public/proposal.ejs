@@ -1,0 +1,179 @@
+<% const money = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const when = v => v ? new Date(v).toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' }) + ' ET' : '';
+   // Lane B RF-05: every chosen option (multi-select) plus the upgrades the customer ticked (absent = that option's defaults).
+   const chosenKeys = p ? (p.chosen_options && p.chosen_options.length ? p.chosen_options : (p.chosen_option ? [p.chosen_option] : [])) : [];
+   const pickedUps = o => { const want = p.chosen_upgrades && p.chosen_upgrades[o.key]; const all = o.upgrades || []; return want === undefined ? all.filter(u => u.default_on) : all.filter(u => want.includes(String(u.id))); };
+   const partTotal = o => { const c = pickedUps(o).reduce((a, u) => a + Number(u.price_cents), 0); return (Number(o.total_cents) || 0) + c + Math.round(c * (Number(o.tax_rate_bp) || 0) / 10000); };
+   const chosenParts = chosenKeys.map(k => p.options.find(o => o.key === k)).filter(Boolean);
+   const chosen = chosenParts.length ? { label: chosenParts.map(o => o.label).join(' + '), total_cents: chosenParts.reduce((a, o) => a + partTotal(o), 0) } : null;
+   // Roofr lane H: section order / visibility and the cover title (src/field/proposal-sections.js).
+   const secs = p && Array.isArray(p.sections) ? p.sections : []; const covTitle = p && p.cover_title ? p.cover_title : '';
+   const secOn = t => !secs.length || secs.some(x => x.type === t && x.visible); // a deleted or hidden section is off
+   const estIdx = secs.findIndex(x => x.type === 'estimate');
+   const texts = before => secs.map((x, i) => ({ x, i })).filter(o => o.x.type === 'text' && o.x.visible && o.x.content && (before ? o.i < estIdx : o.i > estIdx)).map(o => o.x);
+   const signing = p && p.can_sign && p.status !== 'partially_signed';
+   const cols = p ? 2 + (p.show_qty ? 1 : 0) + (p.show_unit_price ? 1 : 0) : 2; %>
+<link rel="stylesheet" href="<%= asset('/static/signature-font.css') %>">
+<style>
+  .prop { max-width: 860px; margin: 0 auto; }
+  .prop .cover, .prop .opt, .prop .sign, .prop .block { background: var(--surface); border: 1px solid var(--line); border-radius: var(--card-radius); padding: 18px; }
+  .prop .block { margin-top: 16px; }
+  .prop h1 { margin: 4px 0; } .prop h2 { margin: 0 0 8px; font-size: 17px; } .prop .muted { color: var(--muted); }
+  .prop .error { color: var(--bad); background: var(--bad-soft); border: 1px solid var(--bad-line); padding: 8px 12px; border-radius: var(--radius); }
+  .prop .status { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--neutral-soft); font-size: 13px; }
+  .prop .status.signed { background: var(--good-soft); color: var(--good); } .prop .status.expired, .prop .status.declined, .prop .status.voided { background: var(--bad-soft); color: var(--bad); }
+  .prop .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-top: 16px; }
+  .prop .opt.chosen { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .prop .opt h3 { margin: 0 0 4px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .prop .opt .total { font-size: 20px; font-weight: 700; white-space: nowrap; }
+  .prop .opt table { width: 100%; font-size: 13px; border-collapse: collapse; margin-top: 8px; }
+  .prop .opt td { padding: 4px 0; border-top: 1px solid var(--line); vertical-align: top; } .prop .opt td.num { text-align: right; white-space: nowrap; } .prop .opt tr.tot td { font-weight: 600; }
+  .prop label.pick { display: block; margin-top: 10px; padding: 8px; border: 1px dashed var(--line-2); border-radius: var(--radius); cursor: pointer; }
+  .prop label.pick:has(input:checked) { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+  .prop .upgrades { margin-top: 8px; border-top: 1px dashed var(--line-2); padding-top: 6px; font-size: 13px; } .prop .upgrades p { margin: 2px 0; } .prop label.upgrade { display: block; padding: 3px 0; cursor: pointer; } .prop .upgrades .num { white-space: nowrap; }
+  .prop .sign { margin-top: 16px; }
+  .prop .rep-sig { margin-top: 16px; }
+  .prop .rep-sig .script { overflow-wrap: anywhere; max-width: 100%; font-family: 'RankHub Signature','Snell Roundhand','Segoe Script','Lucida Handwriting','Brush Script MT','Apple Chancery',cursive; font-size: 30px; line-height: 1.3; margin: 4px 0 0; border-bottom: 1px solid var(--line-2); display: inline-block; padding: 0 12px 2px 0; }
+  .prop canvas { width: 100%; max-width: 600px; height: 200px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface); touch-action: none; display: block; }
+  .prop .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .prop input[type=text], .prop input[type=email], .prop textarea { width: 100%; max-width: 420px; padding: 8px; border: 1px solid var(--line-2); border-radius: var(--radius); font: inherit; }
+  .prop .att-link { overflow-wrap: anywhere; word-break: break-word; } /* long unbroken PDF file names wrap on a phone */
+  .prop .prev-bar { margin: 0 0 16px; border-color: var(--accent); background: var(--accent-soft); } .prop .prev-bar p { margin: 4px 0 8px; } .prop .prev-bar form { display: inline; }
+  .prop .terms { white-space: pre-wrap; } .prop ul.photos { margin: 6px 0 0 18px; color: var(--ink-2); }
+  .prop .rt p, .prop .rt ul, .prop .rt ol { margin: 0 0 8px; } .prop .rt ul, .prop .rt ol { padding-left: 22px; } .prop .rt .rt-table { width: 100%; border-collapse: collapse; margin: 0 0 8px; font-size: 14px; } .prop .rt .rt-h { margin: 12px 0 6px; line-height: 1.25; } .prop .rt .rt-h1 { font-size: 22px; } .prop .rt .rt-h2 { font-size: 18px; } .prop .rt .rt-h3 { font-size: 16px; } .prop .rt .rt-q { margin: 0 0 8px; padding: 4px 12px; border-left: 3px solid var(--accent, #b98a1c); color: var(--muted, #555); font-style: italic; }
+  .prop .rt .rt-table th, .prop .rt .rt-table td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; } .prop .rt .rt-table th { background: var(--accent-soft); }
+  .prop .rt-f-serif { font-family: "Times New Roman",serif; } .prop .rt-f-mono { font-family: "Courier New",monospace; } .prop .rt-f-sans { font-family: Helvetica,Arial,sans-serif; }
+  .prop .rt .rt-s-small { font-size: .85em; } .prop .rt .rt-s-large { font-size: 1.25em; } .prop .rt .rt-s-huge { font-size: 1.5em; }
+  .prop .rt .rt-c-brand { color: var(--accent); } .prop .rt .rt-c-ink { color: #17191f; } .prop .rt .rt-c-muted { color: #73787f; } .prop .rt .rt-c-red { color: #b42318; } .prop .rt .rt-c-blue { color: #175cd3; }
+  .prop .album { display: grid; gap: 12px; margin-bottom: 16px; grid-template-columns: 1fr 1fr; } .prop .album-1 { grid-template-columns: 1fr; } .prop .album-6 { grid-template-columns: repeat(3, 1fr); }
+  .prop .album figure { margin: 0; } .prop .album img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: var(--radius); } .prop .album figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  @media (max-width: 640px) { .prop .album-6 { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 640px) { .prop .cover, .prop .opt, .prop .sign, .prop .block { padding: 12px; } .prop .opt .total { font-size: 18px; } }
+</style>
+<section class="prop">
+<% if (!p) { %>
+  <div class="cover"><h1>Proposal unavailable</h1><p class="muted">This link is not valid, or the proposal has not been shared yet.</p></div>
+<% } else { const b = p.business || {}; const c = p.customer || {}; %>
+  <% if (p.preview) { %><%# L3 (RX-w8-30/31): staff preview. Read only: no link exists yet for a draft, nothing is counted or sent. %>
+  <div class="block prev-bar" role="status"><strong>Preview.</strong> This is the page the customer sees. <%= p.status === 'draft' ? 'Nothing has been sent and the proposal can still be edited.' : 'Nothing is sent from here.' %>
+    <p><a class="btn-ghost" href="<%= p.back_url %>">Back to edit</a>
+    <% if (p.sign_now_url) { %><form method="post" action="<%= p.sign_now_url %>"><button class="btn" type="submit">Sign now</button></form> <span class="muted">Sign now makes <%= p.status === 'draft' ? 'a draft ready (number, frozen options and PDF) and ' : '' %>opens the page on this device for the customer to sign.</span><% } %></p></div>
+  <% } else if (p.sign_now) { %><%# L3 (RX-w8-31): in-person signing on the estimator's device %>
+  <div class="block prev-bar" role="status"><strong>Signing in person.</strong> Hand this device to the customer: they choose an option and sign below. <a class="btn-ghost" href="<%= p.back_url %>">Back to the proposal</a></div>
+  <% } %>
+  <div class="cover">
+    <span class="status <%= p.status %>"><%= p.status === 'sent' || p.status === 'viewed' ? 'Awaiting your signature' : p.status === 'partially_signed' ? 'Waiting for the co-signer' : p.status === 'signed' ? 'Signed' : p.status === 'declined' ? 'Declined' : p.status === 'draft' ? 'Draft preview' : p.status === 'voided' ? 'Voided' : 'Expired' %></span>
+    <% if (typeof branding !== 'undefined' && branding && branding.logo) { /* r11 BUG-026: the workspace logo (validated on save) */ %><img class="prop-logo" style="display:block;max-height:56px;max-width:200px;margin:8px 0" src="<%= branding.logo %>" alt="<%= (p.business && p.business.name) || 'Logo' %>"><% } %>
+    <h1><%= covTitle || ('Proposal ' + p.number) %></h1>
+    <p><strong><%= b.name || 'Your contractor' %></strong><% if (b.address) { %> · <%= b.address %><% } %><% if (b.phone) { %> · <%= b.phone %><% } %><% if (b.email) { %> · <%= b.email %><% } %></p>
+    <p>Prepared for <strong><%= c.name || p.job.customer_name %></strong><% if (p.job.address) { %> · <%= p.job.address %><% } %></p>
+    <% if (p.can_sign && p.expires_at) { %><p class="muted">Valid until <%= when(p.expires_at) %>.</p><% } %>
+    <% if (p.status === 'expired') { %><p class="error">This proposal expired on <%= when(p.expires_at) %>. Please ask <%= b.name || 'the business' %> for a new one.</p><% } %>
+    <% if (p.status === 'voided') { %><p class="error">This proposal was voided by <%= b.name || 'the business' %> and can no longer be signed. Please contact them for a new one.</p><% } %>
+    <% if (p.status === 'declined') { %><p class="muted">Declined <%= when(p.declined_at) %><%= p.decline_reason ? ' — ' + p.decline_reason : '' %>.</p><% } %>
+    <% if (p.cosigner && (p.status === 'sent' || p.status === 'viewed')) { %><p class="muted">Two signatures are needed. The customer signs first, then the co-signer (<%= p.cosigner.name %>).</p><% } %>
+    <% if (p.cosigner && p.can_sign) { const sg = p.signatures || []; const waiting = p.status !== 'partially_signed'; %><ul class="sig-lines" aria-label="Signatures">
+      <li>Customer signature: <strong><%= sg[0] ? sg[0].signer_name + ' (signed ' + when(sg[0].signed_at) + ')' : 'ready to sign below' %></strong></li>
+      <li>Co-signer signature, <%= p.cosigner.name %>: <strong><%= waiting ? 'waiting for the customer to sign' : 'ready to sign below' %></strong></li></ul><% } %>
+    <% if (p.status === 'partially_signed') { const s0 = p.signatures && p.signatures[0]; %><p class="muted">Signed <%= when(p.partially_signed_at) %><%= s0 ? ' by ' + s0.signer_name : '' %> — <strong><%= chosen ? chosen.label : p.chosen_option %></strong><%= chosen ? ', ' + money(chosen.total_cents) : '' %>. Waiting for the co-signer, <%= p.cosigner ? p.cosigner.name : '' %>, to sign below.</p><% } %>
+    <% if (p.status === 'signed') { const s0 = p.signatures && p.signatures[0]; %><p class="muted">Signed <%= p.signed_in_person ? 'in person ' : '' %><%= when(p.signed_at) %><%= p.signatures && p.signatures.length > 1 ? ' by ' + p.signatures.map(x => x.signer_name).join(' and ') : s0 ? ' by ' + s0.signer_name : '' %> — <strong><%= chosen ? chosen.label : p.chosen_option %></strong><%= chosen ? ', ' + money(chosen.total_cents) : '' %>. <% if (p.public_token) { %><a href="/p/<%= p.public_token %>/proposal.pdf">Download the signed PDF</a>.<% } %></p><% } %>
+    <% if (error) { %><p class="error"><%= error %></p><% } %>
+    <% if (p.intro && secOn('intro')) { %><p class="terms"><%= p.intro %></p><% } %>
+  </div>
+  <% texts(true).forEach(sec => { %><div class="block"><h2><%= sec.name %></h2><% if (sec.html) { %><%- sec.html %><% } else { %><p class="terms"><%= sec.content %></p><% } %></div><% }) %>
+
+  <% if (signing && p.multi_select) { %><p class="muted">You may choose more than one option; each chosen option is added to your total.</p><% } %>
+  <div class="options">
+  <% p.options.forEach(o => { const isChosen = (p.status === 'signed' || p.status === 'partially_signed') && chosenKeys.includes(o.key); const unpriced = !o.ready; const ups = o.upgrades || []; %>
+    <div class="opt<%= isChosen ? ' chosen' : '' %>">
+      <h3><span><%= o.label %><%= isChosen ? ' ✓' : '' %></span><span class="total"><%= unpriced ? 'Not priced' : money(o.total_cents) %></span></h3>
+      <% if (o.description) { %><p class="muted"><%= o.description %></p><% } %>
+      <table>
+        <% (o.section_groups || [{ name: '', lines: o.lines, plain: true }]).forEach(g => { %>
+        <% if (!g.plain) { %><tr class="r5a-section"><th colspan="<%= cols - 1 %>" scope="rowgroup"><%= g.name || 'Other items' %></th><td class="num"><strong><%= p.show_section_subtotals === false ? '' : (g.subtotal_cents == null ? '—' : money(g.subtotal_cents)) %></strong></td></tr><% } %>
+        <% g.lines.filter(l => l.show !== false).forEach(l => { %>
+        <tr><td><%= l.name %></td><% if (p.show_qty) { %><td class="num"><%= l.qty %> <%= l.unit || '' %></td><% } %><% if (p.show_unit_price) { %><td class="num"><%= l.unit_price_cents == null ? '' : money(l.unit_price_cents) %></td><% } %><td class="num"><%= p.show_line_subtotals === false ? '' : (l.line_total_cents == null ? '—' : money(l.line_total_cents)) %></td></tr>
+        <% }) %><% }) %>
+        <% if (!unpriced) { %>
+        <% if (o.adjustment_cents) { %><tr><td colspan="<%= cols - 1 %>">Adjustment</td><td class="num"><%= (o.adjustment_cents < 0 ? '-' : '') + money(Math.abs(o.adjustment_cents)) %></td></tr><% } %>
+        <tr><td colspan="<%= cols - 1 %>">Subtotal</td><td class="num"><%= money(o.subtotal_cents) %></td></tr>
+        <% if (o.discount_cents) { %><tr><td colspan="<%= cols - 1 %>">Discount</td><td class="num">-<%= money(o.discount_cents) %></td></tr><% } %>
+        <% if (o.tax_rate_bp || o.tax_cents) { %><tr><td colspan="<%= cols - 1 %>">Sales tax<%= o.tax_mixed || o.tax_overridden || !o.tax_rate_bp ? '' : ' (' + (o.tax_rate_bp / 100).toFixed(2) + '%)' %></td><td class="num"><%= money(o.tax_cents) %></td></tr><% } %>
+        <tr class="tot"><td colspan="<%= cols - 1 %>">Total</td><td class="num"><%= money(o.total_cents) %></td></tr>
+        <% } %>
+      </table>
+      <% if (ups.length) { const on = isChosen ? pickedUps(o).map(u => u.id) : null; %>
+      <div class="upgrades"><p class="muted">Optional upgrades</p>
+        <% ups.forEach(u => { %>
+        <% if (signing && !unpriced) { %><label class="upgrade"><input type="checkbox" name="upgrades" value="<%= o.key %>:<%= u.id %>" data-opt="<%= o.key %>" data-price="<%= Number(u.price_cents) || 0 %>" <%= u.default_on ? 'checked' : '' %>> <%= u.name %><%= u.description ? ' — ' + u.description : '' %> <span class="num">+<%= money(u.price_cents) %></span></label>
+        <% } else { %><p class="upgrade-static"><%= on ? (on.includes(u.id) ? '✓ ' : '– ') : '' %><%= u.name %><%= u.description ? ' — ' + u.description : '' %> <span class="num">+<%= money(u.price_cents) %></span><%= on === null && u.default_on ? ' (included unless unticked)' : '' %></p><% } %>
+        <% }) %>
+        <% if (isChosen && pickedUps(o).length) { %><p><strong>With upgrades: <%= money(partTotal(o)) %></strong></p><% } %>
+      </div>
+      <% } %>
+      <% if (signing && !unpriced) { %><label class="pick"><input type="<%= p.multi_select ? 'checkbox' : 'radio' %>" name="<%= p.multi_select ? 'options' : 'option' %>" value="<%= o.key %>" data-total="<%= Number(o.total_cents) || 0 %>" data-tax="<%= Number(o.tax_rate_bp) || 0 %>"> Choose <%= o.label %> — <%= money(o.total_cents) %><%= ups.length ? ' plus the upgrades you tick' : '' %></label><% } %>
+    </div>
+  <% }) %>
+  </div>
+  <% if (p.product_specs && p.product_specs.length) { %><div class="block"><h2>Product specifications</h2>
+    <% p.product_specs.forEach((spec, i) => { %>
+      <% if (signing) { %><label><%= spec.label %><select data-product-choice required><option value="">Choose one</option><% spec.choices.forEach(value => { %><option value="<%= value %>"><%= value %></option><% }) %></select></label>
+      <% } else { %><p><strong><%= spec.label %></strong> · <%= (p.chosen_product_specs || [])[i] || spec.choices.join(', ') %></p><% } %>
+    <% }) %>
+  </div><% } %>
+  <% if (p.offer_notes && p.offer_notes.length) { %><div class="block offer-notes"><% p.offer_notes.forEach(n => { %><p><%= n %></p><% }) %></div><% } %><%# 2026-11-13: trip fee credit, priority scheduling; notes only %>
+
+  <% texts(false).forEach(sec => { %><div class="block"><h2><%= sec.name %></h2><% if (sec.html) { %><%- sec.html %><% } else { %><p class="terms"><%= sec.content %></p><% } %></div><% }) %>
+  <%# Roofr L3 (RX-w8-08): a Photos section with a layout shows the images, per_page to a page, marked-up version where the photo has markup; no layout = the caption list below, as before. %>
+  <% if (p.album && p.album.items && p.album.items.length && secOn('photos')) { const per = p.album.per_page; const pagesOf = []; for (let i = 0; i < p.album.items.length; i += per) pagesOf.push(p.album.items.slice(i, i + per)); %>
+  <div class="block"><h2>Photos</h2>
+    <% pagesOf.forEach(pg => { %><div class="album album-<%= per %>"><% pg.forEach(it => { %><figure><img src="<%= it.src %>" alt="<%= it.caption || ('Photo ' + it.n) %>" loading="lazy"><figcaption><%= it.caption %><%= it.marked_up ? (it.caption ? ' ' : '') + '(with markup)' : '' %></figcaption></figure><% }) %></div><% }) %>
+  </div>
+  <% } else if (p.photo_ids && p.photo_ids.length && secOn('photos')) { %>
+  <div class="block"><h2>Photos</h2>
+    <% if (p.photos === null) { %><p class="muted">Photos: not available yet.</p>
+    <% } else if (!p.photos.length) { %><p class="muted"><%= p.photo_ids.length %> photo<%= p.photo_ids.length === 1 ? '' : 's' %> attached; see the PDF.</p>
+    <% } else { %><ul class="photos"><% p.photos.forEach(ph => { %><li><%= ph.caption || 'Photo' %><%= ph.stage ? ' (' + ph.stage + ')' : '' %></li><% }) %></ul><p class="muted">Photos are included in the PDF.</p><% } %>
+  </div>
+  <% } %>
+  <% if (p.attachments && p.attachments.length) { %><div class="block"><h2>Attached documents</h2><ul><% p.attachments.forEach(a => { %><li><% if (p.public_token) { %><a class="att-link" href="/p/<%= p.public_token %>/attachments/<%= a.n %>.pdf"><%= a.filename %></a><% } else { %><span class="att-link"><%= a.filename %></span><% } %> <span class="muted">(<%= a.pages %> page<%= a.pages === 1 ? '' : 's' %>)</span></li><% }) %></ul><p class="muted">They are also included in the proposal PDF.</p></div><% } %>
+  <% if (p.has_report && secOn('report')) { %><div class="block"><h2>Measurement report</h2><p><% if (p.public_token) { %><a href="/p/<%= p.public_token %>/report.pdf">Open the roof measurement report (PDF)</a><% } else { %>The roof measurement report is attached as a PDF.<% } %></p></div><% } %>
+
+  <% if (p.can_sign && p.status !== 'partially_signed') { %>
+  <div class="block" id="selection"><h2>Your selection</h2><p id="sel-line" class="muted">Pick an option above.</p><p><strong id="sel-total"></strong></p></div>
+  <script>
+  (function () {
+    var fmt = function (c) { return '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    function update() {
+      var opts = document.querySelectorAll('input[name=option]:checked, input[name=options]:checked'), total = 0, names = [];
+      Array.prototype.forEach.call(opts, function (o) {
+        total += Number(o.getAttribute('data-total')) || 0; names.push(o.parentNode.textContent.split(' \u2014 ')[0].replace(/^\s*Choose\s+/, '').trim());
+        var tax = Number(o.getAttribute('data-tax')) || 0;
+        Array.prototype.forEach.call(document.querySelectorAll('input[name=upgrades]:checked'), function (u) { if (u.getAttribute('data-opt') === o.value) { var c = Number(u.getAttribute('data-price')) || 0; total += c + Math.round(c * tax / 10000); } });
+      });
+      document.getElementById('sel-line').textContent = names.length ? names.join(' + ') : 'Pick an option above.';
+      document.getElementById('sel-total').textContent = names.length ? 'Total ' + fmt(total) : '';
+    }
+    document.addEventListener('change', update); update();
+  })();
+  </script>
+  <% } %>
+  <%- include('../partials/roofr-rep-signature.ejs', { repSigMode: 'public', repSignatureName: p.rep_signature?.text, repCompanyName: p.rep_signature?.company ?? b.name }) %>
+  <% if (p.can_sign) { %>
+    <%- include('_signpad.ejs', { signUrl: '/p/' + p.public_token + '/sign', hash: p.pdf_sha256, withNote: p.status !== 'partially_signed', needsOption: p.status !== 'partially_signed', multi: !!p.multi_select, what: p.status === 'partially_signed' ? 'this proposal as the co-signer' : 'this proposal' }) %>
+    <details class="block"><summary class="muted">Decline this proposal</summary>
+      <form method="post" action="/p/<%= p.public_token %>/decline"><textarea name="reason" maxlength="500" placeholder="Reason (optional)"></textarea><div class="row"><button class="btn-ghost" type="submit">Decline</button></div></form>
+    </details>
+  <% } %>
+
+  <div class="block"><% if (secOn('terms')) { %><h2>Terms</h2><p class="terms"><%= p.terms || 'Payment terms are agreed in writing with the business.' %></p><% } %>
+    <% if (p.warranty && secOn('warranty')) { %><h2>Warranty</h2><p class="terms"><%= p.warranty %></p><% } %>
+    <p class="muted">No online payment: this page does not collect a deposit or card details. <% if (p.public_token) { %><a href="/p/<%= p.public_token %>/proposal.pdf">Download this proposal as a PDF</a>.<% } %></p>
+  </div>
+  <% if (p.change_orders && p.change_orders.length) { %>
+  <div class="block"><h2>Change orders</h2>
+  <% if (p.contract) { %><p class="r11-contract">Signed total <strong><%= money(p.contract.original_cents) %></strong> · signed change orders <strong><%= (p.contract.change_orders_cents < 0 ? '-' : '+') + money(Math.abs(p.contract.change_orders_cents)) %></strong> · <span>Contract value after change orders</span> <strong><%= money(p.contract.after_change_orders_cents) %></strong></p><% } %>
+  <ul><% p.change_orders.forEach(co => { %><li>#<%= co.number %> — <%= (co.delta_cents < 0 ? '-' : '+') + money(Math.abs(co.delta_cents)) %> · <%= co.status %> · <a href="<%= co.public_path %>">open</a></li><% }) %></ul></div>
+  <% } %>
+<% } %>
+</section>

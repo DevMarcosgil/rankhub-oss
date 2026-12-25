@@ -1,0 +1,62 @@
+<%# 109 (JN-287, JN-290): the job's insurance claim. Included from field-job.ejs when x.tab === 'insurance'.
+    Money in dollars on the form, integer cents in the database; revision-checked saves (409 on a stale form). %>
+<% const ins = x.insurance || {}; const c = ins.claim || {}; const m = ins.math || {}; const usd = v => '$' + (Number(v || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const dol = v => v == null || v === '' ? '' : (Number(v) / 100).toFixed(2); const day = v => v ? (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10) : '';
+   const canEdit = !x.perms || x.perms.jobs_edit; %>
+<section class="field-insurance">
+<p><a href="/field/claim?project=<%= pid %>&job=<%= j.id %>"><%= tr('Claim pages') %></a></p>
+<% if (ins.error) { %><p class="flash"><%= ins.error %></p><% } %>
+<% if (x.money_hidden) { %>
+<div class="panel"><h3><%= tr('Claim') %></h3><p><strong><%= c.carrier || 'No carrier yet' %></strong> <%= c.claim_number ? 'claim ' + c.claim_number : '' %> <span class="chip"><%= c.claim_status %></span></p><p class="muted"><%= x.money_note %></p></div>
+<% } else { %>
+<div class="panel">
+  <h3><%= tr('Claim figures') %> <span class="chip"><%= c.claim_status %></span><% if (!c.revision) { %> <span class="chip chip-muted"><%= tr('not saved yet') %></span><% } %></h3>
+  <dl class="kv jn109-claim">
+    <dt><%= tr('RCV') %></dt><dd class="mono"><%= usd(m.rcv) %></dd>
+    <dt><%= tr('Deductible') %></dt><dd class="mono"><%= usd(m.deductible) %></dd>
+    <dt><%= tr('RCV less deductible') %></dt><dd class="mono"><strong><%= usd(m.rcv_less_deductible) %></strong></dd>
+    <dt><%= tr('ACV less deductible') %></dt><dd class="mono"><%= usd(m.acv_less_deductible) %></dd>
+    <dt><%= tr('Depreciation') %></dt><dd class="mono"><%= usd(m.depreciation) %><% if (c.depreciation_cents == null) { %> <small class="muted"><%= tr('(RCV − ACV)') %></small><% } %></dd>
+    <dt><%= tr('Recoverable depreciation') %></dt><dd class="mono"><%= usd(m.recoverable) %></dd>
+    <dt><%= tr('Depreciation released') %></dt><dd class="mono"><%= usd(m.released) %></dd>
+    <dt><%= tr('Depreciation outstanding') %></dt><dd class="mono <%= m.depreciation_outstanding > 0 ? 'jn109-owed' : '' %>"><strong><%= usd(m.depreciation_outstanding) %></strong></dd>
+    <dt><%= tr('Claim total') %></dt><dd class="mono"><%= usd(m.claim_total) %> <small class="muted"><%= tr('RCV + approved supplement − deductible') %></small></dd>
+  </dl>
+</div>
+<div class="panel">
+  <h3><%= tr('Claim money on the job') %></h3>
+  <p class="muted"><%= tr('Record the carrier\'s ACV check or the deductible the homeowner paid as a payment received on this job (an A/R line, invoiced $0, paid the amount), so Job Profit counts it. A credit is a negative A/R line with its reason. Each button posts once, even when clicked twice.') %></p>
+  <% if (ins.can_record && ins.keys) { %>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('record-claim-payment') %><input type="hidden" name="kind" value="acv"><input type="hidden" name="idem_key" value="<%= ins.keys.acv %>">
+    <label><%= tr('ACV payment ($)') %><input name="amount" value="<%= dol(c.acv_cents) %>" inputmode="decimal" placeholder="<%= tr('from the claim') %>"></label><button class="btn-ghost" type="submit"><%= tr('Record ACV as payment') %></button></form>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('record-claim-payment') %><input type="hidden" name="kind" value="deductible"><input type="hidden" name="idem_key" value="<%= ins.keys.deductible %>">
+    <label><%= tr('Deductible collected ($)') %><input name="amount" value="<%= dol(c.deductible_cents) %>" inputmode="decimal" placeholder="<%= tr('from the claim') %>"></label><button class="btn-ghost" type="submit"><%= tr('Record deductible as payment') %></button></form>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('credit-claim') %><input type="hidden" name="idem_key" value="<%= ins.keys.credit %>">
+    <label><%= tr('Credit ($)') %><input name="amount" inputmode="decimal" required></label><label><%= tr('Reason') %><input name="reason" maxlength="200" minlength="3" required placeholder="<%= tr('Carrier denied the gutter line') %>"></label><button class="btn-ghost" type="submit"><%= tr('Add credit') %></button></form>
+  <% } else { %><p class="muted"><%= tr('Recording claim money needs the "money.edit" permission.') %></p><% } %>
+  <% if ((ins.ar_lines || []).length) { %>
+  <table class="data"><thead><tr><th><%= tr('A/R line') %></th><th class="num"><%= tr('Invoiced') %></th><th class="num"><%= tr('Paid') %></th><th><%= tr('Added (UTC)') %></th></tr></thead><tbody>
+  <% ins.ar_lines.forEach(l => { %><tr><td><%= l.invoice_no %></td><td class="num mono"><%= Number(l.amount_cents) < 0 ? '-' + usd(-l.amount_cents) : usd(l.amount_cents) %></td><td class="num mono"><%= usd(l.paid_cents) %></td><td class="mono"><%= day(l.created_at) %></td></tr><% }) %>
+  </tbody></table><% } %>
+</div>
+<form method="post" action="/field/job" class="panel inputs"<% if (canEdit) { %> data-panel-autosave<% } %>>
+  <% if (canEdit) { %><p class="muted" role="status" aria-live="polite" data-panel-autosave-status hidden></p><% } %>
+  <%- hidden('save-insurance') %><input type="hidden" name="revision" value="<%= c.revision || 0 %>">
+  <label><%= tr('Carrier') %><input name="carrier" value="<%= c.carrier %>" maxlength="120"></label>
+  <label><%= tr('Policy #') %><input name="policy_number" value="<%= c.policy_number %>" maxlength="60"></label>
+  <label><%= tr('Claim #') %><input name="claim_number" value="<%= c.claim_number %>" maxlength="60"></label>
+  <label><%= tr('Date of loss') %><input type="date" name="date_of_loss" value="<%= day(c.date_of_loss) %>"></label>
+  <label><%= tr('Loss type') %><select name="loss_type"><option value="">—</option><% (ins.loss_types || []).forEach(t => { %><option <%= t === c.loss_type ? 'selected' : '' %>><%= t %></option><% }) %></select></label>
+  <label><%= tr('Claim status') %><select name="claim_status"><% (ins.claim_statuses || []).forEach(t => { %><option <%= t === c.claim_status ? 'selected' : '' %>><%= t %></option><% }) %></select></label>
+  <label><%= tr('Adjuster') %><input name="adjuster_name" value="<%= c.adjuster_name %>" maxlength="120"></label>
+  <label><%= tr('Adjuster phone') %><input name="adjuster_phone" value="<%= c.adjuster_phone %>" maxlength="40" inputmode="tel"></label>
+  <label><%= tr('Adjuster email') %><input name="adjuster_email" type="email" value="<%= c.adjuster_email %>" maxlength="254"></label>
+  <% (ins.money || []).forEach(([f, col, label]) => { %><label><%= label %> ($)<input name="<%= f %>" value="<%= dol(c[col]) %>" inputmode="decimal"></label><% }) %>
+  <label><%= tr('Supplement status') %><select name="supplement_status"><% (ins.supplement_statuses || []).forEach(t => { %><option <%= t === c.supplement_status ? 'selected' : '' %>><%= t %></option><% }) %></select></label>
+  <label><%= tr('Notes') %><textarea name="notes" rows="2" maxlength="5000"><%= c.notes || '' %></textarea></label>
+  <% if (canEdit) { %><button class="btn" type="submit"><%= tr('Save claim') %></button><% } else { %><p class="muted"><%= tr('Your role cannot change this job (jobs.edit).') %></p><% } %>
+</form>
+<p class="muted"><%= tr('Leave Depreciation blank to use RCV − ACV. The Accounts Receivable import adds its "ACV Received", "Deductible Collected" and "Depreciation" columns here. Every save is a Job Log line.') %></p>
+<% } %>
+<% if (canEdit) { %><script src="<%= asset('/static/field-job-panel-autosave.js') %>" defer></script><% } %>
+</section>

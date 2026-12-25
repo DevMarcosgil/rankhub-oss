@@ -1,0 +1,151 @@
+<%_ if (typeof fe !== 'undefined' && fe && fe.enabled) { _%>
+<section class="panel" data-fix-plan-sheet>
+  <h3><%= tr('Fix Plan · Draft and preview') %></h3>
+  <p class="note"><%= tr('Draft a plan from the latest crawl and preview the proposed changes.') %>
+    <% if(fe.canPush===false){ %><%= tr('Live changes are disabled. The preview leaves your website unchanged.') %><% } %>
+  </p>
+  <% if (!fe.domain) { %>
+  <p class="flash"><%= tr('This project has no domain set, so a fix plan cannot be drafted — the engine needs the site\'s domain to compile actions.') %></p>
+  <% } else if (fe.measured===false) { %>
+  <p class="note"><%= tr('A completed crawl is needed to generate a plan.') %></p>
+  <% } else if (!fe.issues || !fe.issues.length) { %>
+  <p class="note"><%= tr('The latest crawl recorded no issues for') %> <%= fe.domain %><%= tr(', so there is nothing to compile a plan from yet.') %></p>
+  <% } else { %>
+  <p class="small muted"><%= tr('Site:') %> <%= fe.domain %> · <%= fe.issues.length %> <%= tr('crawl issue') %><%= fe.issues.length === 1 ? '' : 's' %> <%= tr('ready to compile.') %></p>
+  <div class="row">
+    <button class="btn" type="button" data-fp-generate><%= tr('Draft Fix Plan') %></button>
+    <button class="btn" type="button" data-fp-dryrun hidden><%= tr('Preview Dry-Run') %></button>
+    <button class="btn" type="button" data-fp-live <%= fe.canPush===false?'disabled':'' %> hidden><%= tr('Push Fixes Live') %></button>
+    <button class="btn" type="button" data-fp-verify hidden><%= tr('Verify') %></button>
+  </div>
+  <p class="small" data-fp-status aria-live="polite"></p>
+  <p class="flash" data-fp-error hidden></p>
+  <p class="flash" data-fp-blocked hidden></p>
+  <div data-fp-plan></div>
+  <div data-fp-results></div>
+  <div data-fp-checks></div>
+  <script type="application/json" data-fp-data><%- JSON.stringify({ projectId: fe.projectId, domain: fe.domain, issues: fe.issues }).replace(/</g, '\\u003c') %></script>
+  <script>
+  (() => {
+    const root = document.querySelector('[data-fix-plan-sheet]');
+    if (!root) return;
+    const data = JSON.parse(root.querySelector('[data-fp-data]').textContent);
+    const csrf = () => (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+    const statusEl = root.querySelector('[data-fp-status]');
+    const errorEl = root.querySelector('[data-fp-error]');
+    const blockedEl = root.querySelector('[data-fp-blocked]');
+    const planEl = root.querySelector('[data-fp-plan]');
+    const resultsEl = root.querySelector('[data-fp-results]');
+    const checksEl = root.querySelector('[data-fp-checks]');
+    const btnGenerate = root.querySelector('[data-fp-generate]');
+    const btnDry = root.querySelector('[data-fp-dryrun]');
+    const btnLive = root.querySelector('[data-fp-live]');
+    const btnVerify = root.querySelector('[data-fp-verify]');
+    let planId = null;
+    let approvalToken = null; // page memory only — never persisted, never rendered
+
+    const el = (tag, text, cls) => { const d = document.createElement(tag); if (text != null) d.textContent = text; if (cls) d.className = cls; return d; };
+    const showError = (msg) => { errorEl.textContent = msg || ''; errorEl.hidden = !msg; };
+    const setStatus = (msg) => { statusEl.textContent = msg || ''; };
+
+    async function post(path, body) {
+      const r = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json', 'x-csrf-token': csrf() }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => null);
+      return { ok: r.ok, status: r.status, json: j };
+    }
+    const fail = (res) => showError((res.json && res.json.error) || ('The server answered ' + res.status + '.'));
+
+    function listInto(container, heading, lines) {
+      container.textContent = '';
+      if (heading) container.appendChild(el('p', heading, 'small'));
+      const ul = el('ul', null, 'stack');
+      ul.style.listStyle = 'none'; ul.style.padding = '0';
+      for (const linesForItem of lines) {
+        const li = el('li', null, 'card');
+        linesForItem.forEach((line, i) => li.appendChild(el('p', line, i ? 'small muted' : 'small')));
+        ul.appendChild(li);
+      }
+      container.appendChild(ul);
+    }
+
+    function renderResults(j, label) {
+      const rows = j.results || [];
+      const counts = {};
+      for (const r of rows) counts[r.status] = (counts[r.status] || 0) + 1;
+      const totals = Object.keys(counts).map((s) => s + ' ×' + counts[s]).join(' · ');
+      listInto(resultsEl, label + ' — ' + rows.length + ' action(s)' + (totals ? ': ' + totals : '') + '.', rows.map((r) => {
+        const note = r.error || r.reason || (r.ship_dark_blocked ? 'ship_dark_blocked' : null);
+        return ['#' + r.action_id + ' ' + r.action_type + ' — ' + r.status, note].filter(Boolean);
+      }));
+      const blocked = rows.some((r) => r.ship_dark_blocked);
+      blockedEl.textContent = blocked
+        ? 'Live push is dark in this version: the engine ran these actions as a dry run (ship_dark_blocked), so nothing was written to the site.'
+        : '';
+      blockedEl.hidden = !blocked;
+    }
+
+    btnGenerate.addEventListener('click', async () => {
+      showError(''); blockedEl.hidden = true; setStatus('Drafting the fix plan…');
+      btnGenerate.disabled = true;
+      try {
+        const res = await post('/api/seo/fix-plans/generate', { project_id: data.projectId, domain: data.domain, issues: data.issues });
+        if (!res.ok || !res.json) { fail(res); setStatus(''); return; }
+        planId = res.json.fix_plan_id;
+        approvalToken = res.json.approval_token || null;
+        const actions = res.json.actions || [];
+        listInto(planEl,
+          'Fix Plan #' + planId + ' — ' + (res.json.actions_count != null ? res.json.actions_count : actions.length) + ' action(s). Draft only: nothing has been applied.',
+          actions.map((a) => [a.action_type + ' → ' + a.target_url, a.pillar + ' · ' + a.adapter + ' · ' + a.risk_tier]));
+        resultsEl.textContent = ''; checksEl.textContent = '';
+        btnDry.hidden = !actions.length; btnLive.hidden = btnLive.disabled || !actions.length; btnVerify.hidden = true;
+        setStatus(actions.length ? 'Draft created. Preview the dry run to review individual actions.'
+          : 'No automatic action fits these findings. Review the suggested fixes in the queue or open Site Audit for details.');
+      } catch { showError('The request failed. Check your connection and try again.'); setStatus(''); }
+      btnGenerate.disabled = false;
+    });
+
+    btnDry.addEventListener('click', async () => {
+      if (!planId) return;
+      showError(''); setStatus('Running the dry run…'); btnDry.disabled = true;
+      try {
+        const res = await post('/api/seo/fix-plans/' + planId + '/execute', { project_id: data.projectId, dry_run: true });
+        if (!res.ok || !res.json) { fail(res); setStatus(''); return; }
+        renderResults(res.json, 'Dry run');
+        setStatus('Dry run complete — the statuses above are exactly what the engine returned. Nothing was applied.');
+      } catch { showError('The request failed. Check your connection and try again.'); setStatus(''); }
+      btnDry.disabled = false;
+    });
+
+    btnLive.addEventListener('click', async () => {
+      if (!planId) return;
+      showError(''); setStatus('Pushing fixes live…'); btnLive.disabled = true;
+      try {
+        const res = await post('/api/seo/fix-plans/' + planId + '/execute', { project_id: data.projectId, dry_run: false, approval_token: approvalToken });
+        if (!res.ok || !res.json) { fail(res); setStatus(''); return; }
+        renderResults(res.json, 'Live push');
+        btnVerify.hidden = false;
+        setStatus('Live push finished — the statuses above are exactly what the engine returned.');
+      } catch { showError('The request failed. Check your connection and try again.'); setStatus(''); }
+      btnLive.disabled = false;
+    });
+
+    btnVerify.addEventListener('click', async () => {
+      if (!planId) return;
+      showError(''); setStatus('Verifying against the live site…'); btnVerify.disabled = true;
+      try {
+        const res = await post('/api/seo/fix-plans/' + planId + '/verify', { project_id: data.projectId });
+        if (!res.ok || !res.json) { fail(res); setStatus(''); return; }
+        const checks = res.json.checks || [];
+        const passed = checks.filter((c) => c.passed).length;
+        listInto(checksEl,
+          'Verify — plan ' + (res.json.verified ? 'verified' : 'not fully verified') + ': ' + passed + ' of ' + checks.length + ' check(s) passed.',
+          checks.map((c) => ['#' + c.action_id + ' ' + c.target_url + ' — ' + (c.passed ? 'passed' : 'failed'), (c.failures || []).join(' · ') || null].filter(Boolean)));
+        setStatus('Verification complete.');
+      } catch { showError('The request failed. Check your connection and try again.'); setStatus(''); }
+      btnVerify.disabled = false;
+    });
+  })();
+  </script>
+  <% } %>
+</section>
+<%_ } _%>

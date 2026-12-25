@@ -1,0 +1,45 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const P = x.perms || {}; const here = `/books/inventory?project=${pid}`; %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (P.books_edit) { %>
+<div class="panel">
+  <h3><%= tr('Add an inventory item') %></h3>
+  <form method="post" action="<%= here %>" class="inputs">
+    <input type="hidden" name="action" value="add-item">
+    <label><%= tr('SKU') %><input name="sku" maxlength="64" required></label><label><%= tr('Item') %><input name="name" maxlength="120" required></label>
+    <label><%= tr('Unit') %><input name="unit" value="each" maxlength="24" required></label><label><%= tr('Unit cost') %><input name="unit_cost" inputmode="decimal" placeholder="0.00" required></label>
+    <label><%= tr('Reorder at') %><input name="reorder_at" inputmode="decimal" value="0"></label>
+    <label><%= tr('Inventory asset account') %><select name="asset_account_id" required><option value="">Choose account</option><% (x.asset_accounts || []).forEach(a => { %><option value="<%= a.id %>"><%= a.number %> <%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Receipt funding account') %><select name="receipt_account_id" required><option value="">Choose account</option><% (x.receipt_accounts || []).forEach(a => { %><option value="<%= a.id %>"><%= a.number %> <%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Usage expense account') %><select name="expense_account_id" required><option value="">Choose account</option><% (x.expense_accounts || []).forEach(a => { %><option value="<%= a.id %>"><%= a.number %> <%= a.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Add item') %></button>
+  </form>
+  <p class="small"><%= tr('A receipt debits inventory and credits the selected funding account. Usage, loss, and count adjustments post against the usage expense account.') %></p>
+</div>
+<% } %>
+<%- include('../partials/tables.ejs') %>
+<% if (x.selected) { const item = (x.items || []).find(i => i.id === x.selected); %>
+<% if (item && P.books_edit) { %>
+<div class="panel">
+  <h3><%= tr('Record stock movement ·') %> <%= item.sku %> <%= item.name %></h3>
+  <form method="post" action="<%= here %>&item_id=<%= item.id %>" class="inputs">
+    <input type="hidden" name="action" value="record-move"><input type="hidden" name="item_id" value="<%= item.id %>">
+    <label><%= tr('Movement') %><select name="reason"><option value="in">Received purchase</option><option value="out">Used or removed</option><option value="job">Used on a job</option><option value="lost">Lost or damaged</option><option value="count">Set counted quantity</option></select></label>
+    <label><%= tr('Quantity') %><input name="quantity" inputmode="decimal" required></label><label><%= tr('Date') %><input name="moved_on" type="date" value="<%= new Date().toISOString().slice(0,10) %>" required></label>
+    <label><%= tr('Job ID (for job use)') %><input name="job_id" inputmode="numeric"></label><label><%= tr('Note') %><input name="note" maxlength="255"></label><button class="btn" type="submit"><%= tr('Record movement') %></button>
+  </form>
+  <p class="small"><%= tr('Inventory movements adjust the on-hand quantity and post a balanced entry when the value changes. Corrections use a new movement; posted ledger entries are not edited.') %></p>
+  <h3><%= tr('Recent movements') %></h3>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Date') %></th><th><%= tr('Reason') %></th><th><%= tr('Quantity change') %></th><th><%= tr('Value $') %></th><th><%= tr('Job') %></th><th><%= tr('Note') %></th></tr></thead><tbody>
+    <% if (!(x.moves || []).length) { %><tr><td colspan="6" class="empty-row"><%= tr('No movements yet.') %></td></tr><% } %>
+    <% (x.moves || []).forEach(m => { %><tr><td><%= String(m.moved_on).slice(0,10) %></td><td><%= m.reason %></td><td><%= (Number(m.delta_milli) / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, '') %></td><td class="num mono"><%= (Number(m.value_cents) / 100).toFixed(2) %></td><td><%= m.job_code || '—' %></td><td><%= m.note || '—' %></td></tr><% }) %>
+  </tbody></table></div>
+  <form method="post" action="<%= here %>&item_id=<%= item.id %>" class="inputs"><input type="hidden" name="action" value="archive"><input type="hidden" name="item_id" value="<%= item.id %>"><button class="btn-ghost" type="submit"><%= tr('Archive item') %></button><span class="small"><%= tr('Available only when on-hand quantity is zero.') %></span></form>
+</div>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

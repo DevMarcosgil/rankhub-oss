@@ -1,0 +1,73 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s); %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Morning Dispatch') + ' ' + date }) %>
+<div class="ros-page" data-ros-page="dispatch">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'schedule', active: 'dispatch', projectId }) %>
+  <header class="ros-page-head">
+    <div>
+      <h1><%= ct('Morning Dispatch Sheet') %> (<%= date %>)</h1>
+      <p class="ros-sub"><%= ct('{n} scheduled stop(s) with route directions and On-My-Way messages.').replace('{n}', () => view.stop_count) %></p>
+    </div>
+    <div class="ros-head-actions">
+      <button type="button" class="ros-btn ros-btn-primary ros-no-print" data-ros-print="1"><%= ct('Print Dispatch') %></button>
+    </div>
+  </header>
+
+  <form class="ros-filter-bar ros-no-print" method="get" action="/ros/schedule/dispatch">
+    <input type="hidden" name="project" value="<%= projectId || '' %>">
+    <label class="ros-field">
+      <span><%= ct('Dispatch Date') %></span>
+      <input type="date" name="date" value="<%= date %>">
+    </label>
+    <button type="submit" class="ros-btn ros-btn-secondary"><%= ct('Load Date') %></button>
+  </form>
+
+  <section class="ros-section" aria-label="<%= ct('Dispatch stops') %>">
+    <% if (!view.stops || view.stops.length === 0) { %>
+      <div class="ros-empty">
+        <p><%= ct('No stops scheduled for') %> <%= date %>.</p>
+        <a class="ros-btn ros-btn-primary ros-no-print" href="/ros/schedule/assign?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('Assign Job Date') %></a>
+      </div>
+    <% } else { %>
+      <div class="ros-list">
+        <% view.stops.forEach((stop) => {
+             const _sDigits = String(stop.phone || '').replace(/[^\d+]/g, '');
+             const _sSms = _sDigits && stop.on_my_way_sms ? `sms:${_sDigits}?body=${encodeURIComponent(String(stop.on_my_way_sms))}` : ''; %>
+          <article class="ros-card" data-stop-number="<%= stop.stop_number %>">
+            <div class="ros-card-head">
+              <div>
+                <h2><%= ct('Stop #') %><%= stop.stop_number %>: <%= stop.title %></h2>
+                <p class="ros-meta">
+                  <span><%= stop.time_label ? ct(stop.time_label) : '' %></span>
+                  <% if (stop.customer_name) { %><span>&middot;</span><span><%= stop.customer_name %></span><% } %>
+                  <% if (stop.phone) { %><span>&middot;</span><span><%= stop.phone %></span><% } %>
+                </p>
+                <% if (stop.address) { %><p class="ros-meta"><%= stop.address %></p><% } %>
+              </div>
+              <div class="ros-card-right ros-no-print">
+                <% if (stop.maps_href) { %>
+                  <a class="ros-btn ros-btn-secondary" href="<%= stop.maps_href %>" target="_blank" rel="noopener noreferrer"><%= ct('Directions') %></a>
+                <% } %>
+                <% if (stop.job_href) { %>
+                  <a class="ros-btn ros-btn-primary" href="<%= stop.job_href %>"><%= ct('Open Job') %></a>
+                <% } %>
+              </div>
+            </div>
+            <% if (stop.on_my_way_sms) { %>
+              <pre class="ros-pre" id="dispatch-sms-<%= stop.stop_number %>"><%= stop.on_my_way_sms %></pre>
+              <div class="ros-action-row ros-no-print">
+                <% if (_sDigits) { %>
+                  <a class="ros-btn ros-btn-secondary" href="tel:<%= _sDigits %>"><%= ct('Call') %></a>
+                <% } %>
+                <% if (_sSms) { %>
+                  <a class="ros-btn ros-btn-secondary" href="<%= _sSms %>"><%= ct('Send On-My-Way Text') %></a>
+                <% } %>
+                <button type="button" class="ros-btn ros-btn-secondary" data-ros-copy="#dispatch-sms-<%= stop.stop_number %>"><%= ct('Copy Text') %></button>
+              </div>
+            <% } %>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

@@ -1,0 +1,48 @@
+<section id="certificates">
+  <h3><%= tr('Certificates and renewals') %></h3>
+  <p><%= tr('Check requirements and evidence outside RankHub. Record only the credential category, how you checked it and the dates. Keep documents and license numbers in a secure records system.') %></p>
+  <% for (const kind of new Set([...member.required,...Object.keys(member.certificates)])) {
+       const c=member.certificates[kind]; %>
+    <div class="hp-option">
+      <strong><%= credentials[kind] %> · <%= member.required.includes(kind)?'Required':'Additional' %></strong>
+      <% if (!c) { %><p class="hp-warning"><%= tr('Verification needed') %></p><% } else { %>
+        <p class="<%= c.status==='current'?'':'hp-warning' %>"><%= statuses[c.status] %> · <%= c.expires || 'No expiration' %></p>
+        <p><%= checks[c.basis] %> · <%= c.verified %> <%= tr('· Owner #') %><%= c.by %></p>
+        <% if (!c.revoked) { %>
+          <details>
+            <summary><%= tr('Revoke this verification') %></summary>
+            <form class="hp-form" method="post" action="<%= endpoint %>">
+              <%- include('./hiring-training-action.ejs',{op:'team_revoke'}) %>
+              <input type="hidden" name="kind" value="<%= kind %>">
+              <label class="hp-check"><input type="checkbox" name="confirmed" value="1" required><%= tr('This credential can no longer count for role coverage.') %></label>
+              <button class="hp-outline"><%= tr('Revoke verification') %></button>
+            </form>
+          </details>
+        <% } %>
+      <% } %>
+    </div>
+  <% } %>
+  <details <%= member.missingCredentials.length?'open':'' %>>
+    <summary><%= tr('Record or renew a credential') %></summary>
+    <p><%= tr('One current record per category. Renewal replaces the current dates and preserves the review history. A credential remains valid through the expiration date in Eastern time.') %></p>
+    <form class="hp-form" method="post" action="<%= endpoint %>">
+      <%- include('./hiring-training-action.ejs',{op:'team_certificate'}) %>
+      <div class="hp-grid">
+        <label><%= tr('Credential') %><select name="kind" required>
+          <option value="">Choose a category</option>
+          <% for (const [key,label] of Object.entries(credentials)) { %>
+            <option value="<%= key %>"><%= label %><%= member.certificates[key]?' · Update':'' %></option>
+          <% } %>
+        </select></label>
+        <label><%= tr('Evidence') %><select name="basis" required>
+          <option value="">Select a source</option>
+          <% for (const [key,label] of Object.entries(checks)) { %><option value="<%= key %>"><%= label %></option><% } %>
+        </select></label>
+        <label><%= tr('Verified on') %><input type="date" name="verified" max="<%= live.date %>" value="<%= live.date %>" required></label>
+        <label><%= tr('Expires on') %><input type="date" name="expires"></label>
+      </div>
+      <label class="hp-check"><input type="checkbox" name="permanent" value="1"><%= tr('I confirmed that this credential has no expiration date.') %></label>
+      <button class="hp-button"><%= tr('Save verification') %></button>
+    </form>
+  </details>
+</section>

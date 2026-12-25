@@ -1,0 +1,226 @@
+<link rel="stylesheet" href="<%= asset('/static/platform-support.css') %>">
+<%
+  const { mode } = model;
+  const stamp = (d) => d ? new Date(d).toISOString().slice(0,16).replace('T',' ') + ' UTC' : '—';
+%>
+<div class="platform-support">
+  <header>
+    <h1><%= tr('IT Dashboard') %></h1>
+    <p><%= tr('Platform operations only. Every view and session is written to the append-only platform audit log. Flags are display-only.') %></p>
+    <nav>
+      <a href="/platform-admin"><%= tr('Failure queue') %></a> ·
+      <a href="/platform-admin/tenants"><%= tr('Tenants') %></a> ·
+      <a href="/platform-admin/users"><%= tr('Users') %></a> ·
+      <a href="/platform-admin/audit"><%= tr('Audit log') %></a> ·
+      <a href="/platform-admin/audit/verify"><%= tr('Verify audit chain') %></a>
+    </nav>
+  </header>
+
+  <% if ((model.sessions || []).length) { %>
+    <section>
+      <h2><%= tr('Live platform sessions') %></h2>
+      <% for (const s of model.sessions) { %>
+        <p>Level <%= s.level %> → workspace <%= s.target_workspace_id %> (<%= s.target_name %>) · <%= s.reason_code %> · expires <%= stamp(s.expires_at) %>
+          <form method="post" action="/platform-admin/sessions/<%= s.id %>/end" style="display:inline">">
+            <button type="submit"><%= tr('Exit session') %></button>
+          </form>
+        </p>
+      <% } %>
+    </section>
+  <% } %>
+
+  <% if (mode === 'home') { %>
+    <section>
+      <h2><%= tr('Failure queue') %></h2>
+      <p><%= tr('Host health:') %> <%= model.queue.host.state %></p>
+      <p><%= tr('Mail:') %> SMTP <%= model.queue.mail.smtp_configured ? 'configured' : 'not configured' %> · <%= model.queue.mail.delivery %></p>
+      <p><%= tr('Stripe:') %> <%= model.queue.stripe.enabled ? 'enabled' : 'off' %> · Connect: <%= model.queue.stripe.connect %></p>
+      <h3><%= tr('Stuck Brain ingests (by workspace)') %></h3>
+      <% if (!model.queue.ingests.length) { %><p><%= tr('None open.') %></p><% } %>
+      <% for (const r of model.queue.ingests) { %><p>Workspace <%= r.workspace_id %>: <%= r.n %> open</p><% } %>
+      <h3><%= tr('Pending approvals (by workspace)') %></h3>
+      <% if (!model.queue.approvals.length) { %><p><%= tr('None pending.') %></p><% } %>
+      <% for (const r of model.queue.approvals) { %><p>Workspace <%= r.workspace_id %>: <%= r.n %> pending, soonest expiry <%= stamp(r.soonest) %></p><% } %>
+      <h3><%= tr('Unverified owners') %></h3>
+      <% for (const r of model.queue.unverified) { %><p>Workspace <%= r.workspace_id %>: <%= r.n %> unverified</p><% } %>
+      <% if (model.queue.user_lifecycle) { %>
+        <h3><%= tr('User lifecycle activity (last hour)') %></h3>
+        <% if (!model.queue.user_lifecycle.reset_activity.length) { %><p><%= tr('None.') %></p><% } %>
+        <% for (const r of model.queue.user_lifecycle.reset_activity) { %><p>Admin <%= r.admin_user_id %> · <%= r.action %>: <%= r.n %></p><% } %>
+        <h3><%= tr('Sign-in failures (last hour, by workspace)') %></h3>
+        <% if (!model.queue.user_lifecycle.sign_in_bursts.length) { %><p><%= tr('None.') %></p><% } %>
+        <% for (const r of model.queue.user_lifecycle.sign_in_bursts) { %><p>Workspace <%= r.workspace_id %>: <%= r.n %> failed or refused</p><% } %>
+      <% } %>
+      <h3><%= tr('Flags (display-only)') %></h3>
+      <p><% for (const k of Object.keys(model.flags)) { %><code><%= k %>=<%= model.flags[k] ? '1' : '0' %></code> <% } %></p>
+      <h3><%= tr('Kill switch') %></h3>
+      <form method="post" action="/platform-admin/kill-switch">">
+        <label><%= tr('Two-factor code') %> <input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+        <button type="submit"><%= tr('End all platform sessions') %></button>
+      </form>
+    </section>
+  <% } %>
+
+  <% if (mode === 'tenants') { %>
+    <section>
+      <h2><%= tr('Tenants — operational health only') %></h2>
+      <% for (const t of model.tenants) { %>
+        <p><a href="/platform-admin/tenants/<%= t.id %>"><%= t.name %></a> · <%= t.plan %> · <%= t.member_count %> members · <%= t.project_count %> projects · last login <%= stamp(t.last_login_at) %></p>
+      <% } %>
+    </section>
+  <% } %>
+
+  <% if (mode === 'tenant') { %>
+    <section>
+      <h2><%= model.workspace.name %> (<%= model.workspace.plan %>)</h2>
+      <p><%= model.counts ? model.counts.project_count : 0 %> projects · open ingests <%= model.counts ? model.counts.open_ingests : '—' %> · open Brain collisions <%= model.counts ? model.counts.open_collisions : '—' %> · pending approvals <%= model.counts ? model.counts.pending_approvals : '—' %></p>
+      <p><%= tr('Mail:') %> SMTP <%= model.mail.smtp_configured ? 'configured' : 'not configured' %> · <%= model.mail.delivery %></p>
+      <p><%= tr('Stripe:') %> <%= model.stripe.enabled ? 'enabled' : 'off' %> · Connect: <%= model.stripe.connect %></p>
+      <h3><%= tr('Members (sign-in state only)') %></h3>
+      <% for (const m of model.members) { %><p><%= m.name %> · <%= m.role %> · verified <%= m.email_verified ? 'yes' : 'no' %> · MFA <%= m.mfa ? 'on' : 'off' %> · last login <%= stamp(m.last_login_at) %></p><% } %>
+      <h3><%= tr('Start a platform session') %></h3>
+      <form method="post" action="/platform-admin/sessions">">
+        <input type="hidden" name="target_workspace_id" value="<%= model.workspace.id %>">
+        <% if (model.delegated) { %>
+        <input type="hidden" name="level" value="1">
+        <p><%= tr('Delegated roles open read-only (L1) sessions only.') %></p>
+        <% } else { %>
+        <label><%= tr('Level') %>
+          <select name="level"><option value="1">L1 read-only (4h)</option><option value="3">L3 break-glass (30 min)</option></select>
+        </label>
+        <% } %>
+        <label><%= tr('Reason') %>
+          <select name="reason_code"><% for (const r of model.reasons) { %><option value="<%= r %>"><%= r %></option><% } %></select>
+        </label>
+        <% if (!model.delegated) { %>
+        <label><%= tr('Note (required for L3)') %> <input name="reason_note" maxlength="500"></label>
+        <label><%= tr('L3 only: type the workspace name') %> <input name="confirm_workspace_name"></label>
+        <label><%= tr('L3 only: two-factor code') %> <input name="code" inputmode="numeric" autocomplete="one-time-code"></label>
+        <% } %>
+        <button type="submit"><%= tr('Start session') %></button>
+      </form>
+      <% if (!model.delegated) { %>
+      <form method="post" action="/platform-admin/sessions/from-grant">">
+        <input type="hidden" name="target_workspace_id" value="<%= model.workspace.id %>">
+        <label><%= tr('L2 reason') %>
+          <select name="reason_code"><% for (const r of model.reasons) { %><option value="<%= r %>"><%= r %></option><% } %></select>
+        </label>
+        <label><%= tr('Note') %> <input name="reason_note" maxlength="500" required></label>
+        <button type="submit"><%= tr('Start L2 from a live support grant') %></button>
+      </form>
+      <% } %>
+      <h3><%= tr('Recent platform sessions into this workspace') %></h3>
+      <% for (const s of model.sessions) { %><p>#<%= s.id %> · L<%= s.level %> · <%= s.reason_code %> · <%= stamp(s.started_at) %> · <%= s.ended_reason || 'open' %></p><% } %>
+    </section>
+  <% } %>
+
+  <% if (mode === 'audit') { %>
+    <section>
+      <h2><%= tr('Platform audit log (append-only)') %></h2>
+      <% for (const a of model.audit) { %>
+        <p>#<%= a.id %> · <%= stamp(a.created_at) %> · admin <%= a.admin_user_id %> · workspace <%= a.target_workspace_id || '—' %> · <%= a.action %></p>
+      <% } %>
+    </section>
+  <% } %>
+
+  <% if (mode === 'users') { %>
+    <section>
+      <h2><%= tr('User directory — every workspace') %></h2>
+      <form method="get" action="/platform-admin/users">
+        <label><%= tr('Name or email') %> <input name="q" value="<%= model.query || '' %>" minlength="2" required></label>
+        <button type="submit"><%= tr('Search') %></button>
+      </form>
+      <% if (model.hint) { %><p><%= model.hint %></p><% } %>
+      <% for (const u of model.users || []) { %>
+        <p><a href="/platform-admin/users/<%= u.id %>"><%= u.name || u.email %></a> · <%= u.email %> · <%= u.workspace_name %> · <%= u.role %>
+          · verified <%= u.email_verified ? 'yes' : 'no' %> · MFA <%= u.mfa ? 'on' : 'off' %>
+          <% if (u.deactivated) { %> · <strong>suspended</strong><% } %>
+          <% if (u.deleted) { %> · <strong>deleted</strong><% } %>
+          <% if (u.must_change) { %> · must change password<% } %>
+          · last login <%= stamp(u.last_login_at) %></p>
+      <% } %>
+    </section>
+  <% } %>
+
+  <% if (mode === 'user') { %>
+    <% const u = model.user; %>
+    <section>
+      <h2><%= u.name || u.email %> — <%= u.email %></h2>
+      <p><%= u.workspace_name %> · <%= u.role %> · verified <%= u.email_verified ? 'yes' : 'no' %> · MFA <%= u.mfa ? 'on' : 'off' %>
+        · last login <%= stamp(u.last_login_at) %>
+        <% if (u.deactivated) { %> · <strong>suspended</strong><% } %>
+        <% if (u.deleted) { %> · <strong>deleted</strong><% } %>
+        <% if (u.must_change) { %> · <strong>must change password at next sign-in</strong><% } %></p>
+      <p><%= tr('Memberships:') %> <% for (const m of model.memberships || []) { %><%= m.workspace_name %> (<%= m.role %>) · <% } %></p>
+      <% if (model.notice) { %><p class="note"><%= model.notice %></p><% } %>
+      <% if (model.error) { %><p class="error"><%= model.error %></p><% } %>
+      <% if (model.credential) { %>
+        <div style="border:2px solid #b45309;padding:12px;margin:12px 0">
+          <h3><%= tr('One-time password — shown once') %></h3>
+          <p><code style="font-size:18px"><%= model.credential %></code></p>
+          <p><%= tr('Expires') %> <%= stamp(model.expires_at) %>. <%= tr('Hand it over personally. It is not stored anywhere readable and it is never emailed. The person must choose their own password when they sign in.') %></p>
+        </div>
+      <% } %>
+      <h3><%= tr('API keys and agent seats') %></h3>
+      <% if (!(model.keys || []).length) { %><p><%= tr('No keys created by this person.') %></p><% } %>
+      <% for (const k of model.keys || []) { %><p><%= k.name || 'key' %> · <code><%= k.prefix %></code> · <%= k.live ? 'live' : 'revoked/expired' %><% if (k.seat_user_id) { %> · seat for user <%= k.seat_user_id %><% } %></p><% } %>
+      <% for (const k of model.seat_bound_keys || []) { %><p>Seat key acting as this person: <%= k.name || 'key' %> · <code><%= k.prefix %></code></p><% } %>
+      <h3><%= tr('Recent sign-in events') %></h3>
+      <% if (!(model.sign_in_events || []).length) { %><p><%= tr('None recorded.') %></p><% } %>
+      <% for (const e of model.sign_in_events || []) { %><p><%= stamp(e.created_at) %> · <%= e.outcome %><% if (e.reason) { %> · <%= e.reason %><% } %></p><% } %>
+      <% if (model.delegated) { %>
+      <h3><%= tr('Lifecycle actions — delegated') %> <%= model.delegated.role %><%= tr(': non-admin people in your assigned workspaces only, a reason, and a fresh two-factor code') %></h3>
+      <% } else { %>
+      <h3><%= tr('Lifecycle actions — need a live L3 session on this workspace, a reason, and a fresh two-factor code') %></h3>
+      <% } %>
+      <form method="post" action="/platform-admin/users/<%= u.id %>/reset">
+        <h4><%= tr('Reset password') %></h4>
+        <label><%= tr('Reason') %> <select name="reason_code"><% for (const r of model.reasons) { %><option value="<%= r %>"><%= r %></option><% } %></select></label>
+        <label><input type="radio" name="keep_keys" value="1" checked> <%= tr('Keep their API keys and seats') %></label>
+        <label><input type="radio" name="keep_keys" value="0"> <%= tr('Revoke their API keys and seat keys too') %></label>
+        <% if (u.role === 'owner') { %><label><%= tr('Owner account: type their email to confirm') %> <input name="confirm_email" autocomplete="off"></label><% } else { %><input type="hidden" name="confirm_email" value=""><% } %>
+        <label><%= tr('Two-factor code') %> <input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+        <button type="submit"><%= tr('Reset password') %></button>
+      </form>
+      <form method="post" action="/platform-admin/users/<%= u.id %>/force-change">
+        <h4><%= tr('Require a password change (no reset)') %></h4>
+        <label><%= tr('Reason') %> <select name="reason_code"><% for (const r of model.reasons) { %><option value="<%= r %>"><%= r %></option><% } %></select></label>
+        <label><%= tr('Two-factor code') %> <input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+        <button type="submit"><%= tr('Require change') %></button>
+      </form>
+      <% if (!model.delegated || model.delegated.role === 'user-admin') { %>
+      <form method="post" action="/platform-admin/users/<%= u.id %>/revoke-sessions">
+        <h4><%= tr('Revoke their sessions (sign them out everywhere)') %></h4>
+        <label><%= tr('Reason') %> <select name="reason_code"><% for (const r of model.reasons) { %><option value="<%= r %>"><%= r %></option><% } %></select></label>
+        <label><%= tr('Two-factor code') %> <input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+        <button type="submit"><%= tr('Revoke sessions') %></button>
+      </form>
+      <% } %>
+      <% const canSuspendRestore = !model.delegated || model.delegated.role === 'user-admin'; %>
+      <% if (canSuspendRestore && !u.deactivated) { %>
+      <form method="post" action="/platform-admin/users/<%= u.id %>/suspend">
+        <h4><%= tr('Suspend') %></h4>
+        <label><%= tr('Reason') %> <select name="reason_code"><% for (const r of model.reasons) { %><option value="<%= r %>"><%= r %></option><% } %></select></label>
+        <label><%= tr('Two-factor code') %> <input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+        <button type="submit"><%= tr('Suspend') %></button>
+      </form>
+      <% } else if (canSuspendRestore && !u.deleted) { %>
+      <form method="post" action="/platform-admin/users/<%= u.id %>/restore">
+        <h4><%= tr('Restore') %></h4>
+        <label><%= tr('Reason') %> <select name="reason_code"><% for (const r of model.reasons) { %><option value="<%= r %>"><%= r %></option><% } %></select></label>
+        <label><%= tr('Two-factor code') %> <input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+        <button type="submit"><%= tr('Restore') %></button>
+      </form>
+      <% } %>
+      <% if (!model.delegated) { %>
+      <form method="post" action="/platform-admin/users/<%= u.id %>/offboard">
+        <h4><%= tr('Offboard — suspend, revoke keys, delete (restorable for 20 days)') %></h4>
+        <label><%= tr('Type their email to confirm') %> <input name="confirm_email" autocomplete="off"></label>
+        <label><%= tr('Reason') %> <select name="reason_code"><% for (const r of model.reasons) { %><option value="<%= r %>"><%= r %></option><% } %></select></label>
+        <label><%= tr('Two-factor code') %> <input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+        <button type="submit"><%= tr('Offboard') %></button>
+      </form>
+      <% } %>
+    </section>
+  <% } %>
+</div>

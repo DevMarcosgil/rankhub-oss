@@ -1,0 +1,74 @@
+<%# Documents table shared by the Job page (Documents tab) and /field/documents (documents lane, 2026-10-04).
+    Locals: rows, folders (same level as the rows: job folders on the job tab, project folders on the project page), post
+    (form action URL), hidden(action), pid, access, archived, showJob, is_owner. %>
+<% const typeLabel = m => String(m || '').split('/').pop().replace('vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx').replace('vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx').replace('vnd.openxmlformats-officedocument.presentationml.presentation', 'pptx').replace('vnd.ms-excel', 'xls').replace('vnd.ms-powerpoint', 'ppt').replace('msword', 'doc');
+   const level = v => (v == null ? null : Number(v));
+   const DE = locals.can_edit !== false; /* field-permissions-enforce: documents.edit renders the row forms */ %>
+<% if (!rows.length) { %><p class="muted"><%= archived ? 'Nothing archived.' : 'No documents here yet.' %></p><% } else { %>
+<table class="documents"><thead><tr><% if (showJob) { %><th><%= tr('Job') %></th><% } %><th><%= tr('File') %></th><th><%= tr('Folder') %></th><th><%= tr('Access') %></th><th><%= tr('Drive') %></th><th><%= tr('Added') %></th><th></th></tr></thead><tbody>
+<% rows.forEach(doc => { const sameLevel = folders.filter(f => level(f.job_id) === level(doc.job_id)); const canMove = !showJob || doc.job_id == null; %>
+<tr class="document <%= doc.archived_at ? 'archived' : '' %>" data-document="<%= doc.id %>">
+  <% if (showJob) { %><td><% if (doc.job_id) { %><a class="mono" href="/field/job?project=<%= pid %>&job=<%= doc.job_id %>&tab=documents"><%= doc.job_code %></a><% } else { %><span class="muted"><%= tr('project') %></span><% } %></td><% } %>
+  <td><a href="<%= doc.download_url %>"><%= doc.name %></a><% if (doc.inline) { %> <a class="muted" href="<%= doc.download_url %>?inline=1" target="_blank" rel="noopener"><%= tr('view') %></a><% } %><% if (!doc.archived_at) { %> <a class="muted" href="/field/documents/<%= doc.id %>/link?project=<%= pid %>" title="<%= tr('A download link that works without signing in for 10 minutes') %>"><%= tr('link') %></a><% } %>
+    <% if (doc.status_view === 'processing') { %> <span class="chip" data-doc-status="<%= doc.id %>"><%= tr('checking') %></span><% } else if (doc.status_view === 'failed') { %> <span class="chip" data-doc-status="<%= doc.id %>" title="<%= doc.status_note %>"><%= tr('needs attention') %></span><% } %>
+    <br><small class="muted"><%= typeLabel(doc.mime) %> · <%= doc.size_label %><%= doc.page_count ? ' · ' + doc.page_count + (Number(doc.page_count) === 1 ? ' page' : ' pages') : '' %><%= doc.template_name ? ' · from template ' + doc.template_name : '' %></small>
+    <% if (doc.status_view === 'failed') { %><br><small class="muted" data-doc-status-note="<%= doc.id %>"><%= doc.status_note %></small><% } %>
+    <% if (!doc.archived_at && DE) { %><form method="post" action="<%= post %>" class="row"><%- hidden('rename-document') %><input type="hidden" name="document_id" value="<%= doc.id %>"><input name="name" value="<%= doc.name %>" maxlength="255" aria-label="<%= tr('File name') %>"><button class="btn-ghost" type="submit"><%= tr('Rename') %></button></form><% } %></td>
+  <td><% if (canMove && !doc.archived_at && DE) { %><form method="post" action="<%= post %>" class="row"><%- hidden('move-document') %><input type="hidden" name="document_id" value="<%= doc.id %>">
+      <select name="folder_id" aria-label="<%= tr('Folder') %>"><option value="">Top level</option><% sameLevel.forEach(f => { %><option value="<%= f.id %>" <%= Number(doc.folder_id) === Number(f.id) ? 'selected' : '' %>><%= f.path %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Move') %></button></form>
+    <% } else { %><%= doc.folder_name || '—' %><% } %></td>
+  <td><% if (!doc.archived_at && DE) { %><form method="post" action="<%= post %>" class="row"><%- hidden('set-access') %><input type="hidden" name="document_id" value="<%= doc.id %>">
+      <select name="access" aria-label="<%= tr('Access') %>" onchange="this.form.submit()"><% access.forEach(a => { %><option value="<%= a %>" <%= a === doc.access ? 'selected' : '' %> <%= a === 'owner' && !is_owner ? 'disabled' : '' %>><%= a === 'owner' ? 'owner only' : a %></option><% }) %></select>
+      <noscript><button class="btn-ghost" type="submit"><%= tr('Set') %></button></noscript></form><% } else { %><%= doc.access %><% } %></td>
+  <td><% if (doc.drive === 'synced') { %><span class="chip chip-good" title="Drive file <%= doc.drive_file_id %>"><%= tr('on Drive') %></span>
+      <% } else if (doc.drive === 'failed') { %><span class="chip" title="<%= doc.drive_error %>"><%= tr('not synced') %></span><br><small class="muted"><%= doc.drive_error %></small>
+      <% if (DE) { %><form method="post" action="<%= post %>" class="row"><%- hidden('retry-drive') %><input type="hidden" name="document_id" value="<%= doc.id %>"><button class="btn-ghost" type="submit"><%= tr('Retry') %></button></form><% } %>
+      <% } else { %><span class="chip"><%= tr('queued') %></span><% } %></td>
+  <td><small class="muted"><%= doc.uploaded_by_name || '' %><br><%= doc.created_et %> <%= tr('ET') %></small></td>
+  <td><% if (!DE) { } else if (doc.archived_at) { %><form method="post" action="<%= post %>" class="row"><%- hidden('restore-document') %><input type="hidden" name="document_id" value="<%= doc.id %>"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form>
+      <% } else { %><% if (DE && doc.job_id && /pdf/i.test(doc.mime || '')) { %><form method="post" action="/field/plan" class="row"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="plan-open"><input type="hidden" name="job_id" value="<%= doc.job_id %>"><input type="hidden" name="document_id" value="<%= doc.id %>"><button class="btn-ghost" type="submit"><%= tr('Measure this plan') %></button></form><% } %><form method="post" action="<%= post %>" class="row" onsubmit="return window.confirm('Archive this document? It leaves every list; the Job Log keeps it.')"><%- hidden('archive-document') %><input type="hidden" name="document_id" value="<%= doc.id %>"><button class="btn-ghost" type="submit"><%= tr('Archive') %></button></form><% } %>
+      <%# doc-signing (2026-10-04): Request signature / Sign as me / signed-by, logic in src/field/doc-signing.js (doc.signing is attached by its tool wrapper). %>
+      <% const sg = doc.signing; if (sg) { %>
+      <div class="doc-signing" data-signing="<%= doc.id %>">
+        <% if (sg.new_link) { %><p class="flash"><strong><%= tr('Signing link for') %> <%= sg.new_link.signer_name %></strong> <%= tr('(shown once; copy it and send it yourself, nothing is emailed or texted):') %><br><input class="mono" readonly value="<%= sg.new_link.url %>" onfocus="this.select()" aria-label="<%= tr('Signing link') %>" style="width:100%"></p><% } %>
+        <% sg.signatures.forEach(sig => { %><p><small><%= tr('Signed by') %> <strong><%= sig.signer_name %></strong> <%= tr('on') %> <%= sig.signed_on %><%= sig.current ? '' : ' (the file has changed since)' %></small><br><img src="<%= sig.png_url %>" alt="Signature of <%= sig.signer_name %>" style="max-width:180px;max-height:60px;background:#fff;border:1px solid #d5d9de;border-radius:4px"></p><% }) %>
+        <% sg.requests.forEach(r => { %><p class="row"><small><%= r.signer_name %><%= r.signer_email ? ' <' + r.signer_email + '>' : '' %>: <span class="chip<%= r.status === 'signed' ? ' chip-good' : '' %>" data-request-status="<%= r.status %>"><%= r.status %></span><%= r.status === 'pending' && r.expires_on ? ' until ' + r.expires_on : '' %></small>
+          <% if (r.status === 'pending' && sg.can_request) { %><form method="post" action="<%= post %>" class="row" onsubmit="return window.confirm('Cancel this signature request? The link stops working.')"><%- hidden('cancel-signature') %><input type="hidden" name="request_id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Cancel request') %></button></form><% } %></p><% }) %>
+        <% if (!doc.archived_at) { %>
+        <% if (sg.can_request) { %><details><summary><%= tr('Request signature') %></summary>
+          <form method="post" action="<%= post %>" class="inputs"><%- hidden('request-signature') %><input type="hidden" name="document_id" value="<%= doc.id %>">
+            <label><%= tr('Signer name') %><input name="signer_name" required minlength="2" maxlength="120"></label>
+            <label><%= tr('Email (optional, not used to send)') %><input name="signer_email" type="email" maxlength="191"></label>
+            <label><%= tr('Expires in (days)') %><input name="expires_days" type="number" min="1" max="90" value="14"></label>
+            <button class="btn" type="submit"><%= tr('Create link') %></button></form></details>
+        <%# Roofr L5: Send by email. Makes a new signing link and emails it through the same guarded path as the proposal email; only on this click. %>
+        <% const dg = sg.dialog || { templates: [], files: [] }; const pvOn = !!sg.email_preview; %>
+        <details <%= pvOn ? 'open' : '' %>><summary><%= tr('Send by email') %></summary>
+          <form method="post" action="<%= post %>" class="inputs" enctype="multipart/form-data"><%- hidden('email-signature') %><input type="hidden" name="document_id" value="<%= doc.id %>">
+            <label><%= tr('Signer name') %><input name="signer_name" required minlength="2" maxlength="120"></label>
+            <label><%= tr('To (the signer\'s email)') %><input name="signer_email" type="email" required maxlength="191"></label>
+            <label><%= tr('Cc (up to 10 addresses, separated by commas)') %><input name="cc" maxlength="600" autocomplete="off"></label>
+            <label><%= tr('Bcc (up to 10 addresses)') %><input name="bcc" maxlength="600" autocomplete="off"></label>
+            <label><%= tr('Link expires in (days)') %><input name="expires_days" type="number" min="1" max="90" value="14"></label>
+            <% if (dg.templates.length) { %><label><%= tr('Template') %><select name="template"><% let grp = ''; dg.templates.forEach(function (t) { if (t.group !== grp) { if (grp) { %></optgroup><% } grp = t.group; %><optgroup label="<%= grp %>"><% } %><option value="<%= t.value %>"><%= t.label %></option><% }) %><% if (grp) { %></optgroup><% } %></select></label><% } %>
+            <label><%= tr('Subject (blank = the template\'s subject)') %><input name="subject" maxlength="200" placeholder="@document_name is ready to sign - @business"></label>
+            <label><%= tr('Message (blank = the template\'s message)') %><textarea name="body" rows="4" maxlength="8000" placeholder="Hello @customer_name, @document_name is ready for your signature."></textarea></label>
+            <label><%= tr('Button label (typed messages)') %><input name="button_label" maxlength="60" value="View and Sign"></label>
+            <% if (dg.files.length) { %><fieldset><legend><%= tr('Files from this job (up to 10, 20 MB together)') %></legend><% dg.files.forEach(function (f) { %><label class="row"><input type="checkbox" name="attach" value="<%= f.id %>"> <%= f.name %> <span class="muted">(<%= Math.max(1, Math.round(f.size_bytes / 1024)) %> <%= tr('KB)') %></span></label><% }) %></fieldset><% } %>
+            <label><%= tr('Upload files') %><input type="file" name="upload" multiple></label>
+            <p class="note">Fields: @customer_name, @business, @document_name, @link. Nothing goes out while Outbound email is off in Settings. Sending makes a new signing link; links made earlier stay as they are.</p>
+            <button class="btn" type="submit"><%= tr('Send the signing link') %></button> <button class="btn-ghost" type="submit" name="preview" value="1"><%= tr('Preview') %></button></form>
+          <% if (pvOn) { const pv = sg.email_preview; %><div class="panel"><h4><%= tr('Preview (nothing was sent)') %></h4>
+            <p><strong><%= tr('To:') %></strong> <%= pv.to %><br><% if (pv.cc.length) { %><strong><%= tr('Cc:') %></strong> <%= pv.cc.join(', ') %><br><% } %><strong><%= tr('Subject:') %></strong> <%= pv.subject %></p>
+            <pre class="mono" style="white-space:pre-wrap"><%= pv.text %></pre><% if (pv.attachments.length) { %><p><strong><%= tr('Attached:') %></strong> <%= pv.attachments.map(function (a) { return a.name; }).join(', ') %></p><% } %></div><% } %></details><% } %>
+        <details><summary><%= tr('Sign as me') %></summary>
+          <%- include('../public/sign.ejs', { mode: 'pad', post, fields: hidden('sign-as-me') + '<input type="hidden" name="document_id" value="' + doc.id + '">', typed: '', button: 'Sign as me' }) %></details>
+        <% } %>
+      </div>
+      <% } %>
+  </td>
+</tr>
+<% }) %>
+</tbody></table>
+<% const checking = rows.filter(r => r.status_view === 'processing').map(r => r.id); if (checking.length) { %><script src="<%= asset('/static/field-doc-status.js') %>" defer data-project="<%= pid %>" data-ids="<%= checking.join(',') %>"></script><% } %>
+<% } %>

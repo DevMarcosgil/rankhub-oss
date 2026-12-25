@@ -1,0 +1,213 @@
+<% const albumPhoto = vm.extra?.photo;
+   const usePhotoReader = typeof libView !== 'undefined' && libView === 'app' && (typeof embed === 'undefined' || !embed)
+     && query?.from === 'album' && !query.shared && vm.state === 'ok' && albumPhoto?.kind === 'photo'
+     && !albumPhoto.deleted_at && albumPhoto.projection !== 'equirect'; %>
+<% if (usePhotoReader) { %>
+<%- include('../partials/field-album-photo.ejs') %>
+<% } else { %>
+<%- include('../partials/page-head.ejs') %>
+<% /* lane 4 (2026-10-04): photo detail — preview, caption/stage, tags, comments with @mentions, annotate + edit
+      (public/photo-editor.js), duplicate, download, share, Copy text (needs the AI lane), trash. */
+   const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.photo;
+   const when = v => v ? new Date(v).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '';
+   const nameOf = id => { const u = (x.users || []).find(u => String(u.id) === String(id)); return u ? u.name : (/^\d+$/.test(String(id)) ? `User ${id}` : String(id)); };
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}"><input type="hidden" name="id" value="${p ? p.id : ''}">`; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved === 'move') { %><p class="flash"><%= tr('Moved') %><%= p && p.job ? ` to ${p.job.job_code}${p.job.customer_name ? ' · ' + p.job.customer_name : ''}` : ' to the inbox (Needs job)' %>.<% if (x.from_inbox) { %> <a href="/field/photo-inbox?project=<%= pid %>"><%= tr('Back to the inbox') %></a><% } %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && !p) { %>
+<div class="panel"><h3><%= tr('Pick a photo') %></h3>
+  <% if (!x.recent || !x.recent.length) { %><p><%= tr('No photos yet.') %> <a href="/field/camera?project=<%= pid %>"><%= tr('Take one with the Camera.') %></a></p><% } else { %>
+  <ul class="pd-recent"><% x.recent.forEach(r => { %><li><a href="/field/photo?project=<%= pid %>&id=<%= r.id %>"><% if (r.has_thumb) { %><img src="<%= r.thumb_url %>" alt="Photo <%= r.id %>" loading="lazy"><% } %><span>#<%= r.id %> <%= r.caption || r.stage %></span></a></li><% }) %></ul>
+  <% } %>
+</div>
+<% } else if (vm.state === 'ok') { const trashed = !!p.deleted_at; %>
+<div class="pd-layout">
+  <section class="pd-main">
+    <div class="panel pd-preview">
+      <% if (trashed) { %><p class="chip chip-bad"><%= tr('In trash') %></p><% } %>
+      <% if (p.has_thumb) { %><img id="pd-img" src="<%= x.thumb_url %>" alt="<%= p.caption || `Photo ${p.id}` %>"><% } else { %><p class="muted"><%= tr('No preview for this') %> <%= p.kind %>. <a href="<%= x.original_url %>"><%= tr('Open the original.') %></a></p><% } %>
+      <% if (p.projection === 'equirect' && x.original_url) { /* CompanyCam part 2: interactive 360 viewer (public/field-360.js); the flat preview above stays as the fallback */ %>
+      <div class="pd-360" data-360-viewer data-src="<%= x.original_url %>"><p class="muted small"><%= tr('360 photo — drag to look around. Loading viewer…') %></p></div>
+      <% } %>
+      <% if (p.kind === 'video' && x.original_url) { /* CompanyCam part 2: the page's first real video playback; paired clips play side by side, in sync (public/field-dual.js) */ %>
+      <% if (p.dual && p.dual.partner_id) { const partnerUrl = `/api/v1/field/photos/${p.dual.partner_id}/original?project=${pid}`; const frontSrc = p.pair_role === 'rear' ? partnerUrl : x.original_url; const rearSrc = p.pair_role === 'rear' ? x.original_url : partnerUrl; %>
+      <div class="pd-dual" data-dual-player data-front="<%= frontSrc %>" data-rear="<%= rearSrc %>"></div>
+      <% } else { %>
+      <video class="pd-video" src="<%= x.original_url %>" controls preload="metadata" playsinline></video>
+      <% } %>
+      <% } %>
+      <p class="muted pd-meta">#<%= p.id %> · <%= p.kind %> · <%= p.stage %> <%= tr('· taken') %> <%= when(p.taken_at) %><% if (p.created_by) { %> <%= tr('· by') %> <%= nameOf(p.created_by) %><% } %><% if (p.job) { %> · <a href="/field/job?project=<%= pid %>&job=<%= p.job.id %>" class="mono"><%= p.job.job_code %></a> <%= p.job.customer_name || '' %><% } else { %> <%= tr('· Needs job') %><% } %><% if (p.has_annotated) { %> <%= tr('· annotated (') %><a href="<%= x.plain_thumb_url %>"><%= tr('plain') %></a>)<% } %><% if (p.distance_m != null) { %> <%= tr('· LiDAR ≈') %> <%= Number(p.distance_m).toFixed(1) %> <%= tr('m to subject') %><% } %></p>
+      <% if (Number.isFinite(p.lat) && Number.isFinite(p.lng)) { /* CompanyCam completion (2026-11-29): Map This Photo — the per-photo map the register missed. Same MapLibre + KyFromAbove tiles as the Photos page map (BQ-31); public/field-photo-map.js draws it. */ %>
+      <details class="pd-map" data-pd-map-panel>
+        <summary><%= tr('Location —') %> <%= p.lat.toFixed(6) %>, <%= p.lng.toFixed(6) %></summary>
+        <div id="pd-map" style="height:280px"></div>
+        <p class="muted small"><a href="https://www.google.com/maps?q=<%= p.lat %>,<%= p.lng %>" target="_blank" rel="noopener"><%= tr('Open in Google Maps') %></a> · <a href="https://www.google.com/maps/dir/?api=1&destination=<%= p.lat %>,<%= p.lng %>" target="_blank" rel="noopener"><%= tr('Directions') %></a><% if (p.gps_accuracy_m) { %> <%= tr('· GPS accuracy ±') %><%= Math.round(p.gps_accuracy_m) %> m<% } %></p>
+        <script type="application/json" id="photo-map-data"><%- JSON.stringify({ lat: p.lat, lng: p.lng, caption: p.caption || `Photo ${p.id}` }).replace(/</g, '\\u003c') %></script>
+      </details>
+      <% } %>
+    </div>
+
+    <% if (p.kind === 'video' && !trashed) { /* CompanyCam part 2: dual-video pairing (actions dual-pair / dual-unpair in src/tools/field-photos.js) */ %>
+    <div class="panel pd-dual-panel">
+      <h3><%= tr('Dual video') %></h3>
+      <% if (p.dual && p.dual.partner_id) { %>
+      <p class="small"><%= tr('This clip is the') %> <strong><%= p.pair_role || '—' %></strong> <%= tr('camera of a dual recording, paired with') %> <a href="/field/photo?project=<%= pid %>&id=<%= p.dual.partner_id %>"><%= tr('clip #') %><%= p.dual.partner_id %></a> (<%= p.dual.partner_role || '—' %><%= tr('). They play together above.') %></p>
+      <form method="post" action="/field/photo"><%- hidden('dual-unpair') %><button class="btn-ghost" type="submit"><%= tr('Unpair') %></button></form>
+      <% } else if (p.pair_id) { %>
+      <p class="small"><%= tr('This clip is marked as one half of a dual recording, but its partner is not on this job\'s photos. Pair it below to repair the link.') %></p>
+      <% } else { %>
+      <p class="small"><%= tr('Two clips of the same moment (front + rear camera) can be linked as one dual video and played side by side.') %></p>
+      <% } %>
+      <% if (!p.dual || !p.dual.partner_id) { const cands = (x.dual_candidates || []).filter(c => !c.pair_id || (p.pair_id && c.pair_id === p.pair_id)); %>
+      <% if (cands.length) { %>
+      <form method="post" action="/field/photo" class="row"><%- hidden('dual-pair') %>
+        <label><%= tr('Other clip') %><select name="partner_id"><% cands.forEach(c => { %><option value="<%= c.id %>">#<%= c.id %> · <%= c.stage %><%= c.taken_at ? ' · ' + when(c.taken_at) : '' %></option><% }) %></select></label>
+        <label><%= tr('This clip is') %><select name="role"><option value="front">Front camera</option><option value="rear">Rear camera</option></select></label>
+        <button class="btn-ghost" type="submit"><%= tr('Pair as dual video') %></button>
+      </form>
+      <% } else { %><p class="muted small"><%= tr('No other unpaired video on this job to pair with yet.') %></p><% } %>
+      <% } %>
+    </div>
+    <% } %>
+
+    <% if (x.move_jobs && !trashed) { /* photo-inbox 2026-10-23: a photo sent to the wrong job moves here (photos.movePhotos: both job logs, Drive copy follows) */ %>
+    <form method="post" action="/field/photo" class="panel pd-move">
+      <%- hidden('move') %><% if (x.from_inbox) { %><input type="hidden" name="from" value="inbox"><% } %>
+      <label><%= tr('Job') %><select name="job_id" aria-describedby="pd-move-help">
+        <option value="" <%= p.job ? '' : 'selected' %>>Needs job (Photo Inbox)</option>
+        <% if (p.job && !x.move_jobs.some(j => j.id === p.job.id)) { %><option value="<%= p.job.id %>" selected><%= p.job.job_code %> <%= p.job.customer_name || '' %> (closed)</option><% } %>
+        <% x.move_jobs.forEach(j => { %><option value="<%= j.id %>" <%= p.job && p.job.id === j.id ? 'selected' : '' %>><%= j.job_code %><%= j.customer_name ? ' · ' + j.customer_name : '' %><%= j.address ? ' · ' + j.address : '' %></option><% }) %>
+      </select></label>
+      <button class="btn-ghost" type="submit"><%= tr('Move') %></button>
+      <span id="pd-move-help" class="muted small"><%= tr('Wrong job? Pick the right one. Both job logs note the move and the Drive copy follows.') %></span>
+    </form>
+    <% } %>
+    <div class="pd-toolbar" role="toolbar" aria-label="<%= tr('Photo actions') %>">
+      <% if (p.kind === 'photo' && p.has_thumb && !trashed) { %>
+      <button type="button" class="btn" id="pe-open-annotate"><%= tr('Annotate') %></button>
+      <% if (/hei[cf]/i.test(p.mime || '') || !x.original_is_local_image) { %><button type="button" class="btn-ghost" disabled title="<%= tr('Editing needs a JPEG, PNG or WebP original kept on this server (not HEIC, not Drive-only).') %>"><%= tr('Edit (new copy)') %></button>
+      <% } else { %><button type="button" class="btn-ghost" id="pe-open-edit"><%= tr('Edit (new copy)') %></button><% } %>
+      <% } %>
+      <form method="post" action="/field/photo"><%- hidden('duplicate') %><button class="btn-ghost" type="submit"><%= tr('Duplicate') %></button></form>
+      <a class="btn-ghost" href="<%= x.original_url %>&download=1" download><%= tr('Download original') %></a>
+      <%# r13-photos: star, metadata-stripped ZIP copy %>
+      <form method="post" action="/field/photo"><%- hidden('star') %><input type="hidden" name="on" value="<%= x.starred ? 0 : 1 %>"><button class="btn-ghost" type="submit" aria-pressed="<%= !!x.starred %>"><%= x.starred ? '★ Starred' : '☆ Star' %></button></form>
+      <% if (x.zip_url && !trashed) { %><a class="btn-ghost" href="<%= x.zip_url %>" download title="<%= tr('A copy with EXIF and GPS removed, named by job, tags and date') %>"><%= tr('Download (no GPS)') %></a><% } %>
+      <% if (x.share_ready) { %><form method="post" action="/field/photo"><%- hidden('share') %><button class="btn-ghost" type="submit"><%= tr('Share') %></button></form>
+      <% } else { %><button class="btn-ghost" type="button" disabled title="<%= tr('Sharing is built by the share lane') %>"><%= tr('Share') %></button><% } %>
+      <%# integration 2026-10-04: Copy text posts action=copy-text -> src/field/photo-ai.js extractText (metered, reads the thumbnail). %>
+      <% if (x.ai_ready && p.has_thumb) { %><form method="post" action="/field/photo"><%- hidden('copy-text') %><button class="btn-ghost" type="submit" id="pd-copy-text" title="<%= tr('Reads the text in this photo with the AI model (uses AI credit).') %>"><%= tr('Copy text') %></button></form>
+      <% } else { const nd = x.ai_needs && x.ai_needs.needs; %><button class="btn-ghost" type="button" disabled title="<%= nd ? `Needs ${nd.what}${nd.envVar ? ' (' + nd.envVar + ')' : ''}. ${nd.how}` : 'Needs a thumbnail.' %>"><%= tr('Copy text') %> <span class="muted">(<%= nd ? `needs AI setup: ${nd.what}` : 'no thumbnail' %>)</span></button><% } %>
+      <%# r6 photoai: Caption (AI) writes the caption from the thumbnail; Translate saves a Spanish/English copy of the caption. Each shows its cost first. %>
+      <% if (x.ai_ready && p.has_thumb && !trashed) { %><form method="post" action="/field/photo"><%- hidden('ai-caption') %><button class="btn-ghost" type="submit" id="pd-ai-caption" title="<%= x.ai_cost.caption %>"><%= tr('Caption (AI)') %></button></form><% } %>
+      <% if (vm.state === 'ok' && x.ai_ready && p.caption) { %><form method="post" action="/field/photo" class="row"><%- hidden('translate-caption') %><select name="to" aria-label="<%= tr('Translate caption into') %>"><% Object.entries(x.langs || {}).forEach(([k, l]) => { %><option value="<%= k %>"><%= l %></option><% }) %></select><button class="btn-ghost" type="submit" id="pd-translate" title="<%= x.ai_cost.translate %>"><%= tr('Translate caption') %></button></form><% } %>
+      <% if (trashed) { %><form method="post" action="/field/photo"><%- hidden('restore') %><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form>
+      <% } else { %><form method="post" action="/field/photo" onsubmit="return window.confirm('Move this photo to the trash? You can restore it for 30 days.')"><%- hidden('trash') %><button class="btn-ghost pd-danger" type="submit"><%= tr('Delete') %></button></form><% } %>
+    </div>
+    <% const SO = x.social; if (SO && SO.can && p.kind === 'photo' && p.has_thumb && !trashed) { const snd = SO.ai_needs && SO.ai_needs.needs; /* r13-photos: social / GBP draft */ %>
+    <details class="panel pd-social"><summary><%= tr('Make a social draft') %></summary>
+      <form method="post" action="/field/photo" class="stack"><%- hidden('social-draft') %>
+        <label><%= tr('Channel') %><select name="channel"><% Object.entries(SO.channels).forEach(([k, l]) => { %><option value="<%= k %>"><%= l %></option><% }) %></select></label>
+        <% if (SO.has_pair) { %><label class="row" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="with_pair" value="1" checked> <%= tr('Use this photo\'s before/after pair') %></label><% } %>
+        <label><%= tr('Caption') %> <span class="muted"><%= tr('(optional; empty = the AI writes one in your brand voice)') %></span><textarea name="caption" rows="3" maxlength="2000"></textarea></label>
+        <p class="muted small"><%= SO.cost %> <%= tr('A typed caption makes no AI call.') %><% if (!SO.ai_ready && snd) { %> <%= tr('AI is off (') %><%= snd.what %><%= tr('): type a caption.') %><% } %></p>
+        <button class="btn-ghost" type="submit"><%= tr('Make draft') %></button>
+        <p class="muted small"><%= tr('Lands in') %> <a href="<%= SO.poster_url %>"><%= tr('Social') %> &gt; <%= tr('Poster') %></a> <%= tr('as a draft with the photo attached, checked by the publish gate. Nothing is published.') %></p>
+      </form>
+    </details><% } %>
+    <% const TR = x.transcript; if (TR) { const tnd = TR.needs && TR.needs.needs; /* r13-photos: video transcript (BQ-38) */ %>
+    <section class="panel pd-transcript" aria-label="<%= tr('Transcript') %>">
+      <h3><%= tr('Transcript') %></h3>
+      <% if (TR.text) { %><textarea rows="5" readonly onfocus="this.select()" aria-label="<%= tr('Transcript') %>"><%= TR.text %></textarea><p class="muted small"><%= tr('By') %> <%= TR.provider || TR.provider_label %><% if (TR.at) { %>, <%= when(TR.at) %><% } %>.</p><% } else if (TR.status === 'failed') { %><p class="muted"><%= tr('Last try failed:') %> <%= TR.error %></p><% } %>
+      <% if (tnd) { %><p class="muted"><%= tr('Not configured:') %> <%= tnd.what %> (<span class="mono"><%= tnd.envVar %></span>). <%= tnd.how %></p>
+      <% } else if (!trashed) { %><form method="post" action="/field/photo"><%- hidden('transcribe') %><button class="btn-ghost" type="submit"><%= TR.text ? 'Transcribe again' : 'Transcribe' %></button> <span class="muted small"><%= tr('Self-hosted') %> <%= TR.provider_label %><%= tr('; no paid service.') %></span></form><% } %>
+    </section><% } %>
+    <% if (x.copy_text && x.copy_text.state !== 'needs') { %><section class="panel" aria-label="<%= tr('Text in this photo') %>"><label for="pd-text"><%= tr('Text in this photo') %><% if (!x.copy_text.found) { %> <%= tr('(none found)') %><% } %></label>
+      <textarea id="pd-text" rows="5" readonly onfocus="this.select()"><%= x.copy_text.text %></textarea>
+      <button type="button" class="btn-ghost" onclick="var t=document.getElementById('pd-text');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).catch(function(){document.execCommand('copy')})"><%= tr('Copy to clipboard') %></button></section><% } %>
+    <% if (x.ai_ready && p.has_thumb) { %><p class="muted pd-ai-cost"><%= tr('AI buttons: Caption (AI):') %> <%= x.ai_cost.caption %> <%= tr('Copy text:') %> <%= x.ai_cost.copy_text %><% if (p.caption) { %> <%= tr('Translate caption:') %> <%= x.ai_cost.translate %><% } %></p><% } %>
+    <% if (x.translation) { %><section class="panel" aria-label="<%= tr('Caption translation') %>"><label for="pd-tr"><%= tr('Caption in') %> <%= (x.langs || {})[x.translation.lang] || x.translation.lang %></label><textarea id="pd-tr" rows="3" readonly onfocus="this.select()"><%= x.translation.text %></textarea></section>
+    <% } else if ((x.translations || []).length) { %><details class="panel"><summary><%= tr('Saved caption translations (') %><%= x.translations.length %>)</summary><ul><% x.translations.forEach(t => { %><li><strong><%= (x.langs || {})[t.lang] || t.lang %>:</strong> <%= t.body %></li><% }) %></ul></details><% } %>
+    <% if (x.shared_token) { %><p class="flash"><%= tr('Share link:') %> <a href="/g/<%= x.shared_token %>" class="mono">/g/<%= x.shared_token %></a></p><% } %>
+    <p id="pe-status" class="muted" role="status" aria-live="polite"></p>
+
+    <div id="photo-editor">
+      <%- include('../partials/field-photo-annotation.ejs') %>
+
+      <section id="pe-edit" class="panel pe-panel" hidden aria-label="<%= tr('Edit as a new photo') %>">
+        <div class="pe-tools">
+          <button type="button" class="btn-ghost" id="pe-rotate"><%= tr('Rotate 90°') %></button>
+          <button type="button" class="btn-ghost" id="pe-crop" aria-pressed="false"><%= tr('Crop (drag)') %></button>
+          <button type="button" class="btn-ghost" id="pe-crop-reset"><%= tr('Reset crop') %></button>
+        </div>
+        <div class="pe-tools">
+          <label><%= tr('Brightness') %><input type="range" min="0" max="200" value="100" data-filter="brightness"></label>
+          <label><%= tr('Contrast') %><input type="range" min="0" max="200" value="100" data-filter="contrast"></label>
+          <label><%= tr('Saturation') %><input type="range" min="0" max="200" value="100" data-filter="saturation"></label>
+        </div>
+        <canvas id="pe-edit-canvas" class="pe-canvas"></canvas>
+        <div class="pe-tools"><button type="button" class="btn" id="pe-save-new"><%= tr('Save as new photo') %></button><button type="button" class="btn-ghost" data-pe-close><%= tr('Cancel') %></button></div>
+      </section>
+    </div>
+  </section>
+
+  <aside class="pd-side">
+    <form method="post" action="/field/photo" class="panel inputs">
+      <%- hidden('update') %><input type="hidden" name="revision" value="<%= p.revision %>">
+      <label><%= tr('Caption') %><textarea name="caption" rows="3" maxlength="5000" data-snippets data-project="<%= pid %>"><%= p.caption || '' %></textarea></label>
+      <label><%= tr('Stage') %><select name="stage"><% x.stages.forEach(s => { %><option <%= s === p.stage ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
+      <button class="btn" type="submit"><%= tr('Save') %></button>
+    </form>
+
+    <div class="panel">
+      <h3><%= tr('Tags') %></h3>
+      <p class="pd-tags"><% (p.tag_list || []).forEach(t => { %><span class="chip"><%= t.name %>
+        <form method="post" action="/field/photo" class="pd-inline"><%- hidden('untag') %><input type="hidden" name="tag_id" value="<%= t.id %>"><button type="submit" class="pd-x" aria-label="Remove tag <%= t.name %>">×</button></form></span><% }) %>
+        <% if (!(p.tag_list || []).length) { %><span class="muted"><%= tr('No tags yet.') %></span><% } %></p>
+      <% const free = (x.tags || []).filter(t => !(p.tag_list || []).some(pt => pt.id === t.id)); if (free.length) { %>
+      <form method="post" action="/field/photo" class="row"><%- hidden('tag') %><select name="tag_id" aria-label="<%= tr('Tag') %>"><% free.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Add tag') %></button></form><% } %>
+      <form method="post" action="/field/photo" class="row"><%- hidden('new-tag') %><input name="name" maxlength="60" placeholder="<%= tr('New tag') %>" aria-label="<%= tr('New tag') %>" required><button class="btn-ghost" type="submit"><%= tr('Create + add') %></button></form>
+    </div>
+
+    <% const PT = x.photo_tasks; if (PT) { /* r12-jobs BQ-24: tasks pinned to this photo */ %>
+    <div class="panel pd-tasks">
+      <h3><%= tr('Tasks on this photo (') %><%= PT.list.length %>)</h3>
+      <% if (PT.list.length) { %><ul><% PT.list.forEach(t => { %><li><%= t.completed_at ? '✓ ' : '' %><%= t.title %><% if (t.assignee_name) { %> <span class="muted">· <%= t.assignee_name %></span><% } %><% if (t.due_at) { %> <span class="muted mono">· <%= new Date(t.due_at).toISOString().slice(0, 10) %></span><% } %></li><% }) %></ul><% } %>
+      <% if (PT.can_add) { %><form method="post" action="/field/photo" class="stack"><%- hidden('add-task') %>
+        <label><%= tr('Task') %><input name="title" required maxlength="160" placeholder="<%= tr('What needs doing here') %>"></label>
+        <label><%= tr('Assignee') %><select name="assignee_id"><option value="">Nobody</option><% PT.members.forEach(m => { %><option value="<%= m.id %>"><%= m.name %></option><% }) %></select></label>
+        <label><%= tr('Due') %><input type="date" name="due_date"></label>
+        <button class="btn-ghost" type="submit"><%= tr('Add task') %></button>
+      </form><% } else if (!PT.has_job) { %><p class="muted"><%= tr('File this photo to a job to add a task.') %></p><% } else if (!PT.has_contact) { %><p class="muted"><%= tr('The job has no customer yet; a task needs one.') %></p><% } %>
+    </div>
+    <% } %>
+    <div class="panel pd-comments">
+      <h3><%= tr('Comments (') %><%= (p.comments || []).length %>)</h3>
+      <ul class="pd-comment-list">
+        <% (p.comments || []).forEach(c => { %><li>
+          <p><strong><%= nameOf(c.author) %></strong> <span class="muted"><%= when(c.created_at) %></span></p>
+          <p class="pd-body"><%= c.body %></p>
+          <% const ctr = (x.comment_translations || {})[c.id] || {}; Object.entries(ctr).forEach(([lg, body]) => { %><p class="pd-body muted" lang="<%= lg %>"><strong><%= (x.langs || {})[lg] || lg %>:</strong> <%= body %></p><% }) %>
+          <% if (x.ai_ready) { %><form method="post" action="/field/photo" class="row pd-inline"><%- hidden('translate-comment') %><input type="hidden" name="comment_id" value="<%= c.id %>"><select name="to" aria-label="<%= tr('Translate comment into') %>"><% Object.entries(x.langs || {}).forEach(([k, l]) => { %><option value="<%= k %>"><%= l %></option><% }) %></select><button class="btn-ghost" type="submit" title="<%= x.comment_translate_cost %>"><%= tr('Translate') %></button></form><% } %>
+          <% if (String(c.author) === String(x.me) || ['owner','admin'].includes(x.role)) { %><form method="post" action="/field/photo" onsubmit="return window.confirm('Delete this comment?')"><%- hidden('remove-comment') %><input type="hidden" name="comment_id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form><% } %>
+        </li><% }) %>
+      </ul>
+      <form method="post" action="/field/photo" class="stack pd-comment-form">
+        <%- hidden('comment') %><input type="hidden" name="mentions" id="pe-mentions" value="[]">
+        <label>Add a comment (type @ to mention someone)<textarea id="pe-comment" name="body" rows="3" maxlength="5000" required data-snippets data-project="<%= pid %>"></textarea></label>
+        <ul id="pe-mention-list" class="pd-mentions" hidden></ul>
+        <button class="btn" type="submit"><%= tr('Comment') %></button>
+      </form>
+    </div>
+  </aside>
+</div>
+<script type="application/json" id="photo-editor-data"><%- JSON.stringify({ id: p.id, project: pid, revision: p.revision, job_id: p.job_id, stage: p.stage, annotations: p.annotations || [], users: x.users || [], workspace_name: x.workspace_name, plain_thumb_url: x.plain_thumb_url, original_url: x.original_url, original_is_local_image: x.original_is_local_image }).replace(/</g, '\\u003c') %></script>
+<script type="module" src="<%= asset('/static/photo-editor.js') %>"></script>
+<%# r11 photos (BUG-047): the snippet picker (public/field-share.js) on the caption and comment boxes (data-snippets). %>
+<script src="<%= asset('/static/field-share.js') %>" defer></script>
+<script src="<%= asset('/static/field-360.js') %>" defer></script>
+<script src="<%= asset('/static/field-dual.js') %>" defer></script>
+<script src="<%= asset('/static/field-photo-map.js') %>" defer></script>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>
+<% } %>

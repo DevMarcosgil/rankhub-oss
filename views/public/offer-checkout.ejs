@@ -1,0 +1,42 @@
+<%# Offer checkout (Batch C D-A4-104 / GHL-218): one page to buy one priced offer, then the done page with the
+    one-click upsell when there is one. The token in the address is the credential; no member link is needed. %>
+<% const money = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
+<% if (error) { %><p class="flash"><%= error %></p><% } %>
+<% if (!state) { %>
+<section class="panel">
+  <h1><%= offer.title %></h1>
+  <% if (offer.description) { %><p><%= offer.description %></p><% } %>
+  <% if (courses && courses.length) { %><p class="muted">Includes: <%= courses.join(', ') %></p><% } %>
+  <p><strong><%= money(price.amount_cents) %></strong><% if (price.label) { %> <span class="muted"><%= price.label %></span><% } %></p>
+  <form method="post" action="/share/offer/<%= token %>/buy">
+    <p><label>Your name<br><input name="name" required maxlength="160"></label></p>
+    <p><label>Email<br><input name="email" type="email" required maxlength="200"></label></p>
+    <p><label>Phone (optional)<br><input name="phone" maxlength="40"></label></p>
+    <p><label>Coupon code (optional)<br><input name="coupon_code" maxlength="60"></label></p>
+    <p><button type="submit">Continue to payment</button></p>
+  </form>
+  <p class="muted">You will pay on the next page. Your access starts as soon as the payment goes through.</p>
+</section>
+<% } else { %>
+<section class="panel">
+  <h1>Thank you</h1>
+  <% if (state.state === 'waiting') { %><p>We are still confirming your payment. Refresh this page in a moment.</p>
+  <% } else { %><p>Your purchase is complete<% if (offer) { %> — <%= offer.title %> is yours<% } %>. Check your email for your sign-in link.</p><% } %>
+  <% if (state.state === 'ready' && state.upsell) { %>
+  <h2>One more thing</h2>
+  <p><strong><%= state.upsell.title %></strong> — <%= money(state.upsell.price_cents) %></p>
+  <% if (state.upsell.description) { %><p class="muted"><%= state.upsell.description %></p><% } %>
+  <form method="post" action="/share/offer/<%= token %>/upsell">
+    <input type="hidden" name="order_id" value="<%= state.order_id %>">
+    <input type="hidden" name="request_key" value="<%= state.request_key %>">
+    <input type="hidden" name="upsell_offer_id" value="<%= state.upsell.id %>">
+    <% if (state.cards && state.cards.length > 1) { %><p><label>Card<br><select name="method_id"><% state.cards.forEach(c => { %><option value="<%= c.id %>"<%= c.is_default ? ' selected' : '' %>><%= c.brand %> ···· <%= c.last4 %></option><% }) %></select></label></p>
+    <% } else if (state.cards && state.cards.length) { %><p class="muted">Charged to your <%= state.cards[0].brand %> ···· <%= state.cards[0].last4 %>.</p><% } %>
+    <p><button type="submit">Yes, add it — one click</button></p>
+  </form>
+  <% } else if (state.state === 'no_card' && state.upsell) { %>
+  <h2>One more thing</h2>
+  <p><strong><%= state.upsell.title %></strong> — <%= money(state.upsell.price_cents) %>. It will be waiting in your portal if you want it later.</p>
+  <% } %>
+</section>
+<% } %>

@@ -1,0 +1,42 @@
+<%- include('../partials/page-head.ejs') %>
+<%# r13 field (round 13, track 4): Team activity (JN #61, GHL #83) and Appointment report (GHL #82). Logic in
+    src/field/activity-report.js, tool in src/tools/field-dispatch.js. Tables sit in .table-wrap (scroll inside the
+    box on a phone, never the page). Money columns are present only with money.view. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const r = x.report || {}; const f = x.filter || {};
+   const tabUrl = t => `/field/activity?project=${pid}&tab=${t}${f.from ? '&from=' + f.from : ''}${f.to ? '&to=' + f.to : ''}`; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<nav class="subtabs" aria-label="<%= tr('Reports') %>">
+  <a href="<%= tabUrl('team') %>" <%- x.tab === 'team' ? 'class="active" aria-current="page"' : '' %>><%= tr('Team activity') %></a>
+  <a href="<%= tabUrl('appointments') %>" <%- x.tab === 'appointments' ? 'class="active" aria-current="page"' : '' %>><%= tr('Appointments') %></a>
+  <a href="/field/time-report?project=<%= pid %>"><%= tr('Time report') %></a>
+</nav>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <form class="inputs" method="get" action="/field/activity">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="<%= x.tab %>">
+    <label><%= tr('From') %><input type="date" name="from" value="<%= f.from || r.range.from %>"></label>
+    <label><%= tr('To') %><input type="date" name="to" value="<%= f.to || r.range.to %>"></label>
+    <% if (x.tab === 'team') { %><label><%= tr('Teammate') %><select name="user"><option value="">Everyone</option><% x.members.forEach(m => { %><option value="<%= m.id %>" <%= String(m.id) === String(f.user) ? 'selected' : '' %>><%= m.name %></option><% }) %></select></label>
+    <% } else { %><label><%= tr('Calendar owner') %><select name="owner"><option value="">Everyone</option><% x.members.forEach(m => { %><option value="<%= m.id %>" <%= String(m.id) === String(f.owner) ? 'selected' : '' %>><%= m.name %></option><% }) %></select></label><% } %>
+    <button class="btn" type="submit"><%= tr('Show') %></button>
+  </form>
+  <p class="note"><%= x.note %></p>
+</div>
+<% (vm.tables || []).forEach((t, ti) => { %>
+<section class="table-block">
+  <h3><%= t.title %> <a class="btn-ghost" href="<%= tabUrl(x.tab) %><%= f.user ? '&user=' + f.user : '' %><%= f.owner ? '&owner=' + f.owner : '' %>&format=csv&table=<%= ti %>"><%= tr('Export CSV') %></a></h3>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><% t.columns.forEach(c => { %><th><%= c.label %></th><% }) %></tr></thead>
+    <tbody>
+      <% if (!t.rows.length) { %><tr><td colspan="<%= t.columns.length %>" class="empty-row"><%= tr('Nothing in this range.') %></td></tr><% } %>
+      <% t.rows.forEach(row => { %><tr><% t.columns.forEach(c => { %><td class="<%= ['name', 'owner', 'title', 'contact', 'calendar'].includes(c.key) ? '' : 'mono' %>"><%= row[c.key] == null ? '' : row[c.key] %></td><% }) %></tr><% }) %>
+    </tbody>
+  </table></div>
+</section>
+<% }) %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,285 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Facility Maintenance Pack (590 + 591): Yearly Schedule grid (12-month Jan-Dec + X completion marks),
+    33-card SF1-SF7 Task Card library + 1-click program seeder, Coordinator Console (Needs Bid escalations),
+    view-only Maintenance Log, Equipment Register, 11 backlog jobs summary, and Two-Key Public Page Builder.
+    CSP-safe: zero inline JS event attributes, zero JW marks, correct address 100 Facility Way. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const s = x.settings || {}; const t = s.theme || {};
+   const c = x.console || {}; const grid = c.schedule_grid || { year: 2026, rows: [], total_cards: 0, unassigned_count: 0 };
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`;
+   const check = (name, on) => `<input type="hidden" name="${name}" value="0"><input type="checkbox" name="${name}" value="1"${on ? ' checked' : ''}>`;
+   const months = m => (Array.isArray(m) ? m.join(', ') : '');
+   const money = cents => (cents == null ? 'Walkthrough' : '$' + (Number(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+   const MONTH_HDR = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+
+<div class="panel">
+  <h3><%= tr('2026 Yearly Maintenance Schedule') %> <span class="chip"><%= grid.total_cards || 0 %> <%= tr('task cards') %></span> <span class="chip"><%= grid.unassigned_count || 0 %> <%= tr('unassigned') %></span></h3>
+  <p class="muted"><%= tr('100 Facility Way, Sampletown, KY 40001 · Volunteers perform ONLY the assigned task card as written. Anything else found is reported with photos and becomes a separate Needs Bid job.') %></p>
+  <form method="post" action="/field/facility" class="row">
+    <%- hidden('seed-program') %>
+    <button type="submit" class="btn"><%= tr('Seed 33 SF1–SF7 Task Cards') %></button>
+    <span class="muted"><%= tr('Idempotent: creates missing job templates and recurring rules without overwriting existing cards.') %></span>
+  </form>
+  <% if ((grid.rows || []).length) { %>
+  <div style="overflow-x:auto">
+  <table>
+    <thead>
+      <tr>
+        <th><%= tr('Card') %></th><th><%= tr('Task') %></th><th><%= tr('Assigned') %></th><th><%= tr('Freq') %></th>
+        <% MONTH_HDR.forEach(m => { %><th><%= m %></th><% }) %>
+      </tr>
+    </thead>
+    <tbody>
+      <% grid.rows.forEach(row => { %>
+      <tr>
+        <td class="mono"><%= row.card_code %></td>
+        <td><strong><%= row.task_name %></strong></td>
+        <td><%= row.assigned_volunteer %></td>
+        <td><%= row.frequency %></td>
+        <% (row.months || []).forEach(cell => { %>
+        <td class="mono"><%= cell.mark || (cell.due ? '•' : '—') %></td>
+        <% }) %>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Coordinator Console — Incoming Escalations (Needs Bid)') %> <span class="chip"><%= (c.open_escalations || []).length %> <%= tr('open') %></span></h3>
+  <% if ((c.open_escalations || []).length) { %>
+  <table>
+    <thead><tr><th><%= tr('Code') %></th><th><%= tr('Job') %></th><th><%= tr('Status') %></th><th><%= tr('Assigned') %></th><th><%= tr('Bid') %></th></tr></thead>
+    <tbody>
+      <% c.open_escalations.forEach(j => { %>
+      <tr>
+        <td class="mono"><a href="/field/job?project=<%= pid %>&job=<%= j.id %>"><%= j.code %></a></td>
+        <td><strong><%= j.title %></strong><% if (j.reported) { %> <span class="chip"><%= tr('Reported') %></span><% } %></td>
+        <td><%= j.status %></td>
+        <td><%= (j.assignees || []).join(', ') || 'Maintenance Coordinator' %></td>
+        <td class="mono"><%= money(j.bid) %></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } else { %>
+  <p class="muted"><%= tr('No open escalations waiting for scoping or bid.') %></p>
+  <% } %>
+</div>
+
+<% if ((c.backlog_jobs || []).length) { %>
+<div class="panel">
+  <h3><%= tr('Backlog Repair Jobs (Project #21 — 11 Items)') %></h3>
+  <p class="muted"><%= tr('Confirmed priced (26-01 to 26-07):') %> <strong>$1,078.32</strong> <%= tr('· Walkthrough-pending allowances (26-08 to 26-11):') %> <strong>~$879.00</strong> <%= tr('· Combined materials total:') %> <strong>~$1,957.32</strong> <%= tr('(Labor $0.00).') %></p>
+  <table>
+    <thead><tr><th><%= tr('Item') %></th><th><%= tr('Job') %></th><th><%= tr('Scope') %></th><th><%= tr('Status') %></th><th><%= tr('Materials') %></th></tr></thead>
+    <tbody>
+      <% (c.backlog_jobs || []).forEach(b => { %>
+      <tr>
+        <td class="mono"><%= b.code %></td>
+        <td class="mono">#<%= b.jobId %></td>
+        <td><strong><%= b.title %></strong></td>
+        <td><%= b.status === 'priced' ? 'Priced' : 'Walkthrough Pending' %></td>
+        <td class="mono"><%= b.materialsTotalCents != null ? money(b.materialsTotalCents) : ('~' + money(b.planningAllowanceCents)) %></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+
+<div class="panel">
+  <h3><%= tr('Maintenance Log (View-Only)') %> <span class="chip"><%= (c.log_entries || []).length %> <%= tr('entries') %></span></h3>
+  <% if ((c.log_entries || []).length) { %>
+  <table>
+    <thead><tr><th><%= tr('Date') %></th><th><%= tr('Task') %></th><th><%= tr('Volunteer') %></th><th><%= tr('Summary') %></th></tr></thead>
+    <tbody>
+      <% c.log_entries.forEach(e => { %>
+      <tr>
+        <td class="mono"><%= e.date %></td>
+        <td><%= e.task %></td>
+        <td><%= e.volunteer %></td>
+        <td><%= e.note %></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } else { %>
+  <p class="muted"><%= tr('No maintenance log entries recorded yet.') %></p>
+  <% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Building Components') %> <span class="chip"><%= ((c.inventory || {}).assets || []).length %> <%= tr('systems') %> &amp; <%= tr('equipment') %></span></h3>
+  <p class="muted"><%= tr('Each tile opens that system: its own maintenance log, service records, and expected lifespan. Lifespan is yours to set — the app shows age from the install date and never invents a lifespan.') %></p>
+  <% const compAssets = ((c.inventory || {}).assets || []); %>
+  <% if (compAssets.length) { %>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px">
+    <% compAssets.forEach(a => { const L = a.life || {}; %>
+    <a href="/field/facility?project=<%= pid %>&asset=<%= a.id %>" style="display:block;border:1px solid var(--line,#ddd);border-radius:10px;padding:12px;text-decoration:none;color:inherit">
+      <strong><%= a.name %></strong><br>
+      <span class="muted"><%= [a.category, a.location].filter(Boolean).join(' · ') %></span><br>
+      <% if (L.age_years != null) { %><span class="chip"><%= tr('Age') %> <%= L.age_years %> <%= tr('yrs') %></span> <% } %>
+      <% if (L.status === 'ok') { %><span class="chip chip-good"><%= L.remaining_years %> <%= tr('yrs left of') %> <%= L.lifespan_years %></span>
+      <% } else if (L.status === 'due') { %><span class="chip"><%= L.remaining_years %> <%= tr('yrs left — plan replacement') %></span>
+      <% } else if (L.status === 'past') { %><span class="chip"><%= tr('Past expected life (') %><%= L.lifespan_years %> <%= tr('yrs)') %></span>
+      <% } else if (L.age_years != null) { %><span class="chip chip-muted"><%= tr('Lifespan not set') %></span><% } %>
+      <br><span class="muted"><%= a.service_count %> <%= tr('service record') %><%= a.service_count === 1 ? '' : 's' %><%= a.last_service_on ? ` · last ${String(a.last_service_on).slice(0, 10)}` : '' %></span>
+    </a>
+    <% }) %>
+  </div>
+  <% } else { %>
+  <p class="muted"><%= tr('No components yet. Add the building\'s systems and equipment below — HVAC units, roof, water heater, mowers, and the rest — and each one becomes a tile here.') %></p>
+  <% } %>
+</div>
+
+<% const d = x.asset_detail; if (d) { const L = d.life || {}; %>
+<div class="panel">
+  <h3><%= d.name %> <span class="chip"><%= d.category || 'Component' %></span></h3>
+  <p><a href="/field/facility?project=<%= pid %>">&larr; <%= tr('All components') %></a></p>
+  <table>
+    <tbody>
+      <tr><th><%= tr('Location') %></th><td><%= d.location || '—' %></td><th><%= tr('Make / Model') %></th><td><%= [d.make, d.model].filter(Boolean).join(' ') || '—' %></td></tr>
+      <tr><th><%= tr('Serial') %></th><td class="mono"><%= d.serial || '—' %></td><th><%= tr('Installed') %></th><td><%= d.installed_on ? String(d.installed_on).slice(0, 10) : '—' %></td></tr>
+      <tr><th><%= tr('Age') %></th><td><%= L.age_years != null ? `${L.age_years} years` : '—' %></td><th><%= tr('Expected lifespan') %></th><td><%= L.lifespan_years != null ? `${L.lifespan_years} years` : 'Not set' %></td></tr>
+      <tr><th><%= tr('Life remaining') %></th><td colspan="3"><%= L.remaining_years != null ? `${L.remaining_years} years (${L.pct_used}% of expected life used)` : 'Set a lifespan below to see the estimate.' %></td></tr>
+      <% if (d.notes) { %><tr><th><%= tr('Notes') %></th><td colspan="3"><%= d.notes %></td></tr><% } %>
+    </tbody>
+  </table>
+  <h4><%= tr('Edit component') %></h4>
+  <form method="post" action="/field/facility" class="inputs">
+    <%- hidden('asset-save') %>
+    <input type="hidden" name="id" value="<%= d.id %>">
+    <label><%= tr('Equipment name') %><input name="name" required maxlength="160" value="<%= d.name %>"></label>
+    <label><%= tr('Category') %><input name="category" maxlength="60" value="<%= d.category || '' %>"></label>
+    <label><%= tr('Location') %><input name="location" maxlength="120" value="<%= d.location || '' %>"></label>
+    <label><%= tr('Make') %><input name="make" maxlength="80" value="<%= d.make || '' %>"></label>
+    <label><%= tr('Model') %><input name="model" maxlength="80" value="<%= d.model || '' %>"></label>
+    <label><%= tr('Serial') %><input name="serial" maxlength="80" value="<%= d.serial || '' %>"></label>
+    <label><%= tr('Installed date') %><input name="installed_on" type="date" value="<%= d.installed_on ? String(d.installed_on).slice(0, 10) : '' %>"></label>
+    <label><%= tr('Expected lifespan (years)') %><input name="lifespan_years" type="number" step="0.5" min="0" max="150" value="<%= d.lifespan_years != null ? d.lifespan_years : '' %>"></label>
+    <label><%= tr('Notes') %><input name="notes" maxlength="500" value="<%= d.notes || '' %>"></label>
+    <button type="submit"><%= tr('Save component') %></button>
+  </form>
+  <h4><%= tr('Maintenance Log —') %> <%= d.name %> <span class="chip"><%= (d.records || []).length %> <%= tr('records') %></span></h4>
+  <form method="post" action="/field/facility" class="inputs">
+    <%- hidden('asset-service-save') %>
+    <input type="hidden" name="asset_id" value="<%= d.id %>">
+    <label><%= tr('Date serviced') %><input name="serviced_on" type="date"></label>
+    <label><%= tr('Type') %><select name="kind"><option value="service">Service</option><option value="repair">Repair</option><option value="inspection">Inspection</option><option value="replacement">Replacement</option></select></label>
+    <label><%= tr('What was done') %><input name="summary" required maxlength="500" placeholder="<%= tr('e.g. Changed filters, cleaned coils') %>"></label>
+    <label><%= tr('Cost ($)') %><input name="cost" type="number" step="0.01" min="0"></label>
+    <label><%= tr('Vendor / who did it') %><input name="vendor" maxlength="120"></label>
+    <label><%= tr('Next service due') %><input name="next_due_on" type="date"></label>
+    <button type="submit"><%= tr('Add service record') %></button>
+  </form>
+  <% if ((d.records || []).length) { %>
+  <table>
+    <thead><tr><th><%= tr('Date') %></th><th><%= tr('Type') %></th><th><%= tr('What was done') %></th><th><%= tr('Vendor') %></th><th><%= tr('Cost') %></th><th><%= tr('Next due') %></th></tr></thead>
+    <tbody>
+      <% d.records.forEach(r => { %>
+      <tr>
+        <td class="mono"><%= String(r.serviced_on).slice(0, 10) %></td>
+        <td><%= r.kind %></td>
+        <td><%= r.summary %></td>
+        <td><%= r.vendor || '' %></td>
+        <td class="mono"><%= r.cost_cents != null ? money(r.cost_cents) : '' %></td>
+        <td class="mono"><%= r.next_due_on ? String(r.next_due_on).slice(0, 10) : '' %></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } else { %>
+  <p class="muted"><%= tr('No service records yet for this component.') %></p>
+  <% } %>
+</div>
+<% } %>
+
+<div class="panel">
+  <h3><%= tr('Equipment Register (Facility Operations Manual)') %></h3>
+  <form method="post" action="/field/facility" class="inputs">
+    <%- hidden('asset-save') %>
+    <label><%= tr('Equipment name') %><input name="name" required maxlength="160" placeholder="<%= tr('e.g. Main Auditorium Heat Pump #1') %>"></label>
+    <label><%= tr('Category') %><input name="category" maxlength="60" placeholder="<%= tr('HVAC / Electrical / Plumbing / Grounds') %>"></label>
+    <label><%= tr('Location') %><input name="location" maxlength="120" placeholder="<%= tr('Mechanical Closet / Exterior North') %>"></label>
+    <label><%= tr('Make') %><input name="make" maxlength="80"></label>
+    <label><%= tr('Model') %><input name="model" maxlength="80"></label>
+    <label><%= tr('Serial') %><input name="serial" maxlength="80"></label>
+    <label><%= tr('Installed date') %><input name="installed_on" type="date"></label>
+    <label><%= tr('Expected lifespan (years)') %><input name="lifespan_years" type="number" step="0.5" min="0" max="150" placeholder="e.g. 15"></label>
+    <button type="submit"><%= tr('Add Equipment') %></button>
+  </form>
+  <% if (((c.inventory || {}).assets || []).length) { %>
+  <table>
+    <thead><tr><th><%= tr('Equipment') %></th><th><%= tr('Category') %></th><th><%= tr('Location') %></th><th><%= tr('Make / Model') %></th><th><%= tr('Serial') %></th><th><%= tr('Life') %></th></tr></thead>
+    <tbody>
+      <% c.inventory.assets.forEach(a => { const L = a.life || {}; %>
+      <tr>
+        <td><strong><a href="/field/facility?project=<%= pid %>&asset=<%= a.id %>"><%= a.name %></a></strong></td>
+        <td><%= a.category %></td>
+        <td><%= a.location %></td>
+        <td><%= [a.make, a.model].filter(Boolean).join(' ') %></td>
+        <td class="mono"><%= a.serial %></td>
+        <td><%= L.remaining_years != null ? `${L.remaining_years} yrs left` : (L.age_years != null ? `Age ${L.age_years} yrs` : '—') %></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Public Maintenance Log Page (facility.example.com)') %></h3>
+  <% if (x.page) { %>
+  <p><%= tr('Status:') %> <span class="chip <%= x.page.enabled ? 'chip-good' : 'chip-muted' %>"><%= x.page.enabled ? 'live' : 'off' %></span>
+     <%= tr('Elder key') %> <span class="chip <%= x.page.elder_key_set ? 'chip-good' : 'chip-muted' %>"><%= x.page.elder_key_set ? 'set' : 'not set' %></span>
+     <%= tr('Volunteer key') %> <span class="chip <%= x.page.volunteer_key_set ? 'chip-good' : 'chip-muted' %>"><%= x.page.volunteer_key_set ? 'set' : 'not set' %></span></p>
+  <p><%= tr('Address:') %> <span class="mono"><%= tr('/facility/') %><%= x.page.slug %></span><% if (x.preview) { %> <%= tr('· Preview:') %> <a href="<%= x.preview.elder %>" target="_blank" rel="noopener"><%= tr('as elders see it') %></a> · <a href="<%= x.preview.volunteer %>" target="_blank" rel="noopener"><%= tr('as volunteers see it') %></a><% } %></p>
+  <% } else { %><p class="muted"><%= tr('No page yet. Set the address and at least one key to create it.') %></p><% } %>
+  <form method="post" action="/field/facility" class="inputs"><%- hidden('page-save') %>
+    <label><%= tr('Address (slug)') %><input name="slug" value="<%= x.page ? x.page.slug : 'beattyville' %>" required maxlength="60" placeholder="<%= tr('beattyville') %>"></label>
+    <label><%= tr('Elder key (blank keeps the current one)') %><input name="elder_key" type="password" autocomplete="new-password" maxlength="200"></label>
+    <label><%= tr('Volunteer key (blank keeps the current one)') %><input name="volunteer_key" type="password" autocomplete="new-password" maxlength="200"></label>
+    <label><%- check('enabled', x.page && x.page.enabled) %> <%= tr('Page is live') %></label>
+    <p><button type="submit"><%= tr('Save address') %> &amp; <%= tr('keys') %></button></p>
+  </form>
+</div>
+
+<% if (x.page) { const pr = x.page_row || {}; %>
+<div class="panel">
+  <h3><%= tr('Page Builder') %></h3>
+  <form method="post" action="/field/facility" class="inputs" enctype="multipart/form-data"><%- hidden('page-settings-save') %>
+    <label><%= tr('Facility name') %><input name="display_name" value="<%= pr.display_name || 'Sample Community Facility' %>" maxlength="160"></label>
+    <label><%= tr('Address line') %><input name="address_line" value="<%= pr.address_line || '100 Facility Way, Sampletown, KY 40001' %>" maxlength="255"></label>
+    <label><%= tr('Contact line') %><input name="contact_line" value="<%= pr.contact_line || 'Maintenance Coordinator: (555) 010-0100' %>" maxlength="160"></label>
+    <label><%= tr('Organization key (switcher group)') %><input name="org_key" value="<%= pr.org_key || 'beattyville' %>" maxlength="60"></label>
+    <label><%= tr('Property (property management)') %><select name="property_id"><option value="">— the project itself —</option>
+      <% (x.properties || []).forEach(p => { %><option value="<%= p.id %>"<%= String(p.id) === String(pr.property_id || '') ? ' selected' : '' %>><%= p.name %><%= p.address ? ` — ${p.address}` : '' %></option><% }) %></select></label>
+    <fieldset><legend><%= tr('Theme') %></legend>
+      <label><%= tr('Primary color') %><input name="primary" type="color" value="<%= t.primary || x.default_theme.primary %>"></label>
+      <label><%= tr('Accent color') %><input name="accent" type="color" value="<%= t.accent || x.default_theme.accent %>"></label>
+      <label><%= tr('Background') %><input name="background" type="color" value="<%= t.background || x.default_theme.background %>"></label>
+    </fieldset>
+    <label><%= tr('Layout') %><select name="layout"><% (x.layouts || []).forEach(l => { %><option value="<%= l %>"<%= l === s.layout ? ' selected' : '' %>><%= l %></option><% }) %></select></label>
+    <fieldset><legend><%= tr('Tabs the elders see') %></legend>
+      <% [['open', 'Open Projects'], ['current', 'Current Projects'], ['history', 'History of Work'], ['inventory', 'Inventory']].forEach(([k, label]) => { %>
+      <label><%- check(`tab_${k}`, !s.tabs || s.tabs[k] !== false) %> <%= label %></label><% }) %>
+      <label><%- check('show_bid', s.show_bid !== false) %> <%= tr('Show bid amounts on the elder view') %></label>
+    </fieldset>
+    <label><%= tr('Header photo') %><input name="header_image" type="file" accept="image/png,image/jpeg,image/gif,image/webp"></label>
+    <label><%= tr('Logo') %><input name="logo_image" type="file" accept="image/png,image/jpeg,image/gif,image/webp"></label>
+    <p><button type="submit"><%= tr('Save page settings') %></button></p>
+  </form>
+  <form method="post" action="/field/facility" class="row"><%- hidden('page-theme-reset') %>
+    <button class="btn-ghost" type="submit"><%= tr('Restore default theme') %></button>
+  </form>
+</div>
+<% } %>
+<% } %>
+<%- include('./partials/facility-card-editor', { project, facilityCardEditorEnabled: !!(x.card_editor && x.card_editor.enabled), facilityRules: (x.card_editor && x.card_editor.rules) || [], crmContacts: (x.card_editor && x.card_editor.contacts) || [], facilityFrequencies: (x.card_editor && x.card_editor.frequencies) || [] }) %>
+<%- include('../partials/tool-foot.ejs') %>

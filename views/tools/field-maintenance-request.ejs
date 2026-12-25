@@ -1,0 +1,73 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const r = x.request; const w = r && r.wo;
+   const dollars = (c) => (c == null ? '' : (Number(c) / 100).toFixed(2)); const money = p.money_view && !x.money_hidden; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && r) { const edit = p.properties_edit && !r.property_archived; %>
+<h2><%= tr('Request #') %><%= r.id %></h2>
+<p class="muted"><%= r.unit_id ? r.property_name + ' · unit ' + r.unit_label : (r.property_id ? r.property_name + ' · no unit yet' : 'Not placed on a unit yet') %> · <%= r.status_label %> · <%= r.priority %><%= r.status_note ? ' · ' + r.status_note : '' %></p>
+<% if (r.property_archived) { %><p class="flash"><%= tr('This property is archived. Restore it on Properties to triage this request or make its work order.') %></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (w) { %>
+<h2><%= tr('Work order') %></h2>
+<p><% if (x.wo_href) { %><a href="<%= x.wo_href %>">#<%= w.id %> <%= w.title %></a><% } else { %><%= tr('Work order #') %><%= w.id %><% } %> · <%= w.status_label %><%= w.crew_name ? ' · ' + w.crew_name : '' %><% if (money && w.nte_cents != null) { %> <%= tr('· not to exceed $') %><%= dollars(w.nte_cents) %><% } %><%= w.chargeback ? ' · charge-back to the tenant' : '' %></p>
+<p><% if (x.job_href) { %><a href="<%= x.job_href %>"><%= tr('The standing Maintenance job') %></a><% } %><% if (x.photos_href) { %> · <a href="<%= x.photos_href %>"><%= tr('Photos on the job') %></a><% } %></p>
+<% } %>
+<% if (edit && r.open) { %>
+<h2><%= tr('Triage') %></h2>
+<form method="post" action="/pm/maintenance-request" class="inputs" data-form="triage">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="triage"><input type="hidden" name="id" value="<%= r.id %>"><input type="hidden" name="revision" value="<%= r.revision %>">
+  <label><%= tr('Category') %> <select name="category"><option value="">Not sorted</option><% x.trades.forEach(tr => { %><option value="<%= tr.key %>" <%= tr.key === r.category ? 'selected' : '' %>><%= tr.label %></option><% }) %></select></label>
+  <label><%= tr('Priority') %> <select name="priority"><% x.priorities.forEach(k => { %><option value="<%= k %>" <%= k === r.priority ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+  <% if (!w && r.unit_locked) { %>
+    <p class="muted">This unit is locked to protect the original report. Create a separate request for a different unit.</p>
+  <% } else if (!w && (x.units.length || r.unit_id)) { %><label><%= tr('Unit') %> <select name="unit_id"><% if (!r.unit_id) { %><option value="">Not placed</option><% } else if (!x.units.some(u => u.id === r.unit_id)) { %><option value="<%= r.unit_id %>" selected><%= r.property_name %> · <%= r.unit_label %></option><% } %><% x.units.forEach(u => { %><option value="<%= u.id %>" <%= u.id === r.unit_id ? 'selected' : '' %>><%= u.property_name %> · <%= u.label %></option><% }) %></select></label><% } %>
+  <button class="btn" type="submit"><%= tr('Save triage') %></button>
+</form>
+<% if (!w && r.unit_id && p.jobs_edit) { %>
+<h2><%= tr('Make the work order') %></h2>
+<p class="muted"><%= tr('It goes on the property\'s standing Maintenance job, made the first time in the largest owner\'s name. Blank instructions use the request, when to come, entry and pets.') %></p>
+<form method="post" action="/pm/maintenance-request" class="inputs" data-form="make-work-order">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="make-work-order"><input type="hidden" name="id" value="<%= r.id %>"><input type="hidden" name="revision" value="<%= r.revision %>">
+  <label><%= tr('Title') %> <input name="title" maxlength="160" placeholder="<%= (r.category_label || 'Maintenance') + ': ' + r.property_name %>"></label>
+  <label><%= tr('Instructions') %> <textarea name="instructions" rows="3" maxlength="5000"></textarea></label>
+  <label><%= tr('Crew or vendor') %> <select name="crew_id"><option value="">None yet</option><% x.crews.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <label><%= tr('Start') %> <input type="datetime-local" name="scheduled_start"></label>
+  <label><%= tr('End') %> <input type="datetime-local" name="scheduled_end"></label>
+  <% if (p.money_edit && money) { %><label><%= tr('Not to exceed ($)') %> <input name="nte" inputmode="decimal" placeholder="<%= tr('Blank = no price cap') %>"></label><% } %>
+  <label><input type="checkbox" name="chargeback" value="1"> <%= tr('Charge it back to the tenant (billed once leases are on)') %></label>
+  <label><input type="checkbox" name="dispatch" value="1"> <%= tr('Dispatch now (needs a crew)') %></label>
+  <button class="btn" type="submit"><%= tr('Make the work order') %></button>
+</form>
+<% } %>
+<% } %>
+<% if (edit && w && r.status !== 'closed' && x.wo_href) { %>
+<% if (w.open && p.money_edit && money) { %>
+<form method="post" action="/pm/maintenance-request" class="inputs" data-form="nte">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="nte"><input type="hidden" name="id" value="<%= r.id %>"><input type="hidden" name="wo_revision" value="<%= w.revision %>">
+  <label><%= tr('Not to exceed ($)') %> <input name="nte" inputmode="decimal" value="<%= dollars(w.nte_cents) %>" placeholder="<%= tr('Blank = no price cap') %>"></label>
+  <button class="btn" type="submit"><%= tr('Save price') %></button>
+</form>
+<% } %>
+<form method="post" action="/pm/maintenance-request" class="inputs" data-form="chargeback">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="chargeback"><input type="hidden" name="id" value="<%= r.id %>"><input type="hidden" name="wo_revision" value="<%= w.revision %>"><input type="hidden" name="chargeback" value="<%= w.chargeback ? '0' : '1' %>">
+  <button class="btn" type="submit"><%= w.chargeback ? 'Stop the charge-back' : 'Charge it back to the tenant' %></button>
+</form>
+<% } %>
+<% if (edit && r.status !== 'closed') { %>
+<h2><%= tr('Close the request') %></h2>
+<form method="post" action="/pm/maintenance-request" class="inputs" data-form="close">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="close"><input type="hidden" name="id" value="<%= r.id %>">
+  <label><%= tr('Note') %> <input name="note" maxlength="500" placeholder="<%= tr('Why it is closed') %>"></label>
+  <button class="btn" type="submit"><%= tr('Close') %></button>
+</form>
+<% } %>
+<% if (edit && r.status === 'closed') { %>
+<form method="post" action="/pm/maintenance-request" class="inputs" data-form="reopen">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="reopen"><input type="hidden" name="id" value="<%= r.id %>">
+  <button class="btn" type="submit"><%= tr('Reopen') %></button>
+</form>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

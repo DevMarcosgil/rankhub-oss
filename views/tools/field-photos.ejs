@@ -1,0 +1,43 @@
+<% const appTools = typeof libView !== 'undefined' && libView === 'app' && typeof query !== 'undefined' && query.tools === '1'; %>
+<% if (appTools && project) { %><a class="btn-ghost" href="/field/photos?project=<%= project.id %><%= query.job ? '&job=' + encodeURIComponent(query.job) : '' %>"><%= tr('‹ Back to photos') %></a><% } %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { const ph = x.photos; const base = `/field/photos?project=${pid}${appTools ? '&tools=1' : ''}${ph.jobParam ? '&job=' + encodeURIComponent(ph.jobParam) : ''}`; %>
+<details class="photo-filters"><summary><%= tr('Filters') %><% const count = [ph.jobParam, ph.filters.stage, ph.filters.tag].filter(Boolean).length; if (count) { %> (<%= count %>)<% } %></summary>
+<form class="inputs" method="get" action="/field/photos">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <% if (appTools) { %><input type="hidden" name="tools" value="1"><% } %>
+  <% if (ph.trash) { %><input type="hidden" name="trash" value="1"><% } %>
+  <label><%= tr('Job') %><select name="job"><option value=""><%= tr('All jobs') %></option><option value="none" <%= ph.jobParam === 'none' ? 'selected' : '' %>><%= tr('Needs job') %></option><% ph.jobs.forEach(j => { %><option value="<%= j.id %>" <%= String(j.id) === ph.jobParam ? 'selected' : '' %>><%= j.job_code %> <%= j.customer_name || '' %></option><% }) %></select></label>
+  <label><%= tr('Stage') %><select name="stage"><option value=""><%= tr('Any') %></option><% ph.stages.forEach(s => { %><option value="<%= s %>" <%= s === ph.filters.stage ? 'selected' : '' %>><%= tr(s.charAt(0).toUpperCase() + s.slice(1)) %></option><% }) %></select></label>
+  <label><%= tr('Tag') %><select name="tag"><option value="">Any</option><% ph.tags.forEach(t => { %><option <%= t.name === ph.filters.tag ? 'selected' : '' %>><%= t.name %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+  <a href="/field/photos?project=<%= pid %><%= ph.trash ? '&trash=1' : '' %>"><%= tr('Clear filters') %></a>
+</form>
+</details>
+<% if (vm.flash) { %><p class="flash" role="status" style="overflow-wrap:anywhere"><%= vm.flash %></p><% } %>
+<%- include('../partials/field-photos-grid.ejs', { ph, pid, base }) %>
+<%- include('../partials/kpis.ejs') %>
+<% if (ph.jobParam && /^\d+$/.test(String(ph.jobParam))) { %><p class="row"><a class="btn-ghost" href="/field/photo-ai?project=<%= pid %>&job_id=<%= ph.jobParam %>"><%= tr('Photo AI for this job') %></a></p><% } %><%# r6 photoai %>
+<% const Z = x.zip; const SO = x.social; if (Z || SO) { /* r13-photos: ZIP download + social draft from this job */ %>
+<div class="panel row r13-photo-tools" style="flex-wrap:wrap;gap:8px;align-items:flex-start">
+  <% if (Z && Z.shown) { %><div style="min-width:0;flex:1 1 220px">
+    <a class="btn-ghost" href="<%= Z.url %>" download data-zip-link><%= tr('Download ZIP') %></a>
+    <p class="muted small" style="overflow-wrap:anywhere"><%= tr('Every photo matching this filter (not just this page), up to') %> <%= Z.max %> <%= tr('photos /') %> <%= Z.max_mb %> <%= tr('MB. Each file is a copy with its EXIF and GPS removed, named') %> <span class="mono"><%= Z.template %></span>.</p>
+  </div><% } %>
+  <% if (SO && SO.can) { const nd = SO.ai_needs && SO.ai_needs.needs; %><details style="min-width:0;flex:1 1 260px"><summary><%= tr('Social draft from this job') %></summary>
+    <form method="post" action="/field/photos" class="stack">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="social-draft"><input type="hidden" name="job" value="<%= ph.job.id %>">
+      <label><%= tr('Channel') %><select name="channel"><% Object.entries(SO.channels).forEach(([k, l]) => { %><option value="<%= k %>"><%= l %></option><% }) %></select></label>
+      <label><%= tr('Photo ids') %> <span class="muted"><%= tr('(optional, up to') %> <%= SO.max %><%= tr('; empty = the newest before/after pair, else the newest after photos)') %></span><input name="photo_ids" inputmode="numeric" placeholder="e.g. 12,15"></label>
+      <label><%= tr('Caption') %> <span class="muted"><%= tr('(optional; empty = the AI writes one in your brand voice)') %></span><textarea name="caption" rows="3" maxlength="2000"></textarea></label>
+      <p class="muted small"><%= SO.cost %> <%= tr('A typed caption makes no AI call.') %> <% if (!SO.ai_ready && nd) { %><%= tr('AI is off (') %><%= nd.what %><%= tr('): type a caption.') %><% } %></p>
+      <button class="btn-ghost" type="submit"><%= tr('Make draft') %></button>
+      <p class="muted small"><%= tr('The draft lands in') %> <a href="<%= SO.poster_url %>"><%= tr('Social') %> &gt; <%= tr('Poster') %></a> <%= tr('with the photo attached and is checked by the publish gate. Nothing is published.') %></p>
+    </form>
+  </details><% } %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

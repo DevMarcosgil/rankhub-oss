@@ -1,0 +1,46 @@
+<%# W1.4: tick-and-act bar, show-when rules with AND / OR, and folders. locals: x, base, pid, hidden. Owner or admin only (the server checks again). %>
+<% if (x.canManage) { const max = x.maxRules || 6; const live = x.fields.filter(g => !g.archived_at);
+   const rulesOf = (f) => { let r = f.show_rules; if (typeof r === 'string') { try { r = JSON.parse(r); } catch { r = []; } } return Array.isArray(r) && r.length ? r : (f.show_if_field ? [{ field: f.show_if_field, value: f.show_if_value }] : []); }; %>
+<section class="panel fld14" data-field-tools>
+  <h3><%= tr('Change several fields at once') %></h3>
+  <form method="post" action="<%= base %>" id="fields-bulk" class="inputs fld14-bulk">
+    <%- hidden %><input type="hidden" name="tab" value="<%= x.tab %>"><input type="hidden" name="action" value="bulk-fields">
+    <label><%= tr('For the ticked fields') %><select name="op"><option value="move">Move to a folder</option><option value="archive">Archive</option><option value="restore">Restore</option></select></label>
+    <label><%= tr('Folder') %><select name="folder_id"><option value="">No folder</option><% (x.folders || []).forEach(fo => { %><option value="<%= fo.id %>"><%= fo.name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit" onclick="var n=Array.prototype.filter.call(this.form.elements,function(e){return e.name==='ids'&&e.checked;}).length;if(!n){window.alert('Tick at least one field first.');return false;}if(this.form.elements.op.value==='archive'){return window.confirm('Archive '+n+' field(s)? Their saved values stay and come back if you restore them.');}return true;"><%= tr('Apply to ticked') %></button>
+  </form>
+</section>
+<section class="panel fld14" data-folders>
+  <h3><%= tr('Folders') %> <span class="count mono"><%= (x.folders || []).length %></span></h3>
+  <p class="note"><%= tr('A folder groups fields. It can have its own rule: its fields show only when the rule holds, on top of each field\'s own rule.') %></p>
+  <% (x.folders || []).forEach(fo => { %>
+  <form method="post" action="<%= base %>" class="inputs fld14-folder">
+    <%- hidden %><input type="hidden" name="tab" value="<%= x.tab %>"><input type="hidden" name="action" value="save-folder"><input type="hidden" name="folder_id" value="<%= fo.id %>">
+    <label><%= tr('Name') %><input name="name" value="<%= fo.name %>" maxlength="80" required></label>
+    <%- include('field-rules-editor-w14.ejs', { rules: fo.show_rules, mode: fo.show_mode, live, max, tab: x.tab, id: 'fo' + fo.id }) %>
+    <span class="muted"><%= fo.fields %> <%= tr('field(s)') %></span>
+    <button class="btn-ghost" type="submit"><%= tr('Save folder') %></button>
+  </form>
+  <form method="post" action="<%= base %>" class="fld14-del"><%- hidden %><input type="hidden" name="tab" value="<%= x.tab %>"><input type="hidden" name="action" value="delete-folder"><input type="hidden" name="folder_id" value="<%= fo.id %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Delete the folder <%= fo.name.replace(/[^A-Za-z0-9 ]/g, '') %>? Its fields stay and leave the folder.')"><%= tr('Delete folder') %></button></form>
+  <% }) %>
+  <form method="post" action="<%= base %>" class="inputs fld14-folder">
+    <%- hidden %><input type="hidden" name="tab" value="<%= x.tab %>"><input type="hidden" name="action" value="save-folder"><input type="hidden" name="object_type" value="<%= x.tab %>">
+    <label><%= tr('New folder') %><input name="name" maxlength="80" required placeholder="<%= tr('Roof details') %>"></label>
+    <button class="btn" type="submit"><%= tr('Add folder') %></button>
+  </form>
+</section>
+<section class="panel fld14" data-field-rules>
+  <h3><%= tr('Show a field only when…') %></h3>
+  <p class="note"><%= tr('Add up to') %> <%= max %> <%= tr('conditions and choose whether all of them or any one must hold. No conditions = always shown.') %></p>
+  <% live.forEach(f => { %>
+  <details class="fld14-rule"><summary><%= f.label %></summary>
+    <form method="post" action="<%= base %>" class="inputs">
+      <%- hidden %><input type="hidden" name="tab" value="<%= x.tab %>"><input type="hidden" name="action" value="save-field-rules"><input type="hidden" name="field_id" value="<%= f.id %>">
+      <%- include('field-rules-editor-w14.ejs', { rules: rulesOf(f), mode: f.show_mode, live: live.filter(g => g.id !== f.id), max, tab: x.tab, id: 'f' + f.id }) %>
+      <button class="btn-ghost" type="submit"><%= tr('Save rule') %></button>
+    </form>
+  </details>
+  <% }) %>
+</section>
+<% } %>
+<script src="<%= asset('/static/crm-w14.js') %>" defer></script>

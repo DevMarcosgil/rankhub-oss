@@ -1,0 +1,43 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Partner referral') }) %>
+<% const r = referral; %>
+<div class="concierge-referrals">
+  <% if (error) { %><p role="alert"><%= error %></p><% } else if (saved) { %><p role="status"><%= tr('Saved.') %></p><% } %>
+  <header>
+    <span><%= tr('Concierge · Partner referrals') %></span>
+    <h1><%= r.client_name || 'Client' %></h1>
+    <p><%= r.client_role_label %> · <%= r.journey_label %></p>
+  </header>
+  <section>
+    <p><%= r.property_address %><%= r.property_city ? ' · ' + r.property_city : '' %><%= r.property_state ? ', ' + r.property_state : '' %> <%= r.property_zip || '' %></p>
+    <p><%= r.client_email || '' %><%= r.client_phone ? ' · ' + r.client_phone : '' %></p>
+    <% Object.entries(dateLabels).forEach(([k, label]) => { if (r[k]) { %><p><%= label %>: <%= r[k] %></p><% } }) %>
+    <% if (r.snapshot_notes) { %><p><%= r.snapshot_notes %></p><% } %>
+    <p><%= tr('Referred by') %> <%= r.referrer_name || '—' %><%= r.referrer_company ? ' (' + r.referrer_company + ')' : '' %><%= r.referrer_email ? ' · ' + r.referrer_email : '' %></p>
+    <% if (r.cobrand_name) { %><p><%= tr('Co-branded as:') %> <%= r.cobrand_name %></p><% } %>
+  </section>
+  <section>
+    <h2><%= tr('Journey status') %></h2>
+    <% if (terminal) { %><p><%= tr('This referral is') %> <%= r.journey_status %> <%= tr('— a terminal status, so it cannot move again.') %></p><% } else { %>
+    <form method="post" action="<%= detailPath %>?project=<%= projectId %>">
+      <input type="hidden" name="project" value="<%= projectId %>"><input type="hidden" name="action" value="advance"><input type="hidden" name="id" value="<%= r.id %>">
+      <label><%= tr('Move to') %> <select name="journey_status"><% statuses.filter(s => s !== r.journey_status).forEach(s => { %><option value="<%= s %>"><%= statusLabels[s] %></option><% }) %></select></label>
+      <button type="submit"><%= tr('Save status') %></button>
+    </form><% } %>
+  </section>
+  <section>
+    <h2><%= tr('Partner status link') %></h2>
+    <% if (createdToken) { %><p><%= tr('New partner link (shown once — copy it now):') %></p><p><code><%= tr('/share/referral/') %><%= createdToken %></code></p><% } %>
+    <p><%= tr('Token hint …') %><%= r.partner_token_hint %><%= r.partner_token_revoked_at ? ' · revoked' : ' · expires ' + (r.partner_token_expires_at || '') %></p>
+    <form method="post" action="<%= detailPath %>?project=<%= projectId %>">
+      <input type="hidden" name="project" value="<%= projectId %>"><input type="hidden" name="action" value="rotate"><input type="hidden" name="id" value="<%= r.id %>">
+      <button type="submit"><%= tr('Mint a new link') %></button>
+    </form>
+    <% if (!r.partner_token_revoked_at) { %><form method="post" action="<%= detailPath %>?project=<%= projectId %>">
+      <input type="hidden" name="project" value="<%= projectId %>"><input type="hidden" name="action" value="revoke"><input type="hidden" name="id" value="<%= r.id %>">
+      <button type="submit"><%= tr('Revoke link') %></button>
+    </form><% } %>
+    <p><%= tr('The partner sees journey status, dates and their credit only — no prices, no notes, no contact details.') %></p>
+  </section>
+  <p><a href="<%= listPath %>?project=<%= projectId %>"><%= tr('All partner referrals') %></a> · <a href="/concierge/referral?project=<%= projectId %>&id=<%= r.id %>"><%= tr('Open the full record') %></a></p>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

@@ -1,0 +1,60 @@
+<section class="pmo-panel">
+  <% if(!draft){ %>
+    <h2><%= tr('Read an invoice') %></h2>
+    <p><%= tr('Choose an assigned vendor and work order, then add one unpaid US dollar invoice. We’ll suggest fields for you to check.') %></p>
+    <% if(!orders.length){ %>
+      <p><%= tr('No assignments are waiting for an invoice.') %> <a href="<%= base %>"><%= tr('Assign a vendor to a work order') %></a> <%= tr('first.') %></p>
+    <% } else { %>
+      <form method="post" action="<%= base %>" data-invoice-reader>
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="capture" value="1">
+        <input type="hidden" name="action" value="extract">
+        <label><%= tr('Assigned work order') %>
+          <select name="order" required><option value=""><%= tr('Choose vendor and order') %></option>
+            <% for(const o of orders){ %><option value="<%= o.id %>"><%= o.vendor %> · <%= o.property %> · #<%= o.work_order_id %> <%= o.title %></option><% } %>
+          </select>
+        </label>
+        <div data-file-tools hidden>
+          <label><%= tr('Upload a searchable PDF (450 KB, first four pages) or a clear photo (PNG or JPEG, 8 MB)') %>
+            <input type="file" accept=".pdf,.png,.jpg,.jpeg" data-reader-file>
+          </label>
+          <input type="hidden" name="kind"><input type="hidden" name="document">
+          <p role="status" data-reader-status></p>
+          <p><%= tr('Or paste text below') %></p>
+        </div>
+        <label><%= tr('Invoice text with labeled fields') %>
+          <textarea rows="7" name="text" maxlength="20000" placeholder="<%= tr('Invoice # INV-101') %>&#10;<%= tr('Invoice date 2026-01-10') %>&#10;<%= tr('Due date 2026-02-10') %>&#10;<%= tr('Total $89.00') %>"></textarea>
+        </label>
+        <p><%= tr('Processed on this server. Keep your original. The source file and pasted text are discarded after reading.') %></p>
+        <button class="pmo-button pmo-primary"><%= tr('Preview invoice fields') %></button>
+      </form>
+      <script defer src="<%= asset('/static/pm-vendors-capture.js') %>"></script>
+    <% } %>
+  <% } else { %>
+    <h2><%= tr('Check the invoice against the original') %></h2>
+    <p><b><%= order.vendor %></b> · <%= order.property %> <%= tr('· Order #') %><%= order.work_order_id %> <%= order.title %></p>
+    <p><%= draft.method %> · <%= draft.vendor?'Vendor read as '+draft.vendor:'Verify the vendor manually.' %></p>
+    <% if(draft.vendor&&draft.vendor.toLowerCase()!==order.vendor.toLowerCase()){ %>
+      <p role="alert"><%= tr('The names differ. If this is another vendor, choose a different order before continuing.') %></p>
+    <% } %>
+    <p><%= tr('Correct any errors. Missing or conflicting fields may be blank. Use month/day/year for US dates in source text. This preview expires in 15 minutes.') %></p>
+    <form method="post" action="<%= base %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="capture" value="1">
+      <input type="hidden" name="action" value="save">
+      <input type="hidden" name="ticket" value="<%= ticket %>">
+      <div class="pmo-grid">
+        <label><%= tr('Invoice number') %><input required maxlength="60" name="number" value="<%= draft.number %>"></label>
+        <label><%= tr('Invoice total in USD') %><input required inputmode="decimal" name="amount" value="<%= draft.amount %>"></label>
+        <label><%= tr('Invoice date') %><input type="date" required min="1900-01-01" max="<%= today %>" name="date" value="<%= draft.date %>"></label>
+        <label><%= tr('Due date (optional)') %><input type="date" name="due" value="<%= draft.due %>"></label>
+      </div>
+      <label><%= tr('Where you keep the original (private)') %><input required name="reference" maxlength="160" placeholder="<%= tr('Example · December repair folder, receipt 18') %>"></label>
+      <label><%= tr('Work completed (private)') %><textarea required name="summary" maxlength="1800" rows="3"></textarea></label>
+      <p><%= tr('Saving puts the invoice in review. The assigned vendor can see the invoice number, date, amount and status through their portal. No bill or payment is created.') %></p>
+      <label class="pmv-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('I checked the vendor, work order, dates, amount and unpaid balance against the original.') %></label>
+      <button class="pmo-button pmo-primary"><%= tr('Save for review') %></button>
+      <a class="pmo-button" href="<%= base+'&capture=1' %>"><%= tr('Start over') %></a>
+    </form>
+  <% } %>
+</section>

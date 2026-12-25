@@ -1,0 +1,47 @@
+<%- include('../partials/page-head.ejs') %>
+<% if (vm.extra && vm.extra.nationalNote) { %><p class="note national-note"><span class="chip chip-muted"><%= tr('national volumes') %></span> <%= vm.extra.nationalNote %></p><% } %>
+<section class="panel">
+  <h3><%= tr('Build a list') %></h3>
+  <form method="post" action="/seo/keyword-strategy" class="stack">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <div class="row">
+      <label><%= tr('Seed keyword') %><input type="text" name="keyword" value="<%= input.keyword %>" placeholder="<%= tr('roof repair') %>" required></label>
+      <label><%= tr('Location') %><select name="location"><% locations.forEach(l => { %><option value="<%= l.code %>" <%= input.location === l.code ? 'selected' : '' %>><%= l.short %></option><% }) %></select></label>
+      <label><%= tr('List name') %><input type="text" name="name" value="<%= (query && query.name) || '' %>" placeholder="<%= tr('defaults to the seed') %>"></label>
+      <label><%= tr('Save as list') %><select name="save"><option value="0" <%= !(query && query.save === '1') ? 'selected' : '' %>>Preview only</option><option value="1" <%= query && query.save === '1' ? 'selected' : '' %>>Save</option></select></label>
+      <input type="hidden" name="run" value="1">
+      <button class="btn" type="submit"><%= tr('Build') %></button>
+    </div>
+    <p class="note"><%= tr('100 phrase-match suggestions from DataForSEO Labs (cached 7 days), clustered into pillar and subpage keywords. Labs data is national. Saving a list with an existing name replaces its keywords.') %></p>
+  </form>
+</section>
+<% const ksx = vm.extra || {}; if (ksx.current) { const backTo = '/seo/keyword-strategy?list=' + ksx.current.id; %>
+<section class="panel">
+  <h3><%= tr('Manage "') %><%= ksx.current.name %>"</h3>
+  <div class="row">
+    <form method="post" action="/x/lists/<%= ksx.current.id %>/rename" class="row"><input type="hidden" name="back" value="<%= backTo %>"><label><%= tr('New name') %><input type="text" name="name" value="<%= ksx.current.name %>" maxlength="190" required></label><button class="btn-ghost" type="submit"><%= tr('Rename') %></button></form>
+    <form method="post" action="/x/lists/<%= ksx.current.id %>/delete" onsubmit="return window.confirm('Delete this list and its keywords?')"><button class="link danger" type="submit"><%= tr('Delete list') %></button></form>
+  </div>
+  <p class="note"><%= tr('Every change is a POST: rename keeps the keywords, Remove (per row) drops one keyword, Delete removes the list and its keywords. Add more keywords from any keyword table with "Add to keyword list".') %></p>
+</section>
+<% } %>
+<% if (ksx.current && ksx.shareAction) { %>
+<section class="panel">
+  <h3><%= tr('Share and hand off "') %><%= ksx.current.name %>"</h3>
+  <% if (ksx.share) { %>
+    <% if (ksx.share.path) { %><p><%= tr('Read-only link:') %> <a class="mono" href="<%= ksx.share.path %>" target="_blank" rel="noopener"><%= appUrl %><%= ksx.share.path %></a></p><p class="note"><%= tr('Copy it now: this address is shown once and is not stored.') %></p>
+    <% } else { %><p class="note"><%= tr('A link is live (ends') %> <code><%= ksx.share.hint || '' %></code><%= tr('). Its address was shown once when it was made.') %></p>
+    <form method="post" action="<%= ksx.shareAction %>/renew"><input type="hidden" name="back" value="/seo/keyword-strategy?list=<%= ksx.current.id %>"><button class="btn-ghost" type="submit"><%= tr('New link') %></button></form><% } %>
+    <p class="note"><%= tr('Anyone with the link sees this list (keywords, clusters, volume, KD, intent) and nothing else. It cannot edit, run or spend.') %></p>
+    <form method="post" action="<%= ksx.shareAction %>/revoke"><input type="hidden" name="back" value="/seo/keyword-strategy?list=<%= ksx.current.id %>"><button class="btn-ghost" type="submit"><%= tr('Revoke link') %></button></form>
+  <% } else { %>
+    <form method="post" action="<%= ksx.shareAction %>" class="row"><input type="hidden" name="back" value="/seo/keyword-strategy?list=<%= ksx.current.id %>"><button class="btn-ghost" type="submit"><%= tr('Create read-only share link') %></button><span class="note"><%= tr('A random link; revoke it any time.') %></span></form>
+  <% } %>
+  <p class="note"><%= tr('Send to Content: the') %> <strong><%= tr('Brief') %></strong> <%= tr('link on each row opens the SEO Brief Generator for that keyword. Nothing is fetched until you press Run there (one cached SERP call, priced on that page).') %></p>
+</section>
+<% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

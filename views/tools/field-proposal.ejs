@@ -1,0 +1,356 @@
+<%- include('../partials/page-head.ejs') %>
+<link rel="stylesheet" href="<%= asset('/static/proposal-builder.css') %>">
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.p;
+   const money = c => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const when = v => v ? new Date(v).toLocaleString('en-US', { timeZone: 'America/New_York' }) + ' ET' : '';
+   const d = v => v ? new Date(v).toISOString().slice(0, 10) : ''; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && !p) { %>
+<div class="panel"><h3><%= tr('Pick a proposal') %></h3>
+  <% if (!x.recent || !x.recent.length) { %><p><%= tr('No proposals yet.') %> <a href="/field/proposals?project=<%= pid %>"><%= tr('Create one.') %></a></p><% } else { %>
+  <ul><% x.recent.forEach(r => { %><li><a href="/field/proposal?project=<%= pid %>&id=<%= r.id %>" class="mono"><%= r.number || ('draft #' + r.id) %></a> <%= r.job.job_code %> · <%= r.job.customer_name %> · <%= r.status %></li><% }) %></ul>
+  <% } %>
+</div>
+<% } else if (vm.state === 'ok') { const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}"><input type="hidden" name="id" value="${p.id}">`; const draft = p.status === 'draft'; const sig = p.signatures && p.signatures[0]; const canEdit = !x.perms || x.perms.money_edit; const chosenKeys = p.chosen_options && p.chosen_options.length ? p.chosen_options : (p.chosen_option ? [p.chosen_option] : []); %>
+<div class="panel roofr">
+  <h2 class="mono"><%= p.number || ('Draft #' + p.id) %> <span class="chip"><%= p.status === 'sent' && !(x.timeline || []).some(t => t.sends && t.sends.length) ? 'ready to share' : p.status.replace('_', ' ') %></span></h2>
+  <p><a href="/field/job?project=<%= pid %>&job=<%= p.job.id %>" class="mono"><%= p.job.job_code %></a> · <strong><%= p.job.customer_name %></strong> · <%= p.job.address %> <%= tr('· template') %> <em><%= p.template_name %></em><%= p.measure_id ? ' · measure #' + p.measure_id : ' · no measure' %></p>
+  <%# Roofr lane L3 (RX-w8-30/31, RX-w3-41): the customer's page before anything is sent, and in-person signing from here. %>
+  <p class="row lb-preview"><a class="btn-ghost" href="/field/proposal/<%= p.id %>/preview?project=<%= pid %>" target="_blank" rel="noopener"><%= tr('Preview as the customer') %></a>
+    <% if (canEdit && !['signed', 'declined', 'expired'].includes(p.status)) { %><form method="post" action="/field/proposal/<%= p.id %>/sign-now?project=<%= pid %>" style="display:inline"><input type="hidden" name="revision" value="<%= p.revision %>"><button class="btn" type="submit"><%= tr('Sign now') %></button></form><% } %>
+    <% if (p.signed_in_person) { %><span class="chip"><%= tr('signed in person') %></span><% } %></p>
+  <% if (canEdit && draft) { %><p class="muted"><%= tr('Preview shows what the customer sees; nothing is sent. Sign now makes the draft ready (number, frozen options and PDF) and opens the customer page on this device so they can sign in person.') %></p><% } %>
+  <% if (p.pdf_error) { %><div class="error"><%= tr('Signed PDF not written:') %> <%= p.pdf_error %><%= tr('. The signature is recorded.') %> <form method="post" action="/field/proposal" style="display:inline"><%- hidden('retry-pdf') %><button class="btn-ghost" type="submit"><%= tr('Retry') %></button></form></div><% } %>
+  <%- include('../partials/kpis.ejs') %>
+</div>
+
+<% if (x.builder) { %>
+<%# Proposal Builder v2 (2026-12-14): one builder, six steps. The bar stays on screen; every step is one tap away
+    and its state comes from the server (src/field/proposal-builder.js), never from typed text. %>
+<nav class="pb-bar" aria-label="<%= tr('Proposal builder steps') %>">
+  <div class="pb-bar-row">
+    <span class="pb-title"><%= tr('Proposal builder') %></span>
+    <span class="pb-progress"><%= x.builder.done %> <%= tr('of') %> <%= x.builder.total %> <%= tr('steps done ·') %> <%= x.builder.pct %>%</span>
+    <span style="flex:1"></span>
+    <a class="btn-ghost" href="/field/proposal/<%= p.id %>/preview?project=<%= pid %>" target="_blank" rel="noopener"><%= tr('Preview as the customer') %></a>
+    <% if (draft && canEdit) { %><a class="btn" href="#pb-send"><%= tr('Send') %></a><% } %>
+  </div>
+  <div class="pb-progress-track"><div class="pb-progress-fill" style="width:<%= x.builder.pct %>%"></div></div>
+  <ol class="pb-steps">
+    <% x.builder.steps.forEach((s, i) => { %>
+    <li class="pb-step-<%= s.state %>"><a href="#pb-<%= s.key %>"><span class="pb-dot"></span><%= i + 1 %>. <%= s.label %><span class="pb-detail"><%= s.detail %></span></a></li>
+    <% }) %>
+  </ol>
+</nav>
+<nav class="pb-tabs" aria-label="Proposal views">
+  <a class="pb-tab-on" href="/field/proposal?project=<%= pid %>&id=<%= p.id %>" aria-current="page">Build</a>
+  <a href="/field/proposal?project=<%= pid %>&id=<%= p.id %>&view=design">Design</a>
+</nav>
+<% } %>
+
+<%- include('../partials/field-quote-change-requests.ejs', { quoteChangeRequests: x.quoteChangeRequests, projectId: pid, canResolve: canEdit }) %>
+<%# Roofr lane H: copy, won / lost, snapshots, history, customer card, profit card, sections and cover. %>
+<%- include('../partials/field-proposal-lh.ejs', { p, x, pid, hidden, when, money, canEdit, draft }) %>
+
+<%# Lane B RF-12: send by email or text from here, with the delivery timeline. %>
+<%- include('../partials/field-proposal-send.ejs', { p, x, pid, hidden, when, canEdit }) %>
+<% if (canEdit && draft) { %>
+  <% if (query?.jn_error) { %><p class="error" role="alert"><%= query.jn_error %></p><% } %>
+  <%- include('../partials/jn-estimate-override-total.ejs', { proposal: p, projectId: pid, money }) %>
+<% } %>
+<% if (!draft) { %>
+<div class="panel roofr">
+  <h3><%= tr('Share by link') %></h3>
+  <p><%= tr('Customer link, for when you send it yourself. A link is shown once, when it is made; links already sent keep working.') %></p>
+  <% if (x.new_links && !x.new_links.co_id) { %><div class="row"><input type="text" readonly value="<%= x.new_links.url %>" id="publink" class="mono" style="max-width:520px"><button type="button" class="btn" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('publink').value).then(() => { this.textContent = 'Copied'; })">Copy link</button></div><% } %>
+  <form method="post" action="/field/proposal" class="row"><%- hidden('proposal-link') %><input type="hidden" name="proposal_id" value="<%= p.id %>"><button class="btn-ghost" type="submit"><%= tr('Make a new customer link') %></button></form>
+  <p class="muted"><%= p.signed_at ? 'Signed ' + when(p.signed_at) + (p.signatures && p.signatures.length > 1 ? ' by ' + p.signatures.map(x => x.signer_name).join(' and ') : sig ? ' by ' + sig.signer_name : '') : p.declined_at ? 'Declined ' + when(p.declined_at) + (p.decline_reason ? ': ' + p.decline_reason : '') : p.status === 'expired' ? 'Expired ' + when(p.expires_at) : 'Awaiting signature' + (p.expires_at ? ' (valid until ' + when(p.expires_at) + ')' : '') %></p>
+  <p><a href="/field/proposal/<%= p.id %>/proposal.pdf?project=<%= pid %>"><%= tr('Proposal PDF') %></a> <%= tr('· sha256') %> <code class="mono"><%= p.pdf_sha256 %></code>
+    <% if (p.signed_pdf_path) { %> · <a href="/field/proposal/<%= p.id %>/signed.pdf?project=<%= pid %>"><%= tr('Signed PDF') %></a> <%= tr('· sha256') %> <code class="mono"><%= p.signed_pdf_sha256 %></code><% } %>
+    <% if (p.status === 'signed') { %> · <a href="/field/order?project=<%= pid %>&amp;proposal=<%= p.id %>"><%= tr('Material order') %></a><% } %></p>
+  <%# r6 photoai: the signed PDF is mirrored to Drive <JobID>/Proposal-<id>-signed.pdf by the field/proposal-mirror job. %>
+  <% if (p.status === 'signed' && p.drive_file_id) { %><p class="muted"><%= tr('Signed PDF copied to Google Drive:') %> <a href="https://drive.google.com/file/d/<%= encodeURIComponent(p.drive_file_id) %>/view" rel="noopener" target="_blank"><%= tr('Proposal-') %><%= p.id %><%= tr('-signed.pdf') %></a> <%= tr('in the job folder.') %></p>
+  <% } else if (p.status === 'signed') { %><p class="muted"><%= tr('Signed PDF: the Drive copy (job folder, Proposal-') %><%= p.id %><%= tr('-signed.pdf) is queued; it stays on this server until Google Drive is connected. Change orders and material orders are not mirrored yet.') %></p>
+  <% } else { %><p class="muted"><%= x.drive_note %></p><% } %>
+</div>
+<% } %>
+
+<div class="panel roofr pb-step" id="pb-estimate">
+  <h3><%= tr('Options') %></h3>
+  <div class="roofr-options">
+  <% if (p.multi_select) { %><p class="muted"><%= tr('The customer may choose more than one option; each chosen option is added to the signed total.') %></p><% } %>
+  <% p.options.forEach(o => { const isChosen = ['signed', 'partially_signed'].includes(p.status) && chosenKeys.includes(o.key); const ups = o.upgrades || []; const picked = p.chosen_upgrades && p.chosen_upgrades[o.key]; %>
+    <div class="roofr-opt<%= isChosen ? ' chosen' : '' %>">
+      <h4><%= o.label %><%= isChosen ? ' ✓ chosen' : '' %> <span class="num"><%= o.ready ? money(o.total_cents) : 'incomplete' %></span></h4>
+      <% if (o.description) { %><p class="muted"><%= o.description %></p><% } %>
+      <% if (o.notice) { %><p class="muted"><%= o.notice %></p><% } %>
+      <% if (!o.ready) { %><p class="error"><%= tr('Not priced yet:') %> <%= (o.incomplete || []).join(', ') %><%= tr('. Fill the cost on') %> <a href="/field/catalog?project=<%= pid %>"><%= tr('Catalog') %></a> <%= tr('or the rate on') %> <a href="/field/templates?project=<%= pid %>"><%= tr('Templates') %></a><%= tr(', then Save here to reprice.') %></p><% if (o.partial_text) { %><p class="rp-partial"><strong><%= o.partial_text %></strong><%= tr('. The customer sees no total until every item has a price and a quantity.') %></p><% } %><% } %>
+      <% if (o.below_min_margin) { %><p class="error"><% if (o.min_rate_bp != null) { %><%= tr('Below its minimum') %> <%= o.pricing === 'markup' ? 'markup' : 'margin' %> (<%= (o.min_rate_bp / 100).toFixed(2) %>%).<% } else { %><%= tr('Below the minimum margin:') %> <%= (o.margin_bp / 100).toFixed(2) %><%= tr('% is under') %> <%= (o.min_margin_bp / 100).toFixed(2) %>%.<% } %></p><% } %>
+      <% if (o.skipped && o.skipped.length) { %><p class="muted"><%= tr('Not for this pitch:') %> <%= o.skipped.join(', ') %></p><% } %>
+      <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Item') %></th><th class="num"><%= tr('Qty') %></th><th class="num"><%= tr('Unit cost') %></th><th class="num"><%= tr('Cost (with purchase tax)') %></th><th class="num"><%= tr('Unit price') %></th><th class="num"><%= tr('Price') %></th></tr></thead><tbody>
+      <% (o.section_groups || [{ name: '', lines: o.lines, subtotal_cents: null, plain: true }]).forEach(g => { %><% if (!g.plain) { %><tr class="r5a-section"><th colspan="5" scope="rowgroup"><%= g.name || 'Other items' %></th><th class="num"><%= g.subtotal_cents == null ? '—' : money(g.subtotal_cents) %></th></tr><% } %>
+      <% g.lines.forEach(l => { %><tr><td><%= l.name %> <span class="muted"><%= l.type %></span></td><td class="num" title="<%= l.qty_text || '' %>"><%= l.qty %> <%= l.unit %><% if (l.quantity != null && Number(l.quantity) !== Number(l.qty)) { %> <small class="muted">(<%= l.quantity %> <%= tr('before waste and rounding)') %></small><% } %><% if (!(l.measure_keys && l.measure_keys.length)) { %><%- include('../partials/field-roof-parts-line.ejs', { kind: 'qty', p, o, l, hidden, draft, canEdit }) %><% } %></td><td class="num"><% if (l.unit_cost_cents == null) { %><%= tr('no cost yet') %><%- include('../partials/field-roof-parts-line.ejs', { kind: 'price', p, o, l, hidden, draft, canEdit }) %><% } else { %><%= money(l.unit_cost_cents) %><% } %></td><td class="num"><%= money(l.cost_cents) %></td><td class="num"><%= money(l.unit_price_cents) %></td><td class="num"><%= money(l.line_total_cents) %></td></tr><% }) %><% }) %>
+      <% (o.unquantified || []).forEach(u => { %><tr class="rp-pending"><td><%= u.name %> <span class="muted"><%= u.type %></span></td><td class="num"><small class="muted"><%= u.zero ? '0 measured' : 'not measured' %></small><%- include('../partials/field-roof-parts-line.ejs', { kind: 'qty', p, o, l: { catalog_id: u.catalog_id, name: u.name, qty: '' }, hidden, draft, canEdit }) %></td><td class="num"><% if (u.unit_cost_cents == null) { %><%= tr('no cost yet') %><%- include('../partials/field-roof-parts-line.ejs', { kind: 'price', p, o, l: { catalog_id: u.catalog_id, name: u.name }, hidden, draft, canEdit }) %><% } else { %><%= money(u.unit_cost_cents) %><% } %></td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr><% }) %>
+      </tbody>
+      <% if (o.ready) { %><tfoot>
+        <tr><td colspan="4"><%= o.sections ? 'Materials ' + money(o.sections.material_cents) + ' · Labor ' + money(o.sections.labor_cents) + ' · Other ' + money(o.sections.other_cents) : '' %></td><td colspan="2" class="num"><% if (o.pricing === 'per_sq') { %><%= money(o.per_sq_cents) %> <%= tr('per square ×') %> <%= o.per_sq_squares %> <%= tr('sq · no catalog cost') %><% } else { %><%= tr('Cost') %> <%= money(o.cost_cents) %> <%= tr('· margin') %> <%= o.margin_bp == null ? '—' : (o.margin_bp / 100).toFixed(1) + '%' %><% } %></td></tr>
+        <% if (o.adjustment_cents) { %><tr><td colspan="4"><%= tr('Calculated subtotal') %></td><td colspan="2" class="num"><%= money(o.calc_subtotal_cents) %></td></tr><% } %>
+        <tr><td colspan="4"><%= o.adjustment_cents ? 'Adjusted subtotal' : 'Subtotal' %></td><td colspan="2" class="num"><%= money(o.subtotal_cents) %></td></tr>
+        <% if (o.discount_cents) { %><tr><td colspan="4"><%= tr('Discount') %></td><td colspan="2" class="num">-<%= money(o.discount_cents) %></td></tr><% } %>
+        <% if (o.tax_rate_bp || o.tax_cents) { %><tr><td colspan="4"><%= tr('Sales tax') %><%= o.tax_mixed || o.tax_overridden || !o.tax_rate_bp ? (o.tax_overridden ? ' (typed)' : '') : ' (' + (o.tax_rate_bp / 100).toFixed(2) + '%)' %></td><td colspan="2" class="num"><%= money(o.tax_cents) %></td></tr><% } %>
+        <tr><td colspan="4"><strong><%= tr('Total') %></strong></td><td colspan="2" class="num"><strong><%= money(o.total_cents) %></strong></td></tr>
+        <% if (o.gross_profit_cents != null) { %><tr><td colspan="4"><%= tr('Gross profit') %></td><td colspan="2" class="num"><%= money(o.gross_profit_cents) %></td></tr><% } %>
+      </tfoot><% } %></table></div>
+      <% if (ups.length) { %><p class="muted lb-upgrade-list"><%= tr('Optional upgrades:') %> <% ups.forEach((u, i) => { const on = isChosen ? (picked === undefined ? u.default_on : picked.includes(u.id)) : null; %><%= i ? ' · ' : '' %><%= u.name %> <%= money(u.price_cents) %><%= on === null ? (u.default_on ? ' (on by default)' : '') : on ? ' ✓ chosen' : ' (not chosen)' %><% }) %></p><% } %>
+    </div>
+  <% }) %>
+  </div>
+</div>
+
+<% if (draft && canEdit) { const specs = p.product_specs || []; %>
+<details class="panel"><summary><%= tr('Product specifications') %></summary>
+  <form method="post" action="/field/proposal" class="inputs"><%- hidden('update-proposal') %><input type="hidden" name="revision" value="<%= p.revision %>">
+    <p><%= tr('The customer picks one choice per specification when signing. Enter one choice per line. Clear both fields to remove a specification.') %></p>
+    <% (specs.length < 12 ? [...specs, { label: '', choices: [] }] : specs).forEach(spec => { %><fieldset>
+      <label><%= tr('Specification') %><input name="spec_label" maxlength="80" value="<%= spec.label %>" placeholder="<%= tr('Shingle color') %>"></label>
+      <label><%= tr('Choices') %><textarea name="spec_choices" rows="3" maxlength="6100"><%= spec.choices.join('\n') %></textarea></label>
+    </fieldset><% }) %>
+    <button class="btn" type="submit"><%= tr('Save product specifications') %></button>
+  </form>
+</details>
+<% } else if (p.product_specs && p.product_specs.length) { %><section class="panel"><h3><%= tr('Product specifications') %></h3>
+  <dl><% p.product_specs.forEach((spec, i) => { %><dt><%= spec.label %></dt><dd><%= (p.chosen_product_specs || [])[i] || spec.choices.join(', ') %></dd><% }) %></dl>
+</section><% } %>
+<% if (p.customer_note) { %><div class="panel roofr"><h3><%= tr('Customer note') %></h3><p style="white-space:pre-wrap"><%= p.customer_note %></p></div><% } %>
+<% if (draft && x.roof_parts) { %><%- include('../partials/field-roof-parts.ejs', { rp: x.roof_parts, kind: 'proposal', p, tpl: null, pid, hidden, canEdit }) %><% } %>
+
+<% if (draft && !canEdit) { %><p class="muted"><%= tr('Editing and sharing proposals needs the "money.edit" permission. Ask the workspace owner to change your role on Team.') %></p><% } %>
+<% if (draft && canEdit) { %>
+<%- include('../partials/field-zoom-bar.ejs') %>
+<div data-zoom-canvas>
+<form method="post" action="/field/proposal" class="panel inputs roofr" data-autosave="/field/proposal/<%= p.id %>/autosave?project=<%= pid %>">
+  <%- hidden('update-proposal') %><input type="hidden" name="revision" value="<%= p.revision %>">
+  <h3><%= tr('Edit') %></h3>
+  <%# Proposal Builder v2, Step 5 — Terms. The price is calculated by the server and printed on the document;
+      typing a price into these texts is how a proposal drifts (intro said one number, the total another). %>
+  <fieldset id="pb-terms" class="pb-step" style="min-width:0"><legend><%= tr('Terms — intro, terms and warranty') %></legend>
+  <p class="muted"><%= tr('Write what the customer reads. Do not type the price in here: the total on the document is calculated from the Estimate step, so the words and the number can never disagree.') %></p>
+  <label><%= tr('Intro') %><textarea name="intro" rows="4" maxlength="20000"><%= p.intro %></textarea></label>
+  <label><%= tr('Terms') %><textarea name="terms" rows="4" maxlength="20000"><%= p.terms %></textarea></label>
+  <label><%= tr('Warranty') %><textarea name="warranty" rows="2" maxlength="20000"><%= p.warranty %></textarea></label>
+  <label><%= tr('Discount ($, applied to each option)') %><input name="discount" value="<%= p.discount_pct == null && p.discount_cents ? (p.discount_cents / 100).toFixed(2) : '' %>" inputmode="decimal" placeholder="0.00"></label>
+  <label><%= tr('or discount %') %><input name="discount_pct" value="<%= p.discount_pct == null ? '' : p.discount_pct %>" inputmode="decimal" placeholder="0"></label>
+  <label><%= tr('Sales tax % charged to the customer (blank or 0 = no tax line; catalog purchase tax is already in the cost)') %><input name="tax_pct" value="<%= p.tax_rate_bp ? (p.tax_rate_bp / 100).toFixed(2) : '' %>" inputmode="decimal" placeholder="0"></label>
+  <label><%= tr('Valid until') %><input type="date" name="expires_at" value="<%= d(p.expires_at) %>" min="<%= x.today %>"></label>
+  </fieldset>
+  <%# Roofr lane 1: switch the measure, and the waste % the roof-area materials are priced with %>
+  <fieldset id="pb-measure" class="pb-step" style="min-width:0"><legend><%= tr('Measurements — measure and waste') %></legend>
+    <%# Proposal Builder v2, Step 3 — Measurements: the measure's facts up top, as chips, before any field. %>
+    <% if (x.measure_chips && x.measure_chips.length) { %><div class="pb-chips"><% x.measure_chips.forEach(c => { %><span class="pb-chip"><span class="pb-chip-label"><%= c.label %></span><span class="pb-chip-value"><%= c.value %></span></span><% }) %></div>
+    <% } else { %><p class="muted"><%= tr('No measurement totals on this proposal yet. Attach a measure below, or type the measurements — mapped quantities reprice from them.') %></p><% } %>
+    <% if (x.job_measures && x.job_measures.length) { %>
+    <label><%= tr('Measure') %><select name="measure_id" style="max-width:100%"><option value="">No measure</option>
+      <% x.job_measures.forEach(m => { %><option value="<%= m.id %>"<%= Number(p.measure_id) === Number(m.id) ? ' selected' : '' %>>#<%= m.id %> · <%= m.source %> · <%= m.status %> · <%= m.squares %> sq<%= m.accuracy === 'verified' ? '' : ' · unverified' %></option><% }) %>
+    </select></label>
+    <p class="muted"><%= tr('Switching re-freezes the measure totals on this proposal and reprices every option. It is only possible while the proposal is a draft.') %></p>
+    <% } %>
+    <%# Lane B RF-06: switching the measure or typing measurements replaces every mapped quantity; an explicit confirm is required (server: needsReplaceConfirm). %>
+    <label class="lb-confirm"><input type="hidden" name="confirm_replace" value="0"><input type="checkbox" name="confirm_replace" value="1" id="confirm_replace"> <%= tr('Replace the quantities.') %> <%= x.replace_confirm %></label>
+    <details class="lb-typed"><summary><%= tr('Type the measurements instead of a measure') %></summary>
+      <p class="muted"><%= tr('Typed measurements detach the measure and replace every mapped quantity on this proposal. Blank fields are not mapped. Needs the confirm above.') %></p>
+      <div class="row"><% (x.measure_keys || []).forEach(k => { const cur = p.measure_typed && p.measure_totals ? p.measure_totals[k] : ''; %><label><%= (x.measure_labels && x.measure_labels[k]) || k %><input name="mt_<%= k %>" inputmode="decimal" size="7" value="<%= cur == null ? '' : cur %>"></label><% }) %></div>
+    </details>
+    <script>
+    (function () {
+      var sel = document.querySelector('select[name=measure_id]'), box = document.getElementById('confirm_replace'), was = sel ? sel.value : null;
+      if (!sel || !box) return;
+      sel.addEventListener('change', function () {
+        if (sel.value === was) return;
+        if (window.confirm(<%- JSON.stringify(x.replace_confirm || 'This replaces every mapped quantity and cannot be undone.') %>)) box.checked = true; else { sel.value = was; box.checked = false; }
+      });
+    })();
+    </script>
+    <label><%= tr('Waste % (material priced by roof area; blank = each catalog item keeps its own)') %><input name="waste_pct" style="max-width:100%" value="<%= p.waste_pct == null ? '' : p.waste_pct %>" inputmode="decimal" placeholder="<%= tr('item\'s own') %>"></label>
+    <% if (p.measure_waste_pct != null) { %><p class="muted"><%= tr('Recommended for this measure:') %> <%= p.measure_waste_pct %>% <button class="btn-ghost" type="submit" name="waste_recommended" value="1"><%= tr('Use recommended') %></button></p><% } %>
+    <%# RF-03: the "Round quantities" switch; off keeps quantity × (1 + waste) at 2 decimals %>
+    <input type="hidden" name="round_qty" value="0"><label class="chk"><input type="checkbox" name="round_qty" value="1"<%= p.round_qty === false ? '' : ' checked' %>> <%= tr('Round quantities up to whole units (off: quantity × waste stays at 2 decimals). Hover a Qty cell to see its arithmetic.') %></label>
+  </fieldset>
+  <%# r12 BQ-28: co-signer, per-square prices, photo markup %>
+  <fieldset><legend><%= tr('Co-signer (optional)') %></legend>
+    <p class="muted"><%= tr('With a co-signer, the proposal needs both signatures on the customer link before it counts as signed. Each signature keeps its own name, time, IP address and browser.') %></p>
+    <p class="muted"><strong><%= tr('The co-signer signs after the customer.') %></strong> <%= tr('On the customer link their signature line shows as waiting until the customer has signed.') %></p>
+    <div data-cosigner data-search="/field/proposal?format=json&amp;project=<%= pid %>">
+      <label><%= tr('Find an existing contact') %><input type="search" class="cs-q" placeholder="<%= tr('Type a name, phone or email') %>" autocomplete="off" aria-controls="cs-results"></label>
+      <ul class="jc-results" id="cs-results" hidden></ul>
+      <input type="hidden" name="cosigner_contact_id" value="<%= p.cosigner && p.cosigner.contact_id ? p.cosigner.contact_id : '' %>">
+      <label><%= tr('Co-signer name') %><input name="cosigner_name" maxlength="120" value="<%= p.cosigner ? p.cosigner.name : '' %>" autocomplete="off"></label>
+      <label><%= tr('Co-signer email') %><input type="email" name="cosigner_email" maxlength="190" value="<%= p.cosigner ? p.cosigner.email : '' %>" autocomplete="off"></label>
+      <% if (p.cosigner && p.cosigner.contact_id) { %><p class="muted"><%= tr('Linked to the contact') %> <a href="/crm/contacts?project=<%= pid %>&amp;contact=<%= p.cosigner.contact_id %>"><%= p.cosigner.name %></a>.</p><% } %>
+      <% if (draft && canEdit) { %><details><summary><%= tr('Or create a new contact for the co-signer') %></summary>
+        <label><%= tr('New contact name') %><input name="cosigner_new_name" maxlength="120" autocomplete="off"></label>
+        <label><%= tr('New contact email') %><input type="email" name="cosigner_new_email" maxlength="190" autocomplete="off"></label>
+        <label><%= tr('New contact phone (optional)') %><input name="cosigner_new_phone" maxlength="40" inputmode="tel" autocomplete="off"></label>
+        <p class="muted"><%= tr('Save to create the contact and link it. Nothing is sent to them and no automation starts.') %></p>
+      </details><% } %>
+    </div>
+    <script src="<%= asset('/static/field-cosigner-picker.js') %>" defer></script>
+  </fieldset>
+  <fieldset><legend><%= tr('Price per square (optional)') %></legend>
+    <p class="muted"><%= tr('A price per square replaces that option\'s catalog lines: price × the measured squares') %><%= p.measure_totals && p.measure_totals.squares != null ? ' (' + p.measure_totals.squares + ' sq on the measure)' : ' (the job\'s Squares when no measure is attached)' %><%= tr('. Discount and sales tax still apply. Blank = priced from the template.') %></p>
+    <% ['good', 'better', 'best'].forEach(k => { const cur = p.per_sq && p.per_sq[k]; %><label><%= k[0].toUpperCase() + k.slice(1) %> <%= tr('$/sq') %><input name="per_sq_<%= k %>" inputmode="decimal" placeholder="0.00" value="<%= cur ? (cur / 100).toFixed(2) : '' %>"></label><% }) %>
+  </fieldset>
+  <label><input type="hidden" name="photo_markup" value="0"><input type="checkbox" name="photo_markup" value="1" <%= p.photo_markup !== false ? 'checked' : '' %>> <%= tr('Show photo markup: photos drawn on in the photo editor go into the PDF with their annotations') %></label>
+  <label><input type="hidden" name="attach_report" value="0"><input type="checkbox" name="attach_report" value="1" <%= p.attach_report ? 'checked' : '' %> <%= p.measure_id ? '' : 'disabled' %>> <%= tr('Attach the measurement report PDF') %><%= p.measure_id ? '' : ' (no measure on this proposal)' %></label>
+  <% if (x.report_page_choices && p.measure_id && p.status === 'draft') { const picked = p.report_pages && p.report_pages.length ? p.report_pages : x.report_page_choices.map(c => c.key).filter(k => k !== 'ventilation'); %>
+  <fieldset class="lane4-pages"><legend><%= tr('Report pages in the proposal PDF') %></legend>
+    <p class="muted"><%= tr('Tick the measurement report pages to include. Needs "Attach the measurement report" above. The attic ventilation page is off unless you tick it.') %></p>
+    <input type="hidden" name="report_pages" value="">
+    <% x.report_page_choices.forEach(c => { %><label><input type="checkbox" name="report_pages" value="<%= c.key %>" <%= picked.includes(c.key) ? 'checked' : '' %>> <%= c.label %></label><% }) %>
+  </fieldset>
+  <% } %>
+  <% if (x.job_photos === null) { %><p class="muted"><%= tr('Photos: not available yet.') %></p><% } else if (!x.job_photos.length && !(draft && canEdit)) { %><p class="muted"><%= tr('No photos on this job yet.') %></p><% } else { %>
+  <fieldset class="rp-fs pb-step" id="pb-photos"><legend><%= tr('Photos') %></legend>
+    <%# Roofr L3 (RX-w8-08): add photos from this device. They go to the job through the job photo upload (the same checks and the same store), then show here picked, with a caption box. Save (or autosave) adds them to the proposal. %>
+    <% if (draft && canEdit) { %><div class="rp-upload" data-rp-upload data-project="<%= pid %>" data-job="<%= p.job.id %>"><label><%= tr('Add photos from this device (JPEG, PNG or HEIC)') %><input type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple data-rp-file></label> <span class="muted" data-rp-status role="status" aria-live="polite"></span></div>
+    <script src="<%= asset('/static/field-proposal-photos.js') %>" defer></script><% } %>
+    <% if (!x.job_photos.length) { %><p class="muted"><%= tr('No photos on this job yet.') %></p><% } %>
+    <label><%= tr('Cover photo') %><select name="cover_photo_id"><option value="">None</option><% x.job_photos.forEach(ph => { %><option value="<%= ph.id %>" <%= Number(p.cover_photo_id) === Number(ph.id) ? 'selected' : '' %>><%= ph.caption || ('Photo #' + ph.id) %><%= ph.stage ? ' (' + ph.stage + ')' : '' %></option><% }) %></select></label>
+    <div class="roofr-photos"><% x.job_photos.forEach(ph => { %><div class="rp-item"><label><input type="checkbox" name="photo_ids" value="<%= ph.id %>" <%= p.photo_ids.map(Number).includes(Number(ph.id)) ? 'checked' : '' %>> <span><%= ph.caption || ('#' + ph.id) %></span></label>
+      <input name="caption__<%= ph.id %>" value="<%= (p.photo_captions || {})[ph.id] || '' %>" maxlength="160" placeholder="<%= tr('Caption on this proposal') %>" aria-label="Caption for photo <%= ph.id %> on this proposal">
+      <% if (draft && canEdit && ph.kind === 'photo' && ph.has_thumb && (!x.perms || x.perms.jobs_edit || Number(x.perms.me) === Number(ph.created_by))) { %><button type="button" class="btn-ghost" data-mark-photo="<%= ph.id %>"><%= tr('Annotate photo') %></button><% } %></div><% }) %></div>
+    <% if (draft && canEdit) { %>
+    <dialog data-mark-dialog data-project="<%= pid %>" data-job="<%= p.job.id %>" data-workspace="<%= typeof auth !== 'undefined' && auth.workspace ? auth.workspace.name : '' %>" aria-labelledby="rp-mark-title">
+      <h3 id="rp-mark-title"><%= tr('Annotate job photo') %></h3>
+      <p class="muted"><%= tr('Saved markings also appear on the job photo.') %></p>
+      <div data-mark-body></div><button type="button" class="btn-ghost" data-mark-done><%= tr('Close') %></button>
+    </dialog>
+    <template data-mark-template><p id="pe-status" role="status" aria-live="polite"></p><%- include('../partials/field-photo-annotation.ejs') %></template>
+    <script type="module" src="<%= asset('/static/field-proposal-annotate.js') %>"></script>
+    <% } %>
+    <p class="muted"><%= tr('A caption typed here shows under the photo on the customer page and in the PDF. Blank = the photo\'s own caption on the page, none in the PDF.') %></p>
+  </fieldset>
+  <% } %>
+  <%# Lane B RF-04 / RF-05: per-option profit type and rate, per-line rates, hide, sections, multi-select. %>
+  <%- include('../partials/field-proposal-editor.ejs', { p, x, money }) %>
+  <%# Proposal Builder v2: the save lives in a bar that stays on screen — it used to sit at the very bottom of a very long form. %>
+  <div class="pb-savebar"><button class="btn" type="submit"><%= tr('Save and reprice') %></button><span class="pb-save-status"><%= tr('Autosave runs as you type; this button saves and reprices everything now.') %></span></div>
+</form>
+<script src="<%= asset('/static/field-autosave.js') %>" defer></script>
+<script src="<%= asset('/static/proposal-builder.js') %>" defer></script>
+<%- include('../partials/field-proposal-options.ejs', { p, x, pid, hidden, money }) %>
+</div>
+<div class="panel roofr">
+  <h3><%= tr('PDF attachments') %></h3>
+  <p class="muted"><%= tr('Spec sheets, warranty booklets or a site plan: PDF only, up to') %> <%= x.max_attachment_mb %> <%= tr('MB each,') %> <%= x.max_attachments %> <%= tr('per proposal. Each one is a section in "Sections and cover" above: it starts at the end, after the measurement report, and you can move it to sit before the Estimate or after it. They are inside the PDF the customer signs, and listed on the customer link (a hidden one is neither).') %></p>
+  <% if (x.attachments && x.attachments.length) { %><div class="m-scroll"><table class="data"><thead><tr><th><%= tr('File') %></th><th class="num"><%= tr('Pages') %></th><th><%= tr('Pages left out') %></th><th class="num"><%= tr('Size') %></th><th></th></tr></thead><tbody>
+  <% x.attachments.forEach(a => { %><tr><td><%= a.filename %></td><td class="num"><%= a.pages %></td>
+    <td><% if (draft && canEdit) { %><form method="post" action="/field/proposal" class="row"><%- hidden('set-attachment-pages') %><input type="hidden" name="attachment_id" value="<%= a.id %>"><input type="hidden" name="revision" value="<%= p.revision %>"><input name="excluded_pages" value="<%= (a.excluded || []).join(', ') %>" size="8" placeholder="e.g. 2, 4" aria-label="Pages of <%= a.filename %> to leave out"><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form><% } else { %><%= (a.excluded || []).join(', ') || 'none' %><% } %></td><td class="num"><%= (a.bytes / 1048576).toFixed(2) %> <%= tr('MB') %></td><td><form method="post" action="/field/proposal" style="display:inline"><%- hidden('remove-attachment') %><input type="hidden" name="attachment_id" value="<%= a.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td></tr><% }) %>
+  </tbody></table></div><% } else { %><p class="muted"><%= tr('None attached.') %></p><% } %>
+  <% if (!x.attachments || x.attachments.length < x.max_attachments) { %>
+  <form method="post" action="/field/proposal" enctype="multipart/form-data" class="inputs"><%- hidden('add-attachment') %>
+    <label><%= tr('PDF file') %><input type="file" name="attachment" accept="application/pdf,.pdf" required></label>
+    <button class="btn" type="submit"><%= tr('Attach PDF') %></button>
+  </form>
+  <%# r13 Roofr #46: attach from the File Manager; same checks as an upload %>
+  <% const docs = x.attachable_documents || []; if (docs.length) { %>
+  <form method="post" action="/field/proposal" class="inputs r13-attach-doc"><%- hidden('attach-document') %>
+    <% const dopt = d => `<option value="${d.id}"${d.too_big || d.added ? ' disabled' : ''}>${d.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')} (${(d.size_bytes / 1048576).toFixed(2)} MB, ${d.job_level ? 'this job' : 'project'})${d.too_big ? ' too large' : d.added ? ' already added' : ''}</option>`; const pdfs = docs.filter(d => d.kind !== 'image'); const imgs = docs.filter(d => d.kind === 'image'); %>
+    <label><%= tr('From the File Manager') %><select name="document_id" required><% if (pdfs.length) { %><optgroup label="PDF: attached after the proposal (move it in Sections)"><%- pdfs.map(dopt).join('') %></optgroup><% } %><% if (imgs.length) { %><optgroup label="Image: added as a photo (JPEG, PNG or HEIC)"><%- imgs.map(dopt).join('') %></optgroup><% } %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Attach document') %></button>
+  </form>
+  <% const dphotos = x.document_photos || []; if (dphotos.length) { %>
+  <p class="muted"><%= tr('Photos from the File Manager (printed after the job photos in the PDF):') %></p>
+  <ul><% dphotos.forEach(ph => { %><li><%= ph.name %> <% if (draft && canEdit) { %><form method="post" action="/field/proposal" class="row"><%- hidden('remove-document-photo') %><input type="hidden" name="document_id" value="<%= ph.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } %></li><% }) %></ul>
+  <% } %>
+  <% } else if (draft) { %><p class="muted"><%= tr('No PDFs or images in the File Manager for this job or the project yet.') %> <a href="/field/documents?project=<%= pid %>"><%= tr('File Manager') %></a></p><% } %>
+  <% } %>
+</div>
+<form method="post" action="/field/proposal" class="panel roofr">
+  <%- hidden('send-proposal') %><input type="hidden" name="revision" value="<%= p.revision %>">
+  <h3><%= tr('Make it ready to share') %></h3>
+  <p class="muted"><%= tr('Freezes the options and texts, assigns the number, renders the PDF and the customer link. Blocked while any option is not priced or sits below the minimum margin. To send it at the same time, use "Send to the customer" above.') %></p>
+  <button class="btn" type="submit" <%= p.options.some(o => !o.ready || o.below_min_margin) ? 'disabled' : '' %>><%= tr('Ready to share') %></button>
+</form>
+<% } %>
+
+<% if (!draft && x.attachments && x.attachments.length) { %><div class="panel roofr"><h3><%= tr('PDF attachments') %></h3><ul><% x.attachments.forEach(a => { %><li><%= a.filename %> (<%= a.pages %> <%= tr('page') %><%= a.pages === 1 ? '' : 's' %>)</li><% }) %></ul><p class="muted"><%= tr('Included in the proposal PDF.') %></p></div><% } %>
+<% if (canEdit) { %>
+<form method="post" action="/field/proposal" class="panel inputs roofr"><%- hidden('save-as-template') %>
+  <h3><%= tr('Save as template') %></h3>
+  <p class="muted"><%= tr('Makes a new template from this proposal: option labels, pricing and catalog items from its template, and this proposal\'s intro, terms and warranty. Prices per square are not saved (a template prices from the catalog).') %></p>
+  <label><%= tr('Template name') %><input name="name" maxlength="120" value="<%= (p.template_name || 'Proposal') + ' (copy)' %>"></label>
+  <button class="btn-ghost" type="submit"><%= tr('Save as template') %></button>
+</form>
+<% } %>
+<% if (p.status === 'signed') { %>
+<div class="panel roofr">
+  <h3><%= tr('Change orders') %></h3>
+  <% if (p.contract) { %><dl class="kv r11-contract"><dt><%= tr('Signed total') %></dt><dd class="mono"><%= money(p.contract.original_cents) %></dd><dt><%= tr('Signed change orders (') %><%= p.contract.signed_change_orders %>)</dt><dd class="mono"><%= (p.contract.change_orders_cents < 0 ? '-' : '+') + money(Math.abs(p.contract.change_orders_cents)) %></dd><dt><%= tr('Contract value after change orders') %></dt><dd class="mono"><strong><%= money(p.contract.after_change_orders_cents) %></strong></dd></dl>
+  <p class="muted"><%= tr('Only signed change orders count. The job\'s Repair Price stays the signed total.') %></p><% } %>
+  <% if (!p.change_orders.length) { %><p class="muted"><%= tr('None yet.') %></p><% } else { %>
+  <div class="m-scroll"><table class="data"><thead><tr><th>#</th><th><%= tr('Description') %></th><th class="num"><%= tr('Delta') %></th><th><%= tr('Status') %></th><th><%= tr('Link') %></th></tr></thead><tbody>
+  <% p.change_orders.forEach(co => { %><tr><td><a href="/field/change-order?project=<%= pid %>&amp;id=<%= co.id %>"><%= co.number %></a></td><td><%= co.description %></td><td class="num"><%= (co.delta_cents < 0 ? '-' : '+') + money(Math.abs(co.delta_cents)) %></td><td><span class="chip"><%= co.status %></span><%= co.signed_at ? ' ' + when(co.signed_at) : '' %></td>
+    <td><% if (co.status === 'draft' && canEdit) { %><form method="post" action="/field/proposal" style="display:inline"><%- hidden('send-change-order') %><input type="hidden" name="co_id" value="<%= co.id %>"><button class="btn-ghost" type="submit"><%= tr('Ready to share') %></button></form><% } else { %><% if (x.new_links && x.new_links.co_id === co.id) { %><input type="text" readonly value="<%= x.new_links.url %>" class="mono" style="max-width:360px"><% } %><% if (canEdit) { %><form method="post" action="/field/proposal" style="display:inline"><%- hidden('co-link') %><input type="hidden" name="co_id" value="<%= co.id %>"><button class="btn-ghost" type="submit"><%= tr('Make a new link') %></button></form><% } %><% } %></td></tr><% }) %>
+  </tbody></table></div>
+  <%- include('../partials/field-change-order-builder.ejs', { p, x, pid, hidden, money, canEdit }) %>
+  <%# Roofr L5: email a change order with the editable Change order template (Settings > System emails). Only on the click; off while Outbound email is off. %>
+  <% if (canEdit) { const cod = x.co_dialog || { templates: [], files: [] }; p.change_orders.filter(co => !['signed', 'declined'].includes(co.status)).forEach(function (co) { %>
+  <details <%= x.email_preview && Number(x.email_preview_co) === Number(co.id) ? 'open' : '' %>><summary class="link"><%= tr('Email change order #') %><%= co.number %></summary>
+    <form method="post" action="/field/proposal" enctype="multipart/form-data" class="inputs"><%- hidden('email-change-order') %><input type="hidden" name="co_id" value="<%= co.id %>">
+      <label><%= tr('Cc (up to 10 addresses)') %><input name="cc" maxlength="600" autocomplete="off"></label>
+      <label><%= tr('Bcc (up to 10 addresses)') %><input name="bcc" maxlength="600" autocomplete="off"></label>
+      <% if (cod.templates.length) { %><label><%= tr('Template') %><select name="template"><% let grp = ''; cod.templates.forEach(function (t) { if (t.group !== grp) { if (grp) { %></optgroup><% } grp = t.group; %><optgroup label="<%= grp %>"><% } %><option value="<%= t.value %>"><%= t.label %></option><% }) %><% if (grp) { %></optgroup><% } %></select></label><% } %>
+      <label><%= tr('Subject (blank = the template\'s subject)') %><input name="subject" maxlength="200"></label>
+      <label><%= tr('Message (blank = the template\'s message)') %><textarea name="body" rows="3" maxlength="8000"></textarea></label>
+      <% if (cod.files.length) { %><fieldset><legend><%= tr('Files from this job') %></legend><% cod.files.forEach(function (f) { %><label class="row"><input type="checkbox" name="attach" value="<%= f.id %>"> <%= f.name %></label><% }) %></fieldset><% } %>
+      <label><%= tr('Upload files') %><input type="file" name="upload" multiple></label>
+      <button class="btn" type="submit"><%= tr('Send by email') %></button> <button class="btn-ghost" type="submit" name="preview" value="1"><%= tr('Preview') %></button></form>
+    <% if (x.email_preview && Number(x.email_preview_co) === Number(co.id)) { const pv = x.email_preview; %><div class="panel"><h4><%= tr('Preview (nothing was sent)') %></h4><p><strong><%= tr('To:') %></strong> <%= pv.to %><br><strong><%= tr('Subject:') %></strong> <%= pv.subject %></p><pre class="mono" style="white-space:pre-wrap"><%= pv.text %></pre></div><% } %>
+  </details>
+  <% }) } %>
+  <% } %>
+  <form method="post" action="/field/proposal" class="inputs"><%- hidden('create-change-order') %><input type="hidden" name="proposal_id" value="<%= p.id %>">
+    <label><%= tr('Description') %><textarea name="description" rows="2" maxlength="5000" required></textarea></label>
+    <label><%= tr('Sales tax % on the taxable lines (blank = this proposal\'s rate; lines are not taxable unless you mark them)') %><input name="tax_pct" inputmode="decimal" placeholder="<%= p.tax_rate_bp ? (p.tax_rate_bp / 100).toFixed(2) : '0' %>" style="max-width:120px"></label>
+    <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Line') %></th><th><%= tr('Qty') %></th><th><%= tr('Unit') %></th><th><%= tr('Unit price ($; negative = credit)') %></th><th><%= tr('Sales tax') %></th></tr></thead><tbody>
+    <% for (let i = 0; i < 4; i++) { %><tr><td><input name="line_description" maxlength="255" aria-label="Line <%= i + 1 %>"></td><td><input name="line_qty" value="1" inputmode="decimal" size="4"></td><td><input name="line_unit" value="each" size="6"></td><td><input name="line_unit_price" inputmode="decimal" placeholder="0.00"></td><td><select name="line_taxable" aria-label="<%= tr('Taxable') %>"><option value="0">No</option><option value="1">Taxable</option></select></td></tr><% } %>
+    </tbody></table></div>
+    <%# L4 (RX-w3-19, RC-J): as many lines as the change needs, and the running total. The server still reads every row and prices it. %>
+    <p class="row"><button class="btn-ghost" type="button" id="co-add-row" style="min-height:28px"><%= tr('Add a line') %></button> <span><%= tr('Lines total, before tax:') %> <strong class="mono" id="co-total">$0.00</strong></span></p>
+    <script>(function () {
+      var form = document.currentScript.closest('form'); var body = form.querySelector('tbody'); var out = form.querySelector('#co-total');
+      function total() { var t = 0; body.querySelectorAll('tr').forEach(function (tr) { var i = tr.querySelectorAll('input'); var q = parseFloat(i[1].value); var u = parseFloat(String(i[3].value).replace(/[$,]/g, '')); if (i[0].value.trim() && isFinite(q) && isFinite(u)) t += Math.round(q * u * 100); });
+        out.textContent = (t < 0 ? '-' : '') + '$' + (Math.abs(t) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+      form.querySelector('#co-add-row').addEventListener('click', function () { var last = body.querySelector('tr:last-child'); var row = last.cloneNode(true); row.querySelectorAll('input').forEach(function (el, n) { if (n === 0) { el.value = ''; el.setAttribute('aria-label', 'Line ' + (body.children.length + 1)); } else if (n === 3) el.value = ''; }); body.appendChild(row); row.querySelector('input').focus(); });
+      form.addEventListener('input', total); total();
+    })();</script>
+    <button class="btn" type="submit"><%= tr('Add change order') %></button>
+  </form>
+  <p class="muted"><%= tr('A signed change order records its delta in the Job Log; it does not change the job\'s Repair Price. Adjust that on the Job page if you want.') %></p>
+</div>
+<% } %>
+<%# Proposal Trash (915): the way out, and the way back. A trashed proposal is read-only; restore and
+    permanent delete also live on the Proposal Trash page. %>
+<% if (canEdit) { %>
+<div class="panel roofr">
+  <h3><%= tr('Trash') %></h3>
+  <% if (p.deleted_at) { %>
+  <p><%= tr('This proposal is in the trash (since') %> <%= when(p.deleted_at) %>). <%= tr('It is out of the proposals list and every total, and nothing on it can be edited or sent until it is restored.') %></p>
+  <p class="row">
+    <form method="post" action="/field/proposal" class="row"><%- hidden('restore-proposal') %><button class="btn" type="submit"><%= tr('Restore') %></button></form>
+    <% if (x.is_owner) { %><form method="post" action="/field/proposal" class="row" data-rh-confirm="Delete this proposal permanently? Its attachments, snapshots, sends and change orders are deleted too. This cannot be undone."><%- hidden('purge-proposal') %><button class="btn-ghost" type="submit"><%= tr('Delete permanently') %></button></form><% } %>
+  </p>
+  <% } else if (['sent', 'viewed', 'partially_signed', 'signed'].includes(p.status)) { %>
+  <p class="muted"><%= tr('This proposal went to the customer. Moving it to the trash voids it first: the customer link will show it as voided (never a dead page) and it can no longer be signed. A restore brings it back still voided.') %></p>
+  <form method="post" action="/field/proposal" class="row" data-rh-confirm="Void this proposal and move it to the trash? The customer link will show it as voided and it can no longer be signed."><%- hidden('trash-proposal') %><input type="hidden" name="confirm_void" value="1"><input type="hidden" name="revision" value="<%= p.revision %>"><button class="btn-ghost" type="submit"><%= tr('Void and move to trash') %></button></form>
+  <% } else { %>
+  <form method="post" action="/field/proposal" class="row"><%- hidden('trash-proposal') %><input type="hidden" name="revision" value="<%= p.revision %>"><button class="btn-ghost" type="submit"><%= tr('Move to trash') %></button></form>
+  <p class="muted"><%= tr('A trashed proposal leaves the list and every total. Restore it any time within 30 days; after that it is deleted permanently.') %></p>
+  <% } %>
+</div>
+<% } %>
+<% } %>
+
+<%- include('../partials/field-pricebook-gbb.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,122 @@
+<% const opts=report.options,units=report.units;
+ const values={name,pricing:opts.pricing,delay:opts.delay,change:dollars(opts.change),collection:dollars(opts.collection),
+   discount:dollars(opts.discount),turnCost:dollars(opts.turnCost),monthly:dollars(opts.monthly),opening:dollars(opts.opening)};
+ const first=report.scenarios.contracts.rows[0].month,last=report.scenarios.contracts.rows.at(-1).month;
+ const exportLink=root+(saved?'&saved='+saved:'')+'&format=csv';
+%>
+<h2><%= name %></h2>
+<p><%= saved?'Saved forecast':'Live forecast' %> <%= tr('· As of') %> <%= report.today %> · <%= first %> <%= tr('to') %> <%= last %></p>
+<% if(!units.length){ %>
+  <p class="pmo-alert"><%= tr('No active units to forecast.') %> <a href="/pm/properties?project=<%= projectId %>"><%= tr('Check the property and its units.') %></a></p>
+<% }else{ %>
+  <div class="pmf-highlights">
+    <div><b><%= units.length %></b><%= tr('Units or beds') %></div>
+    <div><b><%= report.vacant %></b><%= tr('Without a lease today') %></div>
+    <div><b><%= report.rollovers %></b><%= tr('Terms to replace or renew') %></div>
+  </div>
+  <% if(report.unpriced){ %><p class="pmo-alert"><%= report.unpriced %> <%= tr('units lack a projected rent. Their new leasing income is omitted. Check asking rents and market observations.') %></p><% } %>
+  <% if(report.conflicts){ %><p class="pmo-alert"><%= report.conflicts %> <%= tr('units with overlapping terms are excluded. Review the leases before relying on totals.') %></p><% } %>
+  <% if(!saved){ %>
+    <details class="pmo-panel">
+      <summary><%= tr('Adjust assumptions and preview') %></summary>
+      <form method="post" action="<%= base %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="property" value="<%= property.id %>">
+        <div class="pmo-grid">
+          <label><%= tr('Plan name') %><input name="name" required maxlength="80" value="<%= name %>"></label>
+          <label><%= tr('Starting rate for new leases') %><select name="pricing">
+            <% for(const [key,label] of Object.entries(prices)){ %><option value="<%= key %>" <%= key===opts.pricing?'selected':'' %>><%= label %></option><% } %>
+          </select></label>
+          <label><%= tr('Vacant days before a new lease') %><input name="delay" required type="number" min="0" max="366" value="<%= values.delay %>"></label>
+          <label><%= tr('Change on renewal or new rent (%)') %><input name="change" required type="number" min="-100" max="100" step="0.01" value="<%= values.change %>"></label>
+          <% for(const [key,label] of [['discount','First month discount per new lease ($)'],['turnCost','One-time cost per new lease ($)'],['collection','Expected collection (%)'],['monthly','Monthly property expenses ($)'],['opening','Opening cash ($)']]){ %>
+            <label><%= label %><input name="<%= key %>" required inputmode="decimal" value="<%= values[key] %>"></label>
+          <% } %>
+        </div>
+        <button class="pmo-button pmo-primary" name="action" value="preview"><%= tr('Preview 12 months') %></button>
+      </form>
+    </details>
+  <% } %>
+  <p><%= prices[opts.pricing] %> · <%= opts.delay %> <%= tr('vacant days ·') %> <%= values.change %><%= tr('% rent change ·') %> <%= values.collection %><%= tr('% expected collection') %></p>
+  <p><%= money(opts.discount) %> <%= tr('first-month discount and') %> <%= money(opts.turnCost) %> <%= tr('cost per new lease ·') %> <%= money(opts.monthly) %> <%= tr('monthly expenses ·') %> <%= money(opts.opening) %> <%= tr('opening cash') %></p>
+  <% if(signature){ %>
+    <form method="post" action="<%= base %>" class="pmo-actions">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="property" value="<%= property.id %>">
+      <input type="hidden" name="stamp" value="<%= signature %>">
+      <% for(const [key,value] of Object.entries(values)){ %><input type="hidden" name="<%= key %>" value="<%= value %>"><% } %>
+      <button class="pmo-button pmo-primary" name="action" value="save"><%= tr('Save this forecast') %></button>
+      <a href="<%= root %>"><%= tr('Reset assumptions') %></a>
+    </form>
+    <p><%= tr('Save to download the monthly figures or return to this projection later.') %></p>
+  <% }else{ %>
+    <div class="pmo-actions">
+      <a class="pmo-button" href="<%= exportLink %>"><%= tr('Download forecast CSV') %></a>
+      <% if(saved){ %><a href="<%= root %>"><%= tr('View live projection') %></a><% } %>
+    </div>
+  <% } %>
+  <h2><%= tr('Compare cash flow') %></h2>
+  <p><%= tr('All cases include scheduled renewals and dated rent changes. The second and third cases also fill vacancies and replace leases with move-out notices.') %></p>
+  <div class="pmf-cases">
+    <% for(const [key,c] of Object.entries(report.scenarios)){ %>
+      <section class="pmo-panel">
+        <h3><%= cases[key] %></h3>
+        <div class="pmf-balance <%= c.closing<0?'pmo-urgent':'' %>"><%= money(c.closing) %></div>
+        <small><%= tr('Closing cash') %></small>
+        <dl class="pmo-totals">
+          <div><dt><%= tr('Receipts') %></dt><dd><%= money(c.receipts) %></dd></div>
+          <div><dt><%= tr('Expenses') %></dt><dd><%= money(c.expenses) %></dd></div>
+          <div><dt><%= tr('Discounts') %></dt><dd><%= money(c.concession) %></dd></div>
+          <div><dt><%= tr('Unleased days') %></dt><dd><%= c.empty %></dd></div>
+          <div><dt><%= tr('Lowest close') %></dt><dd class="<%= c.lowest<0?'pmo-urgent':'' %>"><%= money(c.lowest) %></dd></div>
+        </dl>
+      </section>
+    <% } %>
+  </div>
+  <details class="pmo-panel">
+    <summary><%= tr('How the estimate works') %></summary>
+    <p><%= tr('Recorded terms count only scheduled rent due on active leases, notices and scheduled renewals. The renewal case renews expiring leases without a move-out date at the adjusted final rent. The replacement case waits the selected vacant days, then starts a new lease at the adjusted starting rate.') %></p>
+    <p><%= tr('The wait for already empty units begins on the first forecast day. New leases pay on their move-in date each month. Their first discount cannot exceed that month’s rent. Collection applies to rent after discounts. The projection assumes no part-month proration or extra fees.') %></p>
+    <p><%= tr('When nearby pricing lacks three eligible observations, the unit’s asking rent is used. A missing asking rent falls back to the last recorded term. If neither exists, new income is omitted. Offline units and whole units split into rentable beds are excluded. Forecasts do not change lease terms or post payments.') %></p>
+  </details>
+  <h2><%= tr('Monthly detail') %></h2>
+  <div class="pmo-panel pmo-list">
+    <% for(const [key,c] of Object.entries(report.scenarios)){ %>
+      <details class="pmf-breakdown">
+        <summary><%= cases[key] %></summary>
+        <% for(const r of c.rows){ %>
+          <div class="pmo-row">
+            <span><b><%= r.month %></b>
+              <small><%= tr('Recorded') %> <%= money(r.scheduled) %> <%= tr('· Assumed') %> <%= money(r.assumed) %> <%= tr('· Discounts') %> <%= money(r.concession) %></small>
+              <small><%= tr('Receipts') %> <%= money(r.receipts) %> <%= tr('· Expenses') %> <%= money(r.expenses) %> · <%= r.empty %> <%= tr('unleased days') %></small>
+            </span>
+            <span><%= tr('Closing cash') %> <b><%= money(r.cash) %></b></span>
+          </div>
+        <% } %>
+      </details>
+    <% } %>
+  </div>
+  <h2><%= tr('Unit and bed details') %></h2>
+  <p><%= tr('Vacancy starts after the most recent recorded lease end. Unverified dates are left unknown.') %></p>
+  <div class="pmo-panel pmo-list">
+    <% for(const u of units){ %>
+      <div class="pmo-row">
+        <span><b><%= u.label %></b>
+          <small><%= u.conflict?'Check overlapping terms':u.occupied?'Current rent '+money(u.current):u.daysVacant==null?'Unleased · start unknown':u.daysVacant+' days unleased' %></small>
+          <% if(u.latest){ %><small><%= tr('Last recorded term ·') %> <%= u.latest.end||'month to month' %></small><% } %>
+        </span>
+        <span><%= tr('New lease estimate') %> <b><%= money(u.target) %></b>
+          <small><%= u.useMarket?'Nearby observations':u.asking?'Asking rent '+money(u.asking):u.target!=null?'Last recorded rent':'No rate available' %></small>
+        </span>
+      </div>
+    <% } %>
+  </div>
+<% } %>
+<% if(history.length){ %>
+  <h2><%= tr('Recent saved forecasts') %></h2>
+  <div class="pmo-panel pmo-list">
+    <% for(const h of history){ %>
+      <a class="pmo-row" href="<%= root+'&saved='+h.id %>"><span><b><%= h.name %></b><small><%= fmtDate(h.created_at) %> · #<%= h.id %></small></span><span aria-hidden="true">→</span></a>
+    <% } %>
+  </div>
+<% } %>

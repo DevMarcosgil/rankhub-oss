@@ -1,0 +1,69 @@
+<%# Blog features added in GHL parity W5.4: comments queue, authors, recently deleted, CSV import, layout, subscribe and feed campaign. Included by crm-sites-extra.ejs with { x, base, pid, hidden, fmt, sid }. %>
+<% const site = x.site; %>
+<details <%= x.pendingComments ? 'open' : '' %>><summary><%= tr('Comments') %> <%= x.pendingComments ? '(' + x.pendingComments + ' waiting)' : '' %></summary>
+  <p class="note"><%= tr('Readers can comment only when') %> <strong><%= tr('comments') %></strong> <%= tr('is switched on in Blog layout below, and the site is published. Every comment waits here until an owner or admin approves it. Comments are shown as plain text.') %></p>
+  <p><a href="<%= base %>?project=<%= pid %>&site=<%= site.id %>"><%= tr('All') %></a> · <a href="<%= base %>?project=<%= pid %>&site=<%= site.id %>&cstatus=pending"><%= tr('Waiting') %></a> · <a href="<%= base %>?project=<%= pid %>&site=<%= site.id %>&cstatus=approved"><%= tr('Approved') %></a> · <a href="<%= base %>?project=<%= pid %>&site=<%= site.id %>&cstatus=spam"><%= tr('Spam') %></a></p>
+  <% x.comments.forEach(c => { %><div class="w54-cmt <%= c.status %>"><strong><%= c.author_name %></strong> <%= tr('on') %> <em><%= c.post_title || '(deleted post)' %></em> <span class="note"><%= fmt(c.created_at) %> · <%= c.is_staff ? 'site team' : c.status %></span>
+    <p style="white-space:pre-wrap;margin:4px 0"><%= c.body %></p>
+    <% if (x.isAdmin) { %><div class="w54-actions">
+      <% [['approve', 'Approve'], ['spam', 'Mark as spam'], ['pending', 'Hold'], ['delete', 'Delete']].forEach(([dec, label]) => { %><form method="post" action="<%= base %>"<%- dec === 'delete' ? ' onsubmit="return window.confirm(\'Delete this comment and its replies?\')"' : '' %>><%- hidden('moderate-comment', sid + '<input type="hidden" name="comment_id" value="' + c.id + '"><input type="hidden" name="decision" value="' + dec + '">') %><button class="link" type="submit"><%= label %></button></form><% }) %>
+      <% if (!c.is_staff) { %><details><summary><%= tr('Reply') %></summary><form method="post" action="<%= base %>" class="inputs"><%- hidden('reply-comment', sid + '<input type="hidden" name="comment_id" value="' + c.id + '">') %><label><%= tr('Name shown') %><input name="author_name" maxlength="80" placeholder="<%= tr('Site team') %>"></label><label><%= tr('Reply') %><textarea name="body" required maxlength="2000" rows="3"></textarea></label><button class="btn-ghost" type="submit"><%= tr('Post reply') %></button></form></details><% } %>
+    </div><% } %></div><% }) %>
+  <% if (!x.comments.length) { %><p class="note"><%= tr('No comments yet.') %></p><% } %>
+</details>
+
+<details><summary><%= tr('Authors (') %><%= x.authors.length %>)</summary>
+  <p class="note"><%= tr('An author profile gives the author page and the box under each post a photo, a short bio and links. Choose the profile on a post to use it.') %></p>
+  <ul><% x.authors.forEach(a => { %><li><strong><%= a.name %></strong> <code><%= tr('/blog/author/') %><%= a.slug %></code> (<%= a.posts %> <%= tr('posts)') %>
+    <details><summary><%= tr('Edit') %></summary><form method="post" action="<%= base %>" class="inputs"><%- hidden('save-author', sid + '<input type="hidden" name="author_id" value="' + a.id + '">') %>
+      <label><%= tr('Name') %><input name="name" required maxlength="80" value="<%= a.name %>"></label><label><%= tr('Address') %><input name="slug" maxlength="60" value="<%= a.slug %>"></label>
+      <label>Photo (https://)<input name="photo_url" maxlength="500" value="<%= a.photo_url %>"></label><label><%= tr('Describe the photo') %><input name="photo_alt" maxlength="160" value="<%= a.photo_alt %>"></label>
+      <label><%= tr('Bio') %><textarea name="bio" rows="3" maxlength="600"><%= a.bio %></textarea></label>
+      <label><%= tr('Links, one per line:') %> <code>label | https://address</code><textarea name="links" rows="3" maxlength="800"><%= (() => { try { return JSON.parse(a.links || '[]').map(l => l.label + ' | ' + l.url).join('\n'); } catch (e) { return ''; } })() %></textarea></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save author') %></button></form>
+      <form method="post" action="<%= base %>" onsubmit="return window.confirm('Remove this author profile? Posts keep the name.')"><%- hidden('delete-author', sid + '<input type="hidden" name="author_id" value="' + a.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form></details></li><% }) %></ul>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-author', sid) %>
+    <label><%= tr('Name') %><input name="name" required maxlength="80"></label><label>Photo (https://)<input name="photo_url" maxlength="500"></label><label><%= tr('Describe the photo') %><input name="photo_alt" maxlength="160"></label>
+    <label><%= tr('Bio') %><textarea name="bio" rows="3" maxlength="600"></textarea></label><label><%= tr('Links, one per line:') %> <code>label | https://address</code><textarea name="links" rows="2" maxlength="800"></textarea></label>
+    <button class="btn-ghost" type="submit"><%= tr('Add author') %></button></form>
+</details>
+
+<details><summary><%= tr('Recently deleted (') %><%= x.trash.length %>)</summary>
+  <p class="note"><%= tr('A deleted post is off the site at once and stays here until it is restored or deleted for good. Restoring makes it a draft.') %></p>
+  <table class="table"><tbody><% x.trash.forEach(p => { %><tr><td><%= p.title %></td><td class="note"><%= tr('deleted') %> <%= fmt(p.deleted_at) %></td>
+    <td><form method="post" action="<%= base %>"><%- hidden('restore-post', sid + '<input type="hidden" name="post_id" value="' + p.id + '">') %><button class="link" type="submit"><%= tr('restore') %></button></form></td>
+    <td><% if (x.isAdmin) { %><form method="post" action="<%= base %>" onsubmit="return window.confirm('Delete this post and its comments for good? This cannot be undone.')"><%- hidden('purge-post', sid + '<input type="hidden" name="post_id" value="' + p.id + '">') %><button class="link" type="submit"><%= tr('delete for good') %></button></form><% } %></td></tr><% }) %>
+  <% if (!x.trash.length) { %><tr><td class="note"><%= tr('Nothing deleted.') %></td></tr><% } %></tbody></table>
+</details>
+
+<details <%= x.csvPreview || x.csvImported || x.csvExport ? 'open' : '' %>><summary><%= tr('Import posts from a CSV file') %></summary>
+  <p class="note"><%= tr('Up to') %> <%= x.csvMaxRows %> <%= tr('posts and 1 MB. First row names the columns:') %> <code><%= tr('title') %></code> <%= tr('is required;') %> <code><%= tr('slug, body, excerpt, author, category, image_url, publish_at, meta_title, meta_description') %></code> <%= tr('are optional. Every post arrives as a draft; a row with a future') %> <code><%= tr('publish_at') %></code> <%= tr('is scheduled when an owner or admin imports it. Post text uses the same small markup as the post editor.') %></p>
+  <form method="post" action="<%= base %>"><input type="hidden" name="project" value="<%= pid %>"><%- sid %>
+    <label><%= tr('Paste the file\'s text') %><textarea name="csv" rows="8" style="width:100%" class="mono" required maxlength="1000000"><%= x.csvText || '' %></textarea></label>
+    <button class="btn-ghost" type="submit" name="action" value="preview-csv"><%= tr('Check the file') %></button> <button class="btn" type="submit" name="action" value="import-csv"><%= tr('Import the ready rows') %></button></form>
+  <% if (x.csvPreview) { const pv = x.csvPreview; %><p><strong><%= pv.valid %></strong> <%= tr('posts ready,') %> <strong><%= pv.invalid %></strong> <%= tr('with a problem.') %></p>
+    <table class="table"><thead><tr><th><%= tr('Line') %></th><th><%= tr('Post') %></th><th><%= tr('What happens') %></th></tr></thead><tbody><% pv.rows.forEach(r => { %><tr><td><%= r.line %></td><td><%= r.ok ? r.title : (r.title || '') %></td><td><%= r.ok ? (r.schedule ? 'scheduled for ' + fmt(r.publish_at) : 'draft') : 'skipped: ' + r.error %></td></tr><% }) %></tbody></table>
+    <p class="note"><%= tr('Nothing is saved yet. Press Import the ready rows to save them.') %></p><% } %>
+  <% if (x.csvImported) { const im = x.csvImported; %><p><strong><%= tr('Imported') %> <%= im.imported %></strong><%= im.scheduled ? ' (' + im.scheduled + ' scheduled)' : '' %><%= tr(', skipped') %> <%= im.skipped %>.</p><ul><% im.errors.forEach(e => { %><li><%= tr('Line') %> <%= e.line %>: <%= e.error %></li><% }) %></ul><% } %>
+  <p><a href="data:text/csv;charset=utf-8,<%= encodeURIComponent(x.csvTemplate) %>" download="blog-posts-template.csv"><%= tr('Download the template') %></a></p>
+  <form method="post" action="<%= base %>"><%- hidden('export-csv', sid) %><button class="btn-ghost" type="submit"><%= tr('Export all posts as CSV') %></button></form>
+  <% if (x.csvExport) { %><label><%= tr('Your posts') %><textarea readonly rows="6" style="width:100%" class="mono"><%= x.csvExport %></textarea></label><% } %>
+</details>
+
+<details><summary><%= tr('Blog layout') %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-blog-layout', sid) %>
+    <label><%= tr('Template') %><select name="template"><% Object.entries(x.layoutTemplates).forEach(([k, v]) => { %><option value="<%= k %>" <%= x.layout.template === k ? 'selected' : '' %>><%= v %></option><% }) %></select></label>
+    <label><%= tr('Category bar') %><select name="cat_nav"><option value="top" <%= x.layout.cat_nav === 'top' ? 'selected' : '' %>>Show above the posts</option><option value="none" <%= x.layout.cat_nav === 'none' ? 'selected' : '' %>>Hide</option></select></label>
+    <% [['toc', 'Table of contents on posts (made from the ## headings)'], ['search', 'Search box on the blog'], ['author_box', 'Author box under posts'], ['related', 'More to read: related posts'], ['subscribe', 'Subscribe box (adds readers to your CRM)'], ['comments', 'Reader comments (held for your approval)']].forEach(([k, label]) => { %><label><input type="checkbox" name="<%= k %>" value="1" <%= x.layout[k] ? 'checked' : '' %>> <%= label %></label><% }) %>
+    <% if (x.isAdmin) { %><button class="btn" type="submit"><%= tr('Save layout') %></button><% } else { %><span class="note"><%= tr('Only an owner or admin can change the layout.') %></span><% } %></form>
+  <p class="note"><%= tr('Pick one post as the featured post in the post editor; it is shown large at the top of the first page.') %></p>
+</details>
+
+<details><summary><%= tr('Subscribers and the email feed (') %><%= x.feed.subscribers %> <%= tr('subscribed)') %></summary>
+  <p class="note"><%= tr('The subscribe box adds each reader to your CRM as a contact tagged') %> <code><%= x.feed.tag %></code><%= tr('. Nothing is sent when someone subscribes. The feed campaign watches') %> <code><%= x.feed.feed_url %></code> <%= tr('and, for each new post, makes an email draft for those subscribers (it is a draft you read and send, unless you turn on automatic sending, which still waits for your email sending to be switched on and for each contact\'s unsubscribe and consent settings).') %></p>
+  <% if (x.feed.rss) { %><p><%= tr('Feed campaign') %> <strong><%= x.feed.rss.status %></strong><%= tr(', checks every') %> <%= x.feed.rss.every_hours %> <%= tr('hours,') %> <%= Number(x.feed.rss.auto_send) ? 'sends automatically' : 'makes drafts' %>. <%= x.feed.rss.last_error ? 'Last note: ' + x.feed.rss.last_error : '' %></p><% } %>
+  <% if (x.isAdmin) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden('start-feed-campaign', sid) %>
+    <label>Subject (use {title} for the post's title)<input name="subject" maxlength="200" placeholder="New on <%= site.name %>: {title}"></label>
+    <label><input type="checkbox" name="auto_send" value="1" <%= x.feed.rss && Number(x.feed.rss.auto_send) ? 'checked' : '' %>> <%= tr('Send automatically (otherwise each one is a draft)') %></label>
+    <button class="btn" type="submit"><%= x.feed.rss ? 'Update the feed campaign' : 'Start the feed campaign' %></button></form><% } else { %><p class="note"><%= tr('Only an owner or admin can start the feed campaign.') %></p><% } %>
+</details>

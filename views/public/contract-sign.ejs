@@ -1,0 +1,63 @@
+<%# W6.3: the signer's own page for a contract sent by email, text or link (logic: src/crm/contract-w63.js, routes: src/routes/contract-sign-w63.js).
+    Locals: state (ok | signed | invalid | expired | revoked | void | declined), declineReasons ([key, label] pairs), contract, files, token, business, error, done, values. Every value is printed escaped;
+    the contract text is shown as plain text in a pre-wrap block, never as markup. %>
+<% const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); %>
+<section class="card doc">
+<% if (state === 'ok' || state === 'signed') { const k = contract; const modes = k.sign_modes || ['draw', 'type']; %>
+  <% if (state === 'signed') { %>
+    <h1><%= done ? 'Thank you, it is signed' : 'Already signed' %></h1>
+    <p><strong><%= k.title %></strong><%= business ? ' · ' + business : '' %></p>
+    <% if (done) { %><p>Signed by <strong><%= done.name %></strong>. The sender has been told; nothing else is needed from you.</p>
+    <p class="muted">Document fingerprint (sha256): <span class="mono" style="word-break:break-all"><%= done.sha256 %></span></p>
+    <% } else { %><p class="muted">This contract has been signed.</p><% } %>
+    <p><a href="/ct/<%= token %>/contract.pdf">Download the contract (PDF)</a> · <a href="/ct/<%= token %>/certificate.pdf">Download the certificate of completion (PDF)</a></p>
+  <% } else if (typeof signer !== 'undefined' && signer && (signer.missing || signer.status === 'signed')) { /* lane A D-A1-144: this signer is done, or their place was removed */ %>
+    <h1><%= signer.missing ? 'This signing link is no longer in use' : 'Thank you, your signature is saved' %></h1>
+    <p><strong><%= k.title %></strong><%= business ? ' · ' + business : '' %></p>
+    <% if (!signer.missing) { %><p>The contract is complete once every signer has signed. Still to sign: <%= signer.others.filter(o => !o.signed).map(o => o.who).join(', ') || 'nobody' %>.</p><% } else { %><p class="muted">Ask the sender for a new link.</p><% } %>
+  <% } else { const sg = typeof signer !== 'undefined' && signer ? signer : null; %>
+    <h1>Sign: <%= k.title %></h1>
+    <p class="muted"><%= business ? 'From ' + business + ' · ' : '' %><%= k.expires_on ? 'link open until ' + k.expires_on : '' %></p>
+    <% if (sg) { %><p>You sign as <strong><%= sg.name %><%= sg.role ? ' (' + sg.role + ')' : '' %></strong>, signer <%= sg.number %> of <%= sg.of %>.</p><% } %>
+    <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+    <div style="white-space:pre-wrap;border:1px solid #d5d9de;border-radius:6px;padding:12px;max-height:60vh;overflow:auto" data-contract-text><%= k.body %></div>
+    <p><a href="/ct/<%= token %>/contract.pdf">Open as PDF</a></p>
+    <% if (files.length) { %><h2>Attached files</h2><ul><% files.forEach(f => { %><li><a href="/ct/<%= token %>/file/<%= f.id %>"><%= f.filename %></a></li><% }) %></ul><% } %>
+    <% if (sg && !sg.turn) { %><p class="muted" data-signer-wait><%= sg.waiting_for %> signs first. Open this link again once they have; nothing is needed from you yet.</p><% } else { %>
+    <h2>Your signature</h2>
+    <% const emailField = '<p><label>Your email (optional)<br><input name="signer_email" type="email" maxlength="190" autocomplete="email" value="' + esc(values.signer_email) + '"></label></p>'; %>
+    <% if (modes.includes('draw')) { %>
+      <%- include('sign.ejs', { mode: 'pad', post: '/ct/' + token, fields: emailField, typed: values.typed_name || '', button: 'Sign contract' }) %>
+    <% } %>
+    <% if (modes.includes('type')) { %>
+      <% if (modes.includes('draw')) { %><h3>Or type your name instead</h3><% } %>
+      <form method="post" action="/ct/<%= token %>" data-type-form>
+        <%- emailField %>
+        <p><label>Type your full name<br><input name="typed_name" required minlength="2" maxlength="120" autocomplete="name" value="<%= values.typed_name || '' %>"></label></p>
+        <p><label><input type="checkbox" name="agree" value="1" required> I agree that typing my name here is my electronic signature on this contract.</label></p>
+        <button class="btn<%= modes.includes('draw') ? '-ghost' : '' %>" type="submit">Sign with my typed name</button>
+      </form>
+    <% } %>
+    <% } %>
+    <h2>Not signing?</h2>
+    <form method="post" action="/ct/<%= token %>/decline" data-decline-form>
+      <fieldset><legend>Why are you declining?</legend>
+      <% (declineReasons || []).forEach(r => { %><p><label><input type="radio" name="reason" value="<%= r[0] %>" required> <%= r[1] %></label></p><% }) %>
+      </fieldset>
+      <button class="btn-ghost" type="submit">Decline this contract</button>
+    </form>
+  <% } %>
+<% } else if (state === 'expired') { %>
+  <h1>This signing link has expired</h1>
+  <p class="muted">Ask the sender for a new link.</p>
+<% } else if (state === 'declined') { %>
+  <h1>You declined this contract</h1>
+  <p class="muted">The sender has been told. It cannot be signed now. Ask the sender if you change your mind.</p>
+<% } else if (state === 'revoked' || state === 'void') { %>
+  <h1>This signing link is closed</h1>
+  <p class="muted">The sender turned it off or the contract is no longer open. Ask the sender if you think this is a mistake.</p>
+<% } else { %>
+  <h1>Signing link unavailable</h1>
+  <p class="muted">This link does not work. Ask the sender for a new one.</p>
+<% } %>
+</section>

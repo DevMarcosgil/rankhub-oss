@@ -1,0 +1,47 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Books › Planning › Cash forecast (Books PR 7a, src/tools/books-planning.js): weekly and monthly, every cell's sources. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const P = x.perms || {}; const a = x.assumptions || {}; const d = (c) => `${c < 0 ? '-' : ''}$${(Math.abs(c) / 100).toFixed(2)}`;
+   const KIND = { posted: 'Already in the books', ar: 'Expected from customer', ap: 'Bill due', recurring: 'Recurring' }; %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<form class="inputs" method="get" action="/books/forecast">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('As of') %> <input type="date" name="as_of" value="<%= x.as_of %>"></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+</form>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<h3><%= tr('Where each week\'s money comes from') %></h3>
+<% (x.weekly || []).forEach(b => { %>
+<details><summary><%= b.label %> (<%= b.from %> <%= tr('to') %> <%= b.to %><%= tr('): in') %> <%= d(b.inflow_cents) %><%= tr(', out') %> <%= d(b.outflow_cents) %><%= tr(', closing') %> <%= d(b.closing_cents) %></summary>
+  <% if (!b.sources.length) { %><p class="small"><%= tr('Nothing expected.') %></p><% } else { %><ul><% b.sources.forEach(s => { %><li><%= s.date %>: <%= KIND[s.kind] || s.kind %>, <%= s.ref %><%= s.party ? ` (${s.party})` : '' %> <%= d(s.cents) %></li><% }) %></ul><% } %>
+</details>
+<% }) %>
+<h3><%= tr('Where each month\'s money comes from') %></h3>
+<% (x.monthly || []).forEach(b => { %>
+<details><summary><%= b.label %><%= tr(': in') %> <%= d(b.inflow_cents) %><%= tr(', out') %> <%= d(b.outflow_cents) %><%= tr(', closing') %> <%= d(b.closing_cents) %></summary>
+  <% if (!b.sources.length) { %><p class="small"><%= tr('Nothing expected.') %></p><% } else { %><ul><% b.sources.forEach(s => { %><li><%= s.date %>: <%= KIND[s.kind] || s.kind %>, <%= s.ref %><%= s.party ? ` (${s.party})` : '' %> <%= d(s.cents) %></li><% }) %></ul><% } %>
+</details>
+<% }) %>
+<% if (x.later && x.later.count) { %><p class="small"><%= x.later.count %> <%= tr('expected items fall after') %> <%= x.end %> (<%= d(x.later.cents) %><%= tr(') and are not shown.') %></p><% } %>
+<div class="panel">
+  <h3><%= tr('Assumptions') %></h3>
+  <% if (P.books_edit) { %>
+  <form method="post" action="/books/forecast?project=<%= pid %>" class="inputs">
+    <input type="hidden" name="action" value="save-assumptions">
+    <label><%= tr('Weeks') %> <input name="horizon_weeks" inputmode="numeric" size="3" value="<%= a.horizon_weeks %>"></label>
+    <label><%= tr('Expected to collect (%)') %> <input name="collect_pct" inputmode="decimal" size="6" value="<%= a.collect_pct %>"></label>
+    <label><%= tr('Days customers pay late') %> <input name="ar_slip_days" inputmode="numeric" size="4" value="<%= a.ar_slip_days %>"></label>
+    <label><%= tr('Bills paid') %> <select name="ap_pay_on"><option value="due" <%= a.ap_pay_on === 'due' ? 'selected' : '' %>>On their due date</option><option value="early" <%= a.ap_pay_on === 'early' ? 'selected' : '' %>>Early (on the bill date)</option></select></label>
+    <input type="hidden" name="include_recurring" value="0">
+    <label><input type="checkbox" name="include_recurring" value="1" <%= a.include_recurring ? 'checked' : '' %>> <%= tr('Include recurring entries') %></label>
+    <button class="btn" type="submit"><%= tr('Save') %></button>
+  </form>
+  <% } else { %>
+  <p class="small"><%= a.horizon_weeks %> <%= tr('weeks;') %> <%= a.collect_pct %><%= tr('% of open receivables expected,') %> <%= a.ar_slip_days %> <%= tr('days after their due date; bills paid') %> <%= a.ap_pay_on === 'early' ? 'early' : 'on their due date' %><%= tr('; recurring entries') %> <%= a.include_recurring ? 'included' : 'left out' %>.</p>
+  <% } %>
+  <p class="small"><%= tr('Cash today is the bank, savings and cash accounts plus undeposited funds on the cash basis. Credit cards are not counted. Sales tax is not forecast yet.') %></p>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

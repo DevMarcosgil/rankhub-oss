@@ -1,0 +1,143 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`;
+   const DE = !x.perms || x.perms.documents_edit; /* field-permissions-enforce: forms only with documents.edit */
+   const base = `/field/documents?project=${pid}`; const keep = Object.assign({}, x.search ? { search: x.search } : {}, x.folder ? { folder: x.folder } : {}, x.archived ? { archived: '1' } : {}, x.job ? { job: x.job } : {}); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+
+<div class="panel">
+  <form method="get" action="/field/documents" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Search') %><input name="search" value="<%= x.search %>" placeholder="<%= tr('File, folder or Job ID') %>" maxlength="160"></label>
+    <label><%= tr('Job') %><select name="job"><option value="">All jobs + project</option><option value="project" <%= x.job === 'project' ? 'selected' : '' %>>Project level only</option><% x.jobs.forEach(jb => { %><option value="<%= jb.id %>" <%= String(x.job) === String(jb.id) ? 'selected' : '' %>><%= jb.job_code %> · <%= jb.status %></option><% }) %></select></label>
+    <label><%= tr('Project folder') %><select name="folder"><option value="">Any</option><% x.folders.forEach(f => { %><option value="<%= f.id %>" <%= String(x.folder) === String(f.id) ? 'selected' : '' %>><%= f.path %> (<%= f.files %>)</option><% }) %></select></label>
+    <label><%= tr('Type') %><select name="kind"><option value="">Any</option><option value="pdf" <%= x.kind === 'pdf' ? 'selected' : '' %>>PDF</option><option value="image" <%= x.kind === 'image' ? 'selected' : '' %>>Image</option><option value="other" <%= x.kind === 'other' ? 'selected' : '' %>>Other</option></select></label>
+    <label><%= tr('Sort by') %><select name="sort"><option value="date" <%= x.sort === 'date' ? 'selected' : '' %>>Date added</option><option value="name" <%= x.sort === 'name' ? 'selected' : '' %>>Name</option><option value="size" <%= x.sort === 'size' ? 'selected' : '' %>>Size</option></select></label>
+    <label><%= tr('Order') %><select name="dir"><option value="desc" <%= x.dir === 'desc' ? 'selected' : '' %>>Newest or largest first</option><option value="asc" <%= x.dir === 'asc' ? 'selected' : '' %>>Oldest or smallest first</option></select></label>
+    <label><input type="checkbox" name="archived" value="1" <%= x.archived ? 'checked' : '' %>> <%= tr('Archived') %></label>
+    <button class="btn" type="submit"><%= tr('Filter') %></button>
+  </form>
+</div>
+
+<div class="panel">
+  <h3><%= x.archived ? 'Archived documents' : 'Documents' %> <span class="chip"><%= x.documents.length %></span>
+    <% if (DE && x.stats.files - x.stats.synced > 0) { %><form method="post" action="/field/documents" class="row"><%- hidden('retry-drive-all') %><button class="btn-ghost" type="submit" title="<%= tr('Queue the Drive copy for every document that has none') %>"><%= tr('Retry Drive sync (') %><%= x.stats.files - x.stats.synced %>)</button></form><% } %></h3>
+  <%- include('field-documents-table.ejs', { rows: x.documents, folders: x.folders, post: '/field/documents', hidden, pid, access: x.access, archived: x.archived, showJob: true, is_owner: x.is_owner, can_edit: DE }) %>
+  <p class="muted"><%= tr('A job\'s files are managed on its Job page (Documents tab); here they are listed, searched and opened. Drive copies land in') %> <span class="mono">&lt;<%= tr('Job ID') %>&gt;<%= tr('/Documents') %></span> <%= tr('(project-level files under the project name) once the workspace\'s Google connector is on.') %></p>
+</div>
+
+<%- include('../partials/files-manager.ejs', { x, pid, DE }) %>
+<% if (!DE) { %><div class="panel"><p class="muted"><%= tr('Your role can open documents but not add or change them (documents.edit). Ask the workspace owner to change your role on Team.') %></p></div><% } else { %>
+<div class="panel">
+  <h3><%= tr('Upload') %></h3>
+  <form method="post" action="/field/documents" enctype="multipart/form-data" class="inputs"><%- hidden('upload-document') %>
+    <div data-dropzone style="border:2px dashed var(--line,#bbb);border-radius:8px;padding:16px"><label><%= tr('Files') %><input type="file" name="file" multiple required accept="<%= x.types.map(t => '.' + t).join(',') %>"></label><p class="muted"><%= tr('Drop files here, or choose them.') %> <span data-dropzone-names></span></p></div>
+    <label><%= tr('For') %><select name="job_id"><option value="">Project level (no job)</option><% x.jobs.forEach(jb => { %><option value="<%= jb.id %>"><%= jb.job_code %></option><% }) %></select></label>
+    <label><%= tr('Project folder') %><select name="folder_id"><option value="">Top level</option><% x.folders.forEach(f => { %><option value="<%= f.id %>"><%= f.path %></option><% }) %></select></label>
+    <label><%= tr('Who may open it') %><select name="access"><% x.access.forEach(a => { %><option value="<%= a %>" <%= a === 'owner' && !x.is_owner ? 'disabled' : '' %>><%= a === 'owner' ? 'owner only' : a %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Upload') %></button>
+  </form>
+  <p class="muted"><%= tr('Up to') %> <%= x.max_mb %> <%= tr('MB each:') %> <%= x.types.join(', ') %><%= tr('. A project folder applies to project-level files only; pick the job\'s folder on its Job page.') %></p>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Project folders') %> <span class="chip"><%= x.folders.length %></span></h3>
+  <% if (!x.folders.length) { %><p class="muted"><%= tr('No project-level folders yet (job folders live on each Job page).') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Folder') %></th><th><%= tr('Files') %></th><th></th></tr></thead><tbody>
+  <% x.folders.forEach(f => { %><tr><td><a href="<%= base %>&folder=<%= f.id %>"><%= f.path %></a></td><td class="mono"><%= f.files %></td>
+    <td><form method="post" action="/field/documents" class="row"><%- hidden('rename-folder') %><input type="hidden" name="folder_id" value="<%= f.id %>"><input name="name" value="<%= f.name %>" maxlength="120" aria-label="<%= tr('Folder name') %>"><button class="btn-ghost" type="submit"><%= tr('Rename') %></button></form>
+        <form method="post" action="/field/documents" class="row" onsubmit="return window.confirm('Remove this empty folder?')"><%- hidden('remove-folder') %><input type="hidden" name="folder_id" value="<%= f.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td></tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <form method="post" action="/field/documents" class="inputs"><%- hidden('create-folder') %>
+    <label><%= tr('New project folder') %><input name="name" required maxlength="120" placeholder="<%= tr('Insurance') %>"></label>
+    <label><%= tr('Inside') %><select name="parent_id"><option value="">Top level</option><% x.folders.filter(f => f.depth < 2).forEach(f => { %><option value="<%= f.id %>"><%= f.path %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Add folder') %></button>
+  </form>
+</div>
+
+<% } /* end documents.edit: upload + folders */ %>
+<% if (x.editing && DE) { const t = x.editing; %>
+<div class="panel">
+  <h3><%= tr('Edit template:') %> <%= t.name %><% if (t.archived_at) { %> <span class="chip"><%= tr('archived') %></span><% } %></h3>
+  <form method="post" action="/field/documents" class="inputs"><%- hidden('update-doc-template') %><input type="hidden" name="template_id" value="<%= t.id %>">
+    <label><%= tr('Template name') %><input name="name" value="<%= t.name %>" required maxlength="120"></label>
+    <label><%= tr('Body (markdown with merge fields)') %><textarea name="body_markdown" rows="14" required maxlength="200000"><%= t.body_markdown %></textarea></label>
+    <button class="btn" type="submit"><%= tr('Save template') %></button>
+    <a class="btn-ghost" href="<%= base %>"><%= tr('Cancel') %></a>
+  </form>
+  <p class="muted"><%= tr('Used by') %> <%= t.used %> <%= tr('document') %><%= Number(t.used) === 1 ? '' : 's' %><%= tr('. Documents already generated keep their text.') %></p>
+</div>
+<% } %>
+
+<div class="panel">
+  <h3><%= x.templates_archived ? 'Archived templates' : 'Document templates' %> <a class="btn-ghost" href="<%= base %><%= x.templates_archived ? '' : '&templates=archived' %>"><%= x.templates_archived ? 'Show live' : 'Show archived' %></a></h3>
+  <% if (!x.templates.length) { %><p class="muted"><%= x.templates_archived ? 'Nothing archived.' : 'No templates yet. Write one below: markdown plus merge fields, generated per job from its Job page or right here.' %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Template') %></th><th><%= tr('Used') %></th><th></th></tr></thead><tbody>
+  <% x.templates.forEach(t => { %><tr>
+    <td><strong><%= t.name %></strong><br><small class="muted"><%= String(t.body_markdown).slice(0, 160).replace(/\s+/g, ' ') %><%= String(t.body_markdown).length > 160 ? '…' : '' %></small></td>
+    <td class="mono"><%= t.used %></td>
+    <td><% if (!DE) { } else if (!t.archived_at) { %><a class="btn-ghost" href="<%= base %>&template=<%= t.id %>"><%= tr('Edit') %></a>
+      <form method="post" action="/field/documents" class="row" onsubmit="return window.confirm('Archive this template? Generated documents keep their text.')"><%- hidden('archive-doc-template') %><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Archive') %></button></form>
+      <% } else { %><form method="post" action="/field/documents" class="row"><%- hidden('restore-doc-template') %><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form><% } %></td></tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <% if (DE && x.templates.length && !x.templates_archived) { %>
+  <form method="post" action="/field/documents" class="inputs"><%- hidden('generate-document') %>
+    <label><%= tr('Generate') %><select name="template_id" required><% x.templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label>
+    <%- include('../partials/field-document-questions.ejs', { templates: x.templates }) %>
+    <label><%= tr('For') %><select name="job_id"><option value="">Project level (no job fields)</option><% x.jobs.forEach(jb => { %><option value="<%= jb.id %>"><%= jb.job_code %></option><% }) %></select></label>
+    <label><%= tr('Format') %><select name="output"><option value="md">Markdown (.md)</option><option value="html">HTML (.html)</option></select></label>
+    <button class="btn" type="submit"><%= tr('Generate') %></button>
+  </form>
+  <% } %>
+</div>
+
+<% if (DE && !x.editing && !x.templates_archived) { %>
+<div class="panel">
+  <h3><%= tr('New template') %></h3>
+  <form method="post" action="/field/documents" class="inputs"><%- hidden('create-doc-template') %>
+    <label><%= tr('Template name') %><input name="name" required maxlength="120" placeholder="<%= tr('Welcome letter') %>"></label>
+    <label><%= tr('Body (markdown with merge fields)') %><textarea name="body_markdown" rows="10" required maxlength="200000" placeholder="# Welcome, {{customer.name}}&#10;&#10;Job {{job.code}} at {{job.address}}, prepared {{today}}."></textarea></label>
+    <button class="btn" type="submit"><%= tr('Create template') %></button>
+  </form>
+  <p class="muted"><%= tr('Merge fields:') %> <% x.merge_fields.forEach(([k, label]) => { %><span class="mono" title="<%= label %>">{{<%= k %>}}</span> <% }) %><%= tr('. An unknown field renders empty and is reported after Generate.') %></p>
+  <p><%= tr('For a submitted job form, insert') %> <code>{{form.name}}</code> <%= tr('or') %> <code>{{form.answers}}</code><%= tr('. Individual question fields are listed on') %> <a href="/field/job-forms?project=<%= pid %>"><%= tr('Job forms') %></a><%= tr('. Generate the document from the job’s Documents tab to choose a submission.') %></p>
+  <p><%= tr('To ask for a new answer each time, copy a question token from Job forms into the template.') %></p>
+</div>
+<% } %>
+<% } %>
+<% if (x.sign_templates) { const st = x.sign_templates; const pdfs = x.sign_pdfs || []; %>
+<div class="panel pdf-signer">
+  <h3><%= tr('PDF Signer') %> <span class="chip"><%= st.length %></span></h3>
+  <p class="muted"><%= tr('A signing template is a PDF from this page with fields placed on it. Use it on a job to print the job\'s details and get a copy ready for "Request signature". When it is signed, a signed copy with the signature, initials, date and ticks is saved beside it. Nothing is emailed or texted from here.') %></p>
+  <% st.forEach(t => { %>
+  <details><summary><strong><%= t.name %></strong> · <%= t.fields.length %> <%= tr('fields ·') %> <%= t.page_count %> <%= tr('page') %><%= t.page_count === 1 ? '' : 's' %></summary>
+    <% if (DE) { %>
+    <form method="post" action="/field/documents" class="inputs"><%- hidden('sign-template-use') %><input type="hidden" name="template_id" value="<%= t.id %>">
+      <label><%= tr('Job') %><select name="job_id" required><% (x.jobs || []).forEach(j => { %><option value="<%= j.id %>"><%= j.job_code %> (<%= j.status %>)</option><% }) %></select></label>
+      <button class="btn" type="submit"><%= tr('Use on this job') %></button></form>
+    <form method="post" action="/field/documents" class="inputs"><%- hidden('sign-template-save') %><input type="hidden" name="template_id" value="<%= t.id %>">
+      <label><%= tr('Name') %><input name="name" maxlength="120" required value="<%= t.name %>"></label>
+      <label><%= tr('Fields') %><textarea name="fields" rows="6" class="mono" required><%= x.sign_fields_text(t.fields) %></textarea></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save template') %></button></form>
+    <form method="post" action="/field/documents"><%- hidden('sign-template-archive') %><input type="hidden" name="template_id" value="<%= t.id %>"><button class="link" type="submit"><%= tr('Archive') %></button></form>
+    <% } %>
+  </details>
+  <% }) %>
+  <% if (DE) { %>
+  <% if (!pdfs.length) { %><p class="muted"><%= tr('Upload a PDF above first; a signing template is built from it.') %></p><% } else { %>
+  <form method="post" action="/field/documents" class="inputs"><%- hidden('sign-template-save') %>
+    <label><%= tr('Template name') %><input name="name" maxlength="120" required placeholder="<%= tr('Roof work authorization') %>"></label>
+    <label><%= tr('PDF') %><select name="document_id" required><% pdfs.forEach(d => { %><option value="<%= d.id %>"><%= d.name %><%= d.job_code ? ' (' + d.job_code + ')' : '' %></option><% }) %></select></label>
+    <label><%= tr('Fields, one per line') %><textarea name="fields" rows="6" class="mono" required placeholder="<%= tr('merge 1 72 700 customer.name&#10;merge 1 72 680 job.address&#10;signature 1 72 120 180 40&#10;date_signed 1 300 125&#10;initials 2 500 60') %>"></textarea></label>
+    <button class="btn" type="submit"><%= tr('Create signing template') %></button>
+  </form>
+  <p class="muted"><%= tr('Each line: type, page, x, y, then width and height if you want them, then the job field (for merge) or a label. Types: signature, initials, date_signed, checkbox, merge. x and y are PDF points from the bottom-left corner of the page (a letter page is 612 by 792). Job fields:') %> <% (x.merge_fields || []).forEach(([k]) => { %><span class="mono"><%= k %></span> <% }) %></p>
+  <% } %>
+  <% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

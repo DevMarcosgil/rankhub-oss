@@ -1,0 +1,158 @@
+<%# GHL parity W5.6 media library. Handler src/tools/crm-media-library.js; rules src/crm/media-library.js. %>
+<link rel="stylesheet" href="<%= asset('/static/crm-media-library.css') %>">
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/media-library'; const pid = x.projectId || ''; const stamp = v => (v ? String(v).slice(0, 16).replace('T', ' ') : ''); const size = n => (Number(n) >= 1048576 ? (Number(n) / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(Number(n) / 1024)) + ' KB'); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="media-lib">
+<%- include('../partials/kpis.ejs') %>
+
+<% if (x.tab === 'library') { %>
+<section class="panel"><h3><%= tr('Upload a file') %></h3>
+  <% if (!x.writer) { %><p class="note"><%= tr('You can view the library. Only an owner, admin or member can upload.') %></p><% } else { %>
+  <p class="note"><%= tr('Images, video, audio, documents and fonts, up to') %> <%= x.maxMb %> <%= tr('MB. Pages and scripts are refused.') %></p>
+  <form method="post" enctype="multipart/form-data" action="<%= base %>?project=<%= pid %>&action=upload" class="inputs">
+    <label><%= tr('File') %><input type="file" name="file" <%= x.flags.plus ? '' : 'required' %> accept="<%= x.accept %>"></label>
+    <% if (x.flags.plus) { %>
+    <label><%= tr('Take a photo or video (phone)') %><input type="file" name="file" accept="image/*,video/*" capture="environment"></label>
+    <label><%= tr('Folder') %><select name="folder_id"><option value="">No folder</option><% x.plus.folders.forEach(f => { %><option value="<%= f.id %>" <%= String(x.folder) === String(f.id) ? 'selected' : '' %>><%= f.name %></option><% }) %></select></label>
+    <% } %>
+    <button type="submit"><%= tr('Upload') %></button>
+  </form>
+  <% if (x.flags.plus) { %><p class="note"><%= tr('Accepted: photos (including iPhone photos), video, audio, documents, fonts and zip bundles. Each file up to') %> <%= x.maxMb %> <%= tr('MB. Pick either the file box or the camera box, not both.') %></p><% } %>
+  <% } %>
+</section>
+<nav class="list-chips" aria-label="<%= tr('Kind') %>"><a class="<%= !x.kind ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&tab=library"><%= tr('All') %></a><% x.kinds.forEach(k => { %><a class="<%= x.kind === k ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&tab=library&kind=<%= k %>"><%= k %></a><% }) %></nav>
+<% if (x.flags.plus) { %>
+<form method="get" action="<%= base %>" class="inputs media-find"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="library"><% if (x.kind) { %><input type="hidden" name="kind" value="<%= x.kind %>"><% } %>
+  <label><%= tr('Search by name') %><input type="search" name="q" maxlength="80" value="<%= x.search %>" placeholder="<%= tr('roof, Smith, invoice') %>"></label>
+  <label><%= tr('Folder') %><select name="folder"><option value="">All folders</option><option value="none" <%= x.folder === 'none' ? 'selected' : '' %>>No folder</option><% x.plus.folders.forEach(f => { %><option value="<%= f.id %>" <%= String(x.folder) === String(f.id) ? 'selected' : '' %>><%= f.name %> (<%= f.files %>)</option><% }) %></select></label>
+  <button type="submit"><%= tr('Find') %></button></form>
+<% if (x.writer) { %><details class="panel"><summary><%= tr('Folders') %></summary>
+  <form method="post" action="<%= base %>?project=<%= pid %>&action=create-folder" class="inputs"><label><%= tr('New folder') %><input name="name" required maxlength="80" placeholder="<%= tr('Smith roof job') %>"></label><button type="submit"><%= tr('Make folder') %></button></form>
+  <% x.plus.folders.forEach(f => { %><form method="post" action="<%= base %>?project=<%= pid %>&action=rename-folder" class="inputs"><input type="hidden" name="folder_id" value="<%= f.id %>"><label><%= tr('Rename') %><input name="name" required maxlength="80" value="<%= f.name %>"></label><button type="submit"><%= tr('Rename') %></button></form>
+  <form method="post" action="<%= base %>?project=<%= pid %>&action=archive-folder" onsubmit="return window.confirm('Hide this folder? Its files stay in the library under No folder.')"><input type="hidden" name="folder_id" value="<%= f.id %>"><button type="submit" class="link"><%= tr('Hide folder') %> <%= f.name %></button></form><% }) %>
+</details><% } %>
+<% } %>
+<% if (!x.media.length) { %>
+<p class="note"><%= x.search || x.folder ? 'Nothing matches that search.' : 'No files yet' + (x.kind ? ' of this kind' : '') + '.' %></p>
+<% } else { %>
+<div class="table-wrap"><table<%= x.flags.plus ? ' class="media-files"' : '' %>><thead><tr><th><%= tr('Name') %></th><th><%= tr('Kind') %></th><th><%= tr('Size') %></th><th><%= tr('Added') %></th><th><%= tr('From') %></th><th></th></tr></thead><tbody>
+<% x.media.forEach(m => { %>
+<tr>
+  <td><% if (x.flags.plus && m.mime && m.mime.indexOf('image/') === 0 && m.mime !== 'image/heic') { %><img class="media-thumb" src="<%= base %>/file/<%= m.id %>?project=<%= pid %>&inline=1" alt="" loading="lazy" width="48" height="48"> <% } %><a href="<%= base %>/file/<%= m.id %>?project=<%= pid %>"><%= m.filename %></a>
+    <% if (x.flags.plus && x.previewable(m.mime)) { %><br><% if (m.mime.indexOf('video/') === 0) { %><video controls preload="none" width="240" src="<%= base %>/file/<%= m.id %>?project=<%= pid %>&inline=1"></video><% } else { %><audio controls preload="none" src="<%= base %>/file/<%= m.id %>?project=<%= pid %>&inline=1"></audio><% } %><% } %></td>
+  <td><%= m.kind %><% if (x.flags.plus && m.folder_id) { const fo = x.plus.folders.find(f => Number(f.id) === Number(m.folder_id)); if (fo) { %> <span class="note"><%= tr('in') %> <%= fo.name %></span><% } } %></td>
+  <td><%= size(m.bytes) %></td>
+  <td><%= stamp(m.created_at) %></td>
+  <td><%= m.source %></td>
+  <td><% if (x.writer && x.flags.plus) { %><form method="post" action="<%= base %>?project=<%= pid %>&action=move" class="inputs"><input type="hidden" name="media_id" value="<%= m.id %>"><select name="folder_id" aria-label="<%= tr('Move to folder') %>"><option value="">No folder</option><% x.plus.folders.forEach(f => { %><option value="<%= f.id %>"><%= f.name %></option><% }) %></select><button type="submit" class="link"><%= tr('Move') %></button></form><% } %><% if (x.writer) { %><form method="post" action="<%= base %>?project=<%= pid %>&action=archive" onsubmit="return window.confirm('Hide this file? It leaves the library and every share link. Its bytes are kept.')"><input type="hidden" name="media_id" value="<%= m.id %>"><button type="submit" class="link"><%= tr('Hide') %></button></form><% } %></td>
+</tr>
+<% }) %>
+</tbody></table></div>
+<% } %>
+<% } %>
+
+<% if (x.tab === 'hidden' && x.flags.plus) { %>
+<section class="panel"><h3><%= tr('Hidden files') %></h3><p class="note"><%= tr('A hidden file is out of the library and every share link, but its bytes are kept. Restore it to bring it back to the library. A restored file is not put back on any share link; add it to a link again if you want that.') %></p>
+<% if (!x.plus.hidden || !x.plus.hidden.length) { %><p class="note"><%= tr('Nothing hidden.') %></p><% } else { %>
+<div class="table-wrap"><table><thead><tr><th><%= tr('Name') %></th><th><%= tr('Kind') %></th><th><%= tr('Size') %></th><th><%= tr('Hidden') %></th><th></th></tr></thead><tbody>
+<% x.plus.hidden.forEach(m => { %><tr><td><%= m.filename %></td><td><%= m.kind %></td><td><%= size(m.bytes) %></td><td><%= stamp(m.archived_at) %></td>
+<td><% if (x.writer) { %><form method="post" action="<%= base %>?project=<%= pid %>&action=restore"><input type="hidden" name="media_id" value="<%= m.id %>"><button type="submit" class="link"><%= tr('Restore') %></button></form><% } %></td></tr><% }) %>
+</tbody></table></div><% } %></section>
+<% } %>
+
+<% if (x.tab === 'contact' && x.flags.contact) { %>
+<section class="panel"><h3><%= tr('Files of a contact') %></h3>
+  <form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="contact">
+    <label><%= tr('Find a contact by name') %><input type="search" name="cs" maxlength="80" value="<%= x.plus.contactSearch || '' %>"></label>
+    <label><%= tr('Contact') %><select name="contact"><option value="">Choose a contact</option><% x.plus.contacts.forEach(c => { %><option value="<%= c.id %>" <%= Number(x.plus.contactId) === Number(c.id) ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('Search by name') %><input type="search" name="q" maxlength="80" value="<%= x.search || '' %>"></label><button type="submit"><%= tr('Show') %></button></form>
+  <% const cf = x.plus.contactFiles; if (x.plus.contactId && !cf) { %><p class="note"><%= tr('Contact not found.') %></p><% } else if (cf) { %>
+  <h4><%= tr('Library files linked to') %> <%= cf.contact.name %></h4>
+  <% if (!cf.library.length) { %><p class="note"><%= tr('None yet.') %></p><% } else { %><div class="table-wrap"><table><thead><tr><th><%= tr('Name') %></th><th><%= tr('Kind') %></th><th><%= tr('Size') %></th><th><%= tr('Linked') %></th><th></th></tr></thead><tbody>
+  <% cf.library.forEach(m => { %><tr><td><a href="<%= base %>/file/<%= m.id %>?project=<%= pid %>"><%= m.filename %></a></td><td><%= m.kind %></td><td><%= size(m.bytes) %></td><td><%= stamp(m.linked_at) %></td>
+  <td><% if (x.writer) { %><form method="post" action="<%= base %>?project=<%= pid %>&action=unlink-contact"><input type="hidden" name="media_id" value="<%= m.id %>"><input type="hidden" name="contact_id" value="<%= cf.contact.id %>"><button type="submit" class="link"><%= tr('Unlink') %></button></form><% } %></td></tr><% }) %></tbody></table></div><% } %>
+  <% if (x.writer && x.media.length) { %><form method="post" action="<%= base %>?project=<%= pid %>&action=link-contact" class="inputs"><input type="hidden" name="contact_id" value="<%= cf.contact.id %>">
+    <label><%= tr('Link a library file') %><select name="media_id"><% x.media.forEach(m => { %><option value="<%= m.id %>"><%= m.filename %></option><% }) %></select></label><button type="submit"><%= tr('Link file') %></button></form><% } %>
+  <h4><%= tr('Attachments in conversations with') %> <%= cf.contact.name %></h4>
+  <% if (!cf.attachments.length) { %><p class="note"><%= tr('None.') %></p><% } else { %><div class="table-wrap"><table><thead><tr><th><%= tr('Name') %></th><th><%= tr('Direction') %></th><th><%= tr('Size') %></th><th><%= tr('Received') %></th><th></th></tr></thead><tbody>
+  <% cf.attachments.forEach(a => { %><tr><td><a href="/crm/conversations/file/<%= a.id %>?project=<%= pid %>"><%= a.name %></a></td><td><%= a.direction %></td><td><%= size(a.size_bytes) %></td><td><%= stamp(a.created_at) %></td>
+  <td><% if (x.writer) { %><form method="post" action="<%= base %>?project=<%= pid %>&action=save-attachment"><input type="hidden" name="file_id" value="<%= a.id %>"><input type="hidden" name="contact_id" value="<%= cf.contact.id %>"><button type="submit" class="link"><%= tr('Save to contact files') %></button></form><% } %></td></tr><% }) %></tbody></table></div><% } %>
+  <% } %>
+</section>
+<% } %>
+
+<% if (x.tab === 'shares') { %>
+<% if (!x.sharer) { %><p class="note"><%= tr('Only a signed-in owner or admin can make or turn off share links. An API key cannot.') %></p><% } else { %>
+<section class="panel"><h3><%= tr('Make a share link') %></h3>
+  <% if (x.newShare) { %>
+  <div class="share-new" role="status">
+    <p><strong><%= tr('New link.') %></strong> <%= tr('Copy it now. The full address is not shown again.') %></p>
+    <p><input type="text" readonly value="<%= x.appUrl %><%= x.newShare.path %>" onfocus="this.select()" aria-label="<%= tr('Share link') %>"></p>
+  </div>
+  <% } %>
+  <% if (!x.media.length) { %><p class="note"><%= tr('Upload a file first.') %></p><% } else { %>
+  <form method="post" action="<%= base %>?project=<%= pid %>&tab=shares&action=share" class="inputs">
+    <label><%= tr('Label (the page heading the client sees)') %><input name="label" maxlength="120" placeholder="<%= tr('Photos for the Smith job') %>"></label>
+    <fieldset><legend><%= tr('Files on this link') %></legend>
+      <% x.media.forEach(m => { %><label class="check"><input type="checkbox" name="media_ids" value="<%= m.id %>"> <%= m.filename %> <span class="note">(<%= m.kind %>)</span></label><% }) %>
+    </fieldset>
+    <label><%= tr('Expires (a date; empty =') %> <%= x.defaultDays %> <%= tr('days from now)') %><input type="date" name="expires"></label>
+    <label class="check"><input type="checkbox" name="no_expiry" value="1"> <%= tr('No expiry (the link stays live until you turn it off)') %></label>
+    <label class="check"><input type="checkbox" name="allow_upload" value="1"> <%= tr('Let the client send files to this link') %></label>
+    <% if (x.flags.privacy) { %><label class="check"><input type="checkbox" name="view_only" value="1"> <%= tr('View only: the page names the files and shows photos, but offers no download links') %></label><% } %>
+    <button type="submit"><%= tr('Make link') %></button>
+  </form>
+  <% } %>
+</section>
+<% } %>
+<% if (x.sharer) { %>
+<section class="panel"><h3><%= tr('Share links') %></h3>
+<% if (!x.shares.length) { %><p class="note"><%= tr('No links yet.') %></p><% } else { %>
+<div class="table-wrap"><table><thead><tr><th><%= tr('Label') %></th><th><%= tr('Link') %></th><th><%= tr('Files') %></th><th><%= tr('Uploads') %></th><% if (x.flags.privacy) { %><th><%= tr('Opened') %></th><% } %><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+<% x.shares.forEach(s => { const expired = s.expires_at && new Date(s.expires_at) <= new Date(); %>
+<tr>
+  <td><%= s.label || '(no label)' %></td>
+  <td><code>…<%= s.token_hint %></code></td>
+  <td><%= s.files %></td>
+  <td><%= s.allow_upload ? s.uploads + ' received' : 'off' %></td>
+  <% if (x.flags.privacy) { const ac = (x.plus.access && x.plus.access.get(Number(s.id))) || { views: 0, downloads: 0 }; %><td><%= ac.views %> <%= tr('view') %><%= ac.views === 1 ? '' : 's' %>, <%= ac.downloads %> <%= tr('download') %><%= ac.downloads === 1 ? '' : 's' %><%= ac.view_only ? ', view only' : '' %><% if (ac.last_access) { %><br><span class="note"><%= tr('last') %> <%= stamp(ac.last_access) %></span><% } %> <a href="<%= base %>?project=<%= pid %>&tab=shares&history=<%= s.id %>"><%= tr('history') %></a></td><% } %>
+  <td><%= s.revoked_at ? 'Off since ' + stamp(s.revoked_at) : expired ? 'Expired ' + stamp(s.expires_at) : 'Live, ' + (s.expires_at ? 'expires ' + stamp(s.expires_at) : 'no expiry') %></td>
+  <td><% if (!s.revoked_at && !expired) { %><form method="post" action="<%= base %>?project=<%= pid %>&action=revoke-share" onsubmit="return window.confirm('Turn this link off? Anyone who has it loses access at once.')"><input type="hidden" name="share_id" value="<%= s.id %>"><button type="submit" class="link danger"><%= tr('Turn off') %></button></form><% } %></td>
+</tr>
+<% }) %>
+</tbody></table></div>
+<% } %>
+<% if (x.flags.privacy && x.plus.history) { %><h4><%= tr('Access history of link') %> <%= x.plus.historyId %></h4>
+<% if (!x.plus.history.length) { %><p class="note"><%= tr('Nobody has opened this link yet.') %></p><% } else { %><div class="table-wrap"><table><thead><tr><th><%= tr('When') %></th><th><%= tr('What') %></th><th><%= tr('File') %></th></tr></thead><tbody><% x.plus.history.forEach(h => { %><tr><td><%= stamp(h.created_at) %></td><td><%= h.event === 'view' ? 'Opened the page' : h.event === 'open' ? 'Looked at a file' : 'Downloaded a file' %></td><td><%= h.filename || '' %></td></tr><% }) %></tbody></table></div><% } %><% } %>
+</section>
+<% } %>
+<% } %>
+
+<% if (x.tab === 'inbox') { %>
+<% if (!x.writer) { %><p class="note"><%= tr('Only an owner, admin or member can see client uploads.') %></p><% } else { %>
+<section class="panel"><h3><%= tr('Files clients sent') %></h3>
+  <p class="warn"><%= tr('These files come from outside. Open them with care: a file you did not expect, or one with an odd name, may be harmful. Check it before you open it on a work computer.') %></p>
+  <p class="note"><%= tr('Each file sits here until you review it. Nothing is sent back to the client, and no contact or workflow is started by an upload.') %></p>
+<% if (!x.uploads.length) { %><p class="note"><%= tr('Nothing yet.') %></p><% } else { %>
+<div class="table-wrap"><table><thead><tr><th><%= tr('File') %></th><th><%= tr('From link') %></th><th><%= tr('Name') %></th><th><%= tr('Note') %></th><th><%= tr('Received') %></th><th></th></tr></thead><tbody>
+<% x.uploads.forEach(u => { %>
+<tr>
+  <td><a href="<%= base %>/file/<%= u.media_id %>?project=<%= pid %>"><%= u.filename %></a> <span class="note"><%= size(u.bytes) %></span></td>
+  <td><%= u.share_label || '(no label)' %></td>
+  <td><%= u.uploader_name || '-' %></td>
+  <td><%= u.note || '-' %></td>
+  <td><%= stamp(u.created_at) %></td>
+  <td><% if (u.reviewed_at) { %><%= tr('Reviewed') %><% } else { %><form method="post" action="<%= base %>?project=<%= pid %>&action=mark-reviewed"><input type="hidden" name="upload_id" value="<%= u.id %>"><button type="submit" class="link"><%= tr('Mark reviewed') %></button></form><% } %></td>
+</tr>
+<% }) %>
+</tbody></table></div>
+<% } %>
+</section>
+<% } %>
+<% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

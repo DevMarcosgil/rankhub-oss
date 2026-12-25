@@ -1,0 +1,25 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; %>
+<% if (query && query.saved) { %><p class="flash"><%= tr('Differences reposted') %><% if (x.repost) { %>: <%= x.repost.reposted %> <%= tr('reposted,') %> <%= x.repost.skipped_before_start %> <%= tr('left alone (dated before the start)') %><% if (x.repost.failed) { %>, <strong><%= x.repost.failed %> <%= tr('refused') %></strong><% } %><% } %>.</p><% } %>
+<% if (vm.flash && vm.statusCode) { %><p class="flash error"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <p><span class="badge <%= x.balanced ? 'good' : '' %>" style="<%= x.balanced ? '' : 'background:var(--bad-soft);color:var(--bad)' %>"><%= x.balanced ? 'Balanced with Jobs' : x.verdict %></span>
+  <%= tr('Jobs side: Job Profit and Company Expenses. Books side: the accrual ledger by job. The ledger starts') %> <%= x.start %>.</p>
+  <% if (x.repostable) { %>
+    <% if (x.perms.books_close) { %>
+    <form method="post" action="/books/reconcile?project=<%= pid %>" class="inputs">
+      <input type="hidden" name="action" value="repost-differences">
+      <button class="btn" type="submit"><%= tr('Repost differences (') %><%= x.repostable %>)</button>
+      <span class="small"><%= tr('Re-runs the posting for only the rows below that differ; safe to run twice.') %></span>
+    </form>
+    <% } else { %><p class="muted"><%= x.repostable %> <%= tr('rows can be reposted by an owner or admin (books.close).') %></p><% } %>
+  <% } %>
+  <% if (x.pre_start) { %><p class="small"><%= x.pre_start %> <%= tr('row(s) are dated before the ledger start and are left alone: fix the date on the Jobs row, or the back-fill start.') %></p><% } %>
+  <p class="small"><%= tr('Open A/R: Jobs lines say') %> <%= (x.ar.jobs / 100).toFixed(2) %><%= tr(', ledger says') %> <%= (x.ar.books / 100).toFixed(2) %><%= tr('. Job Profit "Outstanding" (') %><%= (x.job_profit_outstanding_cents / 100).toFixed(2) %><%= tr(') is price minus received, a different measure, so it is not compared.') %></p>
+</div>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

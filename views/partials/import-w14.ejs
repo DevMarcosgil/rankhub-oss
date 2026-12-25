@@ -1,0 +1,49 @@
+<%# W1.4: the contact / deal CSV import: file or pasted text, a column map, options, a preview with a downloadable error list, and apply. locals: x, base, pid, hidden %>
+<% const o = x.importOpts || {}; const p = x.importPreview; const kind = p ? p.kind : (x.importKind || 'contacts'); %>
+<div class="imp14" data-import14>
+<% if (p) { %>
+  <p class="imp14-counts"><%= tr('Preview of') %> <strong><%= p.total %></strong> <%= tr('rows (') %><%= p.kind === 'deals' ? 'deals' : 'contacts' %>, <%= (o.presets[p.source] || {}).label || 'A CSV file' %>):
+    <% Object.entries(p.counts).forEach(([k, n]) => { %><span class="chip chip-muted"><%= n %> <%= k %></span> <% }) %> <%= tr('Nothing is saved until you apply.') %></p>
+  <% if (p.error_count) { %><p><a class="btn-ghost" href="/crm/export/import-errors.csv?project=<%= pid %>&batch=<%= p.id %>" data-imp-errors><%= tr('Download the error list (') %><%= p.error_count %>)</a></p><% } %>
+  <% if (p.warnings && p.warnings.length) { %><p class="note"><%= p.warnings.length %> <%= tr('address warnings, for example row') %> <%= p.warnings[0].row %>: <%= p.warnings[0].warning %></p><% } %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Row') %></th><th><%= tr('Name') %></th><th><%= tr('Email') %></th><% if (p.kind === 'deals' || p.rows.some(r => r.deal)) { %><th><%= tr('Deal') %></th><% } %><th><%= tr('Result') %></th></tr></thead><tbody>
+    <% p.rows.slice(0, 50).forEach(r => { %><tr><td class="mono"><%= r.row %></td><td><%= r.name %></td><td><%= r.email %></td><% if (p.kind === 'deals' || p.rows.some(z => z.deal)) { %><td><%= r.deal %></td><% } %><td><%= r.disposition %><%= r.code ? ' ' + r.code : '' %><%= r.error ? ': ' + r.error : '' %></td></tr><% }) %>
+  </tbody></table></div>
+  <form method="post" action="<%= base %>" class="imp14-apply"><%- hidden %><input type="hidden" name="action" value="import-apply"><input type="hidden" name="batch_id" value="<%= p.id %>"><input type="hidden" name="confirm" value="1"><button class="btn" type="submit"><%= tr('Apply import') %></button></form>
+  <details class="imp14-map"><summary><%= tr('Change which column goes where') %></summary>
+    <form method="post" action="<%= base %>" class="inputs">
+      <%- hidden %><input type="hidden" name="action" value="import-preview"><input type="hidden" name="kind" value="<%= p.kind %>"><input type="hidden" name="source" value="<%= p.source %>"><input type="hidden" name="mode" value="<%= p.mode %>">
+      <textarea name="csv" hidden><%= x.importCsv %></textarea>
+      <% (p.kind === 'deals' ? ['contact_id', 'email', 'phone'].concat(o.dealTargets.filter(t => t !== 'contact_id')) : o.contactTargets.concat(o.dealTargets)).forEach(t => { %>
+        <label><%= t.replace(/_/g, ' ') %><select name="map_<%= t %>"><option value="">Find it for me<%= p.mapped[t] ? ' (' + p.mapped[t] + ')' : '' %></option><option value="-">Skip</option><% (p.headers || []).forEach(h => { %><option value="<%= h %>" <%= p.mapped[t] === h.toLowerCase() ? 'selected' : '' %>><%= h %></option><% }) %></select></label>
+      <% }) %>
+      <button class="btn-ghost" type="submit"><%= tr('Preview again') %></button>
+    </form>
+  </details>
+<% } else { %>
+  <form method="post" action="<%= base %>" class="inputs imp14-form">
+    <%- hidden %><input type="hidden" name="action" value="import-preview">
+    <label><%= tr('What is in the file') %><select name="kind"><option value="contacts" <%= kind === 'contacts' ? 'selected' : '' %>>Contacts (and their deals, if the rows have them)</option><option value="deals" <%= kind === 'deals' ? 'selected' : '' %>>Deals only (the contacts already exist)</option></select></label>
+    <label><%= tr('Where it came from') %><select name="source"><% Object.entries(o.presets || {}).forEach(([k, v]) => { %><option value="<%= k %>"><%= v.label %></option><% }) %></select></label>
+    <p class="note"><%= tr('A HubSpot, Keap, Mailchimp or Salesforce export is read from the file you export there; nothing connects to them. Their usual column headings are matched for you, and you can change any match after the preview.') %></p>
+    <label><%= tr('Choose a CSV file (up to 1.5 MB, 5,000 rows)') %><input type="file" accept=".csv,text/csv" data-imp-file></label>
+    <input type="hidden" name="filename" data-imp-filename>
+    <label><%= tr('Or paste CSV text. Headings like name, first name, last name, email, phone, company, tags, address, city, state, zip, birthday; for deals: deal name, pipeline, stage, amount, close date') %><textarea name="csv" rows="6" required data-imp-text></textarea></label>
+    <label><%= tr('Existing records') %><select name="mode"><option value="create">Create new only; keep what is there</option><option value="update">Update existing only</option><option value="create_update">Create new and update existing</option></select></label>
+    <label><input type="checkbox" name="update_empty" value="1"> <%= tr('A blank cell clears the saved value (otherwise a blank cell changes nothing)') %></label>
+    <label><%= tr('Check each email address') %><select name="verify_emails"><option value="off">No</option><option value="flag">Yes, flag typos and throwaway addresses</option><option value="reject">Yes, skip rows with a doubtful address</option></select></label>
+    <label><%= tr('Company from the email\'s website') %><select name="auto_company"><option value="">As the setting says (<%= x.autoCompany && x.autoCompany.on ? 'on' : 'off' %>)</option><option value="1">Yes, for this import</option><option value="0">No, for this import</option></select></label>
+    <button class="btn" type="submit"><%= tr('Preview') %></button>
+  </form>
+  <% if (x.canManage) { %>
+  <form method="post" action="<%= base %>" class="inputs imp14-auto">
+    <%- hidden %><input type="hidden" name="action" value="save-auto-company">
+    <h4><%= tr('Make a company from a contact\'s email') %></h4>
+    <label><input type="checkbox" name="on" value="1" <%= x.autoCompany && x.autoCompany.on ? 'checked' : '' %>> <%= tr('When a contact has a work email and no company, find the company with that website or make it') %></label>
+    <label><%= tr('Never for these domains besides the free-mail ones (gmail.com, yahoo.com and others)') %><textarea name="exclude" rows="2" maxlength="4000"><%= ((x.autoCompany || {}).exclude || []).join('\n') %></textarea></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+  </form>
+  <% } %>
+<% } %>
+</div>
+<script src="<%= asset('/static/crm-w14.js') %>" defer></script>

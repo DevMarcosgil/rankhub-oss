@@ -1,0 +1,213 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Real estate sales') }) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-realty.css') %>">
+<%
+  const endpoint = url+'&month='+report.month;
+  const pct = n => n==null ? '—' : n+'%';
+  const template = url+'&format=template';
+  const dateText = stamp => new Date(stamp).toISOString().slice(0,16).replace('T',' ')+' UTC';
+  const shown = report.areas;
+  const lastFullMonth = day => {
+    const next = new Date(day+'T00:00:00Z');
+    next.setUTCDate(next.getUTCDate()+1);
+    next.setUTCDate(0);
+    return next.toISOString().slice(0,7);
+  };
+  const closed = shown.reduce((sum,a)=>sum+a.closed,0);
+%>
+<div class="rs" data-ros-page="realty">
+  <header class="rs-head">
+    <p class="rs-tag"><%= project.name %> <%= tr('· Private market research') %></p>
+    <h1><%= tr('Real estate sales') %></h1>
+    <a href="/ros/grow/territories?project=<%= projectId %>&amp;vertical=realty&amp;month=<%= report.month %>"><%= tr('Open sales map →') %></a>
+    <% if (typeof flexmlsUi !== 'undefined' && flexmlsUi) { %><a href="/realty/search?project=<%= projectId %>"><%= tr('Live MLS search, hot sheet and CMA (FlexMLS) →') %></a><% } %>
+    <p><%= tr('Compare inventory, closings and broker activity across your licensed residential markets.') %></p>
+  </header>
+  <% if (error) { %><p class="rs-warning" role="alert"><%= error %></p><% } %>
+  <% if (report.expired) { %>
+    <p class="rs-warning" role="alert"><%= tr('The license expired on') %> <%= report.expiresOn %><%= tr('. This report is hidden. Import with renewed permission or disconnect and erase the source.') %></p>
+  <% } %>
+  <% if (preview) { %>
+    <section class="rs-panel" id="preview">
+      <p class="rs-tag"><%= tr('Review before importing') %></p>
+      <h2><%= preview.count %> <%= tr('listings ·') %> <%= preview.source %></h2>
+      <p><%= tr('Exported') %> <%= preview.asOf %> <%= tr('· Authorized through') %> <%= preview.expiresOn %> <%= tr('UTC') %></p>
+      <dl class="rs-metrics">
+        <% for (const key of ['areas','active','pending','closed']) { %>
+          <div><dt><%= key %></dt><dd><%= preview.summary[key] %></dd></div>
+        <% } %>
+      </dl>
+      <p><%= preview.summary.unpriced %> <%= tr('closings lack a sale price.') %> <%= preview.summary.withoutDom %> <%= tr('lack days on market.') %></p>
+      <p><%= tr('Professional display names are') %> <strong><%= preview.names?'authorized':'excluded' %></strong><%= tr('. The preview expires in 15 minutes. Nothing has been imported yet.') %></p>
+      <p><%= tr('Matching listing keys update in this export month. A later export replaces the earlier inventory view. Confirm annual coverage again after the last batch.') %></p>
+      <form method="post" action="<%= endpoint %>">
+        <input type="hidden" name="action" value="confirm">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="token" value="<%= preview.token %>">
+        <label class="rs-check"><input type="checkbox" name="confirm" required value="1"> <%= tr('I verified the scope and dates. Import this batch and enable private reporting.') %></label>
+        <div class="rs-row"><button><%= tr('Confirm import') %></button><a href="<%= endpoint %>#import"><%= tr('Discard preview') %></a></div>
+      </form>
+    </section>
+  <% } %>
+  <% if (!preview && (report.feed || (!report.hasSource && spark))) { %>
+    <%- include('realty-refresh.ejs',{endpoint,dateText}) %>
+  <% } %>
+  <% if (report.connected) { %>
+    <section class="rs-panel" id="report">
+      <div class="rs-row">
+        <div><p class="rs-tag"><%= report.source %></p><h2><%= tr('Monthly report') %></h2></div>
+        <a href="<%= report.feed?'#refresh':'#import' %>"><%= tr('Update data') %></a><a href="#stock"><%= tr('Housing stock') %></a><a href="#manage"><%= tr('Manage permission') %></a>
+      </div>
+      <p><%= tr('Authorized') %> <%= dateText(report.authorizedAt) %> <%= tr('through') %> <%= report.expiresOn %> <%= tr('UTC.') %> <%= report.namesLicensed?'Licensed professional names enabled.':'Professional names disabled.' %></p>
+      <form method="get" action="/ros/grow/realty#report" class="rs-period">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <label><%= tr('Sales month') %><input type="month" name="month" min="1900-01" max="<%= today.slice(0,7) %>" value="<%= report.month %>" required></label>
+        <button><%= tr('View month') %></button>
+      </form>
+      <dl class="rs-metrics">
+        <div><dt><%= tr('Areas') %></dt><dd><%= shown.length %></dd></div>
+        <div><dt><%= tr('Closings') %></dt><dd><%= shown.length ? closed : '—' %></dd></div>
+        <div><dt><%= tr('Inventory date') %></dt><dd><%= report.asOf || '—' %></dd></div>
+        <div><dt><%= tr('Latest export') %></dt><dd><%= report.dataThrough || '—' %></dd></div>
+      </dl>
+      <p><%= tr('Counts reflect only supplied records. Active and pending counts use the latest dated inventory for this month. Each sale counts once, by closing date. A dash means unavailable.') %></p>
+      <% if(report.feed && !report.asOf && shown.length){ %>
+        <p class="rs-warning"><%= tr('You have closing dates for this month, but no dated inventory. A refresh today cannot recreate earlier active inventory.') %></p>
+      <% } %>
+      <% if (report.coverage) { %>
+        <p class="rs-good"><%= tr('Owner confirmed 12 months of coverage on') %> <%= dateText(report.coverageAt) %>.</p>
+      <% } else if(report.dataThrough && report.month>lastFullMonth(report.dataThrough)){ %>
+        <p><%= tr('Annual measures require an entire closing month.') %>
+          <a href="<%= url %>&amp;month=<%= lastFullMonth(report.dataThrough) %>#report"><%= tr('Review coverage for') %> <%= lastFullMonth(report.dataThrough) %> →</a></p>
+      <% } else { %>
+        <details>
+          <summary><%= tr('Confirm 12 months of sales for turnover and supply') %></summary>
+          <p><%= tr('Only confirm after importing every batch. Annual measures also require housing stock. Any later import or removal clears the confirmation.') %></p>
+          <form method="post" action="<%= endpoint %>">
+            <input type="hidden" name="action" value="coverage">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="version" value="<%= report.version %>">
+            <input type="hidden" name="month" value="<%= report.month %>">
+            <label class="rs-check"><input type="checkbox" name="confirm" required value="1"> <%= tr('I checked that every reported area includes all eligible closings for the 12 months ending') %> <%= report.month %>.</label>
+            <button><%= tr('Confirm annual coverage') %></button>
+          </form>
+        </details>
+      <% } %>
+      <% if (!shown.length) { %><p><%= tr('No matching observations for this period. Check the month and source coverage.') %></p><% } %>
+      <% if (shown.length) { %>
+        <div class="rs-scroll" tabindex="0" role="region" aria-label="<%= tr('Monthly sales by area') %>">
+          <table>
+            <thead><tr><th><%= tr('Area') %></th><th><%= tr('New listings') %></th><th><%= tr('Active') %></th><th><%= tr('Pending') %></th><th><%= tr('Closed') %></th><th><%= tr('Median price') %></th><th><%= tr('Median days') %></th><th><%= tr('Stock') %></th><th><%= tr('12-month sales') %></th><th><%= tr('Turnover') %></th><th><%= tr('Supply (months)') %></th></tr></thead>
+            <tbody><% for (const area of shown) { %>
+              <tr><th><%= area.name %></th>
+                <% for (const value of [area.newListings,area.active,area.pending,area.closed,money(area.medianPriceCents),area.medianDays,area.stock,area.trailingClosed,pct(area.turnoverPct),area.supplyMonths]) { %>
+                  <td><%= value ?? '—' %></td>
+                <% } %>
+              </tr>
+            <% } %></tbody>
+          </table>
+        </div>
+        <p><%= tr('Median sale prices require three priced closings. Median days use listings with a reported duration. Turnover divides yearly sales by housing units. Months of supply divides active inventory by average monthly sales over that year.') %></p>
+        <% if (shown.some(a=>a.momentum)) { %>
+          <h3><%= tr('Rolling demand and office share') %></h3>
+          <p><%= tr('Compare closings in the latest three months with the prior three. Office percentages use attributed closing sides in the confirmed year. Open a market to review missing credits and limits.') %></p>
+          <% for(const area of shown){ %>
+            <details>
+              <summary><%= area.name %> · <%= area.momentum.recent %> <%= tr('vs') %> <%= area.momentum.prior %> <%= tr('closings') %><%= area.opening?.qualified?' · Review opportunity':'' %></summary>
+              <%- include('realty-competition.ejs',{a:area}) %>
+            </details>
+          <% } %>
+        <% } %>
+        <% if (report.namesLicensed) { %>
+          <h3><%= tr('Professional activity by area') %></h3>
+          <p><%= tr('Up to five leaders by closing count on each side. An office stands in when the agent is missing. Shared display names are grouped. Verify identities and licensing before using these figures.') %></p>
+          <% for (const a of shown.filter(area=>area.closed)) { %>
+            <details>
+              <summary><%= a.name %> · <%= a.closed %> <%= tr('closings') %></summary>
+              <div class="rs-grid">
+                <% for (const [label,list] of [['Listing side',a.listLeaders],['Buyer side',a.buyLeaders],['Listing offices',a.listOffices],['Buyer offices',a.buyOffices]]) { %>
+                  <article><h4><%= label %></h4>
+                    <% if (!list.length) { %><p><%= tr('No names supplied') %></p><% } %>
+                    <ol><% for (const person of list) { %><li><%= person.name %> · <strong><%= person.count %></strong></li><% } %></ol>
+                  </article>
+                <% } %>
+              </div>
+            </details>
+          <% } %>
+        <% } %>
+      <% } %>
+    </section>
+  <% } %>
+  <% if (!preview && report.connected) { %>
+    <%- include('realty-stock.ejs',{endpoint,shown}) %>
+  <% } %>
+  <% if (!preview && !report.feed) { %>
+    <section class="rs-panel" id="import">
+      <p class="rs-tag"><%= tr('Optional import') %></p>
+      <h2><%= tr('Bring a licensed export') %></h2>
+      <p><%= tr('Use one source per business. Check your agreement permits storage, private analysis and display here. Access to an MLS alone does not grant these rights. CSV preview and import work without contacting the provider.') %></p>
+      <p><%= tr('Include residential sales only. Remove names of clients, phone numbers, email, street addresses, property coordinates, private remarks, rentals and any record restricted from view. Use consistent area names across batches.') %></p>
+      <a href="<%= template %>" download><%= tr('Download CSV header template') %></a>
+      <details>
+        <summary><%= tr('Column definitions and import limits') %></summary>
+        <code><%= header %></code>
+        <dl class="rs-guide">
+          <dt><%= tr('ListingKey') %></dt><dd><%= tr('Required stable source key. Use up to 100 letters, digits, underscores, colons, dots or hyphens. Start with a letter or digit. Keys are case sensitive and stored as project-specific hashes.') %></dd>
+          <dt><%= tr('StandardStatus') %></dt><dd><%= tr('Required. Active, Pending or Closed. Remove withdrawn or restricted entries separately using the original key.') %></dd>
+          <dt><%= tr('ListDate and CloseDate') %></dt><dd><%= tr('Use YYYY-MM-DD. ListDate is required. Include CloseDate only for closed listings, where it is required.') %></dd>
+          <dt><%= tr('DaysOnMarket') %></dt><dd><%= tr('Optional reported whole days, including zero. Leave unknown values blank.') %></dd>
+          <dt><%= tr('ListPrice and ClosePrice') %></dt><dd><%= tr('Positive USD amounts with up to two decimals. Omit currency symbols and commas. Only closed listings can include a sale price.') %></dd>
+          <dt><%= tr('Area') %></dt><dd><%= tr('Required broad area, such as a town, large neighborhood, county or five-digit ZIP. Keep disambiguating city or state labels consistent.') %></dd>
+          <dt><%= tr('AreaLatitude and AreaLongitude') %></dt><dd><%= tr('Optional approved center for the entire area. Supply both or neither. Rounded to two decimals. Never use individual property locations.') %></dd>
+          <dt><%= tr('HousingUnits') %></dt><dd><%= tr('Optional total housing stock for that area, as a positive whole number. Use the same stock and center for every row in the area.') %></dd>
+          <dt><%= tr('ListOfficeName and BuyerOfficeName') %></dt><dd><%= tr('Optional licensed public display names of the listing and buyer brokerages.') %></dd>
+          <dt><%= tr('ListAgentFullName and BuyerAgentFullName') %></dt><dd><%= tr('Optional licensed professional display names only. No contact or personal client information.') %></dd>
+        </dl>
+        <p><%= tr('UTF-8 CSV only. Use the exact headings. Omit optional columns or leave values empty. Each batch accepts 1–1,000 unique listings up to 400,000 bytes. Keep batches at the same export date to build one inventory snapshot. Each business supports up to 50,000 listing months and 500 areas.') %></p>
+      </details>
+      <form method="post" action="<%= endpoint %>" id="rs-form">
+        <input type="hidden" name="action" value="preview">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <label><%= tr('Licensed source name') %><input required maxlength="120" name="source" value="<%= report.source || '' %>" placeholder="<%= tr('MLS or provider name') %>"></label>
+        <div class="rs-grid">
+          <label><%= tr('Export date') %><input type="date" required name="asOf" max="<%= today %>"></label>
+          <label><%= tr('Permission expires at end of day (UTC)') %><input required type="date" name="expiresOn" min="<%= today %>" value="<%= report.connected?report.expiresOn:'' %>"></label>
+        </div>
+        <label hidden id="rs-picker"><%= tr('Choose a prepared CSV') %><input type="file" accept=".csv,text/csv" id="rs-file"></label>
+        <p role="status" id="rs-status"></p>
+        <label><%= tr('CSV text with header') %><textarea name="csv" rows="6" maxlength="400000" required spellcheck="false" autocomplete="off"></textarea></label>
+        <label class="rs-check"><input name="licensed" required value="1" type="checkbox"> <%= tr('I hold permission for storage and reporting in this business. I removed all restricted records, contact fields and property locations. Coordinates are area centers only.') %></label>
+        <label class="rs-check"><input name="publicNames" value="1" type="checkbox"> <%= tr('My license also permits the professional and brokerage names in this export to appear in private reports.') %></label>
+        <button><%= tr('Preview export') %></button>
+      </form>
+    </section>
+  <% } %>
+  <% if (report.hasSource) { %>
+    <section id="manage" class="rs-panel">
+      <h2><%= tr('Manage permission') %></h2>
+      <p><%= tr('Reports are suppressed after the expiry date. Disconnect when your agreement ends or permission is withdrawn. This removes the data from this business.') %></p>
+      <details>
+        <summary><%= tr('Remove one listing') %></summary>
+        <form method="post" action="<%= endpoint %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="action" value="remove">
+          <input type="hidden" name="version" value="<%= report.version %>">
+          <label><%= tr('Original ListingKey') %><input required name="key" maxlength="100" autocomplete="off"></label>
+          <label class="rs-check"><input name="confirm" type="checkbox" required value="1"> <%= tr('Erase this listing across all months and clear coverage confirmations.') %><%= report.feed?" This key will stay excluded until disconnect.":"" %></label>
+          <button class="rs-remove"><%= tr('Remove listing') %></button>
+        </form>
+      </details>
+      <details>
+        <summary><%= tr('Disconnect and delete all local sales data') %></summary>
+        <form method="post" action="<%= endpoint %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="action" value="disconnect">
+          <input type="hidden" name="version" value="<%= report.version %>">
+          <label class="rs-check"><input name="confirm" type="checkbox" required value="1"> <%= tr('Permanently remove all imported property records and authorizations for') %> <%= project.name %>.</label>
+          <button class="rs-remove"><%= tr('Disconnect and erase') %></button>
+        </form>
+      </details>
+    </section>
+  <% } %>
+</div>
+<script src="<%= asset('/static/ros-realty.js') %>" defer></script>
+<%- include('../partials/ros-native-foot.ejs') %>

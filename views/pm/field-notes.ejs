@@ -1,0 +1,111 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-field-notes.css') %>">
+<div class="pmo" data-field-notes>
+  <nav class="pmo-top" aria-label="<%= tr('Field visit navigation') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <a href="#history"><%= tr('Saved visits') %></a>
+    <a href="/pm/inspections?project=<%= projectId %>"><%= tr('Inspections') %></a>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Staff only') %></p>
+  <h1><%= title %></h1>
+  <% if(preview){ %>
+    <section class="pmo-panel" data-review-sheet>
+      <h2><%= tr('Confirm') %> <%= preview.kind %> · <%= preview.observed %></h2>
+      <p class="pmo-good"><b><%= preview.property %> · <%= preview.label %></b></p>
+      <% for(const item of preview.rows){ %>
+        <div class="pmo-row"><span><%= item.area %></span><b><%= item.condition %></b></div>
+      <% } %>
+      <% if(preview.photos.length){ %>
+        <p><%= tr('Review these private photos. Check for people, private documents and identifying details before saving.') %></p>
+        <div class="visit-gallery">
+          <% for(const photo of preview.photos){ %>
+            <figure><img src="<%= photo.src %>" alt="<%= tr('Inspection photo of') %> <%= photo.area %>"><figcaption><%= photo.area %></figcaption></figure>
+          <% } %>
+        </div>
+      <% } %>
+      <% if(preview.rows.some(item=>item.urgent)){ %>
+        <p class="pmo-alert"><%= tr('Check urgent issues immediately. No team has been notified.') %></p>
+      <% } %>
+      <p><%= tr('This adds a separate visit record. Existing inspections stay unchanged. You can open a repair request after saving.') %></p>
+      <form method="post" action="<%= base %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="unit" value="<%= preview.unit %>">
+        <input type="hidden" name="stamp" value="<%= preview.stamp %>">
+        <input type="hidden" name="payload" value="<%= preview.payload %>">
+        <label class="visit-check"><input type="checkbox" value="1" name="confirm" required><%= tr('I checked this business, unit, visit date and each observation.') %></label>
+        <div class="pmo-actions">
+          <button class="pmo-button pmo-primary" value="save" name="action"><%= tr('Save visit') %></button>
+          <button class="pmo-button" formnovalidate name="action" value="revise"><%= tr('Edit visit or change unit') %></button>
+          <a class="pmo-button" href="<%= base %>"><%= tr('Cancel') %></a>
+        </div>
+      </form>
+    </section>
+  <% }else{ %>
+    <p><%= tr('Record conditions here or take a blank sheet offline. Open the download in a browser before leaving service. If your phone cannot open local HTML, keep this tab open and save the JSON file before navigating away.') %></p>
+    <a class="pmo-button pmo-primary" download="rankhub-field-sheet.html" href="<%= kit %>"><%= tr('Download blank offline sheet') %></a>
+    <noscript><%= tr('Use a browser with JavaScript enabled to capture and import visits.') %></noscript>
+    <% if(resume){ %><input type="hidden" data-resume-visit value="<%= resume.payload %>"><% } %>
+    <%- include('field-notes-sheet.ejs',{areas,conditions,allowPhotos,visitKinds}) %>
+    <section class="pmo-panel">
+      <h2><%= tr('Review when connected') %></h2>
+      <p><%= tr('Choose the unit after recording conditions or opening your saved file above. Importing never syncs automatically.') %></p>
+      <% if(units.length){ %>
+        <form method="post" action="<%= base %>" data-visit-review class="pmo-controls">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="payload">
+          <label><%= tr('Property and unit') %><select name="unit" required>
+            <option value=""><%= tr('Choose a unit') %></option>
+            <% for(const unit of units){ %><option value="<%= unit.id %>" <%= resume?.unit===unit.id?"selected":"" %>><%= unit.name %> · <%= unit.label %></option><% } %>
+          </select></label>
+          <button class="pmo-button pmo-primary" value="preview" name="action"><%= tr('Review visit') %></button>
+        </form>
+      <% }else{ %><a href="/pm/properties?project=<%= projectId %>"><%= tr('Add a property and unit to save a visit') %></a><% } %>
+    </section>
+    <script defer src="<%= asset('/static/pm-field-notes.js') %>"></script>
+  <% } %>
+  <h2 id="history"><%= tr('Saved visits') %></h2>
+  <% if(!visits.length){ %><p><%= tr('No visits here yet. A downloaded file appears here only after review and confirmation.') %></p><% } %>
+  <% for(const visit of visits){ const urgent=visit.items.some(item=>item.urgent); %>
+    <section class="pmo-panel">
+      <h2><%= visit.name %> · <%= visit.label %></h2>
+      <p class="pmo-kicker"><%= visitKinds[visit.visit_kind] %> · <%= visit.date %> <%= tr('· Visit #') %><%= visit.id %> <%= tr('· Saved by staff #') %><%= visit.created_by %></p>
+      <% for(const item of visit.items){ %>
+        <div class="pmo-row"><span><%= item.area %></span><b class="<%= item.urgent?'pmo-urgent':'' %>"><%= item.condition %></b></div>
+      <% } %>
+      <% if(visit.photos?.length){ %>
+        <details>
+          <summary><%= tr('Private photos (') %><%= visit.photos.length %>)</summary>
+          <div class="visit-gallery" data-visit-gallery>
+          <% for(const photo of visit.photos){ const src='/pm/field-note-photo?project='+projectId+'&id='+photo.id; %>
+            <a href="<%= src %>" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="<%= src %>" alt="<%= areas[photo.area_key] %> <%= tr('inspection photo') %>"><%= areas[photo.area_key] %> <%= tr('· Full size') %></a>
+          <% } %>
+          </div>
+        </details>
+      <% } %>
+      <% if(visit.request_id){ %>
+        <a class="pmo-button" href="/pm/maintenance-request?project=<%= projectId %>&amp;id=<%= visit.request_id %>"><%= tr('Request #') %><%= visit.request_id %> · <%= visit.status %></a>
+      <% }else if(visit.items.some(item=>item.repair)){ %>
+        <% if(urgent){ %><p class="pmo-alert"><%= tr('Check urgent issues now. Saving a visit does not dispatch a crew.') %></p><% } %>
+        <details>
+          <summary><%= tr('Open a repair request') %></summary>
+          <p><%= tr('Include only cleaning, damage, moisture, repair or urgent items. The request goes to Maintenance for review.') %></p>
+          <form method="post" action="<%= base %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="note" value="<%= visit.id %>">
+            <label><%= tr('Priority') %><select name="priority" required>
+              <option value=""><%= tr('Choose priority') %></option>
+              <option value="emergency"><%= tr('Emergency') %></option>
+              <option value="urgent"><%= tr('Urgent') %></option>
+              <option value="routine"><%= tr('Routine') %></option>
+            </select></label>
+            <label class="visit-check"><input type="checkbox" name="confirm" value="1" required><%= tr('I reviewed these issues and the priority. Entry permission must be confirmed separately.') %></label>
+            <button class="pmo-button pmo-primary" value="repair" name="action"><%= tr('Create request') %></button>
+          </form>
+        </details>
+      <% } %>
+    </section>
+  <% } %>
+  <% if(next){ %><a class="pmo-button" href="<%= base+'&before='+next+'#history' %>"><%= tr('Older visits') %></a><% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

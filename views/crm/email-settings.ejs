@@ -1,0 +1,60 @@
+<%# Workspace email settings (jn107): the customer-email switch (owner/admin, default OFF), sender, daily limit, quiet
+    hours, open tracking, the email-in mailbox status and the SPF/DMARC check on the sender domain. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra; const s = x.settings; const pq = project ? '?project=' + project.id : ''; const dis = x.canManage ? '' : 'disabled'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<div class="kpis">
+  <div class="kpi"><span><%= tr('Customer email') %></span><strong><%= x.on ? 'On' : 'Off' %></strong></div>
+  <div class="kpi"><span><%= tr('SMTP') %></span><strong><%= x.smtp ? 'Configured' : 'Not configured' %></strong></div>
+  <div class="kpi"><span><%= tr('Sent today') %></span><strong><%= x.sentToday %> / <%= s.email_daily_cap %></strong></div>
+  <div class="kpi"><span><%= tr('Email-in (IMAP)') %></span><strong><%= x.imap ? 'Configured' : 'Not configured' %></strong></div>
+</div>
+<% if (!x.canManage) { %><p class="note"><%= tr('Only an owner or admin can change these settings.') %></p><% } %>
+
+<form method="post" action="/crm/email-settings<%= pq %>">
+<input type="hidden" name="action" value="save-email-settings">
+<section class="panel"><h3><%= tr('Outbound email to customers') %></h3>
+  <p class="chip chip-warn"><%= tr('Turning this on lets RankHub send real email to customers: conversation drafts you send, review and referral requests, and campaigns. Leave it off until the owner has approved customer email.') %></p>
+  <label><input type="checkbox" name="outbound_email" value="1" <%= s.outbound_email ? 'checked' : '' %> <%= dis %>> <%= tr('Send customer email over SMTP') %></label>
+  <p class="note"><%= tr('Now:') %> <%= x.on ? 'on. Drafts go out over SMTP.' : x.reason %><%= x.smtp ? '' : ' SMTP needs SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS (and SMTP_FROM) on the server.' %> <%= tr('Consent for the exact address is always required; suppressed addresses never get mail.') %></p>
+</section>
+<section class="panel"><h3><%= tr('Sender') %></h3>
+  <label><%= tr('From name') %><input name="sender_name" value="<%= s.sender_name %>" maxlength="120" placeholder="<%= tr('Business name') %>" <%= dis %>></label>
+  <label><%= tr('From address') %><input name="sender_email" type="email" value="<%= s.sender_email %>" maxlength="254" placeholder="<%= x.defaultFrom || 'office@yourdomain.com' %>" <%= dis %>></label>
+  <label><%= tr('Reply-to') %><input name="reply_to" type="email" value="<%= s.reply_to %>" maxlength="254" placeholder="<%= x.inbound || 'leave empty to use the From address' %>" <%= dis %>></label>
+  <p class="note"><%= tr('Empty From address = the server\'s SMTP_FROM') %><%= x.defaultFrom ? ' (' + x.defaultFrom + ')' : '' %><%= tr('. Most SMTP mailboxes only accept their own address or domain as the sender.') %><% if (x.inbound) { %> <%= tr('With Reply-to empty, replies go to the email-in address so they land in Conversations.') %><% } %></p>
+</section>
+<section class="panel"><h3><%= tr('Limits') %></h3>
+  <label><%= tr('Most emails per day (workspace)') %><input type="number" name="email_daily_cap" value="<%= s.email_daily_cap %>" min="1" max="5000" <%= dis %>></label>
+  <label><%= tr('Quiet hours start') %><input name="quiet_start" value="<%= s.quiet_start %>" pattern="[0-2][0-9]:[0-5][0-9]" maxlength="5" <%= dis %>></label>
+  <label><%= tr('Quiet hours end') %><input name="quiet_end" value="<%= s.quiet_end %>" pattern="[0-2][0-9]:[0-5][0-9]" maxlength="5" <%= dis %>></label>
+  <label><%= tr('Default time zone') %><input name="quiet_tz" value="<%= s.quiet_tz %>" maxlength="40" <%= dis %>></label>
+  <p class="note"><%= tr('An email due inside quiet hours (in the contact\'s time zone, else this one) waits until they end. Over the daily limit, the rest wait for the next morning.') %></p>
+  <label><input type="checkbox" name="track_opens" value="1" <%= s.track_opens ? 'checked' : '' %> <%= dis %>> <%= tr('Track opens (adds a 1x1 image; many mail apps block it, so "not opened" proves nothing)') %></label>
+</section>
+<% if (x.canManage) { %><button class="btn" type="submit"><%= tr('Save email settings') %></button><% } %>
+</form>
+
+<section class="panel" data-dns-check><h3><%= tr('Sending domain (SPF, DKIM and DMARC)') %></h3>
+  <p class="note"><%= tr('Looks up the sender domain\'s public DNS TXT records ($0, nothing is sent). Each failing check shows the record to add at your DNS host.') %></p>
+  <% if (s.dns) { const adv = s.dns.advice || {}; const chip = (v) => v === 'pass' ? 'chip-good' : 'chip-bad'; %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Check') %></th><th><%= tr('Result') %></th><th><%= tr('Record found') %></th><th><%= tr('Record to add') %></th></tr></thead><tbody>
+    <tr><td><%= tr('SPF (') %><%= s.dns.domain %>)</td><td><span class="chip <%= chip(s.dns.spf) %>"><%= s.dns.spf %></span></td><td class="mono"><%= s.dns.spf_record || 'none found' %></td><td class="mono"><%= adv.spf || 'nothing to add' %></td></tr>
+    <tr><td><%= tr('DKIM (') %>&lt;<%= tr('selector') %>&gt;<%= tr('._domainkey.') %><%= s.dns.domain %>)</td><td><% if (s.dns.dkim) { %><span class="chip <%= chip(s.dns.dkim) %>"><%= s.dns.dkim %></span><%= s.dns.dkim_selector ? ' selector ' + s.dns.dkim_selector : '' %><% } else { %><span class="chip chip-muted"><%= tr('not checked') %></span><% } %></td><td class="mono"><%= s.dns.dkim_record || (s.dns.dkim === 'pass' ? 'found' : 'none found') %></td><td><%= adv.dkim || (s.dns.dkim ? 'nothing to add' : 'Run the check again to include DKIM.') %></td></tr>
+    <tr><td><%= tr('DMARC (_dmarc.') %><%= s.dns.domain %>)</td><td><span class="chip <%= chip(s.dns.dmarc) %>"><%= s.dns.dmarc %></span><%= s.dns.dmarc_policy ? ' p=' + s.dns.dmarc_policy : '' %></td><td class="mono"><%= s.dns.dmarc_record || 'none found' %></td><td class="mono"><%= adv.dmarc || 'nothing to add' %></td></tr>
+  </tbody></table></div>
+  <p class="note"><%= tr('Checked') %> <%= fmt(s.dns.checked_at, 'datetime') %><%= tr('. "pass" means the record exists; whether your SMTP provider is included in it is for the provider\'s setup page.') %></p>
+  <% } %>
+  <form method="post" action="/crm/email-settings<%= pq %>"><input type="hidden" name="action" value="check-dns"><button class="btn-ghost" type="submit"><%= tr('Check SPF and DMARC, plus DKIM') %></button></form>
+</section>
+
+<section class="panel"><h3><%= tr('Email-in') %></h3>
+  <% if (!x.imap) { %>
+    <p><strong><%= tr('Not configured.') %></strong> <%= tr('Set IMAP_HOST, IMAP_USER and IMAP_PASS (and IMAP_PORT if not 993) on the server to read a mailbox every 5 minutes. Until then nothing is read and the email-in job does nothing.') %></p>
+  <% } else { %>
+    <p><%= tr('Mailbox') %> <span class="mono"><%= x.imapUser %></span> <%= tr('is read every 5 minutes. BCC or forward mail to') %> <strong class="mono"><%= x.inbound || '(address appears after saving)' %></strong> <%= tr('to log it on the matching contact. Replies to email sent from RankHub are matched automatically.') %></p>
+    <% if (x.lastPoll) { %><p class="note"><%= tr('Last check:') %> <%= x.lastPoll.state %> · <%= fmt(x.lastPoll.updated_at, 'datetime') %><%= x.lastPoll.last_error ? ' · ' + x.lastPoll.last_error : '' %></p><% } %>
+    <% if (x.canManage) { %><form method="post" action="/crm/email-settings<%= pq %>"><input type="hidden" name="action" value="poll-now"><button class="btn-ghost" type="submit"><%= tr('Check the mailbox now') %></button></form><% } %>
+  <% } %>
+</section>
+<%- include('../partials/tool-foot.ejs') %>

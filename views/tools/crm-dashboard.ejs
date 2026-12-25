@@ -1,0 +1,172 @@
+<%- include('../partials/page-head.ejs') %>
+<link rel="stylesheet" href="<%= asset('/static/crm-dashboards.css') %>">
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const base = '/crm/dashboard'; const mgr = '/crm/dashboards'; let tableOffset = 0; const dashId = x.dash ? x.dash.id : 0; const dparam = dashId ? '<input type="hidden" name="d" value="' + dashId + '">' : ''; const hid = '<input type="hidden" name="project" value="' + pid + '">'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<p class="small muted"><%= tr('Showing') %> <%= x.dash && x.dash.named ? 'the ' + x.dash.name : (x.layout.saved ? 'your' : 'the standard') %> <%= tr('dashboard') %><%= x.pipelineName ? ` for the ${x.pipelineName} pipeline` : '' %><%= x.tz ? ' in ' + x.tz : '' %>.
+  <% if (x.dashboards && x.dashboards.length > 1) { %> <%= tr('Switch:') %>
+    <% x.dashboards.forEach(d => { %><a href="<%= base %>?project=<%= pid %><%= d.id ? '&d=' + d.id : '' %>"><%= d.name %></a> <% }) %>
+  <% } %>
+  <% if (x.interactive) { %><a href="<%= mgr %>?project=<%= pid %>"><%= tr('Manage dashboards') %></a><% } %>
+  <% if (x.dash && x.dash.canExport && x.exportHref) { %> <a href="<%= x.exportHref %>"><%= tr('Download as CSV') %></a><% } %></p>
+<p class="note" data-dash-error hidden></p>
+<% if (x.preview) { const sec = x.preview; %>
+<section class="panel" aria-label="Preview of <%= sec.title %>"><p class="small muted"><%= tr('Preview of') %> <strong><%= sec.title %></strong> <%= tr('with this dashboard\'s range and filters.') %> <a href="<%= base %>?project=<%= pid %><%= dashId ? '&d=' + dashId : '' %>"><%= tr('Close preview') %></a></p>
+  <%- include('../partials/kpis.ejs', { vm: { kpis: sec.kpis } }) %>
+  <% if (sec.tables.length) { %><%- include('../partials/tables.ejs', { vm: { tables: sec.tables, canExport: false }, tableOffset: 900 }) %><% } %>
+  <% if (sec.note) { %><p class="note"><%= sec.note %></p><% } %>
+</section>
+<% } %>
+<div class="dash-grid" data-dash-grid data-dash="<%= dashId %>" data-project="<%= pid %>" data-url="<%= mgr %>?project=<%= pid %>" data-can-drag="<%= x.interactive && x.canLayout ? '1' : '0' %>"<%- x.resize ? ' data-can-resize="1"' : '' %> >
+<% x.sections.forEach((sec, si) => { const el = sec.element; const look = (x.look && x.look[sec.key]) || {}; const ct = x.customThemes && x.customThemes[sec.theme || x.theme]; %>
+<section class="panel dash-w w-<%= sec.w || 3 %> h-<%= sec.h || 1 %> <%= sec.theme ? 'dash-themed' : '' %>" <%- ct ? '' : (sec.theme || x.theme) ? 'data-theme="' + String(sec.theme || x.theme).replace(/[^a-z]/g, '') + '"' : '' %><% if (ct) { %> style="--accent:<%= ct.accent %>;--accent-soft:<%= ct.soft %>"<% } %> data-widget="<%= sec.key %>" aria-label="<%= sec.title %>" <%- x.interactive && x.canLayout ? 'draggable="true"' : '' %>>
+  <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
+    <% if (el && el.kind === 'title') { %><h2 style="margin:0;font-size:<%= el.size === 'small' ? '1rem' : '1.35rem' %>"><%= el.text %></h2>
+    <% } else if (el) { %><span class="dash-handle"><%= sec.title %></span>
+    <% } else { %><h2 style="margin:0;font-size:1rem"><%= sec.title %></h2><% } %>
+    <% if (x.interactive && x.canLayout) { %>
+    <form method="post" action="<%= base %>" class="row" style="gap:4px;display:inline-flex">
+      <input type="hidden" name="project" value="<%= pid %>"><%- dparam %><input type="hidden" name="widget" value="<%= sec.key %>">
+      <button class="btn-ghost" type="submit" name="action" value="move-up" aria-label="Move <%= sec.title %> up" <%= si === 0 ? 'disabled' : '' %>><%= tr('Up') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="move-down" aria-label="Move <%= sec.title %> down" <%= si === x.sections.length - 1 ? 'disabled' : '' %>><%= tr('Down') %></button>
+      <% if (sec.custom && x.canBuild) { %><button class="btn-ghost" type="submit" name="action" value="duplicate-widget" aria-label="Copy <%= sec.title %>"><%= tr('Copy') %></button><% } %>
+      <button class="btn-ghost" type="submit" name="action" value="remove-widget" aria-label="Remove <%= sec.title %>" <%= x.sections.length === 1 && !(x.dash && x.dash.named) ? 'disabled' : '' %>><%= tr('Remove') %></button>
+    </form>
+    <% } %>
+  </div>
+  <% if (sec.note) { %><p class="note"><%= sec.note %></p><% } %>
+  <% if (el) { %>
+    <% if (el.kind === 'sticky') { %><div class="dash-note <%= ['yellow','blue','green','pink'].includes(el.color) ? el.color : 'yellow' %>"><%= el.text %></div>
+    <% } else if (el.kind === 'text') { %><div class="dash-text"><%= el.text %></div>
+    <% } else if (el.kind === 'image') { %><img class="dash-img" src="<%= el.url %>" alt="<%= el.alt || '' %>" loading="lazy" referrerpolicy="no-referrer">
+    <% } else if (el.kind === 'embed' && el.src) { %><iframe class="dash-frame" src="<%= el.src %>" title="<%= el.title %>" sandbox="<%= el.sandbox %>" referrerpolicy="no-referrer" loading="lazy" style="height:<%= Number(el.height) || 400 %>px"></iframe>
+    <% } %>
+  <% } else { %>
+  <%- include('../partials/kpis.ejs', { vm: { kpis: sec.kpis } }) %>
+  <% if (sec.chart) { const ch = sec.chart; %>
+    <% if (ch.type === 'bar') { %><div class="bars" role="img" aria-label="<%= sec.title %> as bars">
+      <% ch.points.forEach(p => { %><div class="bar-row"><span><%= p.label %></span><span class="bar-track"><span class="bar-fill s<%= p.slot %>" style="width:<%= p.bar %>%"></span></span><span><%= p.value %> (<%= p.pct %>%)</span></div><% }) %></div>
+    <% } else if (ch.type === 'column') { %><div class="cols" role="img" aria-label="<%= sec.title %> as columns">
+      <% ch.points.forEach(p => { %><div class="col-item"><span class="col-track"><span class="bar-fill s<%= p.slot %>" style="height:<%= p.bar %>%"></span></span><span class="small"><%= p.value %></span><span class="small muted"><%= p.label %></span></div><% }) %></div>
+    <% } else if (ch.type === 'line') { %><svg class="line-chart" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="<%= sec.title %> as a line"><polyline points="<%= ch.polyline %>" fill="none" stroke="var(--chart-1)" stroke-width="2" vector-effect="non-scaling-stroke"></polyline></svg>
+      <ul class="small line-legend"><% ch.points.forEach(p => { %><li><%= p.label %>: <%= p.value %></li><% }) %></ul>
+    <% } else { %><div class="donut" role="img" aria-label="<%= sec.title %> as a donut" style="background:conic-gradient(<%= ch.stops %>)"></div>
+      <ul class="small"><% ch.points.forEach(p => { %><li><%= p.label %>: <%= p.value %> (<%= p.pct %>%)</li><% }) %></ul>
+    <% } %>
+  <% } %>
+  <% if (sec.tables.length) { %><%- include('../partials/tables.ejs', { vm: { tables: sec.tables, canExport: vm.canExport }, tableOffset }) %><% } %>
+  <% tableOffset += sec.tables.length; %>
+  <% if (sec.key === 'stages_distribution' && x.interactive) { %><p class="small"><a href="<%= base %>?project=<%= pid %><%= dashId ? '&d=' + dashId : '' %>&range=<%= x.range %><%= x.pipelineId ? '&pipeline=' + x.pipelineId : '' %><%= x.showEmpty ? '' : '&show_empty=1' %>"><%= x.showEmpty ? tr('Hide empty stages') : tr('Show empty stages and pipelines') %></a></p><% } %>
+  <% } %>
+  <% if (x.interactive && x.canLayout && !(el && ['sticky','title','text','image','embed'].indexOf(el.kind) < 0)) { %>
+  <details class="small"><summary><%= tr('Edit') %> <%= sec.title %></summary>
+    <% if (el) { %>
+    <form method="post" action="<%= mgr %>" class="inputs"><%- hid %><%- dparam %><input type="hidden" name="action" value="update-element"><input type="hidden" name="widget" value="<%= sec.key %>">
+      <% if (el.kind === 'image') { %><label><%= tr('Image address (https)') %><input name="url" value="<%= el.url %>" maxlength="2000"></label><label><%= tr('Describe it') %><input name="alt" value="<%= el.alt || '' %>" maxlength="160"></label>
+      <% } else if (el.kind === 'embed') { %><label><%= tr('Page address (https)') %><input name="url" value="" placeholder="<%= tr('leave blank to keep the current address') %>" maxlength="2000"></label><label><%= tr('Height') %><input name="height" type="number" min="200" max="1200" value="<%= el.height %>"></label><label><%= tr('Title') %><input name="title" value="<%= el.title %>" maxlength="120"></label>
+      <% } else { %><label><%= tr('Text') %><textarea name="text" rows="3" maxlength="5000"><%= el.text %></textarea></label><% } %>
+      <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+    </form>
+    <form method="post" action="<%= mgr %>"><%- hid %><%- dparam %><input type="hidden" name="action" value="delete-element"><input type="hidden" name="widget" value="<%= sec.key %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Remove this from the dashboard?')"><%= tr('Delete') %></button></form>
+    <% } %>
+    <form method="post" action="<%= mgr %>" class="inputs"><%- hid %><%- dparam %><input type="hidden" name="action" value="save-widget-settings"><input type="hidden" name="widget" value="<%= sec.key %>">
+      <% if (!el) { %>
+      <label><%= tr('Show as') %><select name="chart"><% x.charts.forEach(c => { %><option value="<%= c %>" <%= (look.chart || 'default') === c ? 'selected' : '' %>><%= c %></option><% }) %></select></label>
+      <label><%= tr('Good trend') %><select name="trend_good"><option value="none" <%= !look.trend_good || look.trend_good === 'none' ? 'selected' : '' %>>No opinion</option><option value="up" <%= look.trend_good === 'up' ? 'selected' : '' %>>Increase is good</option><option value="down" <%= look.trend_good === 'down' ? 'selected' : '' %>>Decrease is good</option></select></label>
+      <% } %>
+      <label><%= tr('Theme') %><select name="theme"><% x.themes.forEach(t => { %><option value="<%= t %>" <%= (look.theme || 'default') === t ? 'selected' : '' %>><%= t %></option><% }) %><% (x.themeList || []).forEach(t => { %><option value="<%= t.key %>" <%= look.theme === t.key ? 'selected' : '' %>><%= t.name %></option><% }) %></select></label>
+      <label><%= tr('Width') %><select name="w"><% x.sizes.forEach(n => { %><option value="<%= n %>" <%= (look.w || 3) === n ? 'selected' : '' %>><%= n %> of 3</option><% }) %></select></label>
+      <label><%= tr('Height') %><select name="h"><% x.sizes.forEach(n => { %><option value="<%= n %>" <%= (look.h || 1) === n ? 'selected' : '' %>><%= n %></option><% }) %></select></label>
+      <% if (sec.key === 'utm_attribution') { %><label><%= tr('Group by') %><select name="utm_group"><% ['utm_source','utm_medium','utm_campaign'].forEach(g => { %><option value="<%= g %>" <%= (look.utm_group || 'utm_source') === g ? 'selected' : '' %>><%= g.replace('_', ' ') %></option><% }) %></select></label><% } %>
+      <% if (sec.custom && x.filterBuilder && x.filterCols && x.filterCols[sec.key]) { const fr = x.filterRows[sec.key]; const fc = x.filterCols[sec.key]; %>
+      <fieldset class="filter-rows" data-users="<%= JSON.stringify(x.users || []) %>"><legend><%= tr('Filter') %></legend>
+        <% if (fr.nested) { %><p class="small muted"><%= tr('This filter has a nested group or more than') %> <%= x.filterRowCount %> <%= tr('conditions. Change it in the advanced box below.') %></p>
+        <% } else { %><input type="hidden" name="filter_rows" value="1">
+        <label><%= tr('Show records that match') %><select name="filter_op"><option value="and" <%= fr.op === 'and' ? 'selected' : '' %>>all of these</option><option value="or" <%= fr.op === 'or' ? 'selected' : '' %>>any of these</option></select></label>
+        <% for (let i = 1; i <= x.filterRowCount; i++) { const r = fr.rows[i - 1] || {}; %>
+        <div class="row filter-row" data-filter-row>
+          <label><%= tr('Field') %><select name="filter_col_<%= i %>" data-filter-col><option value="">(none)</option><% fc.forEach(c => { %><option value="<%= c.key %>" data-ops="<%= c.ops.join(',') %>" data-type="<%= c.type || '' %>" <%= r.col === c.key ? 'selected' : '' %>><%= c.label %></option><% }) %></select></label>
+          <label><%= tr('Condition') %><select name="filter_cop_<%= i %>" data-filter-op><% Object.entries({ eq: 'is', neq: 'is not', contains: 'contains', starts: 'starts with', empty: 'is empty', notempty: 'is not empty', gt: 'is more than', gte: 'is at least', lt: 'is less than', lte: 'is at most' }).forEach(([k, l]) => { %><option value="<%= k %>" <%= r.op === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+          <label><%= tr('Value') %><input name="filter_val_<%= i %>" data-filter-val value="<%= r.value || '' %>" maxlength="200"></label>
+        </div>
+        <% } %>
+        <p class="small muted"><%= tr('Leave a row\'s field empty to drop it. Dates are written like 2026-01-31.') %></p>
+        <% } %>
+      </fieldset>
+      <% } %>
+      <% if (sec.custom && !sec.formula) { %><label><%= tr('Filter (advanced)') %><textarea name="filter_json" rows="3" placeholder='{"op":"and","items":[{"col":"source","op":"eq","value":"Google"}]}'><%= look.filter && !(x.filterBuilder && x.filterRows && x.filterRows[sec.key] && !x.filterRows[sec.key].nested) ? JSON.stringify(look.filter) : '' %></textarea></label>
+        <p class="small muted">Operators: eq, neq, contains, starts, empty, notempty, gt, gte, lt, lte. Tokens like {{user.id}}, {{user.name}}, {{location.name}} and {{custom.key}} work in values. Up to 12 conditions, one nested group.</p>
+        <label><input type="checkbox" name="filter_clear" value="1"> <%= tr('Clear the filter') %></label><% } %>
+      <button class="btn-ghost" type="submit"><%= tr('Save look') %></button>
+    </form>
+  </details>
+  <% } %>
+  <% if (x.resize) { %><span class="dash-resize" data-resize title="<%= tr('Drag to resize') %>" aria-hidden="true"></span><% } %>
+</section>
+<% }) %>
+</div>
+<% if (x.interactive) { %>
+<details class="panel">
+  <summary><%= tr('Customize this dashboard') %></summary>
+  <% if (x.canBuild) { %><p class="small"><a href="/crm/dashboard-widgets?project=<%= pid %>"><%= tr('Build or manage your own widgets') %></a> <%= tr('(tables with custom fields, metrics, custom object counts).') %></p><% } %>
+  <% if (x.canLayout) { %>
+  <h3 style="font-size:.95rem;margin:10px 0 4px"><%= tr('Add a widget') %></h3>
+  <p class="row" style="gap:8px"><input type="search" data-gallery-search placeholder="<%= tr('Search widgets') %>" aria-label="<%= tr('Search widgets') %>">
+    <select data-gallery-cat aria-label="<%= tr('Category') %>"><option value="">All categories</option><% x.categories.forEach(c => { %><option value="<%= c %>"><%= c %></option><% }) %></select></p>
+  <% if (x.available.length) { %>
+  <ul class="gallery" data-gallery>
+    <% x.available.forEach(w => { %><li data-search="<%= (w.title + ' ' + w.blurb).toLowerCase() %>" data-cat="<%= w.category || 'Core' %>">
+      <strong><%= w.title %></strong> <% if (w.recommended) { %><span class="chip"><%= tr('Recommended') %></span><% } %>
+      <span class="small muted"><%= w.blurb %></span>
+      <form method="post" action="<%= base %>" style="display:inline"><input type="hidden" name="project" value="<%= pid %>"><%- dparam %><input type="hidden" name="action" value="add-widget"><input type="hidden" name="widget" value="<%= w.key %>"><button class="btn-ghost" type="submit"><%= tr('Add') %></button></form>
+      <% if (w.key !== 'key_numbers') { %><a class="small" href="<%= base %>?project=<%= pid %><%= dashId ? '&d=' + dashId : '' %>&preview=<%= w.key %>"><%= tr('Preview') %></a><% } %>
+    </li><% }) %>
+  </ul>
+  <% } else { %><p class="small muted"><%= tr('Every widget is on this dashboard.') %></p><% } %>
+  <h3 style="font-size:.95rem;margin:10px 0 4px"><%= tr('Add a note, title, text box, image or embedded page') %></h3>
+  <form method="post" action="<%= mgr %>" class="inputs"><%- hid %><%- dparam %><input type="hidden" name="action" value="add-element">
+    <label><%= tr('Kind') %><select name="kind"><option value="sticky">Sticky note</option><option value="title">Title</option><option value="text">Text box</option><option value="image">Image</option><option value="embed">Embedded page</option></select></label>
+    <label><%= tr('Text (note, title or text box)') %><textarea name="text" rows="2" maxlength="5000"></textarea></label>
+    <label><%= tr('Address (image or embed, https only)') %><input name="url" maxlength="2000" placeholder="https://"></label>
+    <label><%= tr('Note colour') %><select name="color"><% x.stickyColors.forEach(c => { %><option value="<%= c %>"><%= c %></option><% }) %></select></label>
+    <p class="small muted"><%= tr('An embedded page may carry') %> <%= x.tokenHelp.join(', ') %> after the ? in its address (for example https://forms.example.com/f?name={{user.name}}). The page runs sandboxed and receives that person's details, so embed only pages you trust.</p>
+    <button class="btn" type="submit"><%= tr('Add') %></button>
+  </form>
+  <h3 style="font-size:.95rem;margin:10px 0 4px"><%= tr('Time zone and theme') %></h3>
+  <form method="post" action="<%= mgr %>" class="inputs"><%- hid %><%- dparam %><input type="hidden" name="action" value="save-dashboard-settings">
+    <label><%= tr('Time zone') %><select name="timezone"><option value="">UTC (default)</option><% x.tzList.forEach(z => { %><option value="<%= z %>" <%= x.tz === z ? 'selected' : '' %>><%= z %></option><% }) %></select></label>
+    <label><%= tr('Theme') %><select name="theme"><% x.themes.forEach(t => { %><option value="<%= t %>" <%= (x.theme || 'default') === t ? 'selected' : '' %>><%= t %></option><% }) %><% (x.themeList || []).forEach(t => { %><option value="<%= t.key %>" <%= x.theme === t.key ? 'selected' : '' %>><%= t.name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+  </form>
+  <% if (x.customThemesOn && x.canTheme) { %>
+  <h3 style="font-size:.95rem;margin:10px 0 4px"><%= tr('Your themes') %></h3>
+  <% if (x.themeList.length) { %><ul class="inline-list"><% x.themeList.forEach(t => { %><li><span class="theme-swatch" style="--accent:<%= t.accent %>;--accent-soft:<%= t.soft %>" aria-hidden="true"></span> <%= t.name %>
+    <form method="post" action="<%= mgr %>" style="display:inline"><%- hid %><%- dparam %><input type="hidden" name="action" value="delete-theme"><input type="hidden" name="theme_id" value="<%= t.id %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Delete this theme? Widgets using it show without a theme.')"><%= tr('Delete') %></button></form></li><% }) %></ul><% } %>
+  <form method="post" action="<%= mgr %>" class="inputs"><%- hid %><%- dparam %><input type="hidden" name="action" value="create-theme">
+    <label><%= tr('Theme name') %><input name="name" required maxlength="40" placeholder="<%= tr('Brand blue') %>"></label>
+    <label><%= tr('Accent colour') %><input type="color" name="accent" value="#1d5fd8"></label>
+    <label><%= tr('Background colour') %><input type="color" name="soft" value="#eef4ff"></label>
+    <p class="small muted"><%= tr('The background must stay light enough for dark text to read on it.') %></p>
+    <button class="btn-ghost" type="submit"><%= tr('Save theme') %></button>
+  </form>
+  <% } %>
+  <% } %>
+  <form method="post" action="<%= base %>" class="row" style="flex-wrap:wrap;gap:8px;margin-top:12px">
+    <input type="hidden" name="project" value="<%= pid %>"><%- dparam %><input type="hidden" name="action" value="save-filters">
+    <label><%= tr('Save date range as my default') %><select name="range"><option value="">Page default</option><% x.rangeKeys.forEach(r => { %><option value="<%= r %>" <%= x.range === r ? 'selected' : '' %>><%= r %></option><% }) %></select></label>
+    <label><%= tr('pipeline') %><select name="pipeline"><option value="all">All pipelines</option><% x.pipelines.forEach(p => { %><option value="<%= p.id %>" <%= x.pipelineId === p.id ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label>
+    <label><%= tr('owner') %><select name="quser"><option value="">Everyone</option><% x.users.forEach(u => { %><option value="<%= u.id %>" <%= x.quickSaved && x.quickSaved.user === u.id ? 'selected' : '' %>><%= u.name %></option><% }) %></select></label>
+    <label><%= tr('source') %><select name="qsource"><option value="">All</option><% x.leadSources.forEach(sr => { %><option value="<%= sr %>" <%= x.quickSaved && x.quickSaved.source === sr ? 'selected' : '' %>><%= sr %></option><% }) %></select></label>
+    <label><input type="checkbox" name="qmine" value="1" <%= x.quickSaved && x.quickSaved.mine ? 'checked' : '' %>> <%= tr('only my records') %></label>
+    <button class="btn" type="submit"><%= tr('Save as my default') %></button>
+  </form>
+  <% if (x.layout.saved && !(x.dash && x.dash.named)) { %>
+  <form method="post" action="<%= base %>" style="margin-top:8px"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="reset-layout"><button class="btn-ghost" type="submit"><%= tr('Back to the standard dashboard') %></button></form>
+  <% } %>
+</details>
+<script src="<%= asset('/static/crm-dashboard.js') %>" defer></script>
+<%- include('../partials/crm-email-report.ejs', { x, pid, formAction: base }) %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

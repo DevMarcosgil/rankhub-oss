@@ -1,0 +1,289 @@
+<%# The Lines table (W09, W18): lines grouped by area, each group headed by the area's quantities strip, lines numbered per group,
+    and Manage columns over every component column the API returns. The Manage columns menu and its remembered choice are the
+    shared table furniture (public/app.js: [data-table], data-col, data-col-toggle). With money hidden (E.hm) only the columns
+    that carry no amount are rendered. Params: E { est, x, pid, base, canEdit, hm, usd, hid, query }. %>
+<% const { est, x, pid, base, canEdit, hm, usd, hid } = E;
+   const pct = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' %');
+   const qty = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }));
+   const isItem = (l) => l.kind === 'item';
+   const partText = (c) => (c == null || c === '' ? 'no price yet' : usd(c));
+   const unpriced = (l) => isItem(l) && ['unit_materials_cents', 'unit_labor_cents', 'unit_equipment_cents', 'unit_market_cents'].every((k) => l[k] == null || l[k] === '');
+   const unitText = (l) => {
+     if (!isItem(l)) return '';
+     if (unpriced(l)) return 'no price yet';
+     const keys = ['unit_materials_cents', 'unit_labor_cents', 'unit_equipment_cents', 'unit_market_cents'];
+     let sum = 0;
+     for (const k of keys) if (l[k] != null && l[k] !== '') sum += Number(l[k]);
+     return usd(sum);
+   };
+   const origText = (l, k) => (!isItem(l) ? '' : l[k] == null ? (l.catalog_id ? 'no price yet' : '') : usd(l[k]));
+   // key, label, money (an amount or a priced field: hidden for a role without money.view), num (right aligned), hidden (off until switched on), get (line -> text)
+   const COLS = [
+     { k: 'n', label: '#', num: true },
+     { k: 'description', label: 'Description' },
+     { k: 'action', label: 'Action', get: (l) => (isItem(l) ? l.action : '') },
+     { k: 'quantity', label: 'Qty', num: true, get: (l) => (isItem(l) ? qty(l.quantity) : '') },
+     { k: 'unit', label: 'Unit', get: (l) => (isItem(l) ? l.unit : '') },
+     { k: 'unit_price', label: 'Unit price', money: true, num: true, get: (l) => unitText(l) },
+     { k: 'total', label: 'Total', money: true, num: true, get: (l) => (isItem(l) ? (unpriced(l) ? 'no price yet' : usd(l.total_cents)) : '') },
+     { k: 'rcv', label: 'RCV', money: true, num: true, get: (l) => (isItem(l) ? usd(l.rcv_cents) : '') },
+     { k: 'depreciation', label: 'Depreciation', money: true, num: true, get: (l) => (isItem(l) ? usd(l.depreciation_cents) : '') },
+     { k: 'acv', label: 'ACV', money: true, num: true, get: (l) => (isItem(l) ? usd(l.acv_cents) : '') },
+     { k: 'grade', label: 'Grade', hidden: true, get: (l) => l.grade || '' },
+     { k: 'category', label: 'Category', hidden: true, get: (l) => l.category || '' },
+     { k: 'quantity_source', label: 'Quantity from', hidden: true, get: (l) => (isItem(l) ? (l.quantity_source === 'formula' ? (l.quantity_formula || 'formula') : l.quantity_source) : '') },
+     { k: 'coverage', label: 'Coverage', money: true, hidden: true, get: (l) => l.coverage_key || '' },
+     { k: 'min_charge', label: 'Minimum charge', money: true, hidden: true, num: true, get: (l) => (l.min_charge_group || l.min_charge_cents ? [l.min_charge_group, usd(l.min_charge_cents)].filter(Boolean).join(' ') : '') },
+     { k: 'unit_materials', label: 'Unit materials', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? partText(l.unit_materials_cents) : '') },
+     { k: 'unit_labor', label: 'Unit labor', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? partText(l.unit_labor_cents) : '') },
+     { k: 'unit_equipment', label: 'Unit equipment', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? partText(l.unit_equipment_cents) : '') },
+     { k: 'unit_market', label: 'Unit market conditions', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? partText(l.unit_market_cents) : '') },
+     { k: 'hours', label: 'Hours', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? qty(l.hours) : '') },
+     { k: 'waste', label: 'Waste', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? pct(l.waste_pct) : '') },
+     { k: 'total_materials', label: 'Total materials', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? usd(l.materials_cents) : '') },
+     { k: 'total_labor', label: 'Total labor', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? usd(l.labor_cents) : '') },
+     { k: 'total_equipment', label: 'Total equipment', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? usd(l.equipment_cents) : '') },
+     { k: 'total_market', label: 'Total market conditions', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? usd(l.market_cents) : '') },
+     { k: 'op', label: 'O&P', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? usd(l.op_cents) : '') },
+     { k: 'taxes', label: 'Taxes', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? usd(l.tax_cents) : '') },
+     { k: 'dep_pct', label: 'Depreciation %', money: true, hidden: true, num: true, get: (l) => (isItem(l) ? pct(l.depreciation_pct) : '') },
+     { k: 'note', label: 'Note', hidden: true, get: (l) => l.note || '' },
+     { k: 'orig_materials', label: 'Original materials', money: true, hidden: true, num: true, get: (l) => origText(l, 'orig_unit_materials_cents') },
+     { k: 'orig_labor', label: 'Original labor', money: true, hidden: true, num: true, get: (l) => origText(l, 'orig_unit_labor_cents') },
+     { k: 'orig_equipment', label: 'Original equipment', money: true, hidden: true, num: true, get: (l) => origText(l, 'orig_unit_equipment_cents') },
+     { k: 'orig_market', label: 'Original market conditions', money: true, hidden: true, num: true, get: (l) => origText(l, 'orig_unit_market_cents') },
+     { k: 'incidental_pct', label: 'Incidental %', hidden: true, num: true, get: (l) => (isItem(l) ? pct(l.incidental_pct) : '') },
+     { k: 'incidental_hours', label: 'Incidental hours', hidden: true, num: true, get: (l) => (isItem(l) ? qty(l.incidental_hours_per_unit) : '') },
+     { k: 'productive_hours', label: 'Productive hours', hidden: true, num: true, get: (l) => (isItem(l) ? qty(l.productive_hours_per_unit) : '') },
+     { k: 'debris', label: 'Debris', hidden: true, get: (l) => (isItem(l) && l.debris_qty != null ? `${qty(l.debris_qty)} ${l.debris_unit || ''}`.trim() : '') },
+     { k: 'trade_rate', label: 'Trade rate', money: true, hidden: true, num: true, get: (l) => (isItem(l) && l.trade_rate_cents != null ? usd(l.trade_rate_cents) : '') },
+     { k: 'pwi', label: 'Paid when incurred', hidden: true, get: (l) => (l.paid_when_incurred ? (l.pwi_relation || 'yes') : '') },
+     { k: 'locks', label: 'Price lock', hidden: true, get: (l) => (isItem(l) && l.price_lock ? ['materials', 'labor', 'equipment', 'market'].filter((k) => l.price_lock[k]).join(', ') : '') },
+   ].filter((c) => !(hm && c.money));
+   const items = x.items || [];
+   const grid = x.grid || { groups: x.areas.map((a) => ({ key: `a${a.id}`, label: a.name, area: a, lines: items.filter((l) => l.area_id === a.id) })), action_show: 'column', group: 'area' };
+   const groups = grid.groups || [];
+   const show = grid.action_show || 'column';
+   const labels = x.action_labels || {};
+   const find = x.find || {};
+   const q = E.query || {};
+   const span = COLS.length + 1;
+   const visible = COLS.filter((c) => !c.hidden).length;
+   const arm = x.arm_delete != null ? String(x.arm_delete) : String(q.arm_delete || '');
+   const descOf = (l) => (l.kind === 'item' && show === 'before' ? `${labels[l.action] || l.action} — ${l.description}` : (l.kind === 'item' ? l.description : '[' + l.kind + '] ' + (l.description || l.note || '')));
+   const actionOf = (l) => (!isItem(l) || show === 'before' ? '' : (show === 'short' ? l.action : (labels[l.action] || l.action)));
+   const keepKeys = ['group', 'sort', 'sort2', 'sort3', 'dir', 'action_show'].filter((k) => q[k]); %>
+<link rel="stylesheet" href="<%= asset('/static/field-claim-line-ui.css') %>">
+<div class="panel est-lines claim-line-workspace" id="lines">
+  <div class="claim-lines-heading">
+    <div><p class="claim-line-eyebrow"><%= tr('SCOPE OF WORK') %></p><h2><%= tr('Line items') %></h2><p class="muted"><%= tr('Add the work you’re estimating. Quantities, prices, and notes stay with their lines.') %></p></div>
+    <% if (canEdit && !hm) { %><a class="btn" href="<%= base %>&tab=estimate&add_line=1#line-form"><%= tr('Add line') %></a><% } %>
+  </div>
+  <%- include('est-quick-entry.ejs', { E }) %>
+  <% const editItem = canEdit && !hm && E.query.edit_item ? items.find((l) => String(l.id) === String(E.query.edit_item)) : null;
+     const addingLine = canEdit && !hm && !editItem && E.query.add_line; %>
+  <% if (editItem) { %><%- include('est-line-form.ejs', { E, it: editItem, areaId: editItem.area_id }) %>
+  <% } else if (addingLine) { %><%- include('est-line-form.ejs', { E, it: null, areaId: Number(E.query.area) || null }) %><% } %>
+  <% if (!hm) { %><details class="claim-line-disclosure"<%= E.query.replace_item || E.query.pick_q || E.query.pick_category || E.query.pick_action || E.query.pick_grade || E.query.pick_fav ? ' open' : '' %>>
+    <summary><%= tr('Find items in your catalog') %></summary><%- include('est-item-picker.ejs', { E }) %>
+  </details><% } %>
+  <% if (canEdit && !hm && ((x.batches || []).length || (x.assemblies || []).length)) { %>
+  <details class="claim-line-disclosure"><summary><%= tr('Batch items and assemblies') %></summary>
+  <% if (canEdit && !hm && (x.batches || []).length) { %>
+  <form method="post" action="/field/estimate" class="inputs" id="batch-drop">
+    <%- hid('batch-drop') %>
+    <label><%= tr('Drop a batch') %><select name="batch_id" aria-label="<%= tr('Batch') %>"><% x.batches.forEach((b) => { %><option value="<%= b.id %>"><%= b.name %> (<%= b.catalog_ids.length %>)</option><% }) %></select></label>
+    <% if ((x.areas || []).length) { %><label><%= tr('Into area') %><select name="area_id" aria-label="<%= tr('Area for batch') %>"><option value=""><%= tr('No area') %></option><% x.areas.forEach((a) => { %><option value="<%= a.id %>"><%= a.name %> (<%= a.kind %>)</option><% }) %></select></label><% } %>
+    <button class="btn" type="submit"><%= tr('Drop batch') %></button>
+  </form>
+  <% } %>
+  <% if (canEdit && !hm && (x.assemblies || []).length) { %>
+  <div id="assembly-drop">
+  <% x.assemblies.forEach((asm) => { %>
+  <form method="post" action="/field/estimate" class="inputs">
+    <%- hid('assembly-drop') %>
+    <input type="hidden" name="assembly_id" value="<%= asm.id %>">
+    <p><%= asm.name %></p>
+    <% if ((x.areas || []).length) { %><label><%= tr('Into area') %><select name="area_id" aria-label="<%= tr('Area for assembly') %>"><option value=""><%= tr('No area') %></option><% x.areas.forEach((a) => { %><option value="<%= a.id %>"><%= a.name %> (<%= a.kind %>)</option><% }) %></select></label><% } %>
+    <% asm.questions.forEach((q) => { %><label><%= q.prompt %><input name="answer_<%= q.id %>" aria-label="<%= q.prompt %>"></label><% }) %>
+    <button class="btn" type="submit"><%= tr('Drop') %> <%= asm.name %></button>
+  </form>
+  <% }) %>
+  <p class="muted"><%= tr('Type a number for a quantity. Leave a box blank and that quantity stays empty. Prices stay empty.') %></p>
+  </div>
+  <% } %>
+  </details><% } %>
+  <details class="claim-line-disclosure"<%= find.active || q.group || q.sort || q.sort2 || q.sort3 || q.dir || q.action_show ? ' open' : '' %>>
+  <summary><%= tr('Filter, sort, and group lines') %></summary>
+  <form method="get" action="/field/estimate" class="est-grid-bar" id="est-grid">
+    <input type="hidden" name="project" value="<%= Number(pid) %>"><input type="hidden" name="id" value="<%= Number(est.id) %>"><input type="hidden" name="tab" value="estimate">
+    <label><%= tr('Group') %><select name="group" aria-label="<%= tr('Group lines') %>"><% (x.grid_groups || ['area', 'category', 'coverage', 'action', 'trade', 'none']).forEach((g) => { %><option value="<%= g %>"<%= grid.group === g ? ' selected' : '' %>><%= g === 'none' ? 'No grouping' : g[0].toUpperCase() + g.slice(1) %></option><% }) %></select></label>
+    <% ['sort', 'sort2', 'sort3'].forEach((name, i) => { %><label><%= ['Sort by', 'Then by', 'Then by'][i] %><select name="<%= name %>" aria-label="<%= ['Sort by', 'Then by', 'Then by'][i] %>"><option value="">—</option><% (x.sort_keys || []).forEach((k) => { %><option value="<%= k %>"<%= grid[name] === k ? ' selected' : '' %>><%= k.replace(/_/g, ' ') %></option><% }) %></select></label><% }) %>
+    <label><%= tr('Order') %><select name="dir" aria-label="<%= tr('Sort direction') %>"><option value="asc"<%= grid.dir === 'desc' ? '' : ' selected' %>>A to Z</option><option value="desc"<%= grid.dir === 'desc' ? ' selected' : '' %>>Z to A</option></select></label>
+    <label><%= tr('Action') %><select name="action_show" aria-label="<%= tr('How the action is shown') %>"><option value="column"<%= show === 'column' ? ' selected' : '' %>>Separate column</option><option value="short"<%= show === 'short' ? ' selected' : '' %>>Short form</option><option value="before"<%= show === 'before' ? ' selected' : '' %>>Before the item</option></select></label>
+    <button class="btn" type="submit"><%= tr('Show') %></button>
+    <a class="btn-ghost" href="<%= base %>&tab=estimate"><%= tr('Clear') %></a>
+  </form>
+  <form method="get" action="/field/estimate" class="est-grid-bar" id="est-find">
+    <input type="hidden" name="project" value="<%= Number(pid) %>"><input type="hidden" name="id" value="<%= Number(est.id) %>"><input type="hidden" name="tab" value="estimate"><% keepKeys.forEach((k) => { %><input type="hidden" name="<%= k %>" value="<%= q[k] %>"><% }) %>
+    <label><%= tr('Description') %><input name="q_description" value="<%= find.description || '' %>" aria-label="<%= tr('Find in description') %>"></label>
+    <label><%= tr('Category') %><input name="q_category" value="<%= find.category || '' %>" aria-label="<%= tr('Find in category') %>"></label>
+    <label><%= tr('Trade') %><input name="q_trade" value="<%= find.trade || '' %>" aria-label="<%= tr('Find in trade') %>"></label>
+    <label><%= tr('Action') %><input name="q_action" value="<%= find.action || '' %>" aria-label="<%= tr('Find in action') %>"></label>
+    <label><%= tr('Grade') %><input name="q_grade" value="<%= find.grade || '' %>" aria-label="<%= tr('Find in grade') %>"></label>
+    <label><%= tr('Note') %><input name="q_note" value="<%= find.note || '' %>" aria-label="<%= tr('Find in note') %>"></label>
+    <label><%= tr('Coverage') %><input name="q_coverage" value="<%= find.coverage_key || '' %>" aria-label="<%= tr('Find in coverage') %>"></label>
+    <label>O&amp;P<select name="q_op" aria-label="<%= tr('Find by overhead and profit') %>"><option value="">Any</option><option value="1"<%= find.apply_op === true ? ' selected' : '' %>>On</option><option value="0"<%= find.apply_op === false ? ' selected' : '' %>>Off</option></select></label>
+    <label><%= tr('Provisional') %><select name="q_provisional" aria-label="<%= tr('Find by provisional') %>"><option value="">Any</option><option value="1"<%= find.provisional === true ? ' selected' : '' %>>Yes</option><option value="0"<%= find.provisional === false ? ' selected' : '' %>>No</option></select></label>
+    <label><%= tr('Tax') %><select name="q_tax" aria-label="<%= tr('Find by tax') %>"><option value="">Any</option><% [1, 2, 3, 4].forEach((n) => { %><option value="<%= n %>"<%= Number(find.tax) === n ? ' selected' : '' %>>Tax <%= n %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Find') %></button>
+  </form>
+  <% if (find.active) { const found = groups.reduce((a, g) => a + g.lines.length, 0); %><p class="muted"><%= found === 1 ? '1 line matches' : found + ' lines match' %>. <a href="<%= base %>&tab=estimate"><%= tr('Show every line') %></a></p><% } %>
+  </details>
+  <section class="table-block claim-lines-table-block" data-table data-table-key="estimate-lines">
+    <div class="table-head">
+      <h3><%= tr('Lines') %> <span class="chip"><%= items.filter(isItem).length %></span></h3>
+      <div class="table-tools">
+        <details class="columns-menu">
+          <summary class="btn-ghost"><%- typeof icon === 'function' ? icon('columns', 14) : '' %> <%= tr('Manage columns') %> <span class="col-count" data-col-count>(<%= visible %>/<%= COLS.length %>)</span></summary>
+          <div class="menu"><% COLS.forEach((c, ci) => { %><label><input type="checkbox" data-col-toggle="<%= ci %>" <%= c.hidden ? '' : 'checked' %>> <%= c.label %></label><% }) %></div>
+        </details>
+      </div>
+    </div>
+    <div class="table-wrap claim-lines-scroll" tabindex="0" role="region" aria-label="<%= tr('Estimate lines, scroll for more columns') %>">
+      <table class="data est-lines-table">
+        <thead><tr><% COLS.forEach((c, ci) => { %><th class="<%= c.num ? 'num' : '' %><%= c.hidden ? ' col-hidden' : '' %>" data-col="<%= ci %>"><%= c.label %></th><% }) %><th></th></tr></thead>
+        <tbody>
+        <% if (!items.length && !x.areas.length) { %><tr><td colspan="<%= span %>" class="empty-row"><%= tr('No lines yet. Add an area first, then add lines that follow its quantities.') %></td></tr><% } %>
+        <% groups.forEach((g) => { let n = 0; %>
+          <tr class="est-group"><td colspan="<%= span %>">
+            <strong><%= g.area ? g.area.name : 'No area' %></strong> <% if (g.area) { %><span class="chip"><%= g.area.kind %></span><% } %>
+            <% if (g.area) { %><%- include('est-strip.ejs', { area: g.area }) %><% } %>
+            <% if (canEdit && !hm && g.area) { %><a class="btn-ghost" href="<%= base %>&tab=estimate&add_line=1&area=<%= g.area.id %>#line-form"><%= tr('Add line to') %> <%= g.area.name %></a><% } %>
+          </td></tr>
+          <% if (!g.lines.length) { %><tr class="est-empty"><td colspan="<%= span %>" class="muted"><%= tr('No lines in this area yet.') %></td></tr><% } %>
+          <% g.lines.forEach((l) => { const num = isItem(l) ? ++n : ''; %>
+          <tr class="<%= isItem(l) ? '' : 'est-note-row' %>" data-line="<%= l.id %>">
+            <% COLS.forEach((c, ci) => { const cls = (c.num ? 'num mono' : '') + (c.hidden ? ' col-hidden' : ''); %>
+            <td class="<%= cls %>" data-col="<%= ci %>"><%
+              if (c.k === 'n') { %><%= num %><% }
+              else if (c.k === 'description') { %><%= descOf(l) %><% if (l.catalog_comment) { %><div class="muted"><%= tr('Catalog comment:') %> <%= l.catalog_comment %></div><% } %><% if (l.catalog_has_image && l.catalog_id) { %><img src="/field/catalog-image/<%= Number(l.catalog_id) %>?project=<%= Number(pid) %>" alt="<%= tr('Catalog image') %>" class="est-cat-img"><% } %><% if (isItem(l) && l.provisional) { %> <span class="chip chip-muted"><%= tr('provisional') %></span><% } %><% if (isItem(l) && l.credit) { %> <span class="chip chip-muted"><%= tr('credit') %></span><% } %><% if (l.paid_when_incurred) { %> <span class="chip chip-muted"><%= tr('paid when incurred') %></span><% } %><% if ((x.gaps || {})[l.id]) { %> <span class="chip chip-muted"><%= tr('price parts differ') %></span><% } %><% if (!hm && isItem(l) && l.labor_offer) { %><%- include('est-labor-offer.ejs', { offer: l.labor_offer, usd, fields: hid('use-labor', '<input type="hidden" name="item_id" value="' + Number(l.id) + '">') }) %><% } %><% }
+              else if (c.k === 'action') { %><%= actionOf(l) %><% }
+              else { %><%= c.get(l) %><% } %></td>
+            <% }) %>
+            <td class="est-row-actions"><% if (canEdit && !hm) { %>
+              <input form="est-bulk" type="checkbox" name="line_id" value="<%= l.id %>" aria-label="Select line <%= l.id %>">
+              <a class="btn-ghost" href="<%= base %>&tab=estimate&edit_item=<%= l.id %>#line-form"><%= tr('Edit') %></a>
+              <details class="claim-line-actions"<%= arm === String(l.id) ? ' open' : '' %>><summary aria-label="More actions for line <%= l.id %>"><%= tr('More') %></summary>
+              <% if (isItem(l)) { %><a class="btn-ghost" href="<%= base %>&tab=estimate&replace_item=<%= l.id %>#item-picker"><%= tr('Replace with') %></a><% } %>
+              <form method="post" action="/field/estimate" class="est-inline"><%- hid('item-delete', `<input type="hidden" name="from_page" value="1"><input type="hidden" name="item_id" value="${Number(l.id)}">${arm === String(l.id) ? '<input type="hidden" name="page_confirm" value="1">' : ''}`) %><button class="btn-ghost" type="submit"><%= arm === String(l.id) ? 'Click again to remove this line' : 'Delete' %></button></form>
+              </details>
+            <% } %></td>
+          </tr>
+          <% }) %>
+        <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <% if (canEdit && !hm) { %>
+  <% const pend = x.pending; %>
+  <% if (pend && pend.kind === 'bulk') { %>
+  <form method="post" action="/field/estimate" class="est-pending" id="est-pending">
+    <%- hid('lines-bulk', '<input type="hidden" name="from_page" value="1"><input type="hidden" name="apply" value="1">') %>
+    <% (pend.ids || []).forEach((id) => { %><input type="hidden" name="line_id" value="<%= Number(id) %>"><% }) %>
+    <input type="hidden" name="patch" value="<%= JSON.stringify(pend.patch || {}) %>">
+    <p><%= pend.ids.length === 1 ? '1 line' : pend.ids.length + ' lines' %><%= tr('. Press Apply to save. A locked price is left as it is.') %></p>
+    <button class="btn" type="submit"><%= tr('Apply') %></button>
+    <a class="btn-ghost" href="<%= base %>&tab=estimate"><%= tr('Cancel') %></a>
+  </form>
+  <% } else if (pend && pend.kind === 'replace') { %>
+  <form method="post" action="/field/estimate" class="est-pending">
+    <%- hid('lines-replace', '<input type="hidden" name="from_page" value="1"><input type="hidden" name="apply" value="1">') %>
+    <input type="hidden" name="criteria" value="<%= JSON.stringify(pend.criteria || {}) %>">
+    <input type="hidden" name="patch" value="<%= JSON.stringify(pend.patch || {}) %>">
+    <p><%= pend.ids.length === 1 ? '1 line matches' : pend.ids.length + ' lines match' %><%= tr('. Press Apply to save. A locked price is left as it is.') %></p>
+    <button class="btn" type="submit"><%= tr('Apply') %></button>
+    <a class="btn-ghost" href="<%= base %>&tab=estimate"><%= tr('Cancel') %></a>
+  </form>
+  <% } else { %>
+  <details class="claim-line-disclosure"><summary><%= tr('Edit, copy, or replace lines in bulk') %></summary>
+  <form method="post" action="/field/estimate" class="inputs est-grid-bar" id="est-bulk">
+    <%- hid('lines-bulk', '<input type="hidden" name="from_page" value="1">') %>
+    <p class="muted"><%= tr('Tick lines, then set what they should share. A box you leave blank is not a change. A locked price stays locked.') %></p>
+    <label><input type="checkbox" name="b_set_coverage" value="1"> <%= tr('Coverage') %><input name="b_coverage" aria-label="<%= tr('Coverage for the ticked lines') %>"></label>
+    <label><input type="checkbox" name="b_set_op" value="1"> <%= tr('Overhead and profit') %><input type="checkbox" name="b_apply_op" value="1" aria-label="<%= tr('Overhead and profit on') %>"></label>
+    <label><input type="checkbox" name="b_set_provisional" value="1"> <%= tr('Provisional') %><input type="checkbox" name="b_provisional" value="1" aria-label="<%= tr('Provisional on') %>"></label>
+    <label><input type="checkbox" name="b_set_tax" value="1"> <%= tr('Taxes') %> <% [1, 2, 3, 4].forEach((n) => { %><input type="checkbox" name="b_tax<%= n %>" value="1" aria-label="Tax <%= n %>"> <%= n %> <% }) %></label>
+    <label><input type="checkbox" name="b_set_dep" value="1"> <%= tr('Depreciation') %><select name="b_dep_type" aria-label="<%= tr('Depreciation type') %>"><option value="none">None</option><option value="pct">Percent</option><option value="flat">Flat</option></select><input name="b_dep_pct" inputmode="decimal" aria-label="<%= tr('Depreciation percent') %>" placeholder="%"></label>
+    <label><%= tr('Materials $') %><input name="b_unit_materials" inputmode="decimal" aria-label="<%= tr('Materials price') %>"></label>
+    <label><%= tr('Labor $') %><input name="b_unit_labor" inputmode="decimal" aria-label="<%= tr('Labor price') %>"></label>
+    <label><%= tr('Equipment $') %><input name="b_unit_equipment" inputmode="decimal" aria-label="<%= tr('Equipment price') %>"></label>
+    <label><%= tr('Market $') %><input name="b_unit_market" inputmode="decimal" aria-label="<%= tr('Market conditions price') %>"></label>
+    <button class="btn" type="submit"><%= tr('Edit ticked lines') %></button>
+  </form>
+  <% if (find.active) { %>
+  <form method="post" action="/field/estimate" class="inputs est-grid-bar" id="est-replace">
+    <%- hid('lines-replace', '<input type="hidden" name="from_page" value="1">') %>
+    <% ['description', 'category', 'trade', 'action', 'grade', 'note'].forEach((k) => { if (find[k]) { %><input type="hidden" name="q_<%= k %>" value="<%= find[k] %>"><% } }) %>
+    <% if (find.coverage_key) { %><input type="hidden" name="q_coverage" value="<%= find.coverage_key %>"><% } %>
+    <% if (find.apply_op === true || find.apply_op === false) { %><input type="hidden" name="q_op" value="<%= find.apply_op ? '1' : '0' %>"><% } %>
+    <% if (find.provisional === true || find.provisional === false) { %><input type="hidden" name="q_provisional" value="<%= find.provisional ? '1' : '0' %>"><% } %>
+    <% if (find.tax) { %><input type="hidden" name="q_tax" value="<%= find.tax %>"><% } %>
+    <p class="muted"><%= tr('Put a new price or depreciation on the lines Find is showing. Blank boxes stay as they are.') %></p>
+    <label><%= tr('Materials $') %><input name="b_unit_materials" inputmode="decimal" aria-label="<%= tr('Replacement materials price') %>"></label>
+    <label><%= tr('Labor $') %><input name="b_unit_labor" inputmode="decimal" aria-label="<%= tr('Replacement labor price') %>"></label>
+    <label><%= tr('Equipment $') %><input name="b_unit_equipment" inputmode="decimal" aria-label="<%= tr('Replacement equipment price') %>"></label>
+    <label><%= tr('Market $') %><input name="b_unit_market" inputmode="decimal" aria-label="<%= tr('Replacement market price') %>"></label>
+    <label><input type="checkbox" name="b_set_dep" value="1"> <%= tr('Depreciation') %><select name="b_dep_type" aria-label="<%= tr('Replacement depreciation') %>"><option value="pct">Percent</option><option value="none">None</option><option value="flat">Flat</option></select><input name="b_dep_pct" inputmode="decimal" aria-label="<%= tr('Replacement depreciation percent') %>"></label>
+    <button class="btn" type="submit"><%= tr('Replace on these lines') %></button>
+  </form>
+  <% } %>
+  <form method="post" action="/field/estimate" class="est-grid-bar" id="est-import">
+    <%- hid('lines-import') %>
+    <label><%= tr('Copy lines from') %><select name="from_id" aria-label="<%= tr('Estimate to copy from') %>"><option value="">Choose an estimate on this job</option><% (x.siblings || []).forEach((e) => { %><option value="<%= e.id %>"><%= e.name %></option><% }) %></select></label>
+    <label><%= tr('Put them in') %><select name="area_id" aria-label="<%= tr('Area for the copied lines') %>"><option value="">No area</option><% x.areas.forEach((a) => { %><option value="<%= a.id %>"><%= a.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Copy lines') %></button>
+  </form>
+  <% if (!(x.siblings || []).length) { %><p class="muted"><%= tr('Copy lines is ready when this job has another estimate.') %></p><% } %>
+  <% if (x.csv_preview) { %>
+  <form method="post" action="/field/estimate" class="est-pending" id="est-csv-confirm">
+    <%- hid('lines-import-csv', '<input type="hidden" name="apply" value="1">') %>
+    <input type="hidden" name="csv_text" value="<%= x.csv_preview.csv_text || '' %>">
+    <p><strong><%= x.csv_preview.count %> <%= tr('scope lines ready to import') %></strong> (<%= x.csv_preview.summary.priced_count %> <%= tr('priced') %>, <%= x.csv_preview.summary.unpriced_count %> <%= tr('unpriced') %><% if (x.csv_preview.areas.length) { %>, <%= tr('areas:') %> <%= x.csv_preview.areas.join(', ') %><% } %>).</p>
+    <button class="btn" type="submit"><%= tr('Confirm CSV import') %></button>
+    <a class="btn-ghost" href="<%= base %>&tab=estimate"><%= tr('Cancel') %></a>
+  </form>
+  <% } %>
+  <form method="post" action="/field/estimate" class="inputs" id="est-import-csv">
+    <%- hid('lines-import-csv') %>
+    <label><%= tr('Import carrier scope CSV or TSV (Area, CAT, SEL, ACT, Description, Qty, Unit, Unit Price, Depreciation, Recoverable)') %>
+      <textarea name="csv_text" rows="4" placeholder="<%= tr('Area,CAT,SEL,ACT,Description,Qty,Unit,Unit Price,Depreciation,Recoverable') %>" aria-label="<%= tr('Carrier scope CSV or TSV') %>"></textarea>
+    </label>
+    <button class="btn-ghost" type="submit"><%= tr('Preview carrier scope import') %></button>
+  </form>
+  <% const roofs = (x.areas || []).filter((a) => a.kind === 'roof'); const priced = items.filter((l) => l.kind === 'item');
+     if (roofs.length && priced.length) { %>
+  <div class="panel" id="facet-drop"><h3><%= tr('Roof faces') %></h3>
+    <p class="muted"><%= tr('One drop per roof face, onto a line that is already here. A quantity you typed stays. Waste uses the percent already on the line. The line\'s unit has to match that face measure.') %></p>
+    <% roofs.forEach((face) => { %>
+    <form method="post" action="/field/estimate" class="inputs">
+      <%- hid('facet-drop') %>
+      <input type="hidden" name="area_id" value="<%= face.id %>">
+      <label><%= face.name %> <%= tr('onto') %>
+        <select name="item_id" aria-label="Line for <%= face.name %>">
+          <% priced.forEach((l) => { const dropped = (l.facet_drops || []).some((d) => Number(d.area_id) === Number(face.id)); %>
+          <option value="<%= l.id %>"<%- dropped ? ' disabled' : '' %>><%= l.description || ('Line ' + l.id) %><%= dropped ? ' (already on this line)' : '' %></option>
+          <% }) %>
+        </select>
+      </label>
+      <button class="btn" type="submit"><%= tr('Drop this face') %></button>
+    </form>
+    <% }) %>
+  </div>
+  <% } %>
+  </details>
+  <% } %>
+  <% } %>
+  <% if (hm) { %><p class="muted"><%= tr('Lines are shown without amounts for your role. Adding or editing a line needs the money.view permission as well, because a line carries its prices.') %></p><% } %>
+</div>

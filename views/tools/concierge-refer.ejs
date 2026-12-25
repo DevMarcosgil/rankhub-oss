@@ -1,0 +1,26 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (!x.providers.length) { %><p class="muted"><%= tr('Add the repair business as a project first. A move goes from this business to another one in your workspace.') %></p>
+<% } else if (!x.contacts.length) { %><p class="muted"><%= tr('Add the client in CRM › Contacts first, then refer the move.') %></p>
+<% } else { %>
+<form method="post" action="/concierge/refer" class="inputs" data-form="refer">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="refer">
+  <label><%= tr('Client') %> <select name="contact_id" required><% x.contacts.forEach(c => { %><option value="<%= c.id %>" <%= Number(c.id) === x.contact_id ? 'selected' : '' %>><%= c.name %><%= c.email ? ' (' + c.email + ')' : '' %></option><% }) %></select></label>
+  <% if (x.deals.length) { %><label><%= tr('Deal') %> <select name="opportunity_id"><option value="">No deal</option><% x.deals.forEach(d => { %><option value="<%= d.id %>" <%= Number(d.id) === x.opportunity_id ? 'selected' : '' %>><%= d.title %> (<%= d.stage_name %>)</option><% }) %></select></label><% } %>
+  <label><%= tr('Business doing the work') %> <select name="to_project_id" required><% x.providers.forEach(p => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %></select></label>
+  <label><%= tr('Client is') %> <select name="client_role"><% x.roles.forEach(r => { %><option value="<%= r %>"><%= r %></option><% }) %></select></label>
+  <label><%= tr('Address') %> <input name="address" required maxlength="255" autocomplete="street-address"></label>
+  <label><%= tr('City') %> <input name="city" maxlength="80"></label>
+  <label><%= tr('State') %> <input name="state" maxlength="2" value="KY"></label>
+  <label><%= tr('ZIP') %> <input name="zip" maxlength="10" inputmode="numeric"></label>
+  <% Object.entries(x.date_labels).forEach(([k, label]) => { %><label><%= label %> <%= tr('date') %> <input type="date" name="<%= k %>"></label><% }) %>
+  <label><%= tr('Stage') %> <select name="stage"><option value=""><%= x.deals.length ? 'From the deal' : 'Pick one' %></option><% x.stages.forEach(s => { %><option value="<%= s.key %>"><%= s.label %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Refer this move') %></button>
+</form>
+<p class="muted"><%= tr('The business doing the work gets the client as a customer and a deal in its own pipeline. Nothing is emailed or texted.') %></p>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

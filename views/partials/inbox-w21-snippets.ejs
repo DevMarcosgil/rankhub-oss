@@ -1,0 +1,52 @@
+<%# W2.1 GHL-035 / F-127: snippets with folders, personal or shared access, a search box and attached files. %>
+<% const ed = x.allTemplates.find(t => t.id === x.editing); const lim = x.attachLimits; %>
+<div class="snip-layout">
+  <aside aria-label="<%= tr('Snippet folders') %>">
+    <h3><%= tr('Folders') %></h3>
+    <ul class="snip-folders">
+      <li><a class="<%= !x.snippetFolder ? 'active' : '' %>" href="<%= base %>?<%= qs({ tab: 'snippets' }) %>"><%= tr('All snippets') %></a></li>
+      <li><a class="<%= x.snippetFolder === 'none' ? 'active' : '' %>" href="<%= base %>?<%= qs({ tab: 'snippets', folder: 'none' }) %>"><%= tr('No folder') %></a></li>
+      <% x.folders.forEach(f => { %><li><a class="<%= x.snippetFolder === String(f.id) ? 'active' : '' %>" href="<%= base %>?<%= qs({ tab: 'snippets', folder: String(f.id) }) %>"><%= f.name %> <span class="note">(<%= f.snippets %>)</span></a>
+        <% if (x.canManage) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="tab" value="snippets"><input type="hidden" name="action" value="delete-folder"><input type="hidden" name="folder_id" value="<%= f.id %>"><button class="link" type="submit" onclick="return window.confirm('Delete this folder? Its snippets move to No folder.')"><%= tr('delete') %></button></form><% } %></li><% }) %>
+    </ul>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="tab" value="snippets"><input type="hidden" name="action" value="save-folder">
+      <label><%= tr('New folder') %><input name="name" required maxlength="80" placeholder="<%= tr('Roof leaks') %>"></label><button class="btn-ghost" type="submit"><%= tr('Add folder') %></button></form><% } %>
+  </aside>
+  <section>
+    <form method="get" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="snippets"><% if (x.snippetFolder) { %><input type="hidden" name="folder" value="<%= x.snippetFolder %>"><% } %>
+      <input type="search" name="snippet_search" value="<%= x.snippetSearch %>" placeholder="<%= tr('Search snippets') %>" aria-label="<%= tr('Search snippets') %>" maxlength="80"><button class="btn-ghost" type="submit"><%= tr('Search') %></button></form>
+    <% if (x.role !== 'viewer') { %>
+    <details class="panel" <%= ed || !x.templates.length ? 'open' : '' %>><summary><%= ed ? 'Edit snippet' : 'New snippet' %></summary>
+      <form method="post" action="<%= base %>" class="stack" enctype="multipart/form-data" data-sms-snippet-editor>
+        <%- hidden %><input type="hidden" name="tab" value="snippets"><input type="hidden" name="action" value="save-template">
+        <% if (ed) { %><input type="hidden" name="template_id" value="<%= ed.id %>"><input type="hidden" name="revision" value="<%= ed.revision %>"><% } %>
+        <label><%= tr('Name') %><input name="name" required maxlength="120" value="<%= ed ? ed.name : '' %>"></label>
+        <label><%= tr('Channel') %><select name="channel"><option value="sms" <%= ed && ed.channel === 'sms' ? 'selected' : '' %>>SMS</option><option value="email" <%= ed && ed.channel === 'email' ? 'selected' : '' %>>Email</option><option value="whatsapp" <%= ed && ed.channel === 'whatsapp' ? 'selected' : '' %>>WhatsApp</option></select></label>
+        <label><%= tr('Folder') %><select name="folder_id"><option value="">No folder</option><% x.folders.forEach(f => { %><option value="<%= f.id %>" <%= ed && Number(ed.folder_id) === Number(f.id) ? 'selected' : '' %>><%= f.name %></option><% }) %></select></label>
+        <label><input type="checkbox" name="shared" value="1" <%= !ed || ed.shared ? 'checked' : '' %>> <%= tr('Share with everyone in this project (untick to keep it personal: only you and admins see it)') %></label>
+        <label><%= tr('Subject (email)') %><input name="subject" maxlength="200" value="<%= ed ? ed.subject : '' %>"></label>
+        <label><%= tr('Body') %><textarea name="body" rows="4" required maxlength="10000"><%= ed ? ed.body : '' %></textarea></label>
+        <div class="note" data-sms-length hidden>
+          <p role="status" data-sms-length-result></p>
+          <p id="snippet-sms-length-note"><%= tr('Estimate for the text shown, before merge fields are filled in. Attachments, carrier limits, and sender settings can change the actual message.') %></p>
+        </div>
+        <label><%= tr('Files that go with it (optional; pictures and PDFs for texts, any common document for email)') %><input type="file" name="attachments" multiple></label>
+        <% if (ed && x.editingFiles && x.editingFiles.length) { %><fieldset><legend><%= tr('Files on this snippet') %></legend><% x.editingFiles.forEach(f => { %><label><input type="radio" name="drop_file" value="<%= f.id %>"> <%= tr('Remove') %> <%= f.name %></label><br><% }) %></fieldset><% } %>
+        <button class="btn" type="submit"><%= tr('Save snippet') %></button>
+      </form>
+    </details>
+    <script src="<%= asset('/static/snippet-sms-length.js') %>" defer></script>
+    <% } %>
+    <% if (!x.templates.length) { %>
+    <%- include('crm-empty.ejs', { empty: { message: x.snippetSearch || x.snippetFolder ? 'No snippets match' : 'No snippets yet', hint: 'Save replies you type often. Merge fields like {{contact.first_name}} fill in per contact.', primary: null, secondary: { label: 'Back to conversations', href: base + '?project=' + pid } } }) %>
+    <% } else { %>
+    <section class="table-block"><div class="table-wrap"><table class="data">
+      <thead><tr><th><%= tr('Name') %></th><th><%= tr('Folder') %></th><th><%= tr('Channel') %></th><th><%= tr('Access') %></th><th><%= tr('Text') %></th><th></th></tr></thead>
+      <tbody><% x.templates.forEach(t => { %><tr><td><%= t.name %></td><td><%= t.folder_name || '' %></td><td><%= t.channel.toUpperCase() %></td>
+        <td><%= t.shared ? 'Shared' : 'Personal' %><%= t.owner_name ? ' · ' + t.owner_name : '' %><%= t.file_count ? ' · ' + t.file_count + ' file(s)' : '' %></td>
+        <td><%= t.subject ? t.subject + ' — ' : '' %><%= t.body.slice(0, 160) %></td>
+        <td><% if (t.can_edit) { %><a href="<%= base %>?<%= qs({ tab: 'snippets', edit: String(t.id) }) %>"><%= tr('Edit') %></a> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="tab" value="snippets"><input type="hidden" name="action" value="delete-template"><input type="hidden" name="template_id" value="<%= t.id %>"><button class="link" type="submit" onclick="return window.confirm('Delete this snippet?')"><%= tr('delete') %></button></form><% } %></td></tr><% }) %></tbody>
+    </table></div></section>
+    <% } %>
+  </section>
+</div>

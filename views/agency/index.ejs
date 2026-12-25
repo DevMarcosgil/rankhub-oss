@@ -1,0 +1,412 @@
+<%# Lane 15 (migrations 304-305). Logic: src/agency/*.js, routes: src/routes/agency.js. Every value is escaped. Secrets in `shown` appear once. %>
+<div class="page-head"><div><p class="crumbs"><%= tr('Settings') %></p><h1><%= tr('Agency') %></h1><p class="blurb"><%= tr('Run client accounts under your own name: set them up from a template, put them on a plan, record what their usage costs you, and pay the people who refer them.') %></p></div></div>
+<p><a href="/account/trust-audit"><%= tr('Workspace access history') %></a></p>
+<% if (message) { %><p class="flash"><%= message %></p><% } %>
+<% if (error) { %><p class="error"><%= error %></p><% } %>
+
+<% if (isSub) { %>
+<section class="panel narrow"><p><%= tr('This workspace is a client account of an agency. Agency tools are managed by the agency.') %></p></section>
+<% } else if (!isAgency) { %>
+<section class="panel narrow">
+  <h3><%= tr('Switch on agency mode') %></h3>
+  <% if (!eligible) { %>
+    <p><%= tr('Agency mode comes with the Agency plan. This workspace is on the') %> <strong><%= ws.plan %></strong> <%= tr('plan.') %></p>
+  <% } else if (!isOwner) { %>
+    <p><%= tr('Ask the workspace owner to switch agency mode on.') %></p>
+  <% } else { %>
+    <p><%= tr('Agency mode lets this workspace create client accounts, load saved setups into them, brand the app, and record plans and rebilling. Nothing is charged by switching it on.') %></p>
+    <% if (typeof selfServe !== 'undefined' && selfServe) { %>
+      <a class="btn" href="/agency/setup"><%= tr('Set up your agency') %></a>
+    <% } else { %>
+    <form method="post" action="/agency/enable"><button class="btn" type="submit"><%= tr('Switch on agency mode') %></button></form>
+    <% } %>
+  <% } %>
+</section>
+<% } else { %>
+<% if (typeof selfServe !== 'undefined' && selfServe && isOwner) { %><p><a href="/agency/setup"><%= tr('Setup and access history') %></a></p><% } %>
+<nav class="tabs" aria-label="<%= tr('Agency sections') %>">
+  <a href="/agency/launch"><%= tr('Setup and trust') %></a>
+  <% TABS.forEach(function (t) { %><a class="<%= tab === t ? 'active' : '' %>" href="/agency?tab=<%= t %>"><%= ({ 'sub-accounts': 'Sub-accounts', snapshots: 'Snapshots', plans: 'Plans', rebilling: 'Rebilling', affiliates: 'Affiliates', brand: 'White-label', reports: 'Reports' })[t] %></a> <% }) %>
+</nav>
+
+<% if (shown.transferToken) { %><section class="panel"><p><%= tr('Give this transfer code to the owner of the receiving agency. It is shown once and works for seven days.') %></p><code class="block mono"><%= shown.transferToken %></code></section><% } %>
+<% if (shown.transferPreview) { var tp = shown.transferPreview; %><section class="panel"><h3><%= tr('Accept these accounts?') %></h3>
+  <% if (tp.names.length) { %><p><%= tr('You would receive:') %></p><ul><% tp.names.forEach(function (n) { %><li><%= n %></li><% }) %></ul><% } else { %><p class="muted"><%= tr('No account in this code can be moved.') %></p><% } %>
+  <% if (tp.kept && tp.kept.length) { %><p class="muted"><%= tr('Not included, kept by the sending agency:') %> <%= tp.kept.join(', ') %></p><% } %>
+  <p><%= tr('On accept:') %></p><ul><% tp.effects.forEach(function (e) { %><li><%= e %></li><% }) %></ul>
+  <p class="muted"><%= tr('Nothing has moved yet.') %></p>
+  <% if (tp.names.length) { %><form method="post" action="/agency/transfers/accept" class="row"><input type="hidden" name="token" value="<%= tp.token %>"><input type="hidden" name="confirm" value="1"><button class="btn" type="submit"><%= tr('Yes, accept') %> <%= tp.names.length %> <%= tr('account(s)') %></button></form><% } %>
+</section><% } %>
+<% if (shown.shareUrl) { %><section class="panel"><p><%= tr('Share this link. It is shown once.') %></p><code class="block mono"><%= shown.shareUrl %></code></section><% } %>
+<% if (shown.portalUrl) { %><section class="panel"><p><%= tr('This is the affiliate\'s private page. It is shown once; make a new one if it is lost.') %></p><code class="block mono"><%= shown.portalUrl %></code></section><% } %>
+<% if (shown.newDomain) { %><section class="panel"><p><%= tr('Add this DNS record at your domain host, then press Check.') %></p><p class="mono"><%= tr('TXT') %> <%= shown.newDomain.record.name %> = <%= shown.newDomain.record.value %></p></section><% } %>
+
+<% if (tab === 'sub-accounts') { %>
+<section class="panel">
+  <h3><%= tr('New client account') %></h3>
+  <form method="post" action="/agency/sub-accounts" class="stack">
+    <label><%= tr('Business name') %><input name="name" maxlength="191" required></label>
+    <label><%= tr('Business website') %><input name="domain" placeholder="<%= tr('example.com') %>" required></label>
+    <label><%= tr('Owner email (an invitation is sent when email sending is on)') %><input type="email" name="owner_email"></label>
+    <label><%= tr('Plan') %><select name="plan_id"><option value="">No plan yet</option><% plans.forEach(function (p) { %><option value="<%= p.id %>"><%= p.name %></option><% }) %></select></label>
+    <label><%= tr('Load a snapshot') %><select name="snapshot_id"><option value="">None (a plan's own snapshot loads if it has one)</option><% snapshots.forEach(function (s) { %><option value="<%= s.id %>"><%= s.name %> (v<%= s.version %>)</option><% }) %></select></label>
+    <% if (affiliates.length) { %><label><%= tr('Referred by') %><select name="affiliate_id"><option value="">Nobody</option><% affiliates.forEach(function (a) { %><option value="<%= a.id %>"><%= a.name %></option><% }) %></select></label><% } %>
+    <button class="btn" type="submit"><%= tr('Create account') %></button>
+  </form>
+</section>
+<section class="panel">
+  <form method="get" action="/agency/sub-accounts.csv" class="stack">
+    <label><%= tr('Account name contains') %><input name="name" maxlength="191"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Download the account list (CSV)') %></button>
+  </form>
+</section>
+<% if (opsOn) { %>
+<% if (checklist) { %><section class="panel"><h3><%= tr('Setup checklist') %></h3><p class="muted"><%= checklist.done %> <%= tr('of') %> <%= checklist.total %> <%= tr('done') %></p>
+  <ul><% checklist.steps.forEach(function (st) { %><li><%= st.done ? 'Done' : 'To do' %>: <a href="/agency?tab=<%= st.tab %>"><%= st.label %></a></li><% }) %></ul></section><% } %>
+<section class="panel"><form method="get" action="/agency" class="row"><input type="hidden" name="tab" value="sub-accounts">
+  <label><%= tr('Plan') %><select name="plan_id"><option value="">Any</option><option value="none" <%= filters.plan_id === 'none' ? 'selected' : '' %>>No plan</option><% plans.forEach(function (p) { %><option value="<%= p.id %>" <%= String(filters.plan_id || '') === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label>
+  <label><%= tr('Subscription') %><select name="status"><option value="">Any</option><option value="active" <%= filters.status === 'active' ? 'selected' : '' %>>Active</option><option value="canceled" <%= filters.status === 'canceled' ? 'selected' : '' %>>Canceled</option><option value="none" <%= filters.status === 'none' ? 'selected' : '' %>>None</option></select></label>
+  <label><%= tr('Active in the last') %><select name="active_days"><option value="">Any time</option><% [7, 30, 90].forEach(function (d) { %><option value="<%= d %>" <%= String(filters.active_days || '') === String(d) ? 'selected' : '' %>><%= d %> days</option><% }) %></select></label>
+  <label><%= tr('No activity for') %><select name="idle_days"><option value="">Any</option><% [30, 60, 90].forEach(function (d) { %><option value="<%= d %>" <%= String(filters.idle_days || '') === String(d) ? 'selected' : '' %>><%= d %> days</option><% }) %></select></label>
+  <label><%= tr('Sort by') %><select name="sort"><% [['name', 'Name'], ['plan', 'Plan'], ['created', 'Created'], ['activity', 'Last activity']].forEach(function (o) { %><option value="<%= o[0] %>" <%= (filters.sort || 'name') === o[0] ? 'selected' : '' %>><%= o[1] %></option><% }) %></select></label>
+  <label><%= tr('Order') %><select name="dir"><option value="asc" <%= filters.dir !== 'desc' ? 'selected' : '' %>>A to Z, oldest first</option><option value="desc" <%= filters.dir === 'desc' ? 'selected' : '' %>>Z to A, newest first</option></select></label>
+  <button class="btn-ghost" type="submit"><%= tr('Apply') %></button></form></section>
+<% } %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Account') %></th><th><%= tr('Plan') %></th><th class="num"><%= tr('Users') %></th><th><%= tr('Since') %></th><th></th></tr></thead>
+  <tbody>
+  <% subs.forEach(function (s) { %>
+    <tr>
+      <td><%= s.name %><% if (s.agency_owned) { %> <small class="muted"><%= tr('agency-owned') %></small><% } %></td>
+      <td><%= s.plan_name || 'No plan' %><% if (s.saas_status === 'active' && s.special_price_cents != null) { %> <small class="muted"><%= tr('special') %> <%= fmtMoney(s.special_price_cents) %></small><% } %></td>
+      <td class="num"><%= s.users %></td>
+      <td><%= fmt(s.created_at, 'date') %></td>
+      <td>
+        <details><summary><%= tr('Manage') %></summary>
+          <form method="post" action="/agency/sub-accounts/<%= s.id %>/plan" class="stack">
+            <label><%= tr('Plan') %><select name="plan_id"><% plans.forEach(function (p) { %><option value="<%= p.id %>" <%= Number(s.saas_plan_id) === Number(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label>
+            <label><%= tr('Special price for this account, dollars per billing period (optional)') %><input name="special_price" inputmode="decimal"></label>
+            <label><%= tr('Note') %><input name="special_note" maxlength="200"></label>
+            <button class="btn-ghost" type="submit"><%= tr('Set plan') %></button>
+          </form>
+          <% if (s.saas_status === 'active') { %><form method="post" action="/agency/sub-accounts/<%= s.id %>/plan/cancel" onsubmit="return window.confirm('Cancel this account\'s plan? It drops to the free plan; its data stays.')"><button class="btn-ghost" type="submit"><%= tr('Cancel plan') %></button></form><% } %>
+          <form method="post" action="/agency/sub-accounts/<%= s.id %>/staff" class="stack">
+            <label><%= tr('Agency team member') %><select name="user_id"><% staff.forEach(function (u) { %><option value="<%= u.id %>"><%= u.email %></option><% }) %></select></label>
+            <label><%= tr('Role') %><select name="role"><option>admin</option><option selected>member</option><option>viewer</option></select></label>
+            <button class="btn-ghost" name="action" value="grant" type="submit"><%= tr('Give access') %></button>
+            <button class="btn-ghost" name="action" value="revoke" type="submit"><%= tr('Remove access') %></button>
+          </form>
+          <% if (opsOn && isOwner) { %>
+          <form method="post" action="/agency/sub-accounts/<%= s.id %>/agency-owned" class="row"><input type="hidden" name="on" value="<%= s.agency_owned ? 0 : 1 %>"><button class="btn-ghost" type="submit"><%= s.agency_owned ? 'Make a client account again' : 'Mark as agency-owned' %></button></form>
+          <% } %>
+          <% if (isOwner) { %>
+          <form method="post" action="/agency/sub-accounts/<%= s.id %>/transfer" class="stack"><label><%= tr('Send to another agency (its workspace id)') %><input name="to_agency_id" inputmode="numeric"></label><button class="btn-ghost" type="submit"><%= tr('Offer transfer') %></button></form>
+          <form method="post" action="/agency/sub-accounts/<%= s.id %>/eject" onsubmit="return window.confirm('Make this account stand-alone? Agency staff lose access and its plan is canceled.')"><button class="btn-ghost" type="submit"><%= tr('Make stand-alone') %></button></form>
+          <% } %>
+        </details>
+      </td>
+    </tr>
+  <% }) %>
+  <% if (!subs.length) { %><tr><td colspan="5" class="empty-row"><%= tr('No client accounts yet.') %></td></tr><% } %>
+  </tbody></table></div></section>
+<% if (isOwner) { %>
+<section class="panel narrow"><h3><%= tr('Accept a transfer') %></h3><p class="muted"><%= tr('Another agency sent you an account. Paste the code they gave you.') %></p>
+  <form method="post" action="/agency/transfers/accept" class="stack"><label><%= tr('Transfer code') %><input name="token" required autocomplete="off"></label><button class="btn" type="submit"><%= tr('Accept') %></button></form></section>
+<% if (opsOn) { %>
+<section class="panel"><h3><%= tr('Send several accounts to another agency') %></h3><p class="muted"><%= tr('One code covers all of them. The receiving owner accepts or rejects the whole set. Agency-owned accounts are left out.') %></p>
+  <form method="post" action="/agency/sub-accounts/transfer-bulk" class="stack"><label><%= tr('Send to another agency (its workspace id)') %><input name="to_agency_id" inputmode="numeric" required></label>
+  <fieldset><legend><%= tr('Accounts') %></legend><% subs.forEach(function (s) { if (s.agency_owned) return; %><label><input type="checkbox" name="sub_ids" value="<%= s.id %>"> <%= s.name %></label><% }) %></fieldset>
+  <button class="btn-ghost" type="submit"><%= tr('Offer transfer') %></button></form></section>
+<section class="panel narrow"><h3><%= tr('Reject a transfer') %></h3><p class="muted"><%= tr('Turn down an account or a set someone offered you. Nothing moves.') %></p>
+  <form method="post" action="/agency/transfers/reject" class="stack"><label><%= tr('Transfer code') %><input name="token" required autocomplete="off"></label><button class="btn-ghost" type="submit"><%= tr('Reject') %></button></form></section>
+<% } %>
+<% } %>
+<% } %>
+
+<% if (tab === 'snapshots') { %>
+<section class="panel">
+  <h3><%= tr('Save a snapshot') %></h3>
+  <p class="muted"><%= tr('A snapshot copies setup only: pipelines, fields, tag colours, templates, calendars, forms and workflows (as drafts). It never copies contacts, messages, documents, prices or payments.') %></p>
+  <% if (!canCreate) { %><p><%= tr('You have not been given permission to create snapshots.') %></p><% } else { %>
+  <form method="post" action="/agency/snapshots" class="stack">
+    <label><%= tr('Name') %><input name="name" maxlength="120" required></label>
+    <label><%= tr('Description') %><input name="description" maxlength="500"></label>
+    <label><%= tr('Copy from') %><select name="project_id" required><% projectsAll.forEach(function (p) { %><option value="<%= p.id %>" data-ws="<%= p.workspace_id %>"><%= p.workspace %> / <%= p.name %></option><% }) %></select></label>
+    <label><%= tr('Account that owns that project') %><select name="source_workspace_id"><option value="">This agency</option><% subs.forEach(function (s) { %><option value="<%= s.id %>"><%= s.name %></option><% }) %></select></label>
+    <fieldset><legend><%= tr('Include') %></legend><% SECTIONS.forEach(function (s) { %><label><input type="checkbox" name="sections" value="<%= s %>"<%= s === 'dashboards' ? '' : ' checked' %>> <%= SECTION_LABELS[s] %></label><% }) %></fieldset>
+    <button class="btn" type="submit"><%= tr('Save snapshot') %></button>
+  </form>
+  <% } %>
+</section>
+<% snapshots.forEach(function (s) { %>
+<section class="panel">
+  <h3><%= s.name %> <small class="muted"><%= tr('version') %> <%= s.version %></small></h3>
+  <% if (s.description) { %><p><%= s.description %></p><% } %>
+  <p class="muted"><%= tr('Sections:') %> <%= s.sections %> · <%= fmt(s.updated_at, 'date') %></p>
+  <% if (canLoad) { %>
+  <form method="post" action="/agency/snapshots/<%= s.id %>/load" class="stack">
+    <label><%= tr('Load into account') %><select name="target_workspace_id"><option value="<%= ws.id %>">This agency</option><% subs.forEach(function (a) { %><option value="<%= a.id %>"><%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Project') %><select name="project_id"><% projectsAll.forEach(function (p) { %><option value="<%= p.id %>"><%= p.workspace %> / <%= p.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Load (adds only; nothing is overwritten)') %></button>
+  </form>
+  <form method="post" action="/agency/snapshots/<%= s.id %>/push" onsubmit="return window.confirm('Add anything new in this version to every account that loaded it before?')"><button class="btn-ghost" type="submit"><%= tr('Push to accounts that loaded it') %></button></form>
+  <% } %>
+  <% if (canCreate) { %>
+  <form method="post" action="/agency/snapshots/<%= s.id %>/refresh"><button class="btn-ghost" type="submit"><%= tr('Re-read the source as a new version') %></button></form>
+  <form method="post" action="/agency/snapshots/<%= s.id %>/delete" onsubmit="return window.confirm('Delete this snapshot and its share links?')"><button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form>
+  <% } %>
+  <% if (canShare) { %>
+  <form method="post" action="/agency/snapshots/<%= s.id %>/links" class="stack">
+    <label><%= tr('Link lasts (days)') %><input name="expires_days" type="number" min="1" max="90" value="7"></label>
+    <label><%= tr('Most loads (0 = no limit)') %><input name="max_uses" type="number" min="0" max="1000" value="0"></label><% if (linkTypesOn) { %><label><%= tr('Who the link is for') %><select name="audience"><option value="anyone">Anyone with the link</option><option value="email">One email address (a signed-in owner or admin with that address)</option><option value="agency">The agency account only</option><option value="sub_account">A sub-account only</option></select></label><label><%= tr('Email address (only for one email address)') %><input name="email" type="email" maxlength="190" autocomplete="off"></label><% } %>
+    <button class="btn-ghost" type="submit"><%= tr('Make a share link') %></button>
+  </form>
+  <% (links[s.id] || []).forEach(function (l) { %><p class="muted"><%= tr('Link') %> <%= l.id %>: <%= l.uses %> <%= tr('use') %><%= l.uses === 1 ? '' : 's' %>, <%= l.revoked_at ? 'revoked' : 'expires ' + fmt(l.expires_at, 'date') %><% if (linkTypesOn) { %> · <%= ({ anyone: 'anyone with the link', email: 'one email address', agency: 'agency account only', sub_account: 'sub-account only' })[l.audience] || 'anyone with the link' %><% } %>
+    <% if (!l.revoked_at) { %><form method="post" action="/agency/snapshot-links/<%= l.id %>/revoke" style="display:inline"><button class="btn-ghost" type="submit"><%= tr('Revoke') %></button></form><% } %></p><% }) %>
+  <% } %>
+  <% if ((loads[s.id] || []).length) { %><details><summary><%= tr('Loaded') %> <%= loads[s.id].length %> <%= tr('time(s)') %></summary><ul><% loads[s.id].forEach(function (l) { %><li><%= l.target_name || ('Account ' + l.target_workspace_id) %> · v<%= l.snapshot_version %> · <%= l.via %> · <%= fmt(l.created_at, 'date') %></li><% }) %></ul></details><% } %><% if (historyOn && history[s.id]) { const h = history[s.id]; %>
+  <details class="snapshot-history"><summary><%= tr('Version history (') %><%= h.versions.length %> <%= tr('recorded, now v') %><%= h.current %>)</summary>
+    <% if (!h.versions.length) { %><p class="muted"><%= tr('No versions recorded yet. Versions save from now on, starting with the next one.') %></p><% } %>
+    <ul><% h.versions.forEach(function (v) { %><li><strong>v<%= v.version %></strong> · <%= fmt(v.created_at, 'date') %> <%= tr('· loaded by') %> <%= v.synced %> <%= tr('account load(s)') %>
+      <% if (v.diff === null) { %><br><span class="muted"><%= tr('What changed is not known: the version before this one was saved before history was on.') %></span><% } else { %>
+      <br><%= tr('Added:') %> <%= Object.values(v.diff.added).reduce(function (a, x) { return a + x.length; }, 0) %> <%= tr('· Removed:') %> <%= Object.values(v.diff.removed).reduce(function (a, x) { return a + x.length; }, 0) %> <%= tr('· Changed:') %> <%= Object.values(v.diff.changed).reduce(function (a, x) { return a + x.length; }, 0) %>
+      <% Object.keys(v.diff.added).forEach(function (sec) { %><br><span class="muted">+ <%= sec %>: <%= v.diff.added[sec].slice(0, 20).join(', ') %><%= v.diff.added[sec].length > 20 ? ' …' : '' %></span><% }) %>
+      <% Object.keys(v.diff.removed).forEach(function (sec) { %><br><span class="muted">− <%= sec %>: <%= v.diff.removed[sec].slice(0, 20).join(', ') %><%= v.diff.removed[sec].length > 20 ? ' …' : '' %></span><% }) %>
+      <% Object.keys(v.diff.changed).forEach(function (sec) { %><br><span class="muted">~ <%= sec %>: <%= v.diff.changed[sec].slice(0, 20).join(', ') %><%= v.diff.changed[sec].length > 20 ? ' …' : '' %></span><% }) %>
+      <% } %></li><% }) %></ul>
+    <p class="muted"><%= tr('Accounts and the version each one runs:') %></p>
+    <% if (!h.targets.length) { %><p class="muted"><%= tr('No account has loaded this snapshot yet.') %></p><% } else { %><ul><% h.targets.forEach(function (t) { %><li><%= t.name || ('Account ' + t.workspace_id) %> · v<%= t.version %><%= t.behind ? ' (behind v' + h.current + ', push an update)' : ' (current)' %></li><% }) %></ul><% } %>
+  </details>
+  <% } %>
+</section>
+<% }) %>
+<% if (!snapshots.length) { %><section class="panel"><p class="muted"><%= tr('No snapshots yet.') %></p></section><% } %>
+<% if (isOwner) { %>
+<section class="panel"><h3><%= tr('Who can use snapshots') %></h3><p class="muted"><%= tr('The owner always can. Everyone else needs a tick here.') %></p>
+  <% perms.forEach(function (p) { if (p.role === 'owner') return; %>
+  <form method="post" action="/agency/snapshot-perms" class="row"><input type="hidden" name="user_id" value="<%= p.user_id %>"><strong><%= p.email %></strong>
+    <label><input type="checkbox" name="can_create" value="1" <%= Number(p.can_create) ? 'checked' : '' %>> <%= tr('create') %></label>
+    <label><input type="checkbox" name="can_share" value="1" <%= Number(p.can_share) ? 'checked' : '' %>> <%= tr('share') %></label>
+    <label><input type="checkbox" name="can_load" value="1" <%= Number(p.can_load) ? 'checked' : '' %>> <%= tr('load') %></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save') %></button></form>
+  <% }) %>
+</section>
+<% } %>
+<% } %>
+
+<% if (tab === 'plans') { %>
+<section class="panel">
+  <h3><%= tr('Recurring revenue (recorded)') %></h3>
+  <p><strong><%= fmtMoney(analytics.mrr_cents) %></strong> <%= tr('a month from') %> <%= analytics.active_accounts %> <%= tr('account') %><%= analytics.active_accounts === 1 ? '' : 's' %> · <%= fmtMoney(analytics.arr_cents) %> <%= tr('a year · average') %> <%= fmtMoney(analytics.arpa_cents) %> <%= tr('· started') %> <%= analytics.started_30d %><%= tr(', canceled') %> <%= analytics.canceled_30d %> <%= tr('in 30 days') %><% if (analytics.churn_pct_30d !== null) { %> <%= tr('· churn') %> <%= analytics.churn_pct_30d %>%<% } %></p>
+  <p class="note"><%= tr('Based on the plans you recorded, not on payments collected.') %></p>
+</section>
+<section class="panel">
+  <h3><%= tr('New plan') %></h3>
+  <form method="post" action="/agency/plans" class="stack">
+    <label><%= tr('Name') %><input name="name" maxlength="80" required></label>
+    <label><%= tr('Description') %><input name="description" maxlength="300"></label>
+    <label><%= tr('Price in dollars (leave empty if you bill elsewhere)') %><input name="price" inputmode="decimal"></label>
+    <label><%= tr('Billed every') %><select name="interval_months"><option value="1">month</option><option value="3">3 months</option><option value="6">6 months</option><option value="12">year</option></select></label>
+    <label><%= tr('Base plan') %><select name="base_plan"><option value="pro">pro</option><option value="free">free</option></select></label>
+    <fieldset><legend><%= tr('Apps') %></legend><% ['seo','crm','field','concierge','books','pm'].forEach(function (a) { %><label><input type="checkbox" name="apps" value="<%= a %>" <%= ['seo','crm','field'].includes(a) ? 'checked' : '' %>> <%= a %></label><% }) %></fieldset>
+    <label><%= tr('Most users (optional)') %><input name="max_users" type="number" min="1" max="100000"></label>
+    <label><%= tr('Most projects (optional)') %><input name="max_projects" type="number" min="1" max="100000"></label>
+    <label><%= tr('Snapshot loaded into new accounts on this plan') %><select name="snapshot_id"><option value="">None</option><% snapshots.forEach(function (s) { %><option value="<%= s.id %>"><%= s.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Save plan') %></button>
+  </form>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Plan') %></th><th><%= tr('Price') %></th><th><%= tr('Apps') %></th><th class="num"><%= tr('Users') %></th><th class="num"><%= tr('Accounts') %></th><th></th></tr></thead><tbody>
+  <% plans.forEach(function (p) { %><tr><td><%= p.name %><% if (!Number(p.active)) { %> <small class="muted"><%= tr('archived') %></small><% } %></td>
+    <td><%= p.price_cents == null ? 'not set' : fmtMoney(p.price_cents) + ' / ' + p.interval_months + ' mo' %></td><td><%= p.apps %></td><td class="num"><%= p.max_users == null ? 'any' : p.max_users %></td><td class="num"><%= p.subscribers %></td>
+    <td><form method="post" action="/agency/plans/<%= p.id %>/active"><input type="hidden" name="active" value="<%= Number(p.active) ? 0 : 1 %>"><button class="btn-ghost" type="submit"><%= Number(p.active) ? 'Archive' : 'Restore' %></button></form></td></tr>
+  <% }) %>
+  <% if (!plans.length) { %><tr><td colspan="6" class="empty-row"><%= tr('No plans yet.') %></td></tr><% } %>
+</tbody></table></div></section>
+<section class="panel">
+  <h3><%= tr('Put several accounts on a plan') %></h3>
+  <form method="post" action="/agency/plans/bulk" class="stack">
+    <label><%= tr('Plan') %><select name="plan_id"><% plans.filter(function (p) { return Number(p.active); }).forEach(function (p) { %><option value="<%= p.id %>"><%= p.name %></option><% }) %></select></label>
+    <fieldset><legend><%= tr('Accounts') %></legend><% subs.forEach(function (s) { %><label><input type="checkbox" name="sub_ids" value="<%= s.id %>"> <%= s.name %></label><% }) %></fieldset>
+    <button class="btn" type="submit"><%= tr('Apply') %></button>
+  </form>
+</section>
+<section class="panel">
+  <h3><%= tr('Import plans') %></h3>
+  <% if (provider) { %><form method="post" action="/agency/plans/import"><input type="hidden" name="source" value="provider"><button class="btn" type="submit"><%= tr('Import from the payment provider') %></button></form>
+  <% } else { %><p class="muted"><%= tr('No payment provider is connected, so products cannot be read automatically. Paste a list instead.') %></p><% } %>
+  <form method="post" action="/agency/plans/import" class="stack"><label><%= tr('Products as JSON') %><textarea name="products" rows="4" placeholder='[{"name":"Starter","price_cents":0,"interval_months":1}]'></textarea></label><button class="btn-ghost" type="submit"><%= tr('Import pasted list') %></button></form>
+</section>
+<% } %>
+
+<% if (tab === 'rebilling') { %>
+<form method="get" action="/agency" class="row"><input type="hidden" name="tab" value="rebilling"><label><%= tr('Month') %><input name="period" value="<%= period %>" pattern="\d{4}-\d{2}" size="8"></label><button class="btn-ghost" type="submit"><%= tr('Show') %></button></form>
+<section class="panel">
+  <h3><%= tr('Usage and what you bill (') %><%= period %>)</h3>
+  <p><strong><%= tr('Cost to you') %> <%= fmtMoney(summary.totals.cost_cents) %></strong> <%= tr('· billed') %> <%= fmtMoney(summary.totals.charge_cents) %> <%= tr('· margin') %> <%= fmtMoney(summary.totals.margin_cents) %></p>
+  <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Account') %></th><% CATEGORIES.forEach(function (c) { %><th class="num"><%= CATEGORY_LABELS[c] %></th><% }) %><th class="num"><%= tr('Billed') %></th></tr></thead><tbody>
+    <% summary.accounts.forEach(function (a) { %><tr><td><%= a.name %></td><% CATEGORIES.forEach(function (c) { const x = a.categories[c]; %><td class="num"><%= x ? fmtMoney(x.charge_cents) : '' %></td><% }) %><td class="num"><%= fmtMoney(a.charge_cents) %></td></tr><% }) %>
+    <% if (!summary.accounts.length) { %><tr><td colspan="<%= CATEGORIES.length + 2 %>" class="empty-row"><%= tr('Nothing recorded for this month.') %></td></tr><% } %>
+  </tbody></table></div>
+  <form method="post" action="/agency/rebilling/sync"><input type="hidden" name="period" value="<%= period %>"><button class="btn-ghost" type="submit"><%= tr('Read SEO data usage for the month') %></button></form>
+  <form method="post" action="/agency/rebilling/charge"><input type="hidden" name="period" value="<%= period %>"><button class="btn" type="submit" <%= chargeReady ? '' : 'disabled' %>><%= typeof requestOnly !== 'undefined' && requestOnly ? 'Request payment in client Billing' : 'Charge recorded lines' %></button><% if (!chargeReady) { %> <small class="muted"><%= tr('Needs a payment provider. Lines stay recorded until one is connected.') %></small><% } %></form>
+</section>
+<% if (isOwner) { %>
+<section class="panel">
+  <h3><%= tr('Record usage above a client allowance') %></h3>
+  <p><%= tr('Set a fixed price per unit in Markup rules first. Use a completed month in UTC. Recording a line leaves it open for review.') %></p>
+  <form method="post" action="/agency/rebilling/overage" class="stack">
+    <label><%= tr('Client') %><select name="sub_workspace_id" required>
+      <% subs.forEach(function (s) { %><option value="<%= s.id %>"><%= s.name %></option><% }) %>
+    </select></label>
+    <label><%= tr('Month') %><input type="month" name="period" value="<%= period %>" required></label>
+    <label><%= tr('Meter') %><select name="category">
+      <option value="sms">Sent SMS segments</option>
+      <option value="voice">Completed voice minutes</option>
+      <option value="ai">Successful AI calls</option>
+    </select></label>
+    <label><%= tr('Units included in this client\'s agreement') %><input type="number" min="0" step="1" name="included" required></label>
+    <button class="btn-ghost" type="submit"><%= tr('Record extra units for review') %></button>
+  </form>
+  <p class="note"><%= tr('Only extra units count toward the bill. Cost includes the full month and uses current project phone rates as an estimate.') %></p>
+</section>
+<% } %>
+<section class="panel">
+  <h3><%= tr('Markup rules') %></h3>
+  <p class="muted"><%= tr('No rule means an account is billed at your cost. A fixed price per unit replaces cost plus markup (for example a flat price per AI conversation).') %></p>
+  <form method="post" action="/agency/rebilling/rules" class="stack">
+    <label><%= tr('Category') %><select name="category"><% CATEGORIES.forEach(function (c) { %><option value="<%= c %>"><%= CATEGORY_LABELS[c] %></option><% }) %></select></label>
+    <label><%= tr('Markup percent') %><input name="markup_pct" inputmode="decimal" value="0"></label>
+    <label><%= tr('Or a fixed price per unit, in cents') %><input name="fixed_unit_cents" inputmode="numeric"></label>
+    <fieldset><legend><%= tr('Applies to') %></legend><label><input type="radio" name="sub_workspace_id" value="" checked> <%= tr('every account (default)') %></label>
+      <% subs.forEach(function (s) { %><label><input type="checkbox" name="sub_ids" value="<%= s.id %>"> <%= s.name %></label><% }) %></fieldset>
+    <button class="btn" type="submit"><%= tr('Save rule') %></button>
+  </form>
+  <ul><% rules.forEach(function (r) { %><li><%= CATEGORY_LABELS[r.category] %> · <%= r.sub_name || 'all accounts' %> · <%= r.fixed_unit_cents != null ? fmtMoney(r.fixed_unit_cents) + ' per unit' : r.markup_pct + '% markup' %></li><% }) %></ul>
+</section>
+<section class="panel">
+  <h3><%= tr('Record usage by hand') %></h3>
+  <form method="post" action="/agency/rebilling/usage" class="stack">
+    <label><%= tr('Account') %><select name="sub_workspace_id"><% subs.forEach(function (s) { %><option value="<%= s.id %>"><%= s.name %></option><% }) %></select></label>
+    <label><%= tr('Category') %><select name="category"><% CATEGORIES.forEach(function (c) { %><option value="<%= c %>"><%= CATEGORY_LABELS[c] %></option><% }) %></select></label>
+    <label><%= tr('Month') %><input name="period" value="<%= period %>"></label>
+    <label><%= tr('Units') %><input name="units" inputmode="decimal" value="0"></label>
+    <label><%= tr('What it cost you, in cents') %><input name="cost_cents" inputmode="numeric" required></label>
+    <label><%= tr('Reference (unique per line, for example the provider invoice)') %><input name="source_ref" maxlength="120" required></label>
+    <button class="btn-ghost" type="submit"><%= tr('Record') %></button>
+  </form>
+</section>
+<section class="panel">
+  <h3><%= tr('Wallets') %></h3>
+  <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Account') %></th><th class="num"><%= tr('Balance') %></th><th></th></tr></thead><tbody>
+    <% wallets.forEach(function (w) { %><tr><td><%= w.name %></td><td class="num"><%= fmtMoney(w.balance_cents) %></td><td>
+      <form method="post" action="/agency/wallets/<%= w.sub_workspace_id %>/entry" class="row"><select name="kind"><option value="topup">money received</option><option value="refund">refund</option><option value="adjust">adjust</option></select><input name="amount_cents" inputmode="numeric" placeholder="<%= tr('cents') %>" size="8" required><input name="note" placeholder="<%= tr('note') %>" maxlength="200"><button class="btn-ghost" type="submit"><%= tr('Record') %></button></form>
+      <form method="post" action="/agency/wallets/<%= w.sub_workspace_id %>/settle"><input type="hidden" name="period" value="<%= period %>"><button class="btn-ghost" type="submit"><%= tr('Use wallet for') %> <%= period %></button></form>
+    </td></tr><% }) %>
+    <% if (!wallets.length) { %><tr><td colspan="3" class="empty-row"><%= tr('No client accounts yet.') %></td></tr><% } %>
+  </tbody></table></div>
+  <p class="note"><%= tr('A wallet is the balance you hold for an account. Recording money here does not charge anyone.') %></p>
+</section>
+<% } %>
+
+<% if (tab === 'affiliates') { %>
+<form method="get" action="/agency" class="row"><input type="hidden" name="tab" value="affiliates"><label><%= tr('Month') %><input name="period" value="<%= period %>" size="8"></label><button class="btn-ghost" type="submit"><%= tr('Show') %></button></form>
+<section class="panel">
+  <h3><%= tr('Program') %></h3>
+  <form method="post" action="/agency/affiliates/program" class="stack">
+    <label><input type="checkbox" name="enabled" value="1" <%= Number(dash.program.enabled) ? 'checked' : '' %>> <%= tr('Program on') %></label>
+    <label><%= tr('Tier 1: percent of the account\'s recurring price paid to whoever brought it') %><input name="tier1_pct" inputmode="decimal" value="<%= dash.program.tier1_pct ?? '' %>"></label>
+    <label><%= tr('Tier 2: percent paid to whoever brought that affiliate') %><input name="tier2_pct" inputmode="decimal" value="<%= dash.program.tier2_pct ?? '' %>"></label>
+    <label><%= tr('Upgrade split: percent of tier 1 that goes to whoever brought an upgrade') %><input name="upgrade_split_pct" inputmode="decimal" value="<%= dash.program.upgrade_split_pct ?? '' %>"></label>
+    <button class="btn" type="submit"><%= tr('Save') %></button>
+  </form>
+  <p class="note"><%= tr('No percent is set for you. Nothing accrues until you set them.') %></p>
+</section>
+<section class="panel">
+  <h3><%= tr('Add an affiliate') %></h3>
+  <form method="post" action="/agency/affiliates" class="stack">
+    <label><%= tr('Name') %><input name="name" maxlength="120" required></label>
+    <label><%= tr('Email') %><input type="email" name="email"></label>
+    <label><%= tr('Code (optional)') %><input name="code" maxlength="24"></label>
+    <label><%= tr('Brought by') %><select name="parent_affiliate_id"><option value="">Nobody</option><% dash.affiliates.forEach(function (a) { %><option value="<%= a.id %>"><%= a.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Add') %></button>
+  </form>
+</section>
+<section class="panel">
+  <h3><%= tr('Credit a referral') %></h3>
+  <form method="post" action="/agency/affiliates/referral" class="stack">
+    <label><%= tr('Account') %><select name="sub_workspace_id"><% subs.forEach(function (s) { %><option value="<%= s.id %>"><%= s.name %></option><% }) %></select></label>
+    <label><%= tr('Brought by') %><select name="affiliate_id"><% dash.affiliates.forEach(function (a) { %><option value="<%= a.id %>"><%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Upgrade brought by (optional)') %><select name="upgrade_affiliate_id"><option value="">Nobody</option><% dash.affiliates.forEach(function (a) { %><option value="<%= a.id %>"><%= a.name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+  </form>
+  <form method="post" action="/agency/affiliates/accrue"><input type="hidden" name="period" value="<%= period %>"><button class="btn" type="submit"><%= tr('Work out') %> <%= period %> <%= tr('commissions') %></button></form>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Affiliate') %></th><th><%= tr('Code') %></th><th class="num"><%= tr('Referrals') %></th><th class="num"><%= tr('This month') %></th><th class="num"><%= tr('Owed') %></th><th class="num"><%= tr('Paid') %></th><th></th></tr></thead><tbody>
+  <% dash.affiliates.forEach(function (a) { %><tr><td><%= a.name %><% if (a.status !== 'active') { %> <small class="muted"><%= a.status %></small><% } %></td><td class="mono"><%= a.code %></td><td class="num"><%= a.referrals %></td><td class="num"><%= fmtMoney(a.month_cents) %></td><td class="num"><%= fmtMoney(a.owed_cents) %></td><td class="num"><%= fmtMoney(a.paid_cents) %></td>
+    <td><form method="post" action="/agency/affiliates/<%= a.id %>/portal"><button class="btn-ghost" type="submit"><%= tr('New private link') %></button></form></td></tr><% }) %>
+  <% if (!dash.affiliates.length) { %><tr><td colspan="7" class="empty-row"><%= tr('No affiliates yet.') %></td></tr><% } %>
+</tbody></table></div></section>
+<% if (dash.lines.length) { %><section class="panel"><h3><%= tr('Lines for') %> <%= period %></h3>
+  <form method="post" action="/agency/affiliates/paid"><table class="data"><thead><tr><th></th><th><%= tr('Affiliate') %></th><th><%= tr('Tier') %></th><th class="num"><%= tr('Percent') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Status') %></th></tr></thead><tbody>
+  <% dash.lines.forEach(function (l) { %><tr><td><% if (l.status === 'accrued') { %><input type="checkbox" name="ids" value="<%= l.id %>"><% } %></td><td><%= l.affiliate %></td><td><%= l.tier %><%= l.role === 'upgrade' ? ' (upgrade)' : '' %></td><td class="num"><%= l.pct %>%</td><td class="num"><%= fmtMoney(l.amount_cents) %></td><td><%= l.status %></td></tr><% }) %>
+  </tbody></table><button class="btn-ghost" type="submit"><%= tr('Mark ticked lines paid (you pay them yourself)') %></button></form></section><% } %>
+<% } %>
+
+<% if (tab === 'brand') { %>
+<section class="panel">
+  <h3><%= tr('Your brand') %></h3>
+  <p class="muted"><%= tr('Your client accounts see this name and these colours instead of RankHub\'s.') %></p>
+  <form method="post" action="/agency/brand" class="stack">
+    <label><%= tr('Name') %><input name="brand_name" maxlength="60" value="<%= brand.brand_name %>"></label>
+    <label><%= tr('Logo address (https)') %><input name="logo_url" maxlength="500" value="<%= brand.logo_url %>"></label>
+    <label><%= tr('Main colour') %><input name="primary_color" placeholder="#1a2b3c" maxlength="7" value="<%= brand.primary_color %>"></label>
+    <label><%= tr('Second colour') %><input name="accent_color" placeholder="#1a2b3c" maxlength="7" value="<%= brand.accent_color %>"></label>
+    <label><%= tr('Support email') %><input type="email" name="support_email" maxlength="191" value="<%= brand.support_email %>"></label>
+    <label><input type="checkbox" name="hide_powered_by" value="1" <%= Number(brand.hide_powered_by) ? 'checked' : '' %>> <%= tr('Hide "powered by" lines') %></label>
+    <button class="btn" type="submit"><%= tr('Save brand') %></button>
+  </form>
+</section>
+<section class="panel">
+  <h3><%= tr('Your own address for the app') %></h3>
+  <p class="muted"><%= tr('Connect an address such as app.youragency.com. Adding the TXT record proves it is yours. Pointing the address at RankHub (a CNAME and a certificate) is a separate step done where the address is hosted.') %></p>
+  <form method="post" action="/agency/domains" class="stack"><label><%= tr('Address') %><input name="domain" placeholder="<%= tr('app.example.com') %>" required></label>
+    <label><%= tr('Used for') %><select name="purpose"><option value="app">App and sign-in page</option><option value="site">Website</option><option value="email">Email sending</option></select></label>
+    <button class="btn" type="submit"><%= tr('Add address') %></button></form>
+  <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Address') %></th><th><%= tr('Use') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+    <% domains.forEach(function (d) { %><tr><td class="mono"><%= d.domain %></td><td><%= d.purpose %></td><td><%= d.verified_at ? 'Verified' : (d.last_check_note || 'Not checked yet') %></td>
+      <td><form method="post" action="/agency/domains/<%= d.id %>/verify" style="display:inline"><button class="btn-ghost" type="submit"><%= tr('Check') %></button></form>
+      <form method="post" action="/agency/domains/<%= d.id %>/delete" style="display:inline"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form>
+      <% if (!d.verified_at) { %><br><small class="mono"><%= tr('TXT _rankhub-verify.') %><%= d.domain %> = <%= d.verify_token %></small><% } %></td></tr><% }) %>
+    <% if (!domains.length) { %><tr><td colspan="4" class="empty-row"><%= tr('No addresses yet.') %></td></tr><% } %>
+  </tbody></table></div>
+  <p class="note"><%= tr('The mobile and desktop apps under your own name need an Apple or Google developer account and a build. That is not something this page can do.') %></p>
+</section>
+<% } %>
+
+<% if (opsOn && tab === 'reports') { %>
+<section class="panel"><h3><%= tr('Agency audit log') %></h3>
+  <form method="get" action="/agency" class="row"><input type="hidden" name="tab" value="reports"><label><%= tr('Show') %><select name="audit_type"><option value="">Everything</option><% auditTypes.forEach(function (t) { %><option value="<%= t %>" <%= auditType === t ? 'selected' : '' %>><%= t %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Filter') %></button></form>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When') %></th><th><%= tr('Type') %></th><th><%= tr('Account') %></th><th><%= tr('By') %></th><th><%= tr('What') %></th></tr></thead><tbody>
+  <% audit.forEach(function (r) { %><tr><td><%= fmt(r.at, 'date') %></td><td><%= r.kind %></td><td><%= r.account %></td><td><%= r.by %></td><td><%= r.text %></td></tr><% }) %>
+  <% if (!audit.length) { %><tr><td colspan="5" class="empty-row"><%= tr('Nothing logged yet.') %></td></tr><% } %>
+  </tbody></table></div><p class="note"><%= tr('Plan changes, snapshot loads, transfers, account creation and detachment, and member or security events. No contact, message or money detail from inside a client account.') %></p></section>
+<% } %>
+<% if (tab === 'reports') { %>
+<section class="panel"><h3><%= tr('Recurring revenue (recorded)') %></h3>
+  <p><strong><%= fmtMoney(analytics.mrr_cents) %></strong> <%= tr('a month ·') %> <%= analytics.active_accounts %> <%= tr('accounts') %><% if (analytics.churn_pct_30d !== null) { %> <%= tr('· churn') %> <%= analytics.churn_pct_30d %><%= tr('% in 30 days') %><% } %></p>
+  <% if (analytics.by_plan.length) { %><ul><% analytics.by_plan.forEach(function (p) { %><li><%= p.name %>: <%= p.accounts %> <%= tr('account') %><%= p.accounts === 1 ? '' : 's' %>, <%= fmtMoney(p.mrr_cents) %> <%= tr('a month') %></li><% }) %></ul><% } %>
+</section>
+<section class="panel"><h3><%= tr('Usage cost by account (') %><%= period %>)</h3><p><%= tr('Cost to you') %> <%= fmtMoney(summary.totals.cost_cents) %> <%= tr('· billed') %> <%= fmtMoney(summary.totals.charge_cents) %></p></section>
+<% if (typeof rollupOn !== 'undefined' && rollupOn) { %>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Account') %></th><th class="num"><%= tr('People') %></th><th class="num"><%= tr('Contacts') %></th><th class="num"><%= tr('Open opportunities') %></th><th class="num"><%= tr('Appointments, 30 days') %></th><th class="num"><%= tr('Reviews, 30 days') %></th><th class="num"><%= tr('Average rating') %></th><th class="num"><%= tr('Ad campaigns') %></th><th class="num"><%= tr('Ad clicks, 30 days') %></th><th class="num"><%= tr('Ad conversions, 30 days') %></th><th><%= tr('Last activity') %></th></tr></thead><tbody>
+  <% report.forEach(function (r) { %><tr><td><%= r.name %></td><td class="num"><%= r.members %></td><td class="num"><%= r.contacts %></td><td class="num"><%= r.open_opportunities %></td><td class="num"><%= r.appointments_30d %></td><td class="num"><%= r.reviews_30d %></td><td class="num"><%= r.rating_30d == null ? '—' : r.rating_30d %></td><td class="num"><%= r.ad_campaigns_30d %></td><td class="num"><%= r.ad_clicks_30d %></td><td class="num"><%= r.ad_conversions_30d %></td><td><%= r.last_activity ? fmt(r.last_activity, 'date') : '—' %></td></tr><% }) %>
+  <% if (!report.length) { %><tr><td colspan="11" class="empty-row"><%= tr('No client accounts yet.') %></td></tr><% } else { const t = rollupTotal; %><tr><th><%= tr('All accounts') %></th><td class="num"><%= t.members %></td><td class="num"><%= t.contacts %></td><td class="num"><%= t.open_opportunities %></td><td class="num"><%= t.appointments_30d %></td><td class="num"><%= t.reviews_30d %></td><td class="num"><%= t.rating_30d == null ? '—' : t.rating_30d %></td><td class="num"><%= t.ad_campaigns_30d %></td><td class="num"><%= t.ad_clicks_30d %></td><td class="num"><%= t.ad_conversions_30d %></td><td></td></tr><% } %>
+</tbody></table></div><p class="note"><%= tr('Counts only. No names, messages or money from inside a client account, so ad spend is not shown. Reviews are the account\'s own reviews plus the Google reviews fetched on Local; ad numbers come from each account\'s last ad sync, never from a provider when this page opens.') %></p></section>
+<% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Account') %></th><th class="num"><%= tr('People') %></th><th class="num"><%= tr('Contacts') %></th><th class="num"><%= tr('Open opportunities') %></th><th class="num"><%= tr('Appointments, 30 days') %></th><th><%= tr('Last activity') %></th></tr></thead><tbody>
+  <% report.forEach(function (r) { %><tr><td><%= r.name %></td><td class="num"><%= r.members %></td><td class="num"><%= r.contacts %></td><td class="num"><%= r.open_opportunities %></td><td class="num"><%= r.appointments_30d %></td><td><%= r.last_activity ? fmt(r.last_activity, 'date') : '—' %></td></tr><% }) %>
+  <% if (!report.length) { %><tr><td colspan="6" class="empty-row"><%= tr('No client accounts yet.') %></td></tr><% } %>
+</tbody></table></div><p class="note"><%= tr('Counts only. No names, messages or money from inside a client account.') %></p></section>
+<% } %>
+<% } %>
+<% } %>

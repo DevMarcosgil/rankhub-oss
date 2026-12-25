@@ -1,0 +1,61 @@
+<div class="page-head"><div><p class="crumbs"><%= tr('Settings') %></p><h1><%= tr('Projects') %></h1><p class="blurb"><%= tr('Choose which projects show up as businesses, and delete a test project and every row that belongs to it. Owner only.') %></p></div></div>
+<% const isOwner = auth.user.role === 'owner'; %>
+<% if (typeof result !== 'undefined' && result) { %>
+  <% if (result.ok) { %><p class="flash" data-purge-ok><%= tr('Deleted project "') %><%= result.project.name %>": <%= result.deleted.reduce((n, d) => n + d.rows, 0) %> <%= tr('row(s) across') %> <%= result.deleted.length %> <%= tr('table(s).') %></p>
+  <% } else { %><p class="flash flash-bad" role="alert" data-purge-error><%= result.error %></p><% } %>
+<% } %>
+<% if (typeof visibility !== 'undefined' && visibility) { %>
+  <% if (visibility.ok) { %><p class="flash" data-visibility-ok><%= visibility.hidden ? tr('Hidden "{name}" — it no longer shows up as a business.', { name: visibility.project.name }) : tr('"{name}" is visible as a business again.', { name: visibility.project.name }) %></p>
+  <% } else { %><p class="flash flash-bad" role="alert" data-visibility-error><%= visibility.error %></p><% } %>
+<% } %>
+<% if (!isOwner) { %>
+<section class="panel narrow"><p><%= tr('Only the workspace owner can manage projects.') %></p></section>
+<% } else { %>
+<section class="panel">
+  <h3><%= tr('Business visibility') %></h3>
+  <p class="note"><%= tr('Every project in this workspace is listed here, hidden ones included. Hiding a project only takes it out of the business lists (the project switcher, the ROS business picker and the API project list) — nothing is deleted, direct links to it keep working, and you can show it again here at any time.') %></p>
+  <% if (!(purgeRows || []).length) { %><p class="muted"><%= tr('No projects.') %></p><% } %>
+  <div class="table-scroll"><table class="data">
+    <thead><tr><th><%= tr('Project') %></th><th><%= tr('Domain') %></th><th><%= tr('Status') %></th><th><%= tr('Visibility') %></th></tr></thead>
+    <tbody>
+    <% (purgeRows || []).forEach(p => { %>
+      <tr>
+        <td><%= p.name %></td><td class="mono"><%= p.domain %></td>
+        <td><% if (p.hidden) { %><span class="chip chip-warn"><%= tr('hidden') %></span><% } else { %><span class="chip"><%= tr('visible') %></span><% } %></td>
+        <td>
+          <form method="post" action="/settings/projects/<%= p.id %>/visibility" class="row">
+            <input type="hidden" name="hidden" value="<%= p.hidden ? '0' : '1' %>">
+            <button class="btn" type="submit"><%= p.hidden ? tr('Unhide') : tr('Hide') %></button>
+          </form>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+</section>
+<section class="panel">
+  <h3><%= tr('Delete test project') %></h3>
+  <p class="note"><%= tr('Removes the project and every record scoped to it (keywords, audits, contacts, jobs, photo records, drafts and the rest), found from the database schema. Refused while the project syncs to the Roofing Books sheet or mirrors to the shared Drive folder. Type the project\'s name to confirm.') %></p>
+  <% if (!(purgeRows || []).length) { %><p class="muted"><%= tr('No projects.') %></p><% } %>
+  <div class="table-scroll"><table class="data stack-m project-purge">
+    <thead><tr><th><%= tr('Project') %></th><th><%= tr('Domain') %></th><th><%= tr('Rows') %></th><th><%= tr('Delete') %></th></tr></thead>
+    <tbody>
+    <% (purgeRows || []).forEach(p => { %>
+      <tr>
+        <td><%= p.name %></td><td data-label="<%= tr('Domain') %>" class="mono"><%= p.domain %></td>
+        <td data-label="<%= tr('Rows') %>"><%= p.rows %><% if (p.blockers.length) { %><br><span class="small muted"><%= p.blockers.join(' ') %></span><% } %></td>
+        <td data-label="<%= tr('Delete') %>">
+          <% if (p.blockers.length) { %><span class="chip chip-warn"><%= tr('locked') %></span><% } else { %>
+          <form method="post" action="/settings/projects/<%= p.id %>/purge" class="row">
+            <label class="purge-confirm" for="purge-<%= p.id %>"><%= tr('Type') %> <%= p.name %> <%= tr('to confirm') %></label>
+            <input id="purge-<%= p.id %>" type="text" name="confirm_name" placeholder="<%= tr('Type the project name') %>" autocomplete="off" required style="min-width:0;max-width:100%">
+            <button class="btn-danger btn" type="submit"><%= tr('Delete') %></button>
+          </form>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+</section>
+<% } %>

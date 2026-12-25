@@ -1,0 +1,171 @@
+<%# Add or edit one line (W14-W17): ONE form, eight collapsible sections, one POST to the item-save action with the hidden revision.
+    Money is typed in dollars; the page's form helper (src/field/estimating-form.js) turns it into the cents the action stores.
+    Params: E { est, x, pid, base, hid }, it (the line being edited, or null), areaId (the area a new line starts in). %>
+<% const { est, x, base, hid } = E; const voc = x.vocabulary || {}; const lay = est.layout || {};
+   const d = it || {}; const dep = d.depreciation || {}; const comp = d.components || {};
+   const isNew = !it;
+   const dollars = (c) => (c == null || Number(c) === 0 ? '' : (Number(c) / 100).toFixed(2));
+   const v = (o) => (o == null ? '' : o);
+   const on = (val, dflt) => (val === undefined ? dflt : !!val);
+   const checked = (b) => (b ? ' checked' : '');
+   const sel = (a, b) => (a === b ? ' selected' : '');
+   const taxFlags = Array.isArray(d.apply_tax) ? d.apply_tax : [];
+   const cov = lay.coverages || [];
+   const taxes = lay.taxes || [];
+   const blanks = (list, n) => (Array.isArray(list) ? list : []).concat(Array.from({ length: n }, () => ({})));
+   const ACT = { remove_replace: 'Remove and replace', replace: 'Replace', remove: 'Remove', detach_reset: 'Detach and reset', clean: 'Clean', paint: 'Paint', install: 'Install', repair: 'Repair', other: 'Other' };
+   const DEP = { none: 'None', flat: 'Flat amount', pct: 'Percent of value', per_year: 'Percent per year', life_expectancy: 'Life expectancy' };
+   const COND = { new: 'New', above_average: 'Above average', average: 'Average', below_average: 'Below average' };
+   const hidden = '<input type="hidden" name="i_form" value="1">' + (it ? `<input type="hidden" name="i_id" value="${Number(it.id)}">` : '') + (d.catalog_id ? `<input type="hidden" name="i_catalog_id" value="${Number(d.catalog_id)}">` : '') + (d.sort_order ? `<input type="hidden" name="i_sort_order" value="${Number(d.sort_order)}">` : '');
+   const offer = it && it.labor_offer;
+   const offerForm = offer && offer.state === 'ready' ? `use-labor-${Number(it.id)}` : ''; %>
+<% if (offerForm) { %><form id="<%= offerForm %>" method="post" action="/field/estimate" class="est-inline"><%- hid('use-labor', `<input type="hidden" name="item_id" value="${Number(it.id)}">`) %></form><% } %>
+<form method="post" action="/field/estimate" class="inputs est-line-form" id="line-form">
+  <%- hid('item-save', hidden) %>
+  <h4><%= isNew ? 'Add a line' : 'Edit line' %></h4>
+  <button type="submit" class="sr-only" tabindex="-1"><%= tr('Save line') %></button>
+
+  <details open class="est-sec"><summary><%= tr('General') %></summary>
+    <label><%= tr('Row type') %><select name="i_kind" aria-label="<%= tr('Row type') %>"><% [['item', 'Line item'], ['title', 'Title'], ['text', 'Text'], ['note', 'Note'], ['photo', 'Photo']].forEach(([k, label]) => { %><option value="<%= k %>"<%- sel(d.kind || 'item', k) %>><%= label %></option><% }) %></select></label>
+    <label><%= tr('Description') %><input name="i_description" value="<%= v(d.description) %>" maxlength="300" required></label>
+    <label><%= tr('Area') %><select name="i_area_id" aria-label="<%= tr('Area') %>"><option value="">No area</option><% x.areas.forEach(a => { %><option value="<%= a.id %>"<%- sel(Number(areaId || 0), Number(a.id)) %>><%= a.name %> (<%= a.kind %>)</option><% }) %></select></label>
+    <label><%= tr('Action') %><select name="i_action" aria-label="<%= tr('Action') %>"><% (voc.actions || Object.keys(ACT)).forEach(a => { %><option value="<%= a %>"<%- sel(d.action || 'replace', a) %>><%= ACT[a] || a %></option><% }) %></select></label>
+    <label><%= tr('Grade') %><input name="i_grade" value="<%= v(d.grade) %>" maxlength="60" placeholder="<%= tr('Good, Better, Best') %>"></label>
+    <label><%= tr('Category') %><input name="i_category" value="<%= v(d.category) %>" maxlength="80" placeholder="<%= tr('Roofing, Drywall') %>"></label>
+    <label><%= tr('Unit') %><select name="i_unit" aria-label="<%= tr('Unit') %>"><% (voc.units || ['EA']).forEach(u => { %><option value="<%= u %>"<%- sel(d.unit || 'EA', u) %>><%= u %></option><% }) %></select></label>
+    <label><%= tr('Quantity comes from') %><select name="i_quantity_source" aria-label="<%= tr('Quantity source') %>"><% (voc.quantity_sources || ['typed']).forEach(s => { %><option value="<%= s %>"<%- sel(d.quantity_source || 'typed', s) %>><%= s === 'typed' ? 'Typed quantity' : (s === 'formula' ? 'Dimension formula' : s) %></option><% }) %></select></label>
+    <label><%= tr('Dimension formula (when Quantity comes from = formula)') %><input name="i_quantity_formula" value="<%= v(d.quantity_formula) %>" maxlength="160" placeholder="<%= tr('WC, W + C, EAVE + RAKE') %>"></label>
+    <label><%= tr('Quantity (when typed)') %><input name="i_quantity" value="<%= v(d.quantity) %>" inputmode="decimal"></label>
+    <label><%= tr('Multiplier (quantity from an area)') %><input name="i_quantity_multiplier" value="<%= d.quantity_multiplier == null ? '1' : d.quantity_multiplier %>" inputmode="decimal"></label>
+    <label><%= tr('Waste %') %><input name="i_waste_pct" value="<%= v(d.waste_pct) %>" inputmode="decimal"></label>
+    <label><input type="checkbox" name="i_credit" value="1"<%- checked(d.credit) %>> <%= tr('Credit item (negative)') %></label>
+    <label><input type="checkbox" name="i_include_subtractions" value="1"<%- checked(on(d.include_subtractions, true)) %>> <%= tr('Include subtractions in the quantity') %></label>
+    <label><input type="checkbox" name="i_apply_op" value="1"<%- checked(on(d.apply_op, true)) %>> <%= tr('Apply overhead and profit') %></label>
+    <label><input type="checkbox" name="i_provisional" value="1"<%- checked(d.provisional) %>> <%= tr('Provisional item') %></label>
+  </details>
+
+  <details class="est-sec"><summary><%= tr('Unit price') %></summary>
+    <% const lock = d.price_lock || {}; %>
+    <label><%= tr('Materials ($ per unit)') %><input name="i_unit_materials" value="<%= dollars(d.unit_materials_cents) %>" inputmode="decimal"><% if (d.unit_materials_cents === null) { %><span class="muted"><%= tr('no price yet') %></span><% } %><% if (d.orig_unit_materials_cents != null) { %><span class="muted"> <%= tr('Original') %> <%= dollars(d.orig_unit_materials_cents) %></span><% } else if (d.catalog_id) { %><span class="muted"> <%= tr('Original no price yet') %></span><% } %></label>
+    <label><input type="checkbox" name="i_lock_materials" value="1"<%- checked(lock.materials) %>> <%= tr('Lock materials') %></label>
+    <label><%= tr('Labor ($ per unit)') %><input name="i_unit_labor" value="<%= dollars(d.unit_labor_cents) %>" inputmode="decimal"><% if (d.unit_labor_cents === null) { %><span class="muted"><%= tr('no price yet') %></span><% } %><% if (d.orig_unit_labor_cents != null) { %><span class="muted"> <%= tr('Original') %> <%= dollars(d.orig_unit_labor_cents) %></span><% } else if (d.catalog_id) { %><span class="muted"> <%= tr('Original no price yet') %></span><% } %></label>
+    <label><input type="checkbox" name="i_lock_labor" value="1"<%- checked(lock.labor) %>> <%= tr('Lock labor') %></label>
+    <%- include('est-labor-offer.ejs', { offer, usd: E.usd, formId: offerForm }) %>
+    <label><%= tr('Equipment ($ per unit)') %><input name="i_unit_equipment" value="<%= dollars(d.unit_equipment_cents) %>" inputmode="decimal"><% if (d.unit_equipment_cents === null) { %><span class="muted"><%= tr('no price yet') %></span><% } %><% if (d.orig_unit_equipment_cents != null) { %><span class="muted"> <%= tr('Original') %> <%= dollars(d.orig_unit_equipment_cents) %></span><% } else if (d.catalog_id) { %><span class="muted"> <%= tr('Original no price yet') %></span><% } %></label>
+    <label><input type="checkbox" name="i_lock_equipment" value="1"<%- checked(lock.equipment) %>> <%= tr('Lock equipment') %></label>
+    <label><%= tr('Market conditions ($ per unit)') %><input name="i_unit_market" value="<%= dollars(d.unit_market_cents) %>" inputmode="decimal"><% if (d.unit_market_cents === null) { %><span class="muted"><%= tr('no price yet') %></span><% } %><% if (d.orig_unit_market_cents != null) { %><span class="muted"> <%= tr('Original') %> <%= dollars(d.orig_unit_market_cents) %></span><% } else if (d.catalog_id) { %><span class="muted"> <%= tr('Original no price yet') %></span><% } %></label>
+    <label><input type="checkbox" name="i_lock_market" value="1"<%- checked(lock.market) %>> <%= tr('Lock market conditions') %></label>
+    <label><%= tr('Labor hours per unit') %><input name="i_labor_hours_per_unit" value="<%= v(d.labor_hours_per_unit) %>" inputmode="decimal"></label>
+    <label><%= tr('Trade') %><input name="i_trade" value="<%= v(d.trade) %>" maxlength="60" placeholder="<%= tr('Roofer, Painter') %>"></label>
+    <label><%= tr('Labor trade (its rate gives the Use this suggestion)') %><select name="i_trade_id"><option value="">No trade</option><% (x.trades || []).forEach((tr) => { %><option value="<%= Number(tr.id) %>"<%= Number(d.trade_id) === Number(tr.id) && d.trade_id != null ? ' selected' : '' %>><%= tr.name %></option><% }) %></select></label>
+    <label><%= tr('Trade rate ($ per hour)') %><input name="i_trade_rate" value="<%= dollars(d.trade_rate_cents) %>" inputmode="decimal"></label>
+    <label><input type="checkbox" name="i_use_labor_rate" value="1"> <%= tr('Use hours times this rate as the labor price') %></label>
+    <label><%= tr('Incidental %') %><input name="i_incidental_pct" value="<%= v(d.incidental_pct) %>" inputmode="decimal"></label>
+    <label><%= tr('Incidental hours per unit') %><input name="i_incidental_hours_per_unit" value="<%= v(d.incidental_hours_per_unit) %>" inputmode="decimal"></label>
+    <label><%= tr('Productive hours per unit') %><input name="i_productive_hours_per_unit" value="<%= v(d.productive_hours_per_unit) %>" inputmode="decimal"></label>
+    <label><%= tr('Debris quantity') %><input name="i_debris_qty" value="<%= v(d.debris_qty) %>" inputmode="decimal"></label>
+    <label><%= tr('Debris unit') %><input name="i_debris_unit" value="<%= v(d.debris_unit) %>" maxlength="8" placeholder="<%= tr('CY') %>"></label>
+    <fieldset><legend><%= tr('Taxes this line carries') %></legend>
+      <% [1, 2, 3, 4].forEach(n => { const t = taxes[n - 1]; %><label><input type="checkbox" name="i_tax<%= n %>" value="1"<%- checked(taxFlags[n - 1]) %>> <%= t ? t.name + ' ' + t.rate_pct + ' %' : 'Tax ' + n + ' (not set on the totals page)' %></label><% }) %>
+    </fieldset>
+    <fieldset><legend><%= tr('Price components (details kept with the line)') %></legend>
+      <table class="est-components"><thead><tr><th><%= tr('Materials') %></th><th><%= tr('Price ($)') %></th><th><%= tr('Gross coverage') %></th><th><%= tr('Waste %') %></th><th><%= tr('Per') %></th></tr></thead><tbody>
+      <% blanks(comp.materials, 2).forEach(c => { %><tr><td><input name="i_cm_desc" value="<%= v(c.description) %>" aria-label="<%= tr('Material') %>"></td><td><input name="i_cm_price" value="<%= dollars(c.price_cents) %>" inputmode="decimal" aria-label="<%= tr('Material price') %>"></td><td><input name="i_cm_cov" value="<%= v(c.gross_coverage) %>" inputmode="decimal" aria-label="<%= tr('Gross coverage') %>"></td><td><input name="i_cm_waste" value="<%= v(c.waste_pct) %>" inputmode="decimal" aria-label="<%= tr('Material waste') %>"></td><td><input name="i_cm_per" value="<%= v(c.per) %>" aria-label="<%= tr('Per') %>"></td></tr><% }) %>
+      </tbody></table>
+      <table class="est-components"><thead><tr><th><%= tr('Labor') %></th><th><%= tr('Trade') %></th><th><%= tr('Rate ($/hr)') %></th><th><%= tr('Productivity (units/hr)') %></th><th><%= tr('Waste %') %></th></tr></thead><tbody>
+      <% blanks(comp.labor, 2).forEach(c => { %><tr><td><input name="i_cl_work" value="<%= v(c.work) %>" aria-label="<%= tr('Work') %>"></td><td><input name="i_cl_trade" value="<%= v(c.trade) %>" aria-label="<%= tr('Labor trade') %>"></td><td><input name="i_cl_rate" value="<%= dollars(c.rate_cents) %>" inputmode="decimal" aria-label="<%= tr('Rate') %>"></td><td><input name="i_cl_prod" value="<%= v(c.hourly_productivity) %>" inputmode="decimal" aria-label="<%= tr('Productivity') %>"></td><td><input name="i_cl_waste" value="<%= v(c.waste_pct) %>" inputmode="decimal" aria-label="<%= tr('Labor waste') %>"></td></tr><% }) %>
+      </tbody></table>
+      <table class="est-components"><thead><tr><th><%= tr('Equipment') %></th><th><%= tr('Price ($)') %></th><th><%= tr('Gross coverage') %></th><th><%= tr('Waste %') %></th><th><%= tr('Per') %></th></tr></thead><tbody>
+      <% blanks(comp.equipment, 2).forEach(c => { %><tr><td><input name="i_ce_desc" value="<%= v(c.description) %>" aria-label="<%= tr('Equipment') %>"></td><td><input name="i_ce_price" value="<%= dollars(c.price_cents) %>" inputmode="decimal" aria-label="<%= tr('Equipment price') %>"></td><td><input name="i_ce_cov" value="<%= v(c.gross_coverage) %>" inputmode="decimal" aria-label="<%= tr('Equipment coverage') %>"></td><td><input name="i_ce_waste" value="<%= v(c.waste_pct) %>" inputmode="decimal" aria-label="<%= tr('Equipment waste') %>"></td><td><input name="i_ce_per" value="<%= v(c.per) %>" aria-label="<%= tr('Equipment per') %>"></td></tr><% }) %>
+      </tbody></table>
+    </fieldset>
+  </details>
+
+  <details class="est-sec"><summary><%= tr('Coverage') %></summary>
+    <label><%= tr('Coverage') %><select name="i_coverage_key" aria-label="<%= tr('Coverage') %>"><option value="">None</option><% cov.forEach(c => { %><option value="<%= c.key %>"<%- sel(d.coverage_key || '', c.key) %>><%= c.name %> (<%= c.key %>)</option><% }) %></select></label>
+    <% if (!cov.length) { %><p class="muted"><%= tr('No coverages yet. Add them on the Totals tab under Totals page layout, then pick one here.') %></p><% } %>
+    <label><input type="checkbox" name="i_paid_when" value="1"<%- checked(d.paid_when_incurred) %>> <%= tr('Paid when incurred') %></label>
+    <label><%= tr('Link') %><select name="i_pwi_relation" aria-label="<%= tr('How this line relates to the other') %>"><option value="">Choose</option><option value="overlaps"<%- sel(d.pwi_relation, 'overlaps') %>>Overlaps</option><option value="replaces"<%- sel(d.pwi_relation, 'replaces') %>>Replaces</option></select></label>
+    <label><%= tr('Other line') %><select name="i_pwi_item" aria-label="<%= tr('The other line') %>"><option value="">Choose a line</option><% (x.items || []).forEach((l) => { if (!it || l.id !== it.id) { %><option value="<%= l.id %>"<%- sel(Number(d.pwi_item_id || 0), Number(l.id)) %>><%= l.description || l.note || ('Line ' + l.id) %></option><% } }) %></select></label>
+    <p class="muted"><%= tr('The other line has to be in this same area, or one of the two has to be in General. The total does not change.') %></p>
+  </details>
+
+  <details class="est-sec"><summary><%= tr('Depreciation') %></summary>
+    <label><%= tr('Type') %><select name="i_dep_type" aria-label="<%= tr('Depreciation type') %>"><% (voc.depreciation_types || Object.keys(DEP)).forEach(t => { %><option value="<%= t %>"<%- sel(dep.type || 'none', t) %>><%= DEP[t] || t %></option><% }) %></select></label>
+    <label><%= tr('Age (years)') %><input name="i_dep_age" value="<%= v(dep.age) %>" inputmode="decimal"></label>
+    <label><%= tr('First year %') %><input name="i_dep_first_year_pct" value="<%= v(dep.first_year_pct) %>" inputmode="decimal"></label>
+    <label><%= tr('Each additional year %') %><input name="i_dep_additional_year_pct" value="<%= v(dep.additional_year_pct) %>" inputmode="decimal"></label>
+    <label><%= tr('Maximum %') %><input name="i_dep_max_pct" value="<%= dep.max_pct == null ? '100' : dep.max_pct %>" inputmode="decimal"></label>
+    <label><%= tr('Useful life (years)') %><input name="i_dep_useful_life" value="<%= v(dep.useful_life) %>" inputmode="decimal"></label>
+    <label><%= tr('Condition') %><select name="i_dep_condition" aria-label="<%= tr('Condition') %>"><% (voc.conditions || Object.keys(COND)).forEach(c => { %><option value="<%= c %>"<%- sel(dep.condition || 'average', c) %>><%= COND[c] || c %></option><% }) %></select></label>
+    <label><%= tr('Percent of value') %><input name="i_dep_pct" value="<%= v(dep.pct) %>" inputmode="decimal"></label>
+    <label><%= tr('Flat amount ($)') %><input name="i_dep_flat" value="<%= dollars(dep.flat_cents) %>" inputmode="decimal"></label>
+    <label><input type="checkbox" name="i_dep_recoverable" value="1"<%- checked(on(dep.recoverable, true)) %>> <%= tr('Recoverable depreciation') %></label>
+    <fieldset><legend><%= tr('Depreciation applies to') %></legend>
+      <% const at = dep.apply_to || { materials: true, labor: true, equipment: true, market: true, op: false, taxes: false }; [['materials', 'Materials'], ['labor', 'Labor'], ['equipment', 'Equipment'], ['market', 'Market conditions'], ['op', 'Overhead and profit'], ['taxes', 'Taxes']].forEach(([k, label]) => { %><label><input type="checkbox" name="i_dep_to_<%= k %>" value="1"<%- checked(at[k]) %>> <%= label %></label><% }) %>
+    </fieldset>
+  </details>
+
+  <details class="est-sec"><summary><%= tr('Comment') %></summary>
+    <label><%= tr('Note on this line') %><textarea name="i_note" rows="3" maxlength="1000"><%= v(d.note) %></textarea></label>
+  </details>
+
+  <details class="est-sec"><summary><%= tr('Minimum charge') %></summary>
+    <label><%= tr('Minimum-charge group') %><input name="i_min_charge_group" value="<%= v(d.min_charge_group) %>" maxlength="60" placeholder="<%= tr('Roofing') %>"></label>
+    <label><%= tr('Minimum charge ($)') %><input name="i_min_charge" value="<%= dollars(d.min_charge_cents) %>" inputmode="decimal"></label>
+    <p class="muted"><%= tr('Lines in one group are compared with the largest minimum in that group; any shortfall becomes one adjustment line. The rule (total or by component) is on the Totals tab.') %></p>
+  </details>
+
+  <details class="est-sec" id="line-photo"><summary><%= tr('Image') %></summary>
+    <label><%= tr('Job photo') %><select name="i_doc_id" aria-label="<%= tr('Job photo') %>"><option value="">None</option><% (x.job_photos || []).forEach((p) => { %><option value="<%= p.id %>"<%- sel(Number(d.doc_id || 0), Number(p.id)) %>><%= p.name %></option><% }) %></select></label>
+    <p class="muted"><%= tr('A photo row uses a photo already on this job.') %></p>
+    <% if (d.catalog_comment) { %><p><%= tr('Catalog comment:') %> <%= d.catalog_comment %></p><% } else { %><p class="muted"><%= tr('This line has no catalog comment.') %></p><% } %>
+    <% if (d.catalog_has_image && d.catalog_id) { %><img src="/field/catalog-image/<%= Number(d.catalog_id) %>?project=<%= Number(E.pid) %>" alt="<%= tr('Catalog image') %>" class="est-cat-img"><% } else { %><p class="muted"><%= tr('This line has no catalog image.') %></p><% } %>
+    <% if (!(x.job_photos || []).length) { %><p class="muted"><%= tr('This job has no photo yet. Add one on the job, then choose it here.') %></p><% } %>
+  </details>
+
+  <details open class="est-sec" id="roof-waste"><summary><%= tr('Roof waste') %></summary>
+    <% const rw = d.roof_waste || {}; const rwRows = Array.isArray(rw.rows) ? rw.rows : [];
+       const rwBy = Object.fromEntries(rwRows.map((r) => [r.key, r]));
+       const RW = [['valley', 'Valley'], ['eave_starter', 'Eave starter'], ['rake_starter', 'Rake starter']];
+       const cell = (n) => (n == null || n === '' ? '' : n);
+       const roofArea = (x.areas || []).find((a) => a.kind === 'roof' && Number(a.id) === Number(areaId || d.area_id));
+       const rq = roofArea && roofArea.quantities ? roofArea.quantities : null;
+       const meas = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }));
+       const bit = (label, n, unit) => (meas(n) === '' ? '' : label + ' ' + meas(n) + ' ' + unit);
+       const bits = rq ? [bit('Area', rq.RoofFloor, 'SF'), bit('Eaves', rq.Eaves, 'LF'), bit('Rakes', rq.Rakes, 'LF'), bit('Valleys', rq.Valleys, 'LF')].filter(Boolean) : []; %>
+    <div data-roof-waste<% if (rq && Number(rq.RoofFloor) > 0 && rq.Rakes != null && String(rq.Rakes).trim() !== '') { %> data-area="<%= Number(rq.RoofFloor) %>" data-rake="<%= Number(rq.Rakes) %>"<% } %>>
+      <p class="muted"><%= tr('Type the numbers. Nothing in this table is calculated, and nothing is copied into Waste % until you press Use this.') %></p>
+      <% if (bits.length) { %><p class="muted"><%= tr('Measured on this roof, for you to type. Nothing here is copied in.') %> <%= bits.join(', ') %>.</p><% } %>
+      <input type="hidden" name="i_rw_use" value="0">
+      <label class="est-rw-switch"><input type="checkbox" role="switch" name="i_rw_use" value="1"<%- checked(rw.use) %>> <%= tr('Use') %></label>
+      <label><%= tr('Valley type') %><input name="i_rw_valley_type" value="<%= v(rw.valley_type) %>" maxlength="80" autocomplete="off"></label>
+      <input type="hidden" name="i_rw_eave" value="0">
+      <label class="est-rw-switch"><input type="checkbox" role="switch" name="i_rw_eave" value="1"<%- checked(rw.eave_starter) %>> <%= tr('Eave starter') %></label>
+      <input type="hidden" name="i_rw_rake" value="0">
+      <label class="est-rw-switch"><input type="checkbox" role="switch" name="i_rw_rake" value="1"<%- checked(rw.rake_starter) %>> <%= tr('Rake starter') %></label>
+      <div class="est-rw">
+        <div class="est-rw-head" aria-hidden="true"><span></span><span><%= tr('Length') %></span><span><%= tr('Coefficient') %></span><span><%= tr('Amount') %></span></div>
+        <% RW.forEach(([key, label]) => { const r = rwBy[key] || {}; %>
+        <div class="est-rw-row">
+          <span class="est-rw-name"><%= label %></span>
+          <label><%= tr('Length') %><input name="i_rw_len" id="rw-len-<%= key %>" value="<%= cell(r.length) %>" inputmode="decimal" autocomplete="off" aria-label="<%= label %> length"></label>
+          <label><%= tr('Coefficient') %><input name="i_rw_coef" id="rw-coef-<%= key %>" value="<%= cell(r.coefficient) %>" inputmode="decimal" autocomplete="off" aria-label="<%= label %> coefficient"></label>
+          <label><%= tr('Amount') %><input name="i_rw_amt" id="rw-amt-<%= key %>" value="<%= cell(r.amount) %>" inputmode="decimal" autocomplete="off" aria-label="<%= label %> amount"></label>
+        </div>
+        <% }) %>
+        <div class="est-rw-row">
+          <span class="est-rw-name"><%= tr('Waste %') %></span>
+          <label><%= tr('Waste % you type') %><input id="rw-waste" name="i_rw_waste" value="<%= cell(rw.waste_pct) %>" inputmode="decimal" autocomplete="off" aria-label="<%= tr('Waste percent in the table') %>"></label>
+          <button class="btn" type="submit" name="i_rw_apply" value="1" data-rw-use><%= tr('Use this') %></button>
+        </div>
+      </div>
+      <p class="muted" data-rw-note><%= tr('Use marks the line and does not change Waste %. Use this copies only the waste percent you typed above.') %></p>
+      <p class="muted" data-rw-suggest hidden></p>
+      <button class="btn-ghost" type="button" data-rw-fill hidden><%= tr('Fill the waste percent from rakes') %></button>
+    </div>
+  </details>
+
+  <button class="btn" type="submit"><%= isNew ? 'Add line' : 'Save line' %></button>
+  <a class="btn-ghost" href="<%= base %>&tab=estimate"><%= tr('Cancel') %></a>
+</form>

@@ -1,0 +1,56 @@
+<%# All Tools (ROS consolidation, 2026-12-03): the A-Z index. Every tool stays
+    reachable here; each row carries its signpost - the ROS app it lives in
+    now, and the old category when it moved. %>
+<h1 class="lib-h1"><%= tr('All Tools') %></h1>
+<p class="lib-sub"><%= entries.length %> <%= tr('tools, listed A to Z.') %></p>
+
+<p class="lib-actions">
+  <% if (typeof isOwner !== 'undefined' && isOwner) { %><a class="lib-btn secondary" href="/library/roles"><%= tr('Roles') %> &amp; <%= tr('access') %></a> <% } %>
+  <a class="lib-btn" href="/ros/apps<%= typeof project !== 'undefined' && project && project.id ? '?project=' + project.id : '' %>"><%= tr('All ROS workflows') %></a>
+  <a class="lib-btn secondary" href="/ros/settings<%= typeof project !== 'undefined' && project && project.id ? '?project=' + project.id : '' %>"><%= tr('Settings') %> &amp; <%= tr('Admin') %></a>
+</p>
+
+<form class="ros-search" method="get" action="/library" role="search">
+  <% if (typeof project !== 'undefined' && project?.id) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+  <label for="all-q"><%= tr('Find a tool') %></label>
+  <div><input type="search" id="all-q" name="q" placeholder="<%= tr('Filter the list') %>" maxlength="120" autocomplete="off">
+    <button type="submit" class="lib-btn"><%= tr('Search') %></button></div>
+</form>
+
+<% let letter = ''; %>
+<p role="status" id="all-status"></p>
+<div class="lib-idx">
+  <% entries.forEach(e => { %>
+  <% const L = e.app.name.charAt(0).toUpperCase(); if (L !== letter) { letter = L; %>
+  <h2 class="lib-letter" data-letter><%= L %></h2>
+  <% } %>
+  <a class="lib-idxrow" href="<%= e.app.route %>" data-search="<%= (e.app.name + ' ' + e.app.keywords + ' ' + e.destinationName).toLowerCase() %>">
+    <span class="lib-chip" style="background:<%= e.app.color %>"><%- icon(e.app.icon || 'apps', 20) %></span>
+    <span class="tx">
+      <span class="nm"><%= e.app.name %></span>
+      <span class="home"><%= e.destinationName %><% if (e.moved) { %> <%= tr('· was in') %> <%= e.categoryName %><% } %></span>
+    </span>
+  </a>
+  <% }) %>
+</div>
+
+
+<script>
+  (function () {
+    var q = document.getElementById('all-q');
+    if (!q) return;
+    var rows = Array.prototype.slice.call(document.querySelectorAll('[data-search]'));
+    var letters = Array.prototype.slice.call(document.querySelectorAll('[data-letter]'));
+    q.addEventListener('input', function () {
+      var terms = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      var count = 0;
+      rows.forEach(function (el) {
+        el.hidden = !terms.every(function (term) { return el.dataset.search.includes(term); });
+        if (!el.hidden) count++;
+      });
+      letters.forEach(function (el) { el.hidden = terms.length > 0; });
+      document.getElementById('all-status').textContent = !terms.length ? '' : count ? count + (count === 1 ? ' tool' : ' tools') : 'No tools match.';
+    });
+  })();
+</script>
+

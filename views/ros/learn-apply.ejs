@@ -1,0 +1,83 @@
+<%
+const plan=mine.plan;
+const handoff=plan?'/ros/grow/strategy?project='+projectId+'&vertical='+plan.vertical+'&track='+plan.play.split('-')[0]+'&play='+plan.play+'&practice='+course.id+'#move':'';
+const formLink=here+'&tab=apply';
+const format=n=>String(n/100);
+%>
+<div class="pl-stack" id="experiment">
+  <section>
+    <span class="pl-tag"><%= tr('Private ·') %> <%= titles[course.id] %></span>
+    <h2><%= tr('Field exercise') %></h2>
+    <p><%= tr('Try one change at work. Compare the same period before and after. Keep identities, client files and sensitive details out of your notes. These entries stay out of team summaries.') %></p>
+  </section>
+  <% if(!mine.sessions){ %>
+    <section class="pl-panel">
+      <h3><%= tr('Finish one run to unlock an exercise') %></h3>
+      <p><%= tr('Win or lose, you’ll be able to use your own numbers here. No real records change when you play.') %></p>
+      <a class="pl-btn" href="<%= here %>"><%= mine.playing?'Resume':'Open game' %> →</a>
+    </section>
+  <% }else if(plan){ %>
+    <article class="pl-panel">
+      <span class="pl-tag"><%= plan.due<today?'Overdue':'Review by' %> <%= plan.due %> · <%= plan.vertical==='realty'?'Real estate':'Home services' %></span>
+      <h3><%= plan.metric %> · <%= format(plan.baseline) %> → <%= format(plan.target) %></h3>
+      <p><%= plan.note %></p>
+      <div class="pl-actions">
+        <a href="<%= home %>&amp;download=calendar"><%= tr('Save review dates · ICS') %></a>
+        <% if(canTransfer){ %><a href="<%= handoff %>" class="pl-btn alt"><%= tr('Review in Strategy →') %></a><% } %>
+      </div>
+      <% if(canTransfer){ %><p><%= tr('Strategy opens an editable draft with your target and note. A separate decision there is required to reserve resources. Its budget and deadlines are independent.') %></p><% } %>
+    </article>
+    <% if(writable){ %>
+      <form class="pl-panel pl-fields" method="post" action="<%= formLink %>">
+        <input type="hidden" name="action" value="review"><input type="hidden" name="revision" value="<%= mine.revision %>">
+        <h3><%= tr('What happened?') %></h3>
+        <div class="pl-actions">
+          <label><%= tr('Measured') %> <%= plan.metric %><input type="number" min="0" max="10000000" step="<%= plan.whole?1:0.01 %>" name="actual" required></label>
+          <label><%= tr('Next decision') %><select required name="decision"><option value="">Choose one</option>
+            <option value="repeat">Repeat</option><option value="adjust">Adjust</option><option value="stop">Stop</option></select></label>
+        </div>
+        <label><%= tr('Evidence and reason') %><input name="evidence" required maxlength="240" placeholder="<%= tr('Same period, same source, what changed?') %>"></label>
+        <button class="pl-btn"><%= tr('Save review') %></button>
+      </form>
+      <details class="pl-panel"><summary><%= tr('Discard this exercise') %></summary>
+        <form method="post" action="<%= formLink %>" class="pl-actions">
+          <input type="hidden" name="action" value="discardPlan"><input type="hidden" name="revision" value="<%= mine.revision %>">
+          <label><input type="checkbox" name="confirm" value="yes" required> <%= tr('Clear the current exercise. Any separate strategy move remains.') %></label>
+          <button class="pl-btn alt"><%= tr('Discard') %></button>
+        </form>
+      </details>
+    <% } %>
+  <% } %>
+  <% if(mine.reviews.length){ %>
+    <section class="pl-panel">
+      <h3><%= tr('Last five reviews') %></h3>
+      <% for(const r of mine.reviews){ %>
+        <article class="pl-log">
+          <span class="pl-tag"><%= r.hit?'Target reached':'Target missed' %> · <%= r.day %> · <%= r.decision %></span>
+          <p><strong><%= r.metric %></strong> <%= tr('· Started at') %> <%= format(r.baseline) %><%= tr('. Target') %> <%= format(r.target) %><%= tr('. Measured') %> <%= format(r.actual) %>.</p>
+          <p><%= r.note %></p><p><strong><%= tr('Evidence') %></strong> · <%= r.evidence %></p>
+        </article>
+      <% } %>
+    </section>
+  <% } %>
+  <% if(!plan&&mine.sessions&&writable){ %>
+    <p><%= tr('Choose one measure. Starting an exercise only saves a private plan.') %></p>
+    <% for(const [i,p] of exercises.entries()){ %>
+      <details class="pl-panel" <%= i===0?'open':'' %>>
+        <summary><%= p.title %> · <%= p.metric %></summary>
+        <p><%= p.description %></p>
+        <form class="pl-fields" method="post" action="<%= formLink %>">
+          <input type="hidden" name="action" value="plan"><input type="hidden" name="play" value="<%= p.id %>">
+          <input type="hidden" name="revision" value="<%= mine.revision %>"><input type="hidden" name="vertical" value="<%= p.vertical %>">
+          <div class="pl-actions">
+            <label><%= tr('Baseline') %><input name="baseline" min="0" max="10000000" type="number" step="<%= p.whole?1:0.01 %>" required></label>
+            <label><%= p.direction==='up'?'Higher':'Lower' %> <%= tr('target') %><input name="target" min="0" max="10000000" type="number" step="<%= p.whole?1:0.01 %>" required></label>
+            <label><%= tr('Review in days') %><input name="days" min="1" max="91" type="number" value="7" required></label>
+          </div>
+          <label><%= tr('Action and stop condition') %><input name="note" maxlength="240" required placeholder="<%= tr('What will you test and when will you stop?') %>"></label>
+          <button class="pl-btn"><%= tr('Save private exercise') %></button>
+        </form>
+      </details>
+    <% } %>
+  <% } %>
+</div>

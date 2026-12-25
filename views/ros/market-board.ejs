@@ -1,0 +1,145 @@
+<%
+const canReview=typeof timeline!=='undefined'&&timeline?.length>1;
+const marketPins = state.areas.map((a,index)=>{
+  const located = Number.isFinite(a.lat) && Math.abs(a.lat)<=85.05112878 && Number.isFinite(a.lng) && Math.abs(a.lng)<=180;
+  // Engine shares are allocated whole percentages. Use sales for standings
+  // so a rounding remainder never breaks a tie or conceals a one-sale lead.
+  const total=a.sales.reduce((sum,n)=>sum+n,0);
+  const rows=state.players.map((p,j)=>({
+    name:p.name, mine:j===0, sales:a.sales[j], share:total?Math.round(1000*a.sales[j]/total)/10:null
+  }));
+  const gap=a.sales[0]-Math.max(...a.sales.slice(1));
+  const summary=!total?'No sales yet':gap===0?'Tied in sales':Math.abs(gap)+' sale'+(Math.abs(gap)===1?'':'s')+(gap>0?' ahead':' behind');
+  const rank=!total?'quiet':gap>0?'lead':gap===0?'tie':'behind';
+  const radius=Number.isFinite(a.radiusKm)&&a.radiusKm>0&&a.radiusKm<=250?a.radiusKm:0;
+  return {index,located,radius,rows,summary,rank,area:a};
+});
+const mbTarget = marketPins[selected]?.index??0;
+const placedCount = marketPins.filter(t=>t.located).length;
+%>
+<section id="market-board" class="mb" aria-labelledby="mb-title" data-mode="plan">
+  <header class="mb-head">
+    <div>
+      <span class="mb-kicker" data-mb-title><%= tr('Simulated market · Month') %> <%= state.month %></span>
+      <h2 id="mb-title"><%= tr('Territory map') %></h2>
+    </div>
+    <% if(placedCount){ %>
+      <div class="mb-options" role="group" aria-label="<%= tr('Map view') %>" data-mb-views hidden>
+        <button type="button" data-mb-mode="geo" aria-pressed="false"><%= tr('Geography') %></button>
+        <button type="button" data-mb-mode="plan" aria-pressed="true"><%= tr('Diagram') %></button>
+      </div>
+    <% } %>
+  </header>
+  <% if(canReview){ %>
+    <div class="mb-time" data-mb-time="<%= JSON.stringify(timeline) %>" hidden>
+      <div class="mb-time-controls">
+        <label><%= tr('Follow a company') %>
+          <select data-mb-firm>
+            <% state.players.forEach((firm,i)=>{ %><option value="<%= i %>"><%= i?firm.name:'Your business' %></option><% }) %>
+          </select>
+        </label>
+        <label><%= tr('Market history ·') %> <output data-mb-current><%= tr('Month') %> <%= state.month %></output>
+          <input type="range" min="0" max="<%= state.month %>" step="1" value="<%= state.month %>" data-mb-month aria-label="<%= tr('Review month') %>">
+        </label>
+        <div class="mb-options">
+          <button type="button" data-mb-play><%= tr('Play history') %></button>
+          <button type="button" data-mb-latest><%= tr('Back to my plan') %></button>
+        </div>
+      </div>
+      <p data-mb-stats></p>
+      <p class="mb-caption" data-mb-note hidden><%= tr('Review mode · Exploring the map leaves your plan unchanged.') %></p>
+    </div>
+  <% } %>
+  <div class="mb-layout">
+    <div class="mb-world">
+      <div class="mb-options mb-layers" role="group" aria-label="<%= tr('Color map by') %>" data-mb-layers hidden>
+        <button type="button" data-mb-layer="share" aria-pressed="true"><%= tr('Our share') %></button>
+        <% if(canReview){ %><button type="button" data-mb-layer="movement" aria-pressed="false"><%= tr('New sales') %></button><% } %>
+        <button type="button" data-mb-layer="demand" aria-pressed="false"><%= tr('Demand') %></button>
+        <button type="button" data-mb-layer="pressure" aria-pressed="false"><%= tr('Competition') %></button>
+      </div>
+      <% if(placedCount){ %><div class="mb-geo" data-mb-geo hidden></div><% } %>
+      <div class="mb-surface">
+        <svg class="mb-terrain" aria-hidden="true" viewBox="0 0 660 400" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <pattern id="mb-terrain-grid" width="56" height="34" patternUnits="userSpaceOnUse">
+              <path d="M0 0L56 34M0 34L56 0" stroke="#94e4d1" stroke-width=".8" fill="none" opacity=".12"/>
+              <circle cx="28" cy="17" r="1.3" fill="#abe7df" opacity=".25"/>
+            </pattern>
+            <path id="mb-contour" d="M-196 -75Q-110 -147 -51 -108T77 -91Q145 -116 167 -41T98 46Q55 47 29 88T-110 119Q-144 84 -132 44T-196 -75Z"/>
+            <path id="mb-river" d="M181 -33C161 45 320 93 285 165S334 222 377 240S400 332 499 379L571 430"/>
+          </defs>
+          <g fill="none" stroke="#82e4c8" stroke-width="1.3" opacity=".14">
+            <% for(const origin of ['50 36','616 318','625 8','98 370']){ %>
+              <g transform="translate(<%= origin %>) rotate(-26)">
+                <% for(const size of [1.32,1.16,1,.84,.68,.52,.36,.2]){ %><use href="#mb-contour" transform="scale(<%= size %>)"/><% } %>
+              </g>
+            <% } %>
+          </g>
+          <g fill="none" stroke-linecap="round">
+            <use href="#mb-river" stroke="#4b9a9c" stroke-width="27" opacity=".5"/>
+            <use href="#mb-river" stroke="#0b405d" stroke-width="23"/>
+            <path d="M0 121L102 109L180 170L233 168L365 205L529 160L566 111L660 83M107 415L211 270L233 168L320 92L451 58L492 -5M-20 286L62 295L211 270L318 312L477 287L547 298L681 272M446 58L529 160L475 287L442 414" stroke="#acdcce" stroke-width="3.5" opacity=".36"/>
+            <path d="M261 176L303 188M385 302L423 295M263 142L310 102" stroke="#ffdea0" stroke-width="6" opacity=".62"/>
+          </g>
+          <rect width="660" height="400" fill="url(#mb-terrain-grid)"/>
+        </svg>
+        <div class="mb-locations" data-count="<%= marketPins.length %>" role="group" aria-label="<%= tr('Select an area') %>" hidden>
+          <% for (const p of marketPins){const a=p.area; %>
+            <button type="button" data-mb-area="<%= p.index %>" aria-pressed="<%= p.index===mbTarget %>"
+              data-rank="<%= p.rank %>" data-tone="<%= p.rank %>" data-share="<%= p.rows[0].share %>" data-demand="<%= a.demand %>" data-pressure="<%= a.competition %>"
+              <% if(p.located){ %> data-lat="<%= a.lat %>" data-lng="<%= a.lng %>" data-km="<%= p.radius %>" <% } %>
+              title="<%= a.name %>">
+              <svg aria-hidden="true" class="mb-emblem" viewBox="0 0 100 77" stroke-linejoin="round">
+                <path d="M9 39L50 20L91 39V53L50 73L9 53Z" fill="#07182b" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M9 39L50 20L91 39V46L50 66L9 46Z" fill="currentColor"/>
+                <path d="M9 39L50 20L91 39L50 59Z" fill="#15425b"/>
+                <path d="M50 59V66L91 46V39Z" fill="#061d39" opacity=".45"/>
+                <path d="M20 43L64 25M78 45L34 26M29 49L72 30" stroke="#a8cddb" stroke-width="1.3"/>
+                <% for(const [x,y,h] of [[34,34,16],[51,34,32],[65,41,19],[43,45,13]]){ %>
+                  <g transform="translate(<%= x %> <%= y %>)">
+                    <path d="M-8 0L0 4L8 0V-<%= h %>L0 -<%= h+4 %>L-8 -<%= h %>Z" fill="currentColor"/>
+                    <path d="M0 4L8 0V-<%= h %>L0 -<%= h-4 %>Z" fill="#0b2840" opacity=".55"/>
+                    <path d="M-8 -<%= h %>L0 -<%= h-4 %>L8 -<%= h %>L0 -<%= h+4 %>Z" fill="#f0fffa"/>
+                    <% for(let yy=3;yy<h-6;yy+=5){ %><path d="M-6 -<%= yy+1 %>l4 2m4 0l4 -2" fill="none" stroke="#103349" stroke-width="2.5"/><% } %>
+                  </g>
+                <% } %>
+              </svg>
+              <span class="mb-key"><%= p.index+1 %></span>
+              <span class="mb-place"><%= a.name %></span>
+              <span class="mb-reading"><%= p.rows[0].share===null?'—':p.rows[0].share+'%' %></span>
+            </button>
+          <% } %>
+        </div>
+      </div>
+      <div class="mb-keyline" data-mb-legend></div>
+      <p class="mb-caption" data-mb-caption><%= placedCount %> <%= tr('of') %> <%= marketPins.length %> <%= tr('areas have map coordinates. Diagram positions are illustrative.') %></p>
+    </div>
+    <div class="mb-details" aria-live="polite" aria-atomic="true">
+      <% for(const p of marketPins){const a=p.area; %>
+        <article data-mb-info="<%= p.index %>" data-tone="<%= p.rank %>">
+          <div class="mb-flags"><span class="mb-kicker"><%= tr('Area') %> <%= p.index+1 %></span><span class="mb-standing"><%= p.summary %></span></div>
+          <h3><%= a.name %></h3>
+          <span class="mb-caption"><%= p.located?a.lat.toFixed(4)+'°, '+a.lng.toFixed(4)+'°':'Diagram only' %><% if(p.located&&p.radius){ %> · <%= p.radius %> <%= tr('km radius') %><% } %></span>
+          <dl class="mb-facts">
+            <div><dt><%= tr('Monthly demand') %></dt><dd><%= a.demand %></dd></div>
+            <div><dt><%= tr('Competition') %></dt><dd><%= a.competition %><small> / 100</small></dd></div>
+          </dl>
+          <div class="mb-record mb-column-labels"><span><%= tr('Company') %></span><span><%= tr('Share') %></span><span><%= tr('Sales') %></span></div>
+          <% for(const r of p.rows){ %>
+            <div class="mb-record<%= r.mine?' mb-own':'' %>">
+              <strong><%= r.mine?'You':r.name %></strong><span><%= r.share===null?'—':r.share+'%' %></span><span><%= r.sales %></span>
+              <progress <%= r.share===null?'hidden':'' %> aria-label="<%= r.mine?'Your share':r.name+' share' %>" max="100" value="<%= r.share??0 %>"></progress>
+            </div>
+          <% } %>
+          <% if(a.presence){ %><details><summary><%= tr('Starting local search points') %></summary>
+            <% for(const [i,r] of p.rows.entries()){ %><p class="mb-caption"><%= r.mine?'You':r.name %> · <%= a.presence[i]||0 %> / 40</p><% } %>
+          </details><% } %>
+          <p class="mb-caption" data-mb-results><% if(a.activity){ %><%= tr('Last month ·') %> <%= a.activity %> <%= tr('local prospects ·') %> <%= a.visitors[0] %> <%= tr('reached you ·') %> <%= a.booked[0] %> <%= tr('booked') %><% } %></p>
+          <p class="mb-caption"><%= tr('Shares count completed sales by simulated companies since launch. Monthly demand counts potential sales.') %></p>
+        </article>
+      <% } %>
+      <button type="button" class="mb-order" data-mb-order hidden><%= tr('Review this month’s plan →') %></button>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,63 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { const activeGroup = x.groups.find(g => g.key === x.active) || x.groups[0]; const nextOpen = activeGroup.steps.findIndex(z => !z.done); %>
+<%# Launchpad, laid out like GoHighLevel's setup guide (progress bar on top, guide groups on the left, an accordion of
+    steps on the right), in our own words. Every tick comes from this project's real records. %>
+<section class="lp-top" aria-label="<%= tr('Setup progress') %>">
+  <div class="lp-top-text">
+    <h2><%= tr('Your setup progress') %></h2>
+    <p class="muted small"><strong class="lp-pct"><%= x.pct %>%</strong> <%= tr('complete ·') %> <%= x.done %> <%= tr('of') %> <%= x.total %> <%= tr('steps. Each check reads this project\'s real records; nothing is ticked by hand.') %></p>
+  </div>
+  <div class="lp-progress" role="progressbar" aria-label="<%= tr('Setup progress') %>" aria-valuenow="<%= x.pct %>" aria-valuemin="0" aria-valuemax="100"><span style="width:<%= x.pct %>%"></span></div>
+</section>
+<% const lpTour = [
+  { sel: '.lp-top', title: 'Your progress', body: 'This bar shows how much of the setup is done. Every tick comes from real records, never by hand.' },
+  { sel: '.lp-groups', title: 'Guide groups', body: 'The steps are grouped. Pick a group to see its steps.' },
+  { sel: '.lp-steps-head', title: 'Steps in this group', body: 'Each step says why it matters and takes you straight to the right page.' },
+  { sel: '.lp-step summary', title: 'Open a step', body: 'Open any step to read more. Try it now.', wait: 'toggle' }
+]; %>
+<% if (x.flash && x.flash.message) { %><p class="flash"><%= x.flash.message %></p><% } %>
+<% if (x.flash && x.flash.error) { %><p class="error"><%= x.flash.error %></p><% } %>
+<p><button type="button" class="btn-ghost" data-lp-tour='<%= JSON.stringify(lpTour) %>' data-tour-id="launchpad"><%= tr('Take a short tour') %></button></p>
+<div class="lp">
+  <nav class="lp-groups" aria-label="<%= tr('Guide groups') %>">
+    <% x.groups.forEach(g => { %><a class="<%= g.key === x.active ? 'active' : '' %><%= g.done === g.total ? ' complete' : '' %>" href="/crm/launchpad?project=<%= pid %>&group=<%= g.key %>" <%= g.key === x.active ? 'aria-current=page' : '' %>><span class="lp-ring" style="--p:<%= g.pct %>"><span><%= g.pct %>%</span></span><span class="lp-group-text"><strong><%= g.title %></strong><span class="note"><%= g.done %> <%= tr('of') %> <%= g.total %> <%= tr('steps done') %></span></span></a><% }) %>
+  </nav>
+  <section class="lp-steps" aria-label="<%= activeGroup.title %> steps">
+    <header class="lp-steps-head">
+      <h3><%= activeGroup.title %></h3>
+      <span class="count-pill"><%= activeGroup.done %>/<%= activeGroup.total %> <%= tr('done') %></span>
+    </header>
+    <% if (nextOpen === -1) { %><p class="lp-all-done"><%= tr('Every step in this group is done. Pick another group on the left, or open any step again below.') %></p><% } %>
+    <% activeGroup.steps.forEach((st, i) => { %>
+    <details class="lp-step <%= st.done ? 'done' : '' %>" <%= i === nextOpen ? 'open' : '' %>>
+      <summary>
+        <span class="lp-check" aria-hidden="true"><%= st.done ? '✓' : i + 1 %></span>
+        <span class="lp-step-title"><%= st.title %></span>
+        <span class="lp-status <%= st.done ? 'is-done' : '' %>"><%= st.done ? 'Done' : 'To do' %></span>
+      </summary>
+      <div class="lp-step-body">
+        <p><%= st.why %></p>
+        <a class="<%= st.done ? 'btn-ghost' : 'btn' %>" href="<%= st.href %>"><%= st.done ? 'Open' : 'Start' %></a>
+        <% (x.videos[st.key] || []).forEach(v => { %>
+          <button type="button" class="btn-ghost lp-watch" data-kind="<%= v.kind %>" data-src="<%= v.src %>" data-title="<%= v.title %>"><%= tr('Watch:') %> <%= v.title %></button>
+          <% if (x.canManage) { %><form method="post" action="/crm/launchpad/videos/<%= v.id %>/delete" style="display:inline"><input type="hidden" name="project" value="<%= pid %>"><button class="btn-ghost" type="submit" aria-label="Remove video <%= v.title %>"><%= tr('Remove') %></button></form><% } %>
+        <% }) %>
+      </div>
+    </details>
+    <% }) %>
+  </section>
+</div>
+<% if (x.canManage) { %>
+<section class="panel narrow"><h3><%= tr('Add a guide video to a step') %></h3>
+  <p class="muted"><%= tr('Paste an https link to a YouTube or Vimeo video, or to a .mp4 / .webm file. People who open the step can watch it in a small window while they work.') %></p>
+  <form method="post" action="/crm/launchpad/videos" class="stack"><input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Step') %><select name="step_key"><% x.groups.forEach(g => { g.steps.forEach(st => { %><option value="<%= st.key %>"><%= g.title %>: <%= st.title %></option><% }) }) %></select></label>
+    <label><%= tr('Title') %><input name="title" maxlength="120" required></label>
+    <label><%= tr('Video link') %><input name="url" maxlength="500" required></label>
+    <button class="btn" type="submit"><%= tr('Add video') %></button></form></section>
+<% } %>
+<script src="<%= asset('/static/launchpad.js') %>" defer></script>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

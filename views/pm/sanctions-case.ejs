@@ -1,0 +1,129 @@
+<%
+  const r=review;
+  const latest=r.steps.find(step=>step.kind==='recheck');
+  const state={pending:'Initial review',due:'Follow up now',scheduled:'Scheduled',complete:'Completed'};
+  const actions={plan:'Follow-up scheduled',complete:'Follow-up completed',reopen:'Case reopened',recheck:'Lists checked again'};
+  const reopening=r.group==='complete';
+%>
+<div class="pm-review-grid">
+  <section class="pmo-panel" id="comparison" tabindex="-1" aria-labelledby="subject-title">
+    <p class="pmo-kicker"><%= tr('Case #') %><%= r.id %> · <%= r.property %></p>
+    <h2 id="subject-title"><%= r.subject_name %></h2>
+    <% if(r.source_kind){ %>
+      <p><%= tr('Original record ·') %> <%= r.source_kind==='vendor'?'Vendor':'Commercial tenant' %><% if(r.source_id&&!r.stale){ %> #<%= r.source_id %><% } %></p>
+    <% } %>
+    <% if(r.stale){ %>
+      <p class="pmo-alert" data-source-stale><%= tr('The original record has changed or is unavailable. Keep this case for its history and follow-up.') %> <a href="<%= base %>#new-comparison"><%= tr('Start a new case') %></a> <%= tr('to compare the current name.') %></p>
+    <% } %>
+    <span class="pm-review-status <%= r.group==='due'?'pm-review-urgent':'' %>">
+      <%= state[r.group] %><% if(r.due){ %> · <%= r.due %><% } %>
+    </span>
+    <p><a href="#case-actions"><%= tr('Go to actions') %></a> · <a href="#case-history"><%= tr('See timeline') %></a></p>
+    <h3><%= tr('Latest comparison') %></h3>
+    <small><%= tr('Checked') %> <%= businessTime(latest?latest.created_at:r.checked_at) %> <%= tr('ET by staff #') %><%= latest?latest.created_by:r.checked_by %></small>
+    <%- include('sanctions-evidence.ejs',{evidence:latest?latest.evidence:r.evidence,published:latest?latest.published:r.published}) %>
+    <% if(r.decision){ %>
+      <h3><%= tr('Original review note') %></h3>
+      <p><b><%= choices[r.decision] %></b></p>
+      <p class="pm-review-note"><%= r.reason %></p>
+      <small><%= businessTime(r.reviewed_at) %> <%= tr('ET · Staff #') %><%= r.reviewed_by %></small>
+    <% } %>
+  </section>
+  <section id="case-actions" class="pmo-panel" tabindex="-1" aria-labelledby="action-title">
+    <% if(r.group==='pending'){ %>
+      <h2 id="action-title"><%= tr('Record the initial review') %></h2>
+      <p><%= tr('Check the official record and verify identity independently. A referral opens a follow-up here. Contact your adviser separately.') %></p>
+      <form method="post" action="<%= base %>" class="pmo-stack" autocomplete="off">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="review" value="<%= r.id %>">
+        <label><%= tr('After checking the official record') %>
+          <select name="decision" required>
+            <option value=""><%= tr('Select outcome') %></option>
+            <% for(const [key,label] of Object.entries(choices)){ %><option value="<%= key %>"><%= label %></option><% } %>
+          </select>
+        </label>
+        <label><%= tr('Verification or referral details') %>
+          <textarea name="reason" rows="4" required minlength="12" maxlength="800" aria-describedby="reason-help" spellcheck="false"></textarea>
+        </label>
+        <small id="reason-help"><%= tr('Use 12–800 characters. Leave out personal identifiers, contact details, birth dates and links. The note is permanent.') %></small>
+        <button class="pmo-button pmo-primary" name="action" value="resolve"><%= tr('Save permanent review note') %></button>
+      </form>
+    <% }else{ %>
+      <h2 id="action-title"><%= reopening?'Reopen this case':'Manage follow-up' %></h2>
+      <p><%= tr('Dates appear in this queue only. Changes preserve the original review and earlier entries.') %></p>
+      <form method="post" action="<%= base %>" class="pmo-stack">
+        <%- include('sanctions-version.ejs') %>
+        <label><%= r.due?'New follow-up date':'Follow-up date' %>
+          <input type="date" name="due" min="<%= date %>" value="<%= r.due&&r.due>=date?'':date %>" required>
+        </label>
+        <label class="pmo-check"><input name="confirm" type="checkbox" required value="yes">
+          <span><%= reopening?'I verified this case needs another review.':'I verified the next follow-up date.' %></span>
+        </label>
+        <button class="pmo-button pmo-primary" name="action" value="<%= reopening?'reopen':'plan' %>"><%= reopening?'Reopen case':'Save follow-up date' %></button>
+      </form>
+      <% if(!reopening){ %>
+        <details class="pm-review-fold">
+          <summary><%= tr('Complete follow-up') %></summary>
+          <form method="post" action="<%= base %>" class="pmo-stack" autocomplete="off">
+            <%- include('sanctions-version.ejs') %>
+            <label><%= tr('Verification outcome') %>
+              <select name="result" required>
+                <option value=""><%= tr('Select outcome') %></option>
+                <% for(const key of ['reviewed','distinct']){ %><option value="<%= key %>"><%= choices[key] %></option><% } %>
+              </select>
+            </label>
+            <label><%= tr('Internal case reference') %>
+              <input name="reference" required minlength="3" maxlength="48" placeholder="<%= tr('CASE-420') %>" spellcheck="false" aria-describedby="reference-help">
+            </label>
+            <small id="reference-help"><%= tr('Use 3–48 letters, numbers, spaces or dashes. Include a letter. Limit each number to six digits, even if separated by spaces or dashes. Leave out personal identifiers.') %></small>
+            <label class="pmo-check"><input type="checkbox" name="confirm" value="yes" required>
+              <span><%= tr('I completed the manual verification and checked this reference.') %></span>
+            </label>
+            <button class="pmo-button pmo-primary" name="action" value="complete"><%= tr('Record completed follow-up') %></button>
+          </form>
+        </details>
+      <% } %>
+      <% if(!r.stale){ %>
+        <details class="pm-review-fold">
+          <summary><%= tr('Check again with updated files') %></summary>
+          <p><%= tr('This uses the same name and property. Updated evidence makes the case due for review today, even if it was completed.') %></p>
+          <form method="post" action="<%= base %>" enctype="multipart/form-data" class="pmo-stack">
+            <%- include('sanctions-version.ejs') %>
+            <%- include('sanctions-files.ejs',{minDate:latest?latest.published:r.published}) %>
+            <button class="pmo-button pmo-primary" name="action" value="recheck"><%= tr('Save new comparison') %></button>
+          </form>
+        </details>
+      <% } %>
+    <% } %>
+  </section>
+</div>
+<section class="pmo-panel pm-review-history" id="case-history" tabindex="-1" aria-labelledby="timeline-title">
+  <h2 id="timeline-title"><%= tr('Case timeline') %></h2>
+  <small><%= tr('Most recent first · Eastern time') %></small>
+  <ol>
+    <% for(const step of r.steps){ %>
+      <li>
+        <b><%= actions[step.kind] %></b>
+        <small><%= businessTime(step.created_at) %> <%= tr('· Staff #') %><%= step.created_by %></small>
+        <% if(step.due){ %><p><%= tr('Follow up on') %> <%= step.due %></p><% } %>
+        <% if(step.kind==='complete'){ %><p><%= choices[step.result] %> <%= tr('· Reference') %> <%= step.reference %></p><% } %>
+        <% if(step.kind==='recheck'){ %>
+          <% if(step===latest){ %><p><a href="#comparison"><%= tr('Latest comparison') %></a> <%= tr('· List dated') %> <%= step.published %></p>
+          <% }else{ %><%- include('sanctions-evidence.ejs',{evidence:step.evidence,published:step.published}) %><% } %>
+        <% } %>
+      </li>
+    <% } %>
+    <% if(r.decision){ %>
+      <li><b><%= choices[r.decision] %></b>
+        <small><%= businessTime(r.reviewed_at) %> <%= tr('· Staff #') %><%= r.reviewed_by %></small>
+        <p><a href="#comparison"><%= tr('Read original review note') %></a></p>
+      </li>
+    <% } %>
+    <li><b><%= tr('Initial comparison') %></b>
+      <small><%= businessTime(r.checked_at) %> <%= tr('· Staff #') %><%= r.checked_by %></small>
+      <% if(latest){ %><%- include('sanctions-evidence.ejs',{evidence:r.evidence,published:r.published}) %>
+      <% }else{ %><p><a href="#comparison"><%= tr('View comparison') %></a> <%= tr('· List dated') %> <%= r.published %></p><% } %>
+    </li>
+  </ol>
+  <a href="<%= base %>"><%= tr('Back to cases') %></a>
+</section>

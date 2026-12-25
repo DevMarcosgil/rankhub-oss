@@ -1,0 +1,113 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-listings.css') %>">
+<div class="pmo">
+  <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+  <header class="pmo-top">
+    <h1><%= tr('Rental listing feeds') %></h1>
+    <% if(live){ %><a class="pmo-button" href="<%= base %>&amp;download=csv"><%= tr('Export') %> <%= live %> <%= tr('live listings') %></a><% } %>
+  </header>
+  <p><%= tr('Approve a vacancy for a website or partner. Use the same channel name for units that belong together. Then') %> <a href="#rental-sites"><%= tr('make a rental website') %></a> <%= tr('for people looking for a home or') %> <a href="#partners"><%= tr('authorize a private partner feed') %></a><%= tr('. Nothing is sent automatically.') %></p>
+  <% if(partners.length){ %>
+    <section class="pmo-panel pmo-list" aria-label="<%= tr('Partner follow-up') %>">
+      <h3><%= tr('Partner follow-up') %></h3>
+      <% for(const p of partners){
+        const due=p.inventory.filter(i=>i.monitor.due).length;
+        const errors=p.inventory.filter(i=>i.monitor.issue).length;
+        const stale=p.inventory.filter(i=>i.current&&(!i.monitor.fetched||i.monitor.stale)).length;
+        const expiring=p.inventory.filter(i=>i.monitor.expiring).length;
+        if(!p.path&&!p.pending.length) continue;
+      %>
+        <a class="pmo-row" href="#partner-<%= p.id %>">
+          <span><b><%= p.partner %></b> · <%= p.channel %>
+            <small><%= due %> <%= due===1?'check':'checks' %> <%= tr('due ·') %> <%= stale %> <%= tr('awaiting a recent fetch ·') %> <%= expiring %> <%= tr('expiring soon ·') %> <% if(p.alerts){ %><%= p.alerts %> <%= tr('partner') %> <%= p.alerts===1?'alert':'alerts' %> · <% } %> <%= p.pending.length %> <%= p.pending.length===1?'removal':'removals' %></small>
+          </span>
+          <span class="pmo-count<%= errors?' pmo-urgent':'' %>"><%= errors %> <%= errors===1?'issue':'issues' %></span>
+        </a>
+      <% } %>
+      <% if(partners.every(p=>!p.path&&!p.pending.length)){ %><p><%= tr('No active feeds or outstanding removals.') %></p><% } %>
+    </section>
+  <% } %>
+  <div class="pmo-grid">
+    <section class="pmo-panel">
+      <h2><%= tr('Choose a vacant unit') %></h2>
+      <p><%= tr('Start with a managed vacancy that has a monthly price.') %> <a data-allow-classic="true" href="/pm/units?project=<%= projectId %>"><%= tr('Manage your units') %></a></p>
+      <% if(!units.length){ %><p><%= tr('No priced vacancies available.') %></p><% } %>
+      <datalist id="listing-channels"><% for(const channel of channels){ %><option value="<%= channel.name %>"><% } %></datalist>
+      <% for(const u of units){ const area=broadArea(u); %>
+        <details>
+          <summary><%= u.property %> · <%= u.label %> · <%= money(u.market_rent_cents) %></summary>
+          <p><%= tr('The feed includes the text below,') %> <%= money(u.market_rent_cents) %> <%= tr('monthly base rent,') %> <%= u.beds==null?'no bedroom count':u.beds+' bedrooms' %> <%= tr('and the expiry date. Leave out resident information and access codes.') %></p>
+          <form method="post" action="<%= base %>" class="pmo-stack">
+            <input type="hidden" name="project" value="<%= projectId %>"><input type="hidden" name="unit" value="<%= u.id %>">
+            <input type="hidden" name="price" value="<%= u.market_rent_cents %>"><input type="hidden" name="revision" value="<%= u.revision %>">
+            <label><%= tr('Channel name (internal)') %><input name="channel" list="listing-channels" placeholder="<%= tr('Company website') %>" maxlength="60" required></label>
+            <label><%= tr('Public headline') %><input name="headline" maxlength="120" required></label>
+            <label><%= tr('Description and business contact') %><textarea name="description" maxlength="1200" required></textarea></label>
+            <fieldset class="pm-cost-entry">
+              <legend><%= tr('Additional rental costs (optional)') %></legend>
+              <small id="pm-cost-guide-<%= u.id %>"><%= tr('Enter USD up to $9,999,999.99. Leave an unknown amount blank. Enter 0 only when there is no charge.') %></small>
+              <div class="pm-cost-inputs">
+                <% for(const [field,label,hint] of [
+                  ['monthly_fee','Required monthly fees','Fixed fees per home. We add these to base rent to show the monthly total.'],
+                  ['one_time_fee','One-time fees','Required, nonrefundable fees per home. Exclude deposits and application fees.'],
+                  ['refundable_deposit','Refundable deposit','Security deposit per home.'],
+                  ['application_fee','Application fee','Amount charged per applicant.']
+                ]){ %>
+                  <label><%= label %>
+                    <input type="text" name="<%= field %>" inputmode="decimal" pattern="[0-9]{1,7}([.][0-9]{1,2})?" maxlength="10"
+                      title="<%= tr('Enter dollars and up to two decimal places, without commas or a dollar sign.') %>" placeholder="<%= tr('Undisclosed') %>" autocomplete="off"
+                      aria-describedby="pm-cost-guide-<%= u.id %>">
+                    <small><%= hint %></small>
+                  </label>
+                <% } %>
+              </div>
+              <small><%= tr('Leave out optional and usage-based charges. Publishing these amounts creates no bills.') %></small>
+              <label class="pmo-check pm-cost-confirm">
+                <input type="checkbox" name="confirm_costs" value="yes">
+                <span><%= tr('I verified these costs for public listings, exports and approved partners.') %> <small><%= tr('Confirm when entering any amount, including zero. If all boxes above are blank, confirming removes previously published costs for this channel.') %></small></span>
+              </label>
+            </fieldset>
+            <label><%= tr('Link expires after') %><select name="duration"><option value="7"><%= tr('7 days') %></option><option value="14"><%= tr('14 days') %></option><option value="30"><%= tr('30 days') %></option></select></label>
+            <% if(area){ %>
+              <input type="hidden" name="city" value="<%= area.city %>"><input type="hidden" name="state" value="<%= area.state %>">
+              <label class="pmo-check"><input type="checkbox" name="area" value="yes">
+                <span><%= tr('Include') %> <b><%= area.city %>, <%= area.state %></b> <%= tr('in this public feed and the CSV export. I verified these fields contain only a city and state.') %></span>
+              </label>
+            <% }else{ %><small><%= tr('Enter a city and two-letter state on the property to allow an optional public location.') %></small><% } %>
+            <small><%= tr('Keep addresses, unit numbers, ZIP codes and names out of the public text. Partner sharing needs separate approval below.') %></small>
+            <label class="pmo-check"><input type="checkbox" name="page" value="yes"><%= tr('Also publish a rental page that accepts inquiries. Replies go to your Rental applications queue for manual follow-up.') %></label>
+            <label class="pmo-check"><input type="checkbox" name="confirm" value="yes" required><%= tr('I approve these details for public use. This replaces the previous link for this channel and unit.') %></label>
+            <button class="pmo-button pmo-primary" name="action" value="publish"><%= tr('Create feed link') %></button>
+          </form>
+        </details>
+      <% } %>
+    </section>
+    <section class="pmo-panel" id="feeds">
+      <h2><%= tr('Channel links') %></h2>
+      <p><%= tr('Check the partner site after changes. Expired or withdrawn links stop serving data. Partners may retain copies.') %></p>
+      <% if(!feeds.length){ %><p><%= tr('Approved feeds will appear here.') %></p><% } %>
+      <% for(const row of feeds){ %>
+        <article>
+          <h3><%= row.channel %> · <%= row.property %> · <%= row.label %></h3>
+          <p><%= row.headline %> · <%= money(row.approved_rent) %> <%= tr('monthly base rent') %></p>
+          <%- include('listings-staff-costs.ejs',{home:row}) %>
+          <% if(row.approved_city){ %><small><%= tr('Approved location ·') %> <%= row.approved_city %>, <%= row.approved_state %></small><% } %>
+          <% if(row.link){ %><a data-listing href="<%= row.link %>" target="_blank" rel="noopener noreferrer"><%= tr('Open JSON feed') %></a>
+            <% if(row.allow_inquiry){ %>
+              <p><a class="pmo-button" data-rental-page href="<%= row.link %>?view=listing" target="_blank" rel="noopener noreferrer"><%= tr('Open renter page') %></a></p>
+              <a href="/pm/applications?project=<%= projectId %>&amp;source=listing"><%= tr('Review listing inquiries') %></a>
+            <% } %>
+            <p><%= tr('Copy the link address to share. Expires') %> <%= businessTime(row.expires_at) %> <%= tr('Eastern.') %></p>
+          <% }else{ %><p class="pmo-alert"><%= tr('Unavailable. Check the expiry, vacancy and current terms before approving another feed.') %></p><% } %>
+          <form method="post" action="<%= base %>"><input name="project" type="hidden" value="<%= projectId %>"><input name="listing" type="hidden" value="<%= row.id %>">
+            <button class="pmo-button" name="action" value="withdraw"><%= tr('Withdraw link') %></button>
+          </form>
+        </article>
+      <% } %>
+    </section>
+  </div>
+  <%- include('vacancy-sites.ejs') %>
+  <%- include('listings-partners.ejs') %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

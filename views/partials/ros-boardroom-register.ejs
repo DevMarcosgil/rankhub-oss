@@ -1,0 +1,185 @@
+<%
+  const records = view.items;
+  const checklist = view.readiness;
+  const definitions = [
+    ['decision','Decisions','Propose a decision','Decision to make','Decision or review date','Options, expected cost, risks and recommendation'],
+    ['meeting','Meetings and minutes','Schedule a meeting','Meeting title','Meeting date','Attendees, agenda, documents and questions'],
+    ['director','Directors','Add a director','Seat or role','Term end or review date','Responsibilities, appointment date and conflicts to disclose'],
+    ['filing','Filing calendar','Add a filing','Filing and authority','Confirmed deadline','Jurisdiction, reporting period and source of deadline'],
+    ['diligence','Buyer diligence','Assign a review','Topic','Review date','Records to gather, responsible backup and evidence location'],
+  ];
+  const labels = { proposed:'Proposed', approved:'Approved', declined:'Declined', deferred:'Deferred',
+    withdrawn:'Withdrawn', completed:'Completed', scheduled:'Scheduled', recorded:'Minutes recorded',
+    cancelled:'Cancelled', active:'Active', retired:'Term ended', due:'Due', filed:'Filed',
+    review:'In review', verified:'Owner verified' };
+  const prompts = { decision:'Decision, vote, rationale and next action', meeting:'Attendance, minutes, votes and outstanding actions',
+    director:'Changes to the appointment or term', filing:'Filing reference or reason for the update',
+    diligence:'Evidence location, reviewer and any remaining gaps' };
+  const pendingTopics = checklist.topics.filter(t => !records.some(r => r.topic === t.key));
+%>
+<section class="br-section" id="board-governance">
+  <h2><%= tr('Board of directors') %></h2>
+  <% for (const entry of records.filter(r=>r.reviewDue)) { %>
+    <p><a class="br-link" href="#board-item-<%= entry.id %>"><%= tr('Review due ·') %> <%= entry.title %></a> · <%= entry.brief.metric %> · <%= entry.lead %></p>
+  <% } %>
+  <p><%= tr('Keep a private record of who serves, what was decided and who will act. Adding a person here grants no account access and sends no invitation.') %></p>
+  <p class="ros-muted"><%= tr('Records and deadlines show the current position across all periods. Keep passwords, account numbers and personal identifiers out of notes.') %></p>
+  <nav class="br-nav br-screen" aria-label="<%= tr('Board records') %>">
+    <% for (const [kind,label] of definitions.slice(0,3)) { %>
+      <a href="#board-<%= kind %>"><%= label %> · <%= records.filter(r => r.kind === kind).length %></a>
+    <% } %>
+    <a href="/ros/grow/board/calendar.ics?project=<%= projectId %>"><%= tr('Export open meetings and filings (.ics)') %></a>
+  </nav>
+</section>
+<% for (const [kind, heading, action, title, due, note] of definitions) {
+  const group = records.filter(i => i.kind === kind).sort((a,b) => Number(b.pending) - Number(a.pending));
+%>
+  <section class="br-section" id="board-<%= kind === 'filing' ? 'filings' : kind %>">
+    <% if (kind === 'diligence') { %>
+      <h2><%= tr('Sale readiness') %></h2>
+      <% if (canOpenRelated('/ros/grow/journey')) { %>
+        <p><a class="br-link" href="/ros/grow/journey?project=<%= projectId %>&amp;work=document"><%= tr('Review data room references') %></a> · <a class="br-link" href="/ros/grow/journey?project=<%= projectId %>&amp;work=plan"><%= tr('Stress-test exit options') %></a></p>
+      <% } %>
+      <p><%= tr('Owner evidence review ·') %> <strong><%= checklist.verified %> <%= tr('of') %> <%= checklist.topics.length %> <%= tr('verified') %></strong></p>
+      <progress value="<%= checklist.verified %>" max="<%= checklist.topics.length %>" aria-label="<%= tr('Buyer diligence topics verified') %>"></progress>
+      <p class="ros-muted"><%= tr('Track the evidence a buyer may request. Count a topic only after reviewing supporting records. A buyer and advisers must assess value and deal terms independently.') %></p>
+      <ul class="br-topics">
+        <% for (const topic of checklist.topics) {
+          const item = group.find(i => i.topic === topic.key);
+        %>
+          <li>
+            <strong><%= topic.title %></strong>
+            <p class="ros-muted"><%= topic.prompt %></p>
+            <% if (item) { %><a class="br-link" href="#board-item-<%= item.id %>"><%= labels[item.state] %> · <%= item.lead %></a>
+            <% } else { %><a class="br-link" data-board-topic="<%= topic.key %>" href="#board-assign"><%= tr('Unassigned') %></a><% } %>
+          </li>
+        <% } %>
+      </ul>
+    <% } %>
+    <h3><%= heading %></h3>
+    <% if (kind === 'filing') { %>
+      <p><%= tr('Check annual reports, business licenses, sales and payroll taxes, information returns, insurance and local permits with the relevant authorities. Enter dates that apply to this business.') %></p>
+      <p class="ros-muted"><%= tr('Mark a filing filed after submission elsewhere. This records your confirmation and schedules the next review for recurring filings. Check holidays, extensions and any changed requirements.') %></p>
+      <nav class="br-nav br-screen" aria-label="<%= tr('Supporting records') %>">
+        <% if (canOpenRelated('/ros/grow/licenses')) { %>
+          <a href="/ros/grow/licenses?project=<%= projectId %>"><%= tr('License register') %></a>
+        <% } %>
+        <% for (const [route,label] of [['1099','1099 vendor report'], ['tax-pack','Year-end tax summary']]) { %>
+          <% if (canOpenRelated('/ros/money/' + route)) { %>
+            <a href="/ros/money/<%= route %>?project=<%= projectId %>&amp;year=<%= view.period.to.slice(0,4) %>"><%= label %></a>
+          <% } %>
+        <% } %>
+      </nav>
+    <% } %>
+    <% if (kind !== 'diligence' || pendingTopics.length) { %>
+      <% const draft = kind==='decision' ? agenda : null; %>
+      <details class="br-controls br-screen" <%= draft?'open':'' %> <% if (kind === 'diligence') { %>id="board-assign"<% } %>>
+        <summary><%= action %></summary>
+        <form class="br-form" data-board-save action="/ros/grow/board/items?<%= boardQuery %>" method="post">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="kind" value="<%= kind %>">
+          <input type="hidden" name="request_key" value="<%= newKey() %>">
+          <label class="br-wide"><%= title %>
+            <% if (kind === 'diligence') { %>
+              <select name="topic" class="ros-input" required>
+                <% for (const topic of pendingTopics) { %><option value="<%= topic.key %>"><%= topic.title %></option><% } %>
+              </select>
+            <% } else { %>
+              <input name="title" type="text" class="ros-input" required maxlength="160" value="<%= draft?.title || '' %>">
+            <% } %>
+          </label>
+          <label><%= kind === 'director' ? 'Director name' : 'Responsible person' %>
+            <input name="lead" type="text" class="ros-input" required maxlength="100">
+          </label>
+          <label><%= due %>
+            <input name="due" type="date" class="ros-input" required>
+          </label>
+          <% if (kind === 'filing') { %>
+            <label><%= tr('Repeat after filing') %>
+              <select class="ros-input" name="repeat">
+                <% for (const value of ['once','monthly','quarterly','annually']) { %>
+                  <option value="<%= value %>"><%= value === 'once' ? 'Do not repeat' : value[0].toUpperCase() + value.slice(1) %></option>
+                <% } %>
+              </select>
+            </label>
+          <% } %>
+          <% if (kind === 'decision') { %><%- include('ros-boardroom-decision.ejs', { decision:null }) %><% } %>
+          <label class="br-wide"><%= note %>
+            <textarea class="ros-input" rows="3" name="note" maxlength="4000" required><%= draft?.note || '' %></textarea>
+          </label>
+          <button class="ros-btn ros-btn-primary" type="submit"><%= tr('Save record') %></button>
+          <p class="br-late" role="alert" hidden></p>
+        </form>
+      </details>
+    <% } %>
+    <% if (!group.length) { %><p class="ros-muted"><%= tr('No records added yet.') %></p><% } %>
+    <% for (const item of group) { %>
+      <article id="board-item-<%= item.id %>" class="br-panel br-record">
+        <header>
+          <div>
+            <p class="ros-eyebrow">#<%= item.id %> · <%= item.lead %></p>
+            <h4><%= item.title %></h4>
+          </div>
+          <div>
+            <strong><%= labels[item.state] %></strong>
+            <p class="<%= item.late ? 'br-late' : 'ros-muted' %>"><%= item.late ? 'Overdue · ' : '' %><%= item.due %><%= item.repeat_cycle !== 'once' ? ' · ' + item.repeat_cycle : '' %></p>
+          </div>
+        </header>
+        <ol class="br-journal">
+          <% for (const row of item.history) { %>
+            <li>
+              <p class="ros-muted"><%= new Date(row.created_at).toISOString().slice(0, 16).replace('T', ' ') %> <%= tr('UTC ·') %> <%= labels[row.state] %> <%= tr('· Recorded by #') %><%= row.actor_id %> · <%= row.lead %> · <%= row.due %></p>
+              <p class="br-note"><%= row.note %></p>
+              <% if (row.brief) { const b = row.brief; %>
+                <p><strong><%= tr('Alternative') %></strong> · <%= b.alternative %></p>
+                <p><strong><%= tr('Stop condition') %></strong> · <%= b.limit %></p>
+                <p><strong><%= tr('Check on') %> <%= b.checkpoint %></strong> · <%= b.metric %></p>
+                <% if (b.votesFor != null) { %><p><%= tr('Reported vote ·') %> <%= b.votesFor %> <%= tr('for ·') %> <%= b.votesAgainst %> <%= tr('against ·') %> <%= b.abstain %> <%= tr('abstained') %></p><% } %>
+                <% if (b.outcome) { %><p><strong><%= tr('Result') %></strong> · <%= b.outcome %></p><% } %>
+              <% } %>
+            </li>
+          <% } %>
+        </ol>
+        <% if (item.choices.length) { %>
+          <details class="br-controls br-screen">
+            <summary><%= kind === 'meeting' ? 'Record minutes or update meeting' : 'Update record' %></summary>
+            <form class="br-form" data-board-save action="/ros/grow/board/items/<%= item.id %>?<%= boardQuery %>" method="post">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="revision" value="<%= item.revision %>">
+              <label><%= tr('Next status') %>
+                <select class="ros-input" name="state" required>
+                  <option value="<%= item.state %>">Keep current status</option>
+                  <% for (const value of item.choices) { %>
+                    <option value="<%= value %>"><%= labels[value] %></option>
+                  <% } %>
+                </select>
+              </label>
+              <label><%= due %>
+                <input class="ros-input" name="due" type="date" required value="<%= item.due %>">
+              </label>
+              <% if (kind !== 'director') { %>
+                <label><%= tr('Responsible person') %>
+                  <input class="ros-input" name="lead" required maxlength="100" value="<%= item.lead %>">
+                </label>
+              <% } %>
+              <% if (kind === 'decision') { %><%- include('ros-boardroom-decision.ejs', { decision:item }) %><% } %>
+              <label class="br-wide"><%= prompts[kind] %>
+                <textarea name="note" class="ros-input" rows="3" maxlength="4000" required></textarea>
+              </label>
+              <button type="submit" class="ros-btn ros-btn-primary"><%= tr('Record update') %></button>
+              <p class="br-late" role="alert" hidden></p>
+            </form>
+          </details>
+        <% } %>
+      </article>
+    <% } %>
+  </section>
+<% } %>
+<nav class="br-nav br-screen" aria-label="<%= tr('Business planning') %>">
+  <% for (const [route,label] of [['journey','Growth tracker'],['hiring','Hiring'],['licenses','Licenses'],['resources','Resource board'],['territories','Territory map'],['scorecard','Weekly scorecard']]) { %>
+    <% if (canOpenRelated('/ros/grow/' + route)) { %>
+      <a href="/ros/grow/<%= route %>?project=<%= projectId %>"><%= label %></a>
+    <% } %>
+  <% } %>
+  <a href="#board-overview"><%= tr('Back to overview') %></a>
+</nav>

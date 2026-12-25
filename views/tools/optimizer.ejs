@@ -1,0 +1,41 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/seo-ai-export.ejs') %>
+<style>table th, table td { word-break: normal; overflow-wrap: break-word; }</style>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if(vm.extra?.nextStep){ %>
+  <p><a class="btn-ghost" href="<%= vm.extra.nextStep.href %>"><%= vm.extra.nextStep.label %></a></p>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% const fx = (vm.extra && vm.extra.fixit) || null; %>
+<% if (fx && fx.enabled) { %>
+<section class="panel">
+  <h3><%= tr('Fix-it — apply fixes in WordPress, verified by read-back') %></h3>
+  <% if(fx.wpConnected && fx.pushAllowed===false){ %><p class="note"><%= tr('WordPress changes are disabled for this session or site. Use the suggested copy as a draft.') %></p><% } else { %>
+  <p class="note"><%= tr('One tap approves') %> <em><%= tr('and') %></em> <%= tr('applies a fix through the project\'s WordPress connection. An item is marked done only when the change reads back from the live site; if the read-back does not show it, the item stays open and says why. Nothing is ever published from here — content briefs arrive in WordPress as drafts, and title/meta and internal-link fixes change the existing page or post in place.') %></p><% } %>
+  <% if (!fx.wpConnected) { %><p class="flash"><%= tr('WordPress is not connected for this project (Settings → Connections), so nothing below can be applied yet — every item stays draft-only until it is.') %></p><% } %>
+  <% if (fx.items && fx.items.length) { %>
+  <ul class="stack" style="list-style:none;padding:0;margin-top:10px">
+    <% fx.items.forEach(it => { %>
+    <li class="card">
+      <p class="small muted"><strong><%= it.title %></strong> · <%= it.channelLabel %> <%= tr('· state:') %> <%= it.stateLabel %></p>
+      <% if (it.before && it.before.length) { %><p class="small" style="margin-bottom:2px"><strong><%= tr('Before') %></strong></p><pre style="white-space:pre-wrap;font:inherit;margin-top:0"><%= it.before.join('\n') %></pre><% } %>
+      <% if (it.after && it.after.length) { %><p class="small" style="margin-bottom:2px"><strong><%= tr('After') %></strong></p><pre style="white-space:pre-wrap;font:inherit;margin-top:0"><%= it.after.join('\n') %></pre><% } %>
+      <% if (it.detail) { %><p class="small muted"><%= it.detail %></p><% } %>
+      <% if (it.draftOnlyReason) { %><p class="small muted"><%= tr('Draft only —') %> <%= it.draftOnlyReason %></p><% } %>
+      <% if (it.canApply) { %>
+      <form method="post" action="/seo/optimizer" class="row">
+        <input type="hidden" name="run" value="1"><input type="hidden" name="fixit" value="apply"><input type="hidden" name="fp" value="<%= it.fp %>">
+        <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+        <button class="btn" type="submit"><%= tr('Approve') %> &amp; <%= tr('apply') %></button>
+      </form>
+      <% } %>
+    </li>
+    <% }) %>
+  </ul>
+  <% } else { %><p class="note"><%= tr('No queue items to apply right now.') %></p><% } %>
+</section>
+<% } %>
+<% const fe = (vm.extra && vm.extra.fixEngine) || null; %><% if (fe && fe.enabled) { %><%- include('../partials/seo-fix-plan-sheet.ejs', { fe }) %><% } %><%- include('../partials/tool-foot.ejs') %>

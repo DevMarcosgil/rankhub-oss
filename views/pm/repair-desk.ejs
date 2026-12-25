@@ -1,0 +1,84 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<div class="pmo">
+  <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+  <header class="pmo-top"><h1><%= tr('Repair desk') %></h1>
+    <a class="pmo-button" data-allow-classic="true" href="/pm/maintenance?project=<%= projectId %>"><%= tr('Maintenance and dispatch') %></a>
+  </header>
+  <% if(!current){ %>
+    <form action="/pm/repair-desk" method="get" class="pmo-controls">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label><%= tr('Property, unit, resident or issue') %><input type="search" name="find" maxlength="100" value="<%= search %>"></label>
+      <label><%= tr('Show') %><select name="history"><option value="open"><%= tr('Open · urgent first') %></option><option value="all" <%= all?'selected':'' %>><%= tr('All history · newest first') %></option></select></label>
+      <button class="pmo-button pmo-primary"><%= tr('Search repairs') %></button>
+    </form>
+    <section class="pmo-panel pmo-list"><h3><%= all?'Repair history':'Open requests' %></h3>
+      <% if(!rows.length){ %><p><%= tr('No requests found. Try all history to include previous repairs and former residents.') %></p><% } %>
+      <% for(const r of rows){ %><a class="pmo-row" href="<%= base %>&amp;request=<%= r.id %>">
+        <span><b><%= r.property||'No property' %> · <%= r.unit||'No unit' %> · #<%= r.id %></b>
+        <small><%= businessTime(r.created_at) %> <%= tr('Eastern ·') %> <%= r.contact||'No contact' %></small>
+        <small><%= r.description.slice(0,140) %></small></span>
+        <% if(r.possible_emergency){ %>
+          <span class="pmo-urgent"><b><%= tr('Possible emergency') %></b><small><%= tr('Saved priority ·') %> <%= r.priority %></small><small><%= r.status %></small></span>
+        <% }else{ %>
+          <span class="<%= r.priority==='emergency'?'pmo-urgent':'' %>"><%= r.priority %><small><%= r.status %></small></span>
+        <% } %>
+      </a><% } %>
+    </section>
+    <div class="pmo-controls">
+      <% if(page>1){ %><a class="pmo-button" href="<%= base %>&amp;<%= query %>&amp;page=<%= page-1 %>"><%= tr('Previous') %></a><% } %>
+      <% if(more){ %><a class="pmo-button" href="<%= base %>&amp;<%= query %>&amp;page=<%= page+1 %>"><%= tr('Next 30') %></a><% } %>
+    </div>
+  <% }else{ const r=current; %>
+    <a href="<%= base %>"><%= tr('All requests') %></a>
+    <h2>#<%= r.id %> · <%= r.property_name||'No property' %> · <%= r.unit_label||'No unit' %></h2>
+    <% if(saved){ %><p class="pmo-good" role="status"><%= tr('Priority and internal note saved. Use Maintenance to assign the work.') %></p><% } %>
+    <% if(draft.emergency&&r.open){ %>
+      <p class="pmo-alert" role="alert"><b><%= tr('Possible emergency.') %></b> <%= tr('If anyone is in immediate danger, contact emergency services now. Follow the building emergency plan and call the on-call team. This screen does not call or notify anyone.') %></p>
+    <% } %>
+    <div class="pmo-grid">
+      <section class="pmo-panel">
+        <h2><%= tr('Original request') %></h2>
+        <p><%= r.contact_name||'No contact' %> · <%= businessTime(r.created_at) %> <%= tr('Eastern ·') %> <%= r.priority %> · <%= r.status_label %></p>
+        <p><%= r.description %></p>
+        <p><%= tr('Entry permission ·') %> <%= r.entry_ok?'Yes, confirm time':'Ask before entering' %></p>
+        <% if(r.open&&rights.admin&&!r.property_archived){ %>
+        <details><summary><%= tr('Get an AI suggestion') %></summary>
+          <p><%= tr('Use non-identifying symptoms only. Check the work order photo and remove personal details before sending. A suggestion needs human review.') %></p>
+          <form method="post" action="<%= base %>" class="pmo-stack">
+            <input type="hidden" name="project" value="<%= projectId %>"><input type="hidden" name="request" value="<%= r.id %>"><input type="hidden" name="revision" value="<%= r.revision %>">
+            <label><%= tr('Symptoms for the assistant') %><textarea required name="report" maxlength="1000"></textarea></label>
+            <% if(photos.length){ %>
+            <label><%= tr('Optional work order photo (Claude)') %><select name="photo"><option value=""><%= tr('Text only') %></option>
+            <% for(const p of photos){ %><option value="<%= p.id %>">#<%= p.id %> · <%= p.caption||'Uncaptioned' %></option><% } %>
+            </select></label>
+            <details><summary><%= tr('Check work order photos') %></summary>
+              <% for(const p of photos){ %><p>#<%= p.id %> · <%= p.caption||'Work order photo' %></p>
+              <img width="160" loading="lazy" alt="<%= tr('Work order photo #') %><%= p.id %>" src="/api/v1/field/photos/<%= p.id %>/thumb?project=<%= projectId %>"><% } %>
+            </details>
+            <% } %>
+            <label class="pmo-check"><input type="checkbox" name="confirm" value="yes" required> <%= tr('I can share this text and selected thumbnail with the workspace AI provider. Usage charges may apply.') %></label>
+            <button class="pmo-button" name="action" value="assist"><%= tr('Suggest a priority and note') %></button>
+          </form>
+        </details><% } %>
+      </section>
+      <% if(r.open&&!r.property_archived){ %><section class="pmo-panel">
+        <h2><%= tr('Review and prioritize') %></h2>
+        <p><%= assisted?'AI draft. Verify the note and priority against the original.':'Review the original text and check for hazards. A keyword check can miss emergencies.' %></p>
+        <form method="post" class="pmo-stack" action="<%= base %>">
+          <input type="hidden" name="project" value="<%= projectId %>"><input type="hidden" name="request" value="<%= r.id %>"><input type="hidden" name="revision" value="<%= r.revision %>">
+          <label><%= tr('Priority') %><select name="priority">
+            <% for(const p of priorities){ %><option value="<%= p %>" <%= draft.priority===p?'selected':'' %>><%= p %></option><% } %>
+          </select></label>
+          <label><%= tr('Internal dispatch note') %><textarea name="summary" maxlength="1000" required><%= draft.summary %></textarea></label>
+          <button class="pmo-button pmo-primary" name="action" value="triage"><%= tr('Save priority and note') %></button>
+        </form>
+      </section><% } %>
+    </div>
+    <% if(media){ %><%- include('./repair-media.ejs',{media}) %><% } %>
+    <% if(notes.length){ %><section class="pmo-panel"><h2><%= tr('Review history') %></h2>
+      <% for(const n of notes){ %><p><b><%= n.priority %></b> <%= tr('· user #') %><%= n.reviewed_by %> · <%= businessTime(n.saved_at) %> <%= tr('Eastern') %></p><p><%= n.summary %></p><% } %>
+    </section><% } %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

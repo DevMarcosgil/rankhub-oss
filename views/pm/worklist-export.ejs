@@ -1,0 +1,49 @@
+<section class="pmo-panel" id="work-export" data-work-export aria-labelledby="export-heading">
+  <h2 id="export-heading"><%= tr('Review and export work queues') %></h2>
+  <p><%= tr('Choose a queue to check progress, plan reviews or download a report. These files leave out personal names, contact details, notes, attachments and amounts.') %></p>
+  <form class="pmo-controls" method="get" action="/pm/integrations#work-export">
+    <input name="project" type="hidden" value="<%= projectId %>">
+    <label><%= tr('Work queue') %><select name="queue" required>
+      <option value=""><%= tr('Choose a queue') %></option>
+      <% for(const [slug,[title]] of Object.entries(work.types)){ %>
+        <option data-queue value="<%= slug %>" <%= slug===work.queue?'selected':'' %>><%= title %></option>
+      <% } %>
+    </select></label>
+    <label><%= tr('Property') %><select name="building">
+      <option value=""><%= tr('All properties') %></option>
+      <% for(const b of buildings){ %>
+        <option value="<%= b.id %>" <%= work.building===b.id?'selected':'' %>><%= b.name %> · #<%= b.id %></option>
+      <% } %>
+    </select></label>
+    <button class="pmo-button"><%= tr('Preview records') %></button>
+  </form>
+  <small><%= tr('Choose All properties for business events. Move-in files have one row per service.') %></small>
+  <% if(work.queue){ const [title,date]=work.types[work.queue]; %>
+    <h3><%= title %></h3>
+    <p><%= tr('Preview up to 50 records at a time. A download includes all matching pages up to 5,000 records. Use the API for larger queues.') %></p>
+    <p><a data-queue-export class="pmo-button pmo-primary" href="<%= work.download %>" download><%= tr('Download matching records (CSV)') %></a></p>
+    <% if(!work.items.length){ %><p><%= tr('No matching records.') %></p><% } %>
+    <div class="pmo-grid">
+      <% for(const row of work.items){ %>
+        <article class="pmo-panel" data-queue-record id="review-<%= row.id %>">
+          <b>#<%= row.id %> · <%= row.status %></b>
+          <% if(row.property){ %><small><%= tr('Property #') %><%= row.property %><%= row.unit?' · Unit #'+row.unit:'' %></small><% } %>
+          <% if(row.record){ %><small><%= tr('Record #') %><%= row.record %></small><% } %>
+          <small><%= date %> · <%= row.date||'No date set' %></small>
+          <% if(row.detail){ %><small><%= row.detail %></small><% } %>
+          <% if(row.revision){ %><small><%= tr('Revision') %> <%= row.revision %></small><% } %>
+          <% if(['community','approvals','documents'].includes(work.queue)){ %>
+            <%- include('review-plan.ejs',{row}) %>
+          <% } %>
+          <% if(row.checklist){ %>
+            <details><summary><%= tr('Move-in services for lease #') %><%= row.id %></summary><ul>
+              <% for(const t of row.checklist){ %><li><%= t.key %> · <%= t.state %> · <%= t.responsible %> · <%= t.due||'No date set' %></li><% } %>
+            </ul></details>
+          <% } %>
+        </article>
+      <% } %>
+    </div>
+    <% if(work.first){ %><a class="pmo-button" href="<%= work.first %>"><%= tr('First records') %></a><% } %>
+    <% if(work.next){ %><a data-queue-next class="pmo-button" href="<%= work.next %>"><%= tr('Next records') %></a><% } %>
+  <% } %>
+</section>

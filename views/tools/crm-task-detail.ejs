@@ -1,0 +1,75 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/tasks'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const ot = x.openTask, tsk = ot.task; const day = v => v ? new Date(v).toISOString().slice(0, 10) : ''; const dtl = v => v ? new Date(v).toISOString().slice(0, 16) : '';
+   const recur = tsk.recurrence && typeof tsk.recurrence === 'object' ? tsk.recurrence : null; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && ot) { %>
+<p><a class="btn-ghost" href="<%= base %>?project=<%= pid %>">&larr; <%= tr('All tasks') %></a>
+<% if (ot.contact) { %> &middot; <a href="/crm/contacts?project=<%= pid %>&contact=<%= ot.contact.id %>"><%= ot.contact.name %></a><% } %>
+<% if (tsk.job_id) { %> &middot; <a class="mono" href="/field/job?project=<%= pid %>&job=<%= tsk.job_id %>&tab=tasks"><%= tr('Job') %> <%= tsk.job_id %></a><% } %>
+<% if (ot.document) { %> &middot; <%= ot.document.kind %> <%= ot.document.number || '' %> <%= ot.document.title || '' %> (<%= ot.document.status %>)<% } %>
+<% if (ot.note) { %> &middot; <%= tr('Note:') %> <%= String(ot.note.body || '').slice(0, 80) %><% } %></p>
+
+<section class="panel" aria-label="<%= tr('Task actions') %>">
+  <form method="post" action="<%= base %>?task=<%= tsk.id %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="complete"><input type="hidden" name="task_id" value="<%= tsk.id %>"><input type="hidden" name="completed" value="<%= tsk.completed_at ? '0' : '1' %>"><button class="btn" type="submit"><%= tsk.completed_at ? 'Reopen' : 'Mark done' %></button></form>
+  <% if (!tsk.completed_at) { %><form method="post" action="<%= base %>?task=<%= tsk.id %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="skip-task"><input type="hidden" name="task_id" value="<%= tsk.id %>"><button class="btn-ghost" type="submit"><%= tr('Skip') %></button></form><% } %>
+  <form method="post" action="<%= base %>?task=<%= tsk.id %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="duplicate"><input type="hidden" name="task_id" value="<%= tsk.id %>"><button class="btn-ghost" type="submit"><%= tr('Duplicate') %></button></form>
+  <% if (x.canManage || tsk.assignee_id === x.me || tsk.created_by === x.me) { %><form method="post" action="<%= base %>" style="display:inline" onsubmit="return window.confirm('Delete this task and any subtasks? An owner or admin can restore it from Deleted.')"><%- hidden %><input type="hidden" name="action" value="delete-task"><input type="hidden" name="task_id" value="<%= tsk.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit"><%= tr('Delete') %></button></form><% } %>
+  <span class="note"><%= tsk.completed_at ? (tsk.skipped_at ? 'Skipped' : 'Done') : (tsk.board_status === 'doing' ? 'In progress' : 'To do') %> &middot; <%= tr('Priority') %> <%= tsk.priority %><% if (tsk.due_at) { %> &middot; <%= tr('Due') %> <%= fmt(tsk.due_at, 'date') %><% } %></span>
+</section>
+
+<section class="panel" aria-label="<%= tr('Edit task') %>">
+  <h3><%= tr('Edit task') %></h3>
+  <form method="post" action="<%= base %>?task=<%= tsk.id %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="update"><input type="hidden" name="task_id" value="<%= tsk.id %>">
+    <label><%= tr('Task') %><input name="title" required maxlength="160" value="<%= tsk.title %>"></label>
+    <label><%= tr('Status') %><select name="board_status"><option value="todo" <%= tsk.board_status !== 'doing' ? 'selected' : '' %>>To do</option><option value="doing" <%= tsk.board_status === 'doing' ? 'selected' : '' %>>In progress</option></select></label>
+    <label><%= tr('Priority') %><select name="priority"><% x.priorities.forEach(p => { %><option value="<%= p %>" <%= p === tsk.priority ? 'selected' : '' %>><%= p %></option><% }) %></select></label>
+    <label><%= tr('Type') %><select name="task_type_id"><option value="">—</option><% x.types.filter(t => !t.archived_at).forEach(t => { %><option value="<%= t.id %>" <%= String(tsk.task_type_id) === String(t.id) ? 'selected' : '' %>><%= t.name %></option><% }) %></select></label>
+    <label><%= tr('Assignees (Ctrl or Cmd for several)') %><select name="assignee_ids" multiple size="3"><% const mine = new Set((ot.assignees || []).map(a => String(a.id))); x.members.forEach(m => { %><option value="<%= m.id %>" <%= mine.has(String(m.id)) ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select></label>
+    <label><%= tr('Due') %><input type="date" name="due_date" value="<%= day(tsk.due_at) %>"></label>
+    <label><%= tr('Reminder') %><input type="datetime-local" name="reminder_at" value="<%= dtl(tsk.reminder_at) %>"></label>
+    <label><%= tr('Job (optional)') %><select name="job_id"><option value="">None</option><% x.jobs.forEach(j => { %><option value="<%= j.id %>" <%= String(tsk.job_id) === String(j.id) ? 'selected' : '' %>><%= j.job_code %></option><% }) %></select></label>
+    <label><%= tr('Linked invoice / estimate / proposal') %><select name="document_id"><option value="">None</option><% (x.linkOptions.documents || []).forEach(d => { %><option value="<%= d.id %>" <%= String(tsk.document_id) === String(d.id) ? 'selected' : '' %>><%= d.kind %> <%= d.number || '' %> <%= d.title || '' %></option><% }) %></select></label>
+    <label><%= tr('Linked note') %><select name="note_id"><option value="">None</option><% (x.linkOptions.notes || []).forEach(n => { %><option value="<%= n.id %>" <%= String(tsk.note_id) === String(n.id) ? 'selected' : '' %>><%= n.label %></option><% }) %></select></label>
+    <label><%= tr('Repeat') %><select name="recur_freq"><option value="">Never</option><% x.freqs.forEach(f => { %><option value="<%= f %>" <%= recur && recur.freq === f ? 'selected' : '' %>><%= f %></option><% }) %></select></label>
+    <label><%= tr('Every') %><input type="number" name="recur_interval" value="<%= recur ? recur.interval || 1 : 1 %>" min="1" max="365" style="width:5em"></label>
+    <label><%= tr('Until') %><input type="date" name="recur_until" value="<%= recur && recur.until ? recur.until : '' %>"></label>
+    <label><%= tr('Description') %><textarea name="description" rows="5" maxlength="5000"><%= tsk.description || '' %></textarea></label>
+    <button class="btn" type="submit"><%= tr('Save task') %></button>
+  </form>
+  <% if (tsk.series_id && ot.series > 0) { %>
+  <details><summary><%= tr('Repeating series (') %><%= ot.series %> <%= tr('open)') %></summary>
+    <form method="post" action="<%= base %>?task=<%= tsk.id %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="edit-series"><input type="hidden" name="task_id" value="<%= tsk.id %>">
+      <label><%= tr('Title') %><input name="title" maxlength="160" value="<%= tsk.title %>"></label>
+      <label><%= tr('Priority') %><select name="priority"><% x.priorities.forEach(p => { %><option value="<%= p %>" <%= p === tsk.priority ? 'selected' : '' %>><%= p %></option><% }) %></select></label>
+      <button class="btn" type="submit"><%= tr('Change every open task in the series') %></button></form>
+    <form method="post" action="<%= base %>?task=<%= tsk.id %>" onsubmit="return window.confirm('Delete every open task in this series? You can restore them from Deleted.')"><%- hidden %><input type="hidden" name="action" value="delete-series"><input type="hidden" name="task_id" value="<%= tsk.id %>"><input type="hidden" name="confirm" value="1"><button class="btn-ghost" type="submit"><%= tr('Delete the open tasks in the series') %></button></form>
+  </details>
+  <% } %>
+</section>
+
+<section class="panel" aria-label="<%= tr('Subtasks') %>">
+  <h3><%= tr('Subtasks') %> <span class="count mono"><%= (ot.subtasks || []).length %></span></h3>
+  <ul class="task-comments"><% (ot.subtasks || []).forEach(st => { %><li><a href="<%= base %>?project=<%= pid %>&task=<%= st.id %>"><%= st.title %></a> <span class="note"><%= st.completed_at ? 'Done' : 'Open' %><% if (st.due_at) { %> &middot; <%= fmt(st.due_at, 'date') %><% } %></span></li><% }) %><% if (!(ot.subtasks || []).length) { %><li class="note"><%= tr('No subtasks yet.') %></li><% } %></ul>
+  <form method="post" action="<%= base %>?task=<%= tsk.id %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="create"><input type="hidden" name="parent_task_id" value="<%= tsk.id %>"><% if (tsk.contact_id) { %><input type="hidden" name="contact_id" value="<%= tsk.contact_id %>"><% } else { %><input type="hidden" name="internal" value="1"><% } %><label><%= tr('Add a subtask') %><input name="title" required maxlength="160"></label><label><%= tr('Due') %><input type="date" name="due_date"></label><button class="btn-ghost" type="submit"><%= tr('Add subtask') %></button></form>
+</section>
+
+<section class="panel" id="task-panel" aria-label="<%= tr('Comments') %>">
+  <h3><%= tr('Comments') %> <span class="count mono"><%= ot.comments.length %></span></h3>
+  <ul class="task-comments"><% ot.comments.forEach(c => { %><li><strong><%= c.author || 'Someone' %></strong> <span class="note mono"><%= fmt(c.created_at, 'datetime') %></span><br><%= c.body %>
+    <% if (x.canManage || c.user_id === x.me) { %><form method="post" action="<%= base %>?task=<%= tsk.id %>" style="display:inline" onsubmit="return window.confirm('Delete this comment?')"><%- hidden %><input type="hidden" name="action" value="delete-comment"><input type="hidden" name="comment_id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form><% } %></li><% }) %>
+    <% if (!ot.comments.length) { %><li class="note"><%= tr('No comments yet.') %></li><% } %></ul>
+  <form method="post" action="<%= base %>?task=<%= tsk.id %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="add-comment"><input type="hidden" name="task_id" value="<%= tsk.id %>"><label><%= tr('Add a comment') %><textarea name="body" rows="2" maxlength="2000" required></textarea></label><button class="btn" type="submit"><%= tr('Comment') %></button></form>
+</section>
+
+<section class="panel" aria-label="<%= tr('Activity') %>">
+  <h3><%= tr('Activity') %></h3>
+  <ul class="task-comments"><% (ot.activity || []).forEach(a => { %><li><span class="note mono"><%= fmt(a.created_at, 'datetime') %></span> <%= a.action %> — <%= a.detail || '' %> <% if (a.actor) { %><span class="note">(<%= a.actor %>)</span><% } %></li><% }) %><% if (!(ot.activity || []).length) { %><li class="note"><%= tr('No activity recorded yet.') %></li><% } %></ul>
+</section>
+<link rel="stylesheet" href="<%= asset('/static/crm-tasks.css') %>">
+<% } else if (vm.state === 'ok') { %>
+<section class="panel"><p><%= tr('That task was not found, or it is on a job you cannot see.') %> <a href="<%= base %>?project=<%= pid %>"><%= tr('Back to all tasks') %></a></p></section>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

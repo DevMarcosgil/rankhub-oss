@@ -1,0 +1,178 @@
+<%
+const {month,months,requestedMonths,turns,plans,trials,reserve,goal,recommendation}=outlook;
+const last=month+months-1;
+const realty=outlook.vertical==='realty', unit=realty?'Closings':'Jobs';
+const goals={profit:'Profit leader',reach:'Territory leader',resilience:'Resilient business'};
+const approach={local:'Local',quality:'Quality',coverage:'All areas'};
+const pick=plans.find(p=>p.id===recommendation.id);
+const risk=pick.deficits?'deficits':'belowReserve';
+const firstBreach=pick.monthly.find(m=>m[risk]>0);
+const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+const money=n=>usd.format(n);
+const change=(n,format=String)=>(n>0?'+':'')+format(n);
+const cases=n=>n+' of '+trials;
+const range=(v,format=money)=>format(v.low)+' to '+format(v.high);
+const tone=n=>n<0?'ms-loss':n>0?'ms-gain':'';
+const compared=(p,metric,format)=>p.id==='entered'?'Baseline':change(p[metric].median,format);
+const medians=plans.flatMap(p=>p.monthly.map(m=>m.cash));
+const floor=Math.min(0,reserve,...medians),ceiling=Math.max(0,reserve,...medians);
+const y=n=>floor===ceiling?38:Math.round(10+56*(ceiling-n)/(ceiling-floor));
+const x=i=>months===1?100:Math.round(7+186*i/(months-1));
+const results=[
+  ['Period profit',p=>money(p.profit.median),p=>tone(p.profit.median)],
+  ['Profit range',p=>range(p.profit)],
+  ['Profit vs. draft',p=>compared(p,'profitDelta',money),p=>tone(p.profitDelta.median)],
+  ['Profit change range',p=>p.id==='entered'?'Baseline':range(p.profitDelta,n=>change(n,money))],
+  ['Beat draft profit',p=>p.id==='entered'?'Baseline':cases(p.ahead)],
+  [unit,p=>p.sales.median],
+  [unit+' range',p=>range(p.sales,String)],
+  [unit+' vs. draft',p=>compared(p,'salesDelta'),p=>tone(p.salesDelta.median)],
+  ['Ending cash',p=>money(p.cash.median),p=>tone(p.cash.median)],
+  ['Ending cash range',p=>range(p.cash)],
+  ['Lowest cash',p=>money(p.lowestCash),p=>p.lowestCash<reserve?'ms-loss':''],
+  ['Below reserve',p=>cases(p.belowReserve)],
+  ['Below zero',p=>cases(p.deficits),p=>p.deficits?'ms-loss':''],
+  ['Spending capped',p=>cases(p.cappedCases)],
+  ...(realty?[['Fees still pending',p=>money(p.pending.median)]]:[]),
+  ['Team size',p=>p.staff.median],
+  ['Reputation',p=>p.reputation.median],
+  ['Areas led',p=>p.territories.median],
+  ...Object.entries(goals).map(([id,title])=>[title,p=>cases(p.goals[id])])
+];
+const inputs=[
+  ['Target area',p=>p.order.area+1],
+  ['Approach',p=>approach[p.order.focus]],
+  ['Price level',p=>p.order.price+'%'],
+  ['Advertising',p=>money(p.order.ads)],
+  ['Prospecting hours',p=>p.order.prospect],
+  ['Local SEO hours',p=>p.order.seo],
+  ['People training',p=>p.order.train],
+  ['New hires',p=>p.order.hire],
+  ...(realty?[]:[['Vehicles added',p=>p.order.vans],['Kits purchased',p=>p.order.stock]]),
+  ['Up front',p=>money(p.upfront)],
+  ['Fixed costs',p=>money(p.fixed)],
+  [realty?'File slots':'Job slots',p=>p.capacity]
+];
+function comparisonTable(rows,title){ %>
+  <div class="mc-sheet" role="region" aria-label="<%= title %>" tabindex="0">
+    <table aria-label="<%= title %>">
+      <thead><tr><th scope="col"><%= tr('Measure') %></th>
+        <% for(const p of plans){ %><th scope="col"><%= p.label %></th><% } %>
+      </tr></thead>
+      <tbody>
+        <% for(const [label,value,color] of rows){ %>
+          <tr><th scope="row"><%= label %></th>
+            <% for(const p of plans){ %><td class="<%= color?color(p):'' %>"><%= value(p) %></td><% } %>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+<% } %>
+<section class="mc ms pl-panel" id="market-strategy" aria-labelledby="ms-heading" tabindex="-1">
+  <span class="pl-tag"><%= tr('Strategy outlook ·') %> <%= realty?'Real estate':'Home services' %> <%= tr('· Practice') %></span>
+  <h2 id="ms-heading"><%= months===1?'Month '+month:'Months '+month+'–'+last %> · <%= goals[goal] %></h2>
+  <p class="mg-tip" data-strategy-stale hidden><%= tr('The draft changed. Run the outlook again to check the revised plan.') %></p>
+  <p><%= tr('Each plan faces the same') %> <%= trials %> <%= tr('simulated markets. Compare their cash paths before committing to a month. Your actual turn stays hidden.') %><% if(months<requestedMonths){ %> <%= tr('The outlook stops at the end of the campaign in month') %> <%= turns %>.<% } %></p>
+
+  <div class="ms-pick">
+    <div>
+      <span class="pl-tag"><%= tr('Recommendation') %></span>
+      <h3><%= recommendation.label %></h3>
+      <p><%= recommendation.rationale %></p>
+    </div>
+    <dl>
+      <div><dt><%= tr('Goal reached') %></dt><dd><%= cases(pick.goalHits) %></dd></div>
+      <div><dt><%= tr('Lowest month-end cash') %></dt><dd class="<%= pick.lowestCash<reserve?'ms-loss':'' %>"><%= money(pick.lowestCash) %></dd></div>
+    </dl>
+  </div>
+  <% if(firstBreach){ %>
+    <p class="ms-risk"><strong><%= pick.deficits?'Cash shortfall':'Reserve warning' %> <%= tr('· Month') %> <%= firstBreach.month %></strong> · <%= cases(firstBreach[risk]) %> <%= tr('markets ended below') %> <%= pick.deficits?'zero':money(reserve) %> <%= tr('that month.') %>
+      <%= pick.order.hire?'Try delaying the hire and compare again.':pick.order.ads?'Try a smaller ad budget and compare again.':'Check fixed costs and payment timing before adding commitments.' %></p>
+  <% } %>
+  <div class="ms-key">
+    <h3><%= tr('Median cash by month') %></h3>
+    <span><%= tr('Same scale for every plan') %></span>
+    <span class="ms-threshold"><%= tr('Reserve') %> <%= money(reserve) %></span>
+    <% if(reserve!==0){ %><span class="ms-zero"><%= tr('Zero') %></span><% } %>
+  </div>
+  <div class="ms-cards">
+    <% for(const p of plans){ const best=p===pick; %>
+      <article class="ms-plan <%= best?'ms-best':'' %>" aria-labelledby="ms-name-<%= p.id %>">
+        <h4 id="ms-name-<%= p.id %>"><%= p.label %></h4>
+        <small><%= tr('Ending cash') %></small>
+        <strong class="ms-balance <%= p.cash.median<0?'ms-loss':'' %>"><%= money(p.cash.median) %></strong>
+        <svg class="ms-chart" viewBox="0 0 200 76" role="img" aria-label="<%= p.label %> median cash. <%= p.monthly.map(m=>'Month '+m.month+', '+money(m.cash)).join('. ') %>">
+          <rect class="ms-under" x="0" y="<%= y(reserve) %>" width="200" height="<%= 76-y(reserve) %>"/>
+          <% if(reserve!==0){ %><line class="ms-zero-line" x1="0" x2="200" y1="<%= y(0) %>" y2="<%= y(0) %>"/><% } %>
+          <line class="ms-reserve-line" x1="0" x2="200" y1="<%= y(reserve) %>" y2="<%= y(reserve) %>"/>
+          <% if(months>1){ %><polyline class="ms-path" points="<%= p.monthly.map((m,i)=>x(i)+','+y(m.cash)).join(' ') %>"/><% } %>
+          <% for(const [i,m] of p.monthly.entries()){ %>
+            <g><title>Month <%= m.month %> · <%= money(m.cash) %></title>
+              <% if(m.cash<reserve){ %>
+                <rect class="ms-breach" x="<%= x(i)-3.5 %>" y="<%= y(m.cash)-3.5 %>" width="7" height="7" rx="1"/>
+              <% }else{ %>
+                <circle cx="<%= x(i) %>" cy="<%= y(m.cash) %>" r="3.5"/>
+              <% } %>
+            </g>
+          <% } %>
+        </svg>
+        <div class="ms-axis"><span><%= tr('Month') %> <%= month %></span><% if(months>1){ %><span><%= tr('Month') %> <%= last %></span><% } %></div>
+        <dl>
+          <div><dt><%= tr('Period profit') %></dt><dd class="<%= tone(p.profit.median) %>"><%= money(p.profit.median) %></dd></div>
+          <div><dt><%= tr('Vs. draft') %></dt><dd class="<%= tone(p.profitDelta.median) %>"><%= compared(p,'profitDelta',money) %></dd></div>
+          <div><dt><%= tr('Below reserve') %></dt><dd class="<%= p.belowReserve?'ms-loss':'' %>"><%= cases(p.belowReserve) %></dd></div>
+          <% if(realty){ %><div><dt><%= tr('Pending fees') %></dt><dd><%= money(p.pending.median) %></dd></div><% } %>
+        </dl>
+        <button type="button" hidden class="pl-btn <%= best?'':'alt' %>" data-plan-id="<%= p.id %>" data-plan-order="<%= JSON.stringify(p.order) %>"><%= p.id==='entered'?'Restore my draft':'Load '+p.label %></button>
+      </article>
+    <% } %>
+  </div>
+  <small><%= tr('Squares mark months when median cash fell below your reserve. Counts include any market that dipped below reserve at a month end, even if its cash later recovered.') %></small>
+  <p><span class="ms-load"><%= tr('Load a plan to review its') %> <strong><%= tr('month') %> <%= month %> <%= tr('order only') %></strong>. </span> <%= tr('Only') %> <strong><%= tr('Play month') %></strong> <%= tr('saves a turn.') %> <a href="#orders"><%= tr('Return to draft') %></a></p>
+  <% if(realty){ %>
+    <p><%= tr('Allow $600 per new file now. Fees clear two months later. Pending fees stay outside cash, profit and completed sales until closing. Only closings through month') %> <%= last %> <%= tr('count here.') %></p>
+  <% }else{ %>
+    <p><%= tr('Kits cost cash when bought and reduce profit when used. Check vehicles, team hours and subcontracting costs before buying more leads. A new hire starts next month.') %></p>
+  <% } %>
+  <small class="mc-hint"><%= tr('Open a table and scroll sideways for all figures.') %></small>
+  <details class="mg-more">
+    <summary><%= tr('Compare profit, risk and campaign goals') %></summary>
+    <p><%= tr('Profit and') %> <%= unit.toLowerCase() %> <%= tr('cover the forecast period. Figures are medians unless labeled as counts, ranges or lows. Ranges show the lowest and highest case. Changes use the median difference against your draft in matched markets. A tie does not beat the draft.') %></p>
+    <% comparisonTable(results,'Outcomes across simulated markets'); %>
+    <p><%= tr('Risk counts include any month with a shortfall or spending cap. Lowest cash is the worst month end across all markets. Each goal uses the full campaign record through month') %> <%= last %><%= tr('. Your reserve is a separate test from the resilient business goal.') %></p>
+  </details>
+  <details class="mg-more">
+    <summary><%= tr('Follow the monthly results') %></summary>
+    <p><%= tr('Each row shows median results and the number of markets below each cash threshold that month. The running profit starts in month') %> <%= month %><%= tr('. Monthly medians may not add up to the median total.') %></p>
+    <% for(const p of plans){ %>
+      <h4><%= p.label %></h4>
+      <div class="mc-sheet" role="region" aria-label="<%= p.label %> monthly results" tabindex="0">
+        <table class="ms-months" aria-label="<%= p.label %> monthly results">
+          <thead><tr>
+            <% for(const label of ['Month',unit,'Profit','Running profit','Cash','Team','Areas led','Below reserve','Below zero']){ %>
+              <th scope="col"><%= label %></th>
+            <% } %>
+          </tr></thead>
+          <tbody>
+            <% for(const m of p.monthly){ %>
+              <tr><th scope="row"><%= m.month %></th>
+                <td><%= m.sales %></td><td class="<%= tone(m.profit) %>"><%= money(m.profit) %></td>
+                <td><%= money(m.cumulative) %></td><td class="<%= m.cash<reserve?'ms-loss':'' %>"><%= money(m.cash) %></td>
+                <td><%= m.staff %></td><td><%= m.territories %></td>
+                <td><%= cases(m.belowReserve) %></td><td class="<%= m.deficits?'ms-loss':'' %>"><%= cases(m.deficits) %></td>
+              </tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </details>
+  <details class="mg-more">
+    <summary><%= tr('Inspect the month') %> <%= month %> <%= tr('orders') %></summary>
+    <p><%= tr('Your plan uses the draft unchanged for the first month. The other plans budget for overhead and your reserve before optional purchases. Later orders adjust to each simulated market.') %></p>
+    <% for(const p of plans){ %><p><strong><%= p.label %></strong> · <%= p.description %></p><% } %>
+    <% comparisonTable(inputs,'First month orders and capacity'); %>
+    <p><%= tr('These scenarios help you practice trade-offs. They cannot predict actual customer demand or guarantee cash flow.') %></p>
+  </details>
+</section>

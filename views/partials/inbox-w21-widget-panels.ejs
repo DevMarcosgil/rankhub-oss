@@ -1,0 +1,24 @@
+<%# W2.1: widget Library (ready-made looks), Insights (counts per widget) and held messages (likely bots and surges). Owner or admin only. %>
+<section class="panel" id="widget-library"><h3><%= tr('Library') %></h3>
+  <p class="note"><%= tr('Pick a ready-made look. It creates an ordinary widget you can edit afterwards.') %></p>
+  <ul class="preset-grid"><% x.presets.forEach(p => { %><li class="preset-card"><span class="preset-dot" style="background:<%= p.values.color %>"></span><strong><%= p.name %></strong><p class="note"><%= p.about %></p>
+    <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="widget-preset"><input type="hidden" name="preset" value="<%= p.key %>"><button class="btn-ghost" type="submit" <%= x.widgets.length >= 5 ? 'disabled' : '' %>><%= tr('Use this look') %></button></form></li><% }) %></ul>
+</section>
+<section class="panel" id="widget-insights"><h3><%= tr('Insights, last') %> <%= x.insights.days %> <%= tr('days') %></h3>
+  <% if (!x.insights.widgets.length) { %><p class="note"><%= tr('No widgets yet.') %></p><% } else { %>
+  <div class="table-wrap"><table class="data insights-table"><thead><tr><th><%= tr('Widget') %></th><th class="num"><%= tr('Page loads') %></th><th class="num"><%= tr('Opened') %></th><th class="num"><%= tr('Chats started') %></th><th class="num"><%= tr('Answered') %></th><th class="num"><%= tr('Avg first reply') %></th><th class="num"><%= tr('Contact forms') %></th><th class="num"><%= tr('Held') %></th></tr></thead>
+  <tbody><% x.insights.widgets.forEach(i => { %><tr><td><%= i.name %></td><td class="num mono"><%= i.loads %></td><td class="num mono"><%= i.opens %></td><td class="num mono"><%= i.chats %></td><td class="num mono"><%= i.answered %></td><td class="num mono"><%= i.avg_response_seconds == null ? 'n/a' : (i.avg_response_seconds < 90 ? i.avg_response_seconds + ' s' : Math.round(i.avg_response_seconds / 60) + ' min') %></td><td class="num mono"><%= i.forms %></td><td class="num mono"><%= i.held %></td></tr><% }) %></tbody></table></div>
+  <p class="note"><%= tr('Page loads and opens are counted when the widget script runs on a page. Answered means a staff reply was released into the chat.') %></p>
+  <% } %>
+</section>
+<section class="panel" id="widget-held"><h3><%= tr('Held messages') %></h3>
+  <p class="note"><%= tr('Messages that look like a bot (a hidden field filled in, several links) or arrived in a surge are kept here instead of being dropped. Release the real ones; they land in the inbox like any chat.') %></p>
+  <% if (!x.flagged.length) { %><p class="note"><%= tr('Nothing is waiting.') %></p><% } else { %>
+  <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="tab" value="settings">
+    <% x.flagged.forEach(f => { %><div class="held-row"><label class="inbox-check"><input type="checkbox" name="ids" value="<%= f.id %>" aria-label="Select held message <%= f.id %>"></label>
+      <span><strong><%= x.flagLabels[f.reason] || f.reason %></strong> · <%= f.widget_name %> · <%= fmt(f.created_at, 'datetime') %><br><%= f.name %> <%= f.email %> <%= f.phone %><br><%= f.body.slice(0, 300) %></span></div><% }) %>
+    <div class="row"><button class="btn" type="submit" name="action" value="release-flagged"><%= tr('Release ticked') %></button><button class="btn-ghost" type="submit" name="action" value="dismiss-flagged"><%= tr('Dismiss ticked') %></button></div>
+  </form>
+  <% ['surge', 'links'].forEach(r => { if (x.flagged.some(f => f.reason === r)) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="release-flagged"><input type="hidden" name="reason" value="<%= r %>"><button class="btn-ghost" type="submit"><%= tr('Release all "') %><%= x.flagLabels[r] %>"</button></form><% } }) %>
+  <% } %>
+</section>

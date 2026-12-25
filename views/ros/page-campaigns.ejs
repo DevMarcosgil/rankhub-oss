@@ -1,0 +1,141 @@
+<%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Growth campaigns')}) %>
+<link rel="stylesheet" href="<%= asset('/static/territory-board.css') %>">
+<%
+const real=vertical==='realty', qs='?project='+projectId, root='/ros/grow/campaigns'+qs;
+const base=root+'&vertical='+vertical, map='/ros/grow/territories'+qs+'&vertical='+vertical;
+const cash=v=>v===null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(v/100);
+const c=current;
+const open=book.campaigns.filter(d=>['active','paused'].includes(d.state));
+const targets=areas.filter(a=>!open.some(d=>d.area===a.id));
+const selected=c?base+'&id='+c.id:base+'&new=1';
+%>
+<div class="territory growth-cp">
+  <header class="tr-top">
+    <div><small><%= project.name %> <%= tr('· Campaign journal') %></small><h1><%= tr('Growth campaigns') %></h1></div>
+    <nav aria-label="<%= tr('Campaign tools') %>">
+      <a href="<%= map %>"><%= tr('Territory board') %></a>
+      <% if(canStaff){ %><a href="/ros/grow/resources<%= qs %>"><%= tr('Plan resources') %></a><% } %>
+      <% if(canBoard){ %><a href="/ros/grow/board<%= qs %>"><%= tr('Business health') %></a><% } %>
+      <a href="<%= base %>&amp;format=json" download="campaigns.json"><%= tr('Download private record') %></a>
+      <a href="<%= base %>&amp;new=1"><%= tr('＋ New campaign') %></a>
+    </nav>
+  </header>
+  <% if(error||saved){ %><p class="tr-note" role="status"><%= error||'Saved to your journal. No messages sent or money spent.' %></p><% } %>
+  <nav class="cp-toggle" aria-label="<%= tr('Industry') %>">
+    <% for(const [key,title] of [['services','Home services'],['realty','Real estate sales']]){ %>
+      <a href="<%= root %>&amp;vertical=<%= key %>" <%= vertical===key?'aria-current=page':'' %>><%= title %></a>
+    <% } %>
+  </nav>
+  <%- include('campaign-banner.ejs',{projectId,book,vertical}) %>
+  <details class="cp-path"><summary><%= tr('Milestone path ·') %> <%= book.progress.next %></summary>
+    <% for(const [name,met,task] of book.progress.badges){ %><p><b><%= met?'◆':'◇' %> <%= name %></b> · <%= task %></p><% } %>
+    <p><%= tr('These milestones reflect your entries, including corrections. Territory search and sales rankings use their own evidence. Keep customers and costs in one campaign each.') %></p>
+  </details>
+  <div class="tr-grid">
+    <div class="cp-card">
+      <% if(!c){ %>
+        <small><%= tr('Season plan · 1 to 13 weekly rounds') %></small>
+        <h2><%= tr('Choose your next market') %></h2>
+        <p><%= tr('Test one approach. Set a spending limit, reserve time and decide when to stop. Use your own estimates. Keep customer identities out of the journal.') %></p>
+        <% if(!real&&!targets.length){ %>
+          <div class="tr-move"><h3><%= areas.length?'Every saved territory has an open campaign':'Start by placing a territory' %></h3>
+            <a href="<%= map %>#new-area"><%= tr('Open the map and save an area →') %></a></div>
+        <% }else{ %>
+          <form method="post" action="<%= selected %>">
+            <input type="hidden" name="action" value="start">
+            <% if(real){ %>
+              <label><%= tr('Market you serve') %><input name="market" maxlength="90" placeholder="<%= tr('City, county or service region') %>" required></label>
+              <p><%= tr('Use your own market label. Leave licensed records and names in the MLS view. Use inclusive marketing with broker review.') %></p>
+            <% }else{ %>
+              <label><%= tr('Territory') %><select required name="area"><% for(const a of targets){ %>
+                <option value="<%= a.id %>" <%= a.id===area?'selected':'' %>><%= a.name %></option><% } %>
+              </select></label>
+            <% } %>
+            <fieldset class="cp-choices"><legend><%= tr('Choose one approach') %></legend>
+              <% for(const [key,[title,brief]] of Object.entries(tactics)){ %>
+                <label><input type="radio" name="tactic" required value="<%= key %>"><span><b><%= title %></b><%= brief %></span></label>
+              <% } %>
+            </fieldset>
+            <label><%= tr('Person responsible') %><input name="owner" required maxlength="80"></label>
+            <label><%= tr('What will you change?') %><input name="objective" required maxlength="240"></label>
+            <div class="cp-inputs">
+              <label><%= tr('Weekly rounds') %><input type="number" name="weeks" min="1" max="13" value="4" required></label>
+              <label><%= tr('Available hours') %><input type="number" name="hours" min=".01" step=".01" max="100000" required></label>
+              <label><%= tr('Spend cap ($)') %><input type="number" name="cap" min="0" step=".01" value="0" required></label>
+              <label><%= tr('Qualified lead goal') %><input type="number" name="goal" min="1" required></label>
+              <label><%= tr('New customer goal') %><input type="number" name="wins" min="1" required></label>
+              <label><%= tr('Expected contribution per win ($)') %><input type="number" name="margin" min=".01" step=".01" required></label>
+            </div>
+            <p><%= tr('Estimate cash after variable delivery costs and before marketing. For real estate use your retained commission.') %></p>
+            <output class="cp-preview" data-forecast aria-live="polite"><%= tr('Enter your goals to compare a slower start with the full target.') %></output>
+            <label><%= tr('Stop if') %><input required name="stop" maxlength="240" placeholder="<%= tr('Response times exceed our commitment') %>"></label>
+            <button class="tr-primary"><%= tr('Start campaign') %></button>
+          </form>
+        <% } %>
+      <% }else{ const t=c.totals, p=c.plan; %>
+        <small><%= c.market %> · <%= tactics[p.tactic][0] %> · <%= c.state %></small>
+        <h2><%= p.objective %></h2>
+        <p><%= p.owner %> <%= tr('· Started') %> <%= c.started %> · <%= c.rounds.length %> <%= tr('of') %> <%= p.weeks %> <%= tr('rounds') %></p>
+        <progress aria-label="<%= tr('Rounds recorded') %>" max="<%= p.weeks %>" value="<%= c.rounds.length %>"></progress>
+        <div class="cp-metrics">
+          <% for(const [label,val] of [['New customers',t.won+' / '+p.wins],['Qualified leads',t.qualified+' / '+p.goal],['Contribution',cash(t.contribution)],['Spend left',cash(t.remaining)],['Hours left',t.timeLeft/100],['Per hour',cash(t.perHour)]]){ %>
+            <div><small><%= label %></small><strong><%= val %></strong></div>
+          <% } %>
+        </div>
+        <div class="tr-move"><small><%= c.state==='finished'?(c.success?'Goals reached':'Season closed below target'):c.state==='stopped'?'Stopped by owner':'Next move' %></small>
+          <% if(c.state!=='stopped'){ %><h3><%= c.step[0] %></h3><p><%= c.step[1] %></p><% } %>
+          <p><%= tr('Stop if') %> <%= p.stop %></p>
+          <a href="<%= map+(c.area?'&area='+c.area:'') %>"><%= tr('Compare market evidence →') %></a></div>
+        <details open><summary><%= tr('Economics and conversion') %></summary>
+          <p><%= t.leads %> <%= tr('inquiries →') %> <%= t.qualified %> <%= tr('qualified →') %> <%= t.won %> <%= tr('wins ·') %> <%= t.closePct===null?'No close rate':t.closePct+'% close rate' %></p>
+          <p><%= cash(t.perQualified) %> <%= tr('per qualified lead ·') %> <%= cash(t.cac) %> <%= tr('acquisition cost per new customer') %></p>
+          <p><%= cash(t.revenue) %> <%= tr('receipts −') %> <%= cash(t.costs) %> <%= tr('delivery −') %> <%= cash(t.spent) %> <%= tr('acquisition =') %> <b><%= cash(t.contribution) %></b> <%= tr('before fixed costs and taxes.') %></p>
+          <p><%= cash(t.spent) %> <%= tr('of') %> <%= cash(p.cap) %> · <%= t.hours/100 %> <%= tr('of') %> <%= p.hours/100 %> <%= tr('hours') %></p>
+          <p><%= tr('To cover the full') %> <%= cash(p.cap) %> <%= tr('budget at') %> <%= cash(p.margin) %> <%= tr('per customer requires') %> <%= t.breakEven %> <%= tr('wins.') %> <%= t.breakEven>p.wins?'Your goal falls short of this estimate. Reconsider the budget.':'' %></p>
+          <p><%= tr('Amounts are owner reports. A dash means no denominator. The journal makes no entries in Books.') %></p>
+        </details>
+        <% if(c.state==='active'){ %>
+          <details open><summary><%= tr('Round') %> <%= c.rounds.length+1 %> · <%= c.overdue?'Overdue since':'Review by' %> <%= c.nextDay %></summary>
+            <%- include('campaign-round.ejs',{c,prior:null,target:selected,vertical}) %>
+          </details>
+        <% } %>
+        <% if(['active','paused'].includes(c.state)){ %>
+          <details><summary><%= c.state==='paused'&&!c.constrained?'Resume or end campaign':'End campaign' %></summary>
+            <form method="post" action="<%= selected %>">
+              <input type="hidden" name="id" value="<%= c.id %>"><input type="hidden" name="revision" value="<%= c.revision %>">
+              <label><%= tr('Decision reason') %><input required name="reason" maxlength="240"></label>
+              <% if(c.state==='paused'&&!c.constrained){ %><button name="action" value="resume"><%= tr('Resume') %></button><% } %>
+              <button name="action" value="stop"><%= tr('Stop campaign') %></button>
+            </form>
+          </details>
+        <% } %>
+        <% if(decisions.length){ %>
+          <details><summary><%= tr('Decision and correction history') %></summary>
+            <% for(const item of decisions){ %><p><%= item.day %> · <%= item.action %> <%= tr('· revision') %> <%= item.revision %> · <%= item.reason %></p><% } %>
+          </details>
+        <% } %>
+        <% for(const [i,r] of c.rounds.entries()){ %>
+          <article class="tr-result">
+            <small><%= tr('Round') %> <%= i+1 %> · <%= r.day %> · <%= r.decision %></small>
+            <h3><%= r.lesson %></h3>
+            <p><%= r.won %> <%= tr('new customers ·') %> <%= cash(r.revenue-r.costs-r.spent) %> <%= tr('contribution ·') %> <%= r.hours/100 %> h</p>
+            <details><summary><%= tr('Inspect or correct inputs') %></summary>
+              <%- include('campaign-round.ejs',{c,prior:r,number:i+1,target:selected,vertical}) %>
+            </details>
+          </article>
+        <% } %>
+      <% } %>
+    </div>
+    <aside><small><%= open.length %> <%= tr('open ·') %> <%= book.progress.markets %> <%= tr('successful markets') %></small>
+      <h2><%= tr('Campaigns') %></h2>
+      <% if(!book.campaigns.length){ %><p><%= tr('Compare results here after your first round. Prioritize contribution per hour when capacity is tight.') %></p><% } %>
+      <% for(const d of book.campaigns){ %><a class="cp-record" href="<%= base %>&amp;id=<%= d.id %>" <%= d===c?'aria-current=page':'' %>>
+        <small><%= d.state %> · <%= d.overdue?'Overdue':d.started %></small>
+        <b><%= d.market %></b><span><%= d.plan.objective %></span>
+        <span><%= cash(d.totals.contribution) %> · <%= cash(d.totals.perHour) %> / h</span></a>
+      <% } %>
+    </aside>
+  </div>
+</div>
+<script defer src="<%= asset('/static/campaign-planner.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

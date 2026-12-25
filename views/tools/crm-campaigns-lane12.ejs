@@ -1,0 +1,143 @@
+<%# GHL parity lane 12 (294): the sending depth of Campaigns. Included by crm-campaigns.ejs with { part, x, k, base, pid, hidden }.
+    Handler: src/tools/crm-email-lane12.js, logic: src/crm/campaign-run.js. Nothing here opens a second way out: scheduling, batches and RSS
+    queue the same send job as the Send button, which re-checks consent, the Outbound email switch, the bounce pause, quiet hours and the daily limit. %>
+<% const stamp = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 16).replace('T', ' ') : '');
+   const pct = v => (v == null ? '-' : v + '%'); %>
+
+<% if (part === 'draft') { %>
+  <% if (x.canManage && k.status === 'draft' && k.channel === 'email') { const info = x.runInfo || { utm: {}, spintax: false }; %>
+  <details class="panel" data-campaign-options><summary><%= tr('Link tags and text variations') %></summary>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-campaign-options"><input type="hidden" name="campaign_id" value="<%= k.id %>">
+      <p class="note"><%= tr('UTM tags are added to every web link when drafts are prepared, so your site analytics can tell this email apart. A link that already has a utm_ value keeps it.') %></p>
+      <label><%= tr('utm_source') %><input name="utm_source" maxlength="100" value="<%= info.utm.source || '' %>" placeholder="<%= tr('newsletter') %>"></label>
+      <label><%= tr('utm_medium') %><input name="utm_medium" maxlength="100" value="<%= info.utm.medium || '' %>" placeholder="<%= tr('email') %>"></label>
+      <label><%= tr('utm_campaign') %><input name="utm_campaign" maxlength="100" value="<%= info.utm.campaign || '' %>" placeholder="<%= tr('spring-tune-up') %>"></label>
+      <label><%= tr('utm_term') %><input name="utm_term" maxlength="100" value="<%= info.utm.term || '' %>"></label>
+      <label><%= tr('utm_content') %><input name="utm_content" maxlength="100" value="<%= info.utm.content || '' %>"></label>
+      <label><input type="checkbox" name="spintax" value="1" <%= info.spintax ? 'checked' : '' %>> <%= tr('Text variations: write') %> <span class="mono">{Hi|Hello|Hey}</span> <%= tr('and each person gets one of the options (the same person always gets the same one). Works in the subject, text, button labels and alt text.') %></label>
+      <button class="btn" type="submit"><%= tr('Save options') %></button>
+    </form>
+  </details>
+  <details class="panel" data-ai-draft><summary><%= tr('Draft the email with AI') %></summary>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="draft-email-copy"><input type="hidden" name="campaign_id" value="<%= k.id %>">
+      <label><%= tr('What is the email about?') %><textarea name="brief" rows="3" required minlength="8" maxlength="800" placeholder="<%= tr('Remind past customers that fall gutter cleaning slots are open') %>"></textarea></label>
+      <label><input type="checkbox" name="confirm" value="1" required> <%= tr('Ask the AI service (a metered call; it uses your brand voice and states no prices, dates or counts)') %></label>
+      <button class="btn-ghost" type="submit"><%= tr('Draft') %></button>
+    </form>
+    <% if (x.aiDraft) { %><div data-ai-result><p><strong><%= tr('Subject:') %></strong> <%= x.aiDraft.subject %></p><pre style="white-space:pre-wrap"><%= x.aiDraft.text %></pre><p><strong><%= tr('Button:') %></strong> <%= x.aiDraft.button_label %></p><p class="note"><%= x.aiDraft.note %></p></div><% } %>
+  </details>
+  <% } %>
+
+<% } else if (part === 'run') { const info = x.runInfo; if (info && k.channel) { const r = info.report; %>
+  <% if (k.channel === 'email' && k.status === 'snapshotted' && x.canManage) { %>
+    <% if (!info.run_status) { %>
+    <details class="panel" data-schedule ><summary><%= tr('Schedule, send in batches, test subject lines') %></summary>
+      <% if (!(x.email && x.email.on)) { %><p class="note"><%= tr('Not available:') %> <%= x.email ? x.email.reason : 'Outbound email is off (Settings)' %>. <a href="/crm/email-settings?project=<%= pid %>"><%= tr('Email settings') %></a></p>
+      <% } else { %>
+      <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="schedule-campaign"><input type="hidden" name="campaign_id" value="<%= k.id %>">
+        <fieldset><legend><%= tr('When') %></legend>
+          <label><input type="radio" name="mode" value="now" checked> <%= tr('Now') %></label>
+          <label><input type="radio" name="mode" value="schedule"> <%= tr('At a date and time (your quiet-hours time zone)') %></label>
+          <label><%= tr('Date and time') %><input type="datetime-local" name="scheduled_at"></label>
+          <label><input type="radio" name="mode" value="smart"> <%= tr('Smart Send: the busiest hour for opens') %></label>
+          <% if (info.smart) { %><p class="note"><%= tr('From') %> <%= info.smart.samples %> <%= tr('opens in the last 60 days:') %> <%= info.smart.basis === 'engagement' ? 'the best hour is ' + String(info.smart.hour).padStart(2, '0') + ':00' : 'there is not enough history yet, so it would use ' + String(info.smart.hour).padStart(2, '0') + ':00' %> (<%= info.smart.tz %><%= tr('), next at') %> <%= stamp(info.smart.at) %> <%= tr('UTC. Open history needs "Track opens" on in Email settings.') %></p><% } %>
+        </fieldset>
+        <fieldset><legend><%= tr('In batches (optional)') %></legend>
+          <label><%= tr('Emails per batch (0 = all at once)') %><input name="batch_size" inputmode="numeric" style="width:7em" value="0"></label>
+          <label><%= tr('Minutes between batches') %><input name="batch_gap_min" inputmode="numeric" style="width:7em" value="0"></label>
+        </fieldset>
+        <fieldset><legend><%= tr('Test subject lines (optional)') %></legend>
+          <label><%= tr('2 or 3 subject lines, one per line') %><textarea name="ab_variants" rows="3" maxlength="700" placeholder="<%= k.subject %>"></textarea></label>
+          <label><%= tr('Test group (percent of the audience, 5-50)') %><input name="ab_test_pct" inputmode="numeric" style="width:6em" value="20"></label>
+          <label><%= tr('Wait (hours) before choosing the winner') %><input name="ab_wait_hours" inputmode="numeric" style="width:6em" value="24"></label>
+          <label><%= tr('Winner is the best') %><select name="ab_winner_by"><option value="opens">open rate</option><option value="clicks">click rate</option></select></label>
+          <p class="note"><%= tr('The test group is split evenly between the subjects and sent first. After the wait the winning subject goes to everyone else. Opens need "Track opens" on in Email settings.') %></p>
+        </fieldset>
+        <label><input type="checkbox" name="confirm" value="1" required> <%= tr('Send these emails (consent, quiet hours, the bounce pause and the daily limit of') %> <%= x.email.settings.email_daily_cap %> <%= tr('apply to each; each carries an unsubscribe link)') %></label>
+        <button class="btn" type="submit"><%= tr('Schedule') %></button>
+      </form>
+      <% } %>
+    </details>
+    <% } else { %>
+    <section class="panel" data-run-status><h3><%= tr('Sending') %> <span class="chip chip-muted"><%= info.run_status %></span></h3>
+      <p><%= k.send_mode === 'smart' ? 'Smart Send' : k.send_mode === 'schedule' ? 'Scheduled' : 'Sent now' %><%= k.scheduled_at ? ' for ' + stamp(k.scheduled_at) + ' UTC' : '' %>. <%= k.released_count %> <%= tr('email(s) released so far') %><%= Number(k.batch_size) > 0 ? ', ' + k.batch_size + ' every ' + k.batch_gap_min + ' minutes' : '' %>.
+        <%= info.run_status === 'sending' || info.run_status === 'scheduled' ? (k.next_release_at ? 'Next release ' + stamp(k.next_release_at) + ' UTC.' : '') : '' %></p>
+      <% if (r.ab) { %><p><%= tr('Subject test:') %> <span class="chip chip-muted"><%= r.ab.state || 'off' %></span><%= r.ab.decide_at && r.ab.state === 'testing' ? ' winner picked ' + stamp(r.ab.decide_at) + ' UTC' : '' %><%= r.ab.winner != null ? ' · winner: subject ' + (r.ab.winner + 1) : '' %></p><% } %>
+      <div class="row">
+        <% if (['scheduled', 'sending'].includes(info.run_status)) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="pause-campaign"><input type="hidden" name="campaign_id" value="<%= k.id %>"><button class="btn-ghost" type="submit"><%= tr('Pause') %></button></form><% } %>
+        <% if (info.run_status === 'paused') { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="resume-campaign"><input type="hidden" name="campaign_id" value="<%= k.id %>"><button class="btn" type="submit"><%= tr('Resume') %></button></form><% } %>
+        <% if (['scheduled', 'sending', 'paused'].includes(info.run_status)) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="cancel-campaign"><input type="hidden" name="campaign_id" value="<%= k.id %>"><label><input type="checkbox" name="confirm" value="1" required> <%= tr('Cancel for good') %></label><button class="btn-ghost" type="submit"><%= tr('Cancel') %></button></form><% } %>
+      </div>
+    </section>
+    <% } %>
+  <% } %>
+  <% if (k.channel && k.status === 'snapshotted') { %>
+  <section class="panel" data-campaign-report><h3><%= tr('Results') %></h3>
+    <section class="kpis">
+      <div class="kpi"><span class="label"><%= tr('Sent') %></span><span class="value mono"><%= r.sent %></span></div>
+      <% if (r.delivered != null) { %><div class="kpi"><span class="label"><%= tr('Delivered') %></span><span class="value mono"><%= r.delivered %></span></div><% } %>
+      <div class="kpi"><span class="label"><%= tr('Failed') %></span><span class="value mono"><%= r.failed %></span></div>
+      <div class="kpi"><span class="label"><%= tr('Skipped') %></span><span class="value mono"><%= r.skipped %></span></div>
+      <div class="kpi"><span class="label"><%= tr('Waiting') %></span><span class="value mono"><%= r.waiting + r.blocked %></span></div>
+      <% if (k.channel === 'email') { %>
+      <div class="kpi"><span class="label"><%= tr('Opened') %></span><span class="value mono"><%= r.opened %></span><span class="sub"><%= pct(r.open_rate) %></span></div>
+      <div class="kpi"><span class="label"><%= tr('Clicked') %></span><span class="value mono"><%= r.clickers %></span><span class="sub"><%= pct(r.click_rate) %></span></div>
+      <div class="kpi"><span class="label"><%= tr('Replied') %></span><span class="value mono"><%= r.replied %></span><span class="sub"><%= pct(r.reply_rate) %></span></div>
+      <div class="kpi"><span class="label"><%= tr('Hard bounce') %></span><span class="value mono"><%= r.hard_bounced %></span><span class="sub"><%= pct(r.bounce_rate) %> <%= tr('all bounces') %></span></div>
+      <div class="kpi"><span class="label"><%= tr('Soft bounce') %></span><span class="value mono"><%= r.soft_bounced %></span></div>
+      <div class="kpi"><span class="label"><%= tr('Spam complaints') %></span><span class="value mono"><%= r.complained %></span><span class="sub"><%= pct(r.complaint_rate) %></span></div>
+      <div class="kpi"><span class="label"><%= tr('Unsubscribed') %></span><span class="value mono"><%= r.unsubscribed %></span></div>
+      <% } %>
+    </section>
+    <% if (k.channel === 'email') { %><p><a class="btn-ghost" href="/crm/campaigns/<%= k.id %>/export.csv?project=<%= pid %>"><%= tr('Download opens, clicks, replies, bounces and unsubscribes (CSV)') %></a> <a class="btn-ghost" href="/crm/email-delivery?project=<%= pid %>&amp;tab=test"><%= tr('Send a test or check the risk') %></a></p><% } %>
+    <p class="note"><%= tr('From RankHub\'s own send log. Skipped = recipients left out when the audience was frozen (no consent, unsubscribed, bounced, failed address check)') %><%= k.channel === 'sms' ? '. SMS has no provider here, so no text is sent and nothing is delivered' : '. Delivered = accepted by the receiving mail server (sent minus bounced); it does not mean read' %>.</p>
+    <% if (r.ab) { %>
+    <div class="table-wrap"><table class="data" data-ab><thead><tr><th><%= tr('Subject') %></th><th class="num"><%= tr('Sent') %></th><th class="num"><%= tr('Opened') %></th><th class="num"><%= tr('Clicked') %></th><th></th></tr></thead>
+      <tbody><% r.ab.variants.forEach(v => { %><tr><td><%= v.subject %></td><td class="num mono"><%= v.sent %></td><td class="num mono"><%= v.opens %></td><td class="num mono"><%= v.clicks %></td><td><%= r.ab.winner === v.variant ? 'winner' : '' %></td></tr><% }) %></tbody></table></div>
+    <% } %>
+    <% if (k.channel === 'email' && x.canManage && r.sent > 0) { %>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="resend-unopened"><input type="hidden" name="campaign_id" value="<%= k.id %>">
+      <label><%= tr('New subject (optional)') %><input name="subject" maxlength="200" value="" placeholder="<%= k.subject %>"></label><button class="btn-ghost" type="submit"><%= tr('Resend to people who did not open') %></button></form>
+    <% } %>
+  </section>
+  <% } %>
+<% } } else if (part === 'stats') { const st = x.statistics; %>
+  <section class="panel"><h3><%= tr('All campaigns') %></h3>
+    <p><%= tr('Sent') %> <strong><%= st.totals.sent %></strong> <%= tr('· delivered') %> <strong><%= st.totals.delivered %></strong> <%= tr('· failed') %> <strong><%= st.totals.failed %></strong> <%= tr('· skipped') %> <strong><%= st.totals.skipped %></strong> <%= tr('· opened') %> <strong><%= st.totals.opened %></strong> <%= tr('· clicked') %> <strong><%= st.totals.clickers %></strong> <%= tr('· bounced') %> <strong><%= st.totals.bounced %></strong> <%= tr('· unsubscribed') %> <strong><%= st.totals.unsubscribed %></strong>.</p>
+    <p class="note"><%= tr('Counts come from RankHub\'s own send log. Nothing is estimated.') %></p></section>
+  <% if (!st.campaigns.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'No campaigns yet', hint: 'Results show here once a campaign has been prepared and sent.', primary: null, secondary: null } }) %>
+  <% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Campaign') %></th><th><%= tr('Channel') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Sent') %></th><th class="num"><%= tr('Delivered') %></th><th class="num"><%= tr('Failed') %></th><th class="num"><%= tr('Skipped') %></th><th class="num"><%= tr('Opened') %></th><th class="num"><%= tr('Clicked') %></th><th class="num"><%= tr('Bounced') %></th><th class="num"><%= tr('Unsub') %></th></tr></thead>
+    <tbody><% st.campaigns.forEach(c => { %><tr data-report="<%= c.id %>"><td><a href="<%= base %>?project=<%= pid %>&preview=<%= c.id %>"><%= c.name %></a></td><td><%= c.channel.toUpperCase() %></td><td><%= c.run_status || '-' %></td><td class="num mono"><%= c.sent %></td><td class="num mono"><%= c.delivered == null ? '-' : c.delivered %></td><td class="num mono"><%= c.failed %></td><td class="num mono"><%= c.skipped %></td><td class="num mono"><%= c.opened %></td><td class="num mono"><%= c.clickers %></td><td class="num mono"><%= c.bounced %></td><td class="num mono"><%= c.unsubscribed %></td></tr><% }) %></tbody></table></div></section>
+  <% } %>
+
+<% } else if (part === 'rss') { %>
+  <% if (x.canManage) { %>
+  <details class="panel" <%= !x.rss.length ? 'open' : '' %>><summary><%= tr('New feed campaign') %></summary>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-rss"><input type="hidden" name="tab" value="rss">
+      <label><%= tr('Name') %><input name="name" required maxlength="120" placeholder="<%= tr('Blog update') %>"></label>
+      <label><%= tr('Feed address (RSS or Atom)') %><input name="feed_url" required maxlength="500" placeholder="https://example.com/feed"></label>
+      <label><%= tr('Subject (') %><span class="mono">{title}</span> <%= tr('becomes the newest item\'s title)') %><input name="subject" required maxlength="200" placeholder="New on the blog: {title}"></label>
+      <label><%= tr('Audience') %><select name="list_id"><option value="">All active contacts</option><% (x.lists || []).forEach(l => { %><option value="<%= l.id %>"><%= l.name %></option><% }) %></select></label>
+      <label><%= tr('Items per email (1-10)') %><input name="max_items" inputmode="numeric" style="width:6em" value="5"></label>
+      <label><%= tr('Check every (hours)') %><input name="every_hours" inputmode="numeric" style="width:6em" value="24"></label>
+      <label><input type="checkbox" name="auto_send" value="1"> <%= tr('Send automatically (only while Outbound email is on; otherwise the draft waits for you)') %></label>
+      <button class="btn" type="submit"><%= tr('Save feed campaign') %></button>
+    </form>
+    <p class="note"><%= tr('The first check only remembers what is already in the feed; old posts are never mailed. After that, each check with new items makes a draft campaign (or sends it, if automatic).') %></p>
+  </details>
+  <% } %>
+  <% if (!x.rss.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'No feed campaigns', hint: 'Turn new blog posts or news items into an email draft automatically.', primary: null, secondary: null } }) %>
+  <% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Feed') %></th><th><%= tr('Every') %></th><th><%= tr('Mode') %></th><th><%= tr('Last checked') %></th><th><%= tr('Last campaign') %></th><th></th></tr></thead>
+    <tbody><% x.rss.forEach(f => { %><tr data-rss="<%= f.id %>"><td><%= f.name %> <span class="chip chip-muted"><%= f.status %></span><%= f.last_error ? ' ' : '' %><% if (f.last_error) { %><br><small><%= f.last_error %></small><% } %></td><td class="mono" style="overflow-wrap:anywhere"><%= f.feed_url %></td><td><%= f.every_hours %> h</td><td><%= f.auto_send ? 'sends automatically' : 'makes a draft' %></td><td class="mono"><%= stamp(f.last_checked_at) %></td>
+      <td><% if (f.last_campaign_id) { %><a href="<%= base %>?project=<%= pid %>&edit=<%= f.last_campaign_id %>"><%= tr('open') %></a><% } %></td>
+      <td><% if (x.canManage) { %>
+        <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="run-rss"><input type="hidden" name="rss_id" value="<%= f.id %>"><button class="btn-ghost" type="submit"><%= tr('Check now') %></button></form>
+        <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="set-rss-status"><input type="hidden" name="rss_id" value="<%= f.id %>"><input type="hidden" name="status" value="<%= f.status === 'active' ? 'paused' : 'active' %>"><button class="btn-ghost" type="submit"><%= f.status === 'active' ? 'Pause' : 'Resume' %></button></form>
+        <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="delete-rss"><input type="hidden" name="rss_id" value="<%= f.id %>"><label><input type="checkbox" name="confirm" value="1" required> <%= tr('sure') %></label> <button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form>
+      <% } %></td></tr><% }) %></tbody></table></div></section>
+  <% } %>
+<% } %>

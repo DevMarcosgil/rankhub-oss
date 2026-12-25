@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title><%= report.name %> · <%= brand ? brand.name : appName %></title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+<style>
+  :root { --paper:#f4f4ef; --surface:#fff; --ink:#17191e; --ink-2:#4b5059; --muted:#7a808a; --line:#e2e2d9; --accent:<%= brand && brand.color ? brand.color : '#0f6b5c' %>; --font:"Inter",system-ui,sans-serif; --mono:"Inter",system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 var(--font); color:var(--ink); background:var(--paper); }
+  .wrap { max-width:1040px; margin:0 auto; padding:28px 24px 60px; }
+  header.rep { display:flex; justify-content:space-between; align-items:flex-end; border-bottom:3px solid var(--accent); padding-bottom:12px; margin-bottom:22px; }
+  header.rep h1 { margin:0; font-size:24px; letter-spacing:-0.01em; }
+  header.rep .meta { color:var(--muted); font-size:12px; text-align:right; }
+  header.rep img { max-height:44px; }
+  .brandname { font-weight:700; color:var(--accent); }
+  section.widget { background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:16px 18px; margin-bottom:16px; page-break-inside:avoid; }
+  section.widget h2 { margin:0 0 2px; font-size:16px; }
+  section.widget .crumb { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+  .state { margin:8px 0; padding:8px 10px; border-left:3px solid var(--muted); background:var(--paper); font-size:13px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin:10px 0; }
+  .kpi { border:1px solid var(--line); border-radius:4px; padding:8px 10px; }
+  .kpi .label { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+  .kpi .value { display:block; font:600 20px var(--mono); }
+  .kpi .sub { display:block; font-size:11.5px; color:var(--ink-2); }
+  figure { margin:10px 0; }
+  figcaption { font-size:12px; color:var(--ink-2); font-weight:600; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; margin:8px 0; }
+  th, td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  td.num, th.num { text-align:right; font-family:var(--mono); font-variant-numeric:tabular-nums; }
+  .foot { font-size:11px; color:var(--muted); margin-top:8px; }
+  details { margin-top:6px; font-size:12px; color:var(--ink-2); }
+  .print { position:fixed; right:16px; top:12px; }
+  .print button { font:inherit; padding:6px 12px; border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:4px; cursor:pointer; }
+  /* r10 phone (MOB-011): on a phone screen a wide table scrolls inside its own box instead of widening the page; print is unchanged. */
+  @media screen and (max-width: 768px) { .wrap { padding:16px 12px 40px; } header.rep { flex-wrap:wrap; gap:8px; } header.rep .meta { text-align:left; } table { display:block; max-width:100%; overflow-x:auto; } .print { top:auto; bottom:16px; } .print button { min-height:44px; } summary { padding:12px 0; } }
+  @media print { body { background:#fff; } .wrap { padding:0; max-width:none; } .print { display:none; } section.widget { border:0; border-top:1px solid var(--line); border-radius:0; } a { color:inherit; text-decoration:none; } }
+</style>
+</head>
+<body>
+<div class="print"><% if (report.share_token) { %><a href="/reports/share/<%= report.share_token %>/pdf" style="font:inherit;padding:6px 12px;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:4px;text-decoration:none"><%= tr('PDF') %></a> <a href="/reports/share/<%= report.share_token %>/xlsx" style="font:inherit;padding:6px 12px;border:1px solid var(--accent);color:var(--accent);border-radius:4px;text-decoration:none;background:#fff"><%= tr('Excel') %></a> <% } %><button onclick="window.print()" style="background:#fff;color:var(--accent)"><%= tr('Print') %></button> <% if (report.share_token && !aiSummary) { %><a href="/reports/share/<%= report.share_token %>?ai=1" style="font:inherit;padding:6px 12px;border:1px solid var(--accent);color:var(--accent);border-radius:4px;text-decoration:none;background:#fff"><%= tr('AI summary') %></a> <% } %><% if (report.share_token) { %><a href="/reports/share/<%= report.share_token %>/csv" style="font:inherit;padding:6px 12px;border:1px solid var(--accent);color:var(--accent);border-radius:4px;text-decoration:none;background:#fff"><%= tr('CSV') %></a><% } %></div>
+<div class="wrap">
+  <header class="rep">
+    <div>
+      <% if (brand && brand.logoUrl) { %><img src="<%= brand.logoUrl %>" alt="<%= brand.name %>"><% } else { %><div class="brandname"><%= brand ? brand.name : appName %></div><% } %>
+      <h1><%= report.name %></h1>
+    </div>
+    <div class="meta">
+      <% if (project) { %><div><%= project.name %> · <span style="font-family:var(--mono)"><%= project.domain %></span></div><% } %>
+      <div><%= tr('Generated') %> <%= generatedAt.toISOString().replace('T', ' ').slice(0, 16) %> <%= tr('UTC') %></div>
+      <% if (typeof compare !== 'undefined' && compare) { %><div><%= tr('Period') %> <%= compare.current %> <%= tr('· compared to the') %> <%= compare.label %> (<%= compare.previous %>)</div><% } %>
+      <% if (!brand) { %><div><%= tr('Prepared with') %> <%= appName %></div><% } %>
+    </div>
+  </header>
+
+  <% if (typeof aiSummary !== 'undefined' && aiSummary) { %><section class="widget"><div class="crumb"><%= tr('AI summary') %></div><% if (aiSummary.text) { %><p style="white-space:pre-line"><%= aiSummary.text %></p><p class="meta" style="font-size:12px"><%= tr('Written by Claude from the figures below; check them against the tables.') %></p><% } else { %><p><%= aiSummary.note || 'No summary.' %></p><% } %></section><% } %>
+  <% widgets.forEach((w, wi) => { const vm = w.vm; %>
+  <section class="widget">
+    <div class="crumb"><%= w.toolkit %></div>
+    <h2><%= w.title %></h2>
+    <% if (vm.state && vm.state !== 'ok') { %><div class="state"><strong><%= vm.state === 'needs' ? 'Needs a connection.' : vm.state === 'empty' ? 'Nothing to show yet.' : vm.state === 'collecting' ? 'Collecting.' : 'Could not load.' %></strong> <%= vm.message || '' %><% if (vm.needs) { %> <span>(<%= vm.needs.what %><%= vm.needs.envVar ? ': ' + vm.needs.envVar : '' %>)</span><% } %></div><% } %>
+    <% if (vm.kpis && vm.kpis.length) { %><div class="kpis"><% vm.kpis.forEach(k => { %><div class="kpi"><span class="label"><%= k.label %></span><span class="value"><%= typeof k.value === 'number' ? fmt(k.value) : (k.value == null ? '—' : k.value) %></span><% if (k.sub) { %><span class="sub"><%= k.sub %></span><% } %></div><% }) %></div><% } %>
+    <% if (vm.compare) { const cmp = vm.compare; const show = (v) => v == null ? '—' : (typeof v === 'number' ? fmt(v) : v); %>
+      <h3 style="font-size:13px;margin:10px 0 0"><%= cmp.label %></h3>
+      <table class="compare"><thead><tr><th><%= tr('Metric') %></th><th class="num"><%= tr('This period') %><br><span style="text-transform:none"><%= cmp.current %></span></th><th class="num"><%= tr('Comparison') %><br><span style="text-transform:none"><%= cmp.previous %></span></th><th class="num"><%= tr('Change') %></th><th class="num"><%= tr('Change %') %></th></tr></thead>
+      <tbody><% cmp.rows.forEach(r => { %><tr><td><%= r.metric %></td><td class="num"><%= show(r.current) %></td><td class="num"><%= show(r.previous) %></td><td class="num"><%= r.change == null ? '—' : (r.change > 0 ? '+' : '') + fmt(r.change) %><%= r.better ? ' (' + r.better + ')' : '' %></td><td class="num"><%= r.changePct == null ? '—' : (r.changePct > 0 ? '+' : '') + r.changePct + '%' %></td></tr><% }) %></tbody></table>
+      <div class="foot"><%= cmp.note %></div>
+    <% } %>
+    <% (vm.charts || []).forEach((c, ci) => { const id = 'w' + wi + 'c' + ci; %>
+      <figure><% if (c.title) { %><figcaption><%= c.title %></figcaption><% } %><canvas id="<%= id %>" height="90"></canvas>
+      <script type="application/json" data-chart="<%= id %>"><%- JSON.stringify({ type: c.type || 'line', labels: c.labels || [], datasets: c.datasets || [] }).replace(/</g, '\\u003c') %></script></figure>
+    <% }) %>
+    <% (vm.tables || []).forEach(t => { %>
+      <h3 style="font-size:13px;margin:10px 0 0"><%= t.title || 'Results' %></h3>
+      <table><thead><tr><% t.columns.forEach(c => { %><th class="<%= c.align === 'right' ? 'num' : '' %>"><%= c.label %></th><% }) %></tr></thead>
+      <tbody>
+      <% if (!t.rows.length) { %><tr><td colspan="<%= t.columns.length %>"><%= t.note || 'No rows.' %></td></tr><% } %>
+      <% t.rows.slice(0, 40).forEach(r => { %><tr><% t.columns.forEach(c => { const v = r[c.key]; %><td class="<%= c.align === 'right' ? 'num' : '' %>"><% if (c.link && r[c.link]) { %><a href="<%= r[c.link] %>"><%= v == null ? '—' : v %></a><% } else if (v == null || v === '') { %>—<% } else if (c.kind) { %><%= fmt(v, c.kind) %><% } else { %><%= v %><% } %></td><% }) %></tr><% }) %>
+      </tbody></table>
+      <% if (t.rows.length > 40) { %><div class="foot"><%= tr('Showing 40 of') %> <%= t.rows.length %> <%= tr('rows.') %></div><% } %>
+    <% }) %>
+    <div class="foot"><%= tr('Source:') %> <%= vm.source ? vm.source.name : 'not fetched' %><% if (vm.source && vm.source.fetchedAt) { %> <%= tr('· fetched') %> <%= fmtLocal(vm.source.fetchedAt, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %><%= vm.source.cached ? ' (cache)' : '' %><% } %></div>
+    <% if (vm.computed) { const note = typeof vm.computed === 'string' ? plainPrices(vm.computed, typeof auth !== 'undefined' ? auth : null) : vm.computed; if (note) { %><details><summary><%= tr('How this is computed') %></summary><div><%= note %></div></details><% } } %>
+  </section>
+  <% }) %>
+  <% if (!widgets.length) { %><section class="widget"><div class="state"><%= tr('This report has no widgets.') %></div></section><% } %>
+</div>
+<script>
+(function(){function go(){if(!window.Chart)return;var pal=['#0f6b5c','#a35a00','#3b5bdb','#b4231f','#6b7280','#1f9a84'];document.querySelectorAll('script[data-chart]').forEach(function(s){var el=document.getElementById(s.getAttribute('data-chart'));if(!el)return;var cfg;try{cfg=JSON.parse(s.textContent)}catch(e){return}cfg.datasets.forEach(function(d,i){d.borderColor=d.borderColor||pal[i%pal.length];d.backgroundColor=d.backgroundColor||(cfg.type==='line'?'transparent':pal[i%pal.length]);d.tension=.25;d.pointRadius=2;d.borderWidth=2});new Chart(el,{type:cfg.type,data:{labels:cfg.labels,datasets:cfg.datasets},options:{responsive:true,animation:false,plugins:{legend:{display:cfg.datasets.length>1}}}})})}if(window.Chart)go();else window.addEventListener('load',go)})();
+</script>
+<script>if(/[?&]print=1/.test(location.search)){window.addEventListener("load",function(){setTimeout(function(){window.print();},600);});}</script>
+</body>
+</html>

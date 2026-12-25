@@ -1,0 +1,76 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s); %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Completion Record') }) %>
+<div class="ros-page" data-ros-page="completion-record">
+  <header class="ros-page-head">
+    <div>
+      <h1><%= ct('Completion Record') %></h1>
+      <p class="ros-sub"><%= job.title || (ct('Job #') + jobId) %></p>
+    </div>
+    <div class="ros-head-actions">
+      <button type="button" class="ros-btn ros-btn-secondary ros-no-print" data-ros-print="1"><%= ct('Print Sheet') %></button>
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= encodeURIComponent(String(jobId)) %>?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('Back to Job') %></a>
+    </div>
+  </header>
+
+  <%- include('./ros-job-subnav.ejs', { jobId, projectId, currentTool: 'completion' }) %>
+
+  <% if (!record.ok) { %>
+    <section class="ros-card" role="status">
+      <h2><%= ct('Not Ready Yet') %></h2>
+      <p><%
+        const fallback = 'Mark this job completed or paid before generating a completion record.';
+        const message = record.error || fallback;
+        const known = [
+          fallback,
+          'Mark this job Done or Paid before generating a Completion Record.',
+          'Set your company name in Company Settings before printing a Completion Record.',
+          'Active company project ID is required.',
+        ];
+      %><%= known.includes(message) ? ct(message) : message %></p>
+      <div class="ros-action-row ros-no-print">
+        <a class="ros-btn ros-btn-primary" href="/ros/jobs/<%= encodeURIComponent(String(jobId)) %>/checklist?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('Open Closeout Checklist') %></a>
+        <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= encodeURIComponent(String(jobId)) %>/hub?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('Open Job Command Hub') %></a>
+      </div>
+    </section>
+  <% } else { %>
+    <section class="ros-card" aria-label="<%= ct('Certificate details') %>">
+      <h2><%= record.title || record.job_title || ct('Job Completion Certificate') %></h2>
+      <% const _coName = (record.company && record.company.name) || record.company_name || '';
+         const _cuName = (record.customer && record.customer.name) || record.customer_name || '';
+         const _addr = (record.customer && record.customer.address) || record.job_address || ''; %>
+      <p class="ros-meta">
+        <% if (_coName) { %><span><%= _coName %></span><span>&middot;</span><% } %>
+        <% if (_cuName) { %><span><%= ct('Customer') %>: <%= _cuName %></span><span>&middot;</span><% } %>
+        <% if (record.completed_date) { %><span><%= ct('Completed') %>: <%= record.completed_date === 'Recorded in RankHub' ? ct('Recorded in RankHub') : record.completed_date %></span><% } %>
+      </p>
+      <% if (_addr) { %>
+        <p class="ros-meta"><%= ct('Address') %>: <%= _addr %></p>
+      <% } %>
+      <% if (record.warranty_terms) { %>
+        <p class="ros-body-note"><%= ct('Warranty') %>: <%= record.warranty_terms %></p>
+      <% } %>
+    </section>
+
+    <section class="ros-section" aria-label="<%= ct('Completed checklist items') %>">
+      <h2><%= ct('Completed Scope') %></h2>
+      <% if (!record.completed_items || record.completed_items.length === 0) { %>
+        <div class="ros-empty"><p><%= ct('No checklist items recorded on this job.') %></p></div>
+      <% } else { %>
+        <div class="ros-list">
+          <% record.completed_items.forEach((item) => { const _label = typeof item === 'string' ? item : (item.label || item.text || ''); %>
+            <% if (_label) { %>
+            <article class="ros-card ros-card-compact">
+              <strong><%= _label %></strong>
+            </article>
+            <% } %>
+          <% }) %>
+        </div>
+      <% } %>
+      <div class="ros-action-row ros-no-print">
+        <a class="ros-btn ros-btn-primary" href="/ros/jobs/<%= encodeURIComponent(String(jobId)) %>/review?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('Next Step: Ask for a Review') %></a>
+        <a class="ros-btn ros-btn-secondary" href="/ros/reminders?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('Schedule 12-Month Check-In') %></a>
+      </div>
+    </section>
+  <% } %>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

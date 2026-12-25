@@ -1,0 +1,185 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-collections.css') %>">
+<div class="pmo pm-collections">
+  <nav aria-label="<%= tr('Rent navigation') %>" class="pmo-top">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <a href="/pm/rent-review?project=<%= projectId %>&amp;view=late"><%= tr('Past due rent') %></a>
+    <% if(lease){ %><a href="<%= base %>"><%= tr('All reminders') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> · <%= today %> <%= tr('Eastern') %></p>
+  <h1><%= title %></h1>
+  <% if(!lease){ %>
+    <p><%= tr('Review current households with overdue rent or prior activity. Ended leases remain in Past due rent. Every portal post needs staff review and current permission for both household and rent messages.') %></p>
+    <p><%= tr('Check the oldest overdue rent invoice after 1, 8 and 15 days. No more than three reminders per oldest invoice or one per week per lease. Managers can also approve a set of reminders that appear when the household opens its inbox. No email or text is sent.') %></p>
+    <div class="pmo-panel pmo-list">
+      <% if(!items.length){ %><p><%= tr('No current households with overdue rent or prior reminder activity.') %></p><% } %>
+      <% for(const row of items){ %>
+        <a class="pmo-row" href="<%= base+'&lease='+row.id %>">
+          <span><b><%= row.property %> · <%= row.unit %></b><small><%= tr('Lease #') %><%= row.id %> · <%= row.note %></small></span>
+          <span><b><%= money(row.overdue) %></b><small><%= row.oldest?row.oldest+' days past due':'No verified overdue rent' %></small></span>
+          <span aria-hidden="true">→</span>
+        </a>
+      <% } %>
+    </div>
+  <% }else{ const hidden=()=>include('collections-hidden.ejs'); %>
+    <h2><%= lease.property %> · <%= lease.unit %> <%= tr('· Lease #') %><%= lease.id %></h2>
+    <p><b><%= money(total) %></b> <%= tr('verified overdue rent ·') %> <%= subscribed?'Rent messages enabled':'Rent messages off' %></p>
+    <p><%= tr('Pauses affect only the reminders here. Proposals and responses leave invoice due dates, late fees, legal rights and payment processing unchanged. Review any agreement separately.') %></p>
+    <% if(privateCode){ %>
+      <section class="pmo-panel pmc-private">
+        <h2><%= tr('Invitation posted · Save this code now') %></h2>
+        <p><%= tr('The portal message contains no balance or code. Verify') %> <b><%= tenant.name %></b> <%= tr('is the person billed, then give them the code privately through a separate secure channel. Anyone with both the household link and this code can see the proposal.') %></p>
+        <label><%= tr('Private code · shown only once') %><input data-private-code readonly value="<%= privateCode %>"></label>
+        <p><%= tr('The tenant can open Messages and feedback, then Rent message preferences, to enter this code. A lost code requires withdrawing the proposal and reviewing a new one.') %></p>
+        <a class="pmo-button pmo-primary" href="<%= detail %>"><%= tr('Hide code and return to lease') %></a>
+      </section>
+    <% }else if(preview){ %>
+      <section class="pmo-panel">
+        <h2><%= tr('Review') %> <%= eventKinds[preview.kind].toLowerCase() %></h2>
+        <p><%= tr('One household inbox ·') %> <%= lease.property %> · <%= lease.unit %></p>
+        <p class="pmo-good"><%= preview.body %></p>
+        <% if(preview.kind==='sequence'){ %>
+          <p><%= tr('Schedule this reminder for a verified balance of') %> <b><%= money(preview.total) %></b><%= tr('. The amount stays private. Each reminder appears for up to three days when the household opens its inbox.') %></p>
+          <p><%= tr('Start dates ·') %> <%= preview.dates.join(' · ') %><br><%= tr('Last day ·') %> <%= preview.until %></p>
+          <p><%= tr('Any change to the balance, current lease, consent or payment plan stops the display. You can stop the schedule at any time.') %></p>
+        <% } %>
+        <% if(preview.schedule){ %>
+          <p><%= tr('Only the billed tenant should receive the private code. The code reveals the following proposal and acknowledgment.') %></p>
+          <%- include('collections-terms.ejs',{terms:preview}) %>
+        <% } %>
+        <form data-publish method="post" action="<%= detail %>">
+          <%- hidden() %>
+          <input type="hidden" name="kind" value="<%= preview.kind %>">
+          <input type="hidden" name="stamp" value="<%= preview.stamp %>">
+          <input type="hidden" name="expires" value="<%= preview.expires %>">
+          <% if(preview.kind==='deferral'){ %><input type="hidden" name="until" value="<%= preview.until %>"><% } %>
+          <label class="pmc-check"><input type="checkbox" name="confirm" value="1" required><%= tr('I verified the invoices, current tenant') %> <%= tenant.name %><%= tr(', consent, wording and any applicable contact restrictions.') %><%= preview.kind==='sequence'?' I authorize the listed inbox reminders for this household and exact balance.':'' %></label>
+          <div class="pmo-actions">
+            <button class="pmo-button pmo-primary" name="action" value="publish"><%= preview.kind==='sequence'?'Enable scheduled reminders':'Post to household inbox' %></button>
+            <a href="<%= detail %>"><%= tr('Cancel preview') %></a>
+          </div>
+        </form>
+      </section>
+    <% }else{ %>
+      <nav class="pmo-actions" aria-label="<%= tr('Lease actions') %>">
+        <a href="/pm/lease?project=<%= projectId %>&amp;id=<%= lease.id %>"><%= tr('Lease and invoices') %></a>
+        <a href="/pm/installments?project=<%= projectId %>&amp;lease=<%= lease.id %>"><%= tr('Rent installments') %></a>
+        <a href="/pm/resident-inbox?project=<%= projectId %>"><%= tr('Resident inbox') %></a>
+      </nav>
+      <% if(hold){ %>
+        <section class="pmo-panel">
+          <h2><%= tr('Reminders paused') %></h2>
+          <% if(hold.state==='pending'){ %>
+            <p><%= tr('Awaiting tenant response. The code expires after') %> <%= fmtDate(hold.respond_by) %> <%= tr('Eastern. Reminders stay paused until a response or withdrawal. If consent, billing, tenancy or the portal link changed, withdraw this proposal and review again.') %></p>
+            <form action="<%= detail %>" method="post">
+              <%- hidden() %>
+              <input type="hidden" name="event" value="<%= hold.id %>">
+              <button class="pmo-button" name="action" value="withdraw"><%= tr('Withdraw proposal and end pause') %></button>
+            </form>
+          <% }else{ %>
+            <p><%= eventStates[hold.state] %> <%= tr('· Paused through') %> <%= fmtDate(hold.hold_until) %>.</p>
+            <% if(hold.state==='paused'){ %>
+              <form data-resume method="post" action="<%= detail %>">
+                <%- hidden() %>
+                <input type="hidden" name="event" value="<%= hold.id %>">
+                <button class="pmo-button" name="action" value="resume"><%= tr('Resume staff review') %></button>
+              </form>
+            <% } %>
+          <% } %>
+        </section>
+      <% }else{ %>
+        <% if(series){ const sequence=JSON.parse(series.offer_json); %>
+          <section class="pmo-panel">
+            <h2><%= seriesCurrent?'Scheduled reminders':'Schedule needs review' %></h2>
+            <p><%= seriesCurrent?'Eligible inbox visits show one reminder for up to three days per start date.':'The original consent, balance or payment plan changed. Stop this schedule before making a new one.' %></p>
+            <p><%= tr('Start dates ·') %> <%= sequence.dates.join(' · ') %><br><%= tr('Last day ·') %> <%= sequence.until %></p>
+            <form data-stop-sequence method="post" action="<%= detail %>">
+              <%- hidden() %>
+              <input type="hidden" name="event" value="<%= series.id %>">
+              <button class="pmo-button" name="action" value="stop-series"><%= tr('Stop scheduled reminders') %></button>
+            </form>
+          </section>
+        <% }else if(!eligible){ %>
+          <p class="pmo-alert"><%= tr('No eligible balance. Check that every overdue invoice is verified and belongs to the first current tenant.') %> <%= excluded %> <%= tr('excluded rent invoices.') %></p>
+        <% }else if(!subscribed){ %>
+          <p class="pmo-alert"><%= tr('Portal posting is off. The household must enable messages in the resident inbox and separately allow rent messages in Rent message preferences.') %></p>
+        <% }else if(!publish){ %>
+          <p class="pmo-alert"><%= tr('Ask a manager with publishing access to review and post.') %></p>
+        <% }else if(hasPlan){ %>
+          <section class="pmo-panel">
+            <h2><%= tr('Open installment plan') %></h2>
+            <p><%= tr('Reminders are paused while this plan is active. Only future, reconciled installment targets can be proposed to the tenant.') %></p>
+            <% if(targets.length&&targets[0].due>today){ %>
+              <form action="<%= detail %>" method="post">
+                <%- hidden() %>
+                <input type="hidden" name="kind" value="plan">
+                <button name="action" value="preview" class="pmo-button pmo-primary"><%= tr('Preview installment proposal') %></button>
+              </form>
+            <% }else{ %><p><%= tr('Review the schedule and receipts in Rent installments.') %></p><% } %>
+          </section>
+        <% }else{ %>
+          <section class="pmo-panel">
+            <h2><%= tr('Reminder review') %></h2>
+            <% if(next){ %>
+              <p><%= tr('Step') %> <%= next.step %> <%= tr('of 3 · Eligible from') %> <%= next.due %>.</p>
+              <% if(next.dueNow){ %>
+                <form method="post" action="<%= detail %>">
+                  <%- hidden() %>
+                  <input type="hidden" name="kind" value="reminder">
+                  <button class="pmo-button pmo-primary" name="action" value="preview"><%= tr('Preview reminder') %></button>
+                </form>
+              <% } %>
+              <form action="<%= detail %>" method="post" class="pmo-controls">
+                <%- hidden() %>
+                <input type="hidden" name="kind" value="sequence">
+                <button name="action" value="preview" class="pmo-button"><%= tr('Preview scheduled reminders') %></button>
+              </form>
+              <small><%= tr('Approve the remaining weekly reminders for this exact balance. Only eligible inbox visits display a reminder.') %></small>
+            <% }else{ %><p><%= tr('Sequence complete. Review the account before deciding on any further action.') %></p><% } %>
+          </section>
+          <section class="pmo-panel">
+            <h2><%= tr('Propose a later payment date') %></h2>
+            <p><%= tr('Opening a proposal pauses reminders. An acknowledgment keeps them paused through the proposed date.') %></p>
+            <form class="pmo-controls" method="post" action="<%= detail %>">
+              <%- hidden() %>
+              <input type="hidden" name="kind" value="deferral">
+              <label><%= tr('Proposed date') %><input type="date" name="until" min="<%= addDays(today,1) %>" max="<%= addDays(today,90) %>" required></label>
+              <button class="pmo-button" name="action" value="preview"><%= tr('Preview proposal') %></button>
+            </form>
+          </section>
+        <% } %>
+        <section class="pmo-panel">
+          <h2><%= tr('Hold for staff review') %></h2>
+          <% if(series){ %><p><%= tr('Pausing also stops the current schedule. Resuming requires a new review.') %></p><% } %>
+          <form method="post" action="<%= detail %>" class="pmo-controls">
+            <%- hidden() %>
+            <label><%= tr('Pause through') %><input type="date" name="until" min="<%= addDays(today,1) %>" max="<%= addDays(today,90) %>" required></label>
+            <button class="pmo-button" name="action" value="pause"><%= tr('Pause reminders') %></button>
+          </form>
+        </section>
+      <% } %>
+      <% if(history.length){ %>
+        <h2><%= tr('Review history') %></h2>
+        <% for(const row of history){ %>
+          <section class="pmo-panel">
+            <b><%= eventKinds[row.kind] %> · <%= row.state==='scheduled'&&fmtDate(row.hold_until)<today?'Expired':eventStates[row.state] %></b>
+            <small><%= businessTime(row.created_at) %> <%= tr('ET · Staff #') %><%= row.created_by %></small>
+            <% if(row.cleared_at){ %><small><%= tr('Cleared') %> <%= businessTime(row.cleared_at) %> <%= tr('ET · Staff #') %><%= row.cleared_by %></small><% } %>
+            <% if(row.responded_at){ %><p><%= tr('Signed response ·') %> <%= row.signed_name %> <%= tr('· Contact #') %><%= row.respondent_id %> · <%= businessTime(row.responded_at) %> <%= tr('ET') %></p><% } %>
+            <% if(row.kind==='sequence'){ const sequence=JSON.parse(row.offer_json); %>
+              <p><%= tr('Approved balance ·') %> <%= money(sequence.total) %><br><%= tr('Reminder dates ·') %> <%= sequence.dates.join(' · ') %></p>
+              <small><%= tr('Dates show authorized display windows. Household visits are not tracked here.') %></small>
+            <% }else if(row.offer_json){ %>
+              <details><summary><%= tr('Review proposal #') %><%= row.id %></summary>
+                <%- include('collections-terms.ejs',{terms:JSON.parse(row.offer_json)}) %>
+                <% if(row.signed_hash){ %><small><%= tr('Response fingerprint ·') %> <%= row.signed_hash %></small><% } %>
+              </details>
+            <% } %>
+          </section>
+        <% } %>
+      <% } %>
+    <% } %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

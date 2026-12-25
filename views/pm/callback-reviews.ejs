@@ -1,0 +1,47 @@
+<% if(reviews.length){ %>
+  <section class="pmo-panel" aria-labelledby="requests-title">
+    <h2 id="requests-title"><%= tr('Check callback results') %></h2>
+    <p><%= tr('A call request can reach the carrier even if the response is lost. Confirm the result with staff and') %> <a href="/crm/phone?project=<%= projectId %>&amp;tab=calls" data-allow-classic="true"><%= tr('CRM phone activity') %></a> <%= tr('before calling again.') %></p>
+    <% for(const item of reviews){ %>
+      <article data-bridge-review>
+        <h3><%= tr('Request #') %><%= item.id %> · <%= businessTime(item.created) %> <%= tr('Eastern') %></h3>
+        <p class="pmo-alert"><%= handoffs[item.outcome] %></p>
+        <% if(item.session){ %>
+          <p><%= tr('CRM session #') %><%= item.session %> · <%= item.label %></p>
+        <% }else{ %>
+          <p><%= tr('No verified CRM session is available here. Check the original request with the phone administrator.') %></p>
+        <% } %>
+        <a class="pmo-button" href="<%= base+'&card='+card.id %>"><%= tr('Refresh status') %></a>
+        <% if(item.active){ %>
+          <p><%= tr('Wait for the call to end. If the status is stuck, only close it after confirming the line is idle.') %></p>
+        <% } %>
+        <details>
+          <summary><%= tr('Record the verified result') %></summary>
+          <form action="<%= base %>" method="post" class="pmo-stack">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="action" value="resolve-bridge">
+            <input type="hidden" name="card" value="<%= card.id %>">
+            <input type="hidden" name="revision" value="<%= card.revision %>">
+            <input type="hidden" name="attempt" value="<%= item.id %>">
+            <input type="hidden" name="expected" value="<%= item.outcome %>">
+            <input type="hidden" name="state" value="<%= item.state %>">
+            <label><%= tr('Result for request #') %><%= item.id %>
+              <select name="resolution" required>
+                <option value=""><%= tr('Choose a result') %></option>
+                <% for(const k of item.choices){ %><option value="<%= k %>"><%= decisions[k] %></option><% } %>
+              </select>
+            </label>
+            <label class="plc-check"><input type="checkbox" name="confirm" required value="1"><%= tr('I verified this result and confirmed the call is no longer active.') %></label>
+            <p><%= tr('Saving closes this request. It never places a call or grants callback permission. Log any conversation separately.') %></p>
+            <button type="submit" class="pmo-button pmo-primary"><%= tr('Close request #') %><%= item.id %></button>
+          </form>
+        </details>
+      </article>
+    <% } %>
+  </section>
+<% }else if(onHold){ %>
+  <p class="pmo-alert"><%= tr('Pause callbacks for this number. A CRM manager must check previous attempts. Log fresh permission before scheduling another call.') %></p>
+<% } %>
+<% if(stale){ %>
+  <p class="pmo-alert"><%= tr('The reminder has no current phone verification. Confirm the number and log fresh permission before calling.') %></p>
+<% } %>

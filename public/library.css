@@ -1,0 +1,448 @@
+/* App Library shell (Phase 1, 2026-11-30). Design language per the owner directive:
+   Apple-feel, never Windows-97 - system font stack (no webfonts for UI text), base text
+   >= 16px, iOS-scale radii (12-20px), soft layered shadows, ONE restrained accent
+   (brand amber, taken from the classic palette's --tag-orange) on a mostly neutral
+   surface, translucent header/dock, every primary action a labelled button with a
+   >= 44px target, body text at WCAG AA contrast on its background.
+   Token names/values for paper/surface/ink/line are the classic shell's own tokens
+   (public/app.css :root) so the two shells share one design-token language. */
+:root {
+  --paper: #f3f4f6;
+  --surface: #ffffff;
+  --ink: #17191e;
+  --ink-2: #4b5059;
+  --line: #e3e5e9;
+  --lib-accent: #e8590c;       /* fills, icon chips, highlights (graphic use) */
+  --lib-accent-ink: #9a3d00;   /* accent as TEXT on white/paper: ~6.6:1, AA */
+  --lib-accent-soft: #fdeee3;
+  --lib-radius: 18px;
+  --lib-radius-sm: 12px;
+  --lib-shadow: 0 1px 2px rgba(23, 25, 30, .05), 0 8px 24px rgba(23, 25, 30, .06);
+  --lib-shadow-sm: 0 1px 2px rgba(23, 25, 30, .06), 0 2px 8px rgba(23, 25, 30, .05);
+  --lib-bar: rgba(255, 255, 255, .84);
+}
+* { box-sizing: border-box; }
+body.lib {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+body.lib a { color: inherit; text-decoration: none; }
+body.lib :is(a, button, input):focus-visible,
+body.lib-shell :is(.lib-bar, .lib-dock) :is(a, button):focus-visible {
+  outline: 3px solid var(--lib-accent); outline-offset: 2px; border-radius: 6px;
+}
+
+/* The shell chrome (bars + dock) carries the system stack wherever it renders,
+   including over classic tool views in the app shell. */
+.lib-bar, .lib-dock {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--ink);
+}
+.lib-bar a, .lib-dock a { text-decoration: none; }
+
+/* Translucent bars (header + dock) */
+.lib-bar {
+  position: sticky; top: 0; z-index: 40;
+  background: var(--lib-bar);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5);
+  border-bottom: 1px solid var(--line);
+}
+.lib-bar-in {
+  max-width: 880px; margin: 0 auto; padding: 10px 16px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 60px;
+}
+.lib-brand { font-size: 19px; font-weight: 700; letter-spacing: -.01em; display: flex; align-items: center; gap: 9px; }
+.lib-brand .mark { width: 26px; height: 26px; border-radius: 8px; background: var(--lib-accent); display: inline-block; }
+.lib-back {
+  display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 8px 10px 8px 4px;
+  font-size: 17px; font-weight: 600; color: var(--lib-accent-ink);
+}
+.lib-back .chev { font-size: 22px; line-height: 1; }
+.lib-bar .spacer { flex: 1; }
+.lib-toggle { display: inline-flex; background: #e9eaee; border-radius: 999px; padding: 3px; }
+.lib-toggle button, .lib-toggle .on {
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; background: transparent; font: inherit; font-size: 15px; font-weight: 600;
+  min-width: 44px; min-height: 44px; padding: 6px 14px; border-radius: 999px; color: var(--ink-2); cursor: pointer;
+}
+.lib-toggle .on { background: var(--surface); color: var(--ink); box-shadow: var(--lib-shadow-sm); }
+
+.lib-wrap { max-width: 880px; margin: 0 auto; padding: 22px 16px 132px; }
+.lib-h1 { font-size: 30px; font-weight: 800; letter-spacing: -.02em; margin: 6px 0 4px; }
+.lib-sub { color: var(--ink-2); font-size: 16px; margin: 0 0 18px; }
+.lib-h2 { font-size: 21px; font-weight: 700; letter-spacing: -.01em; margin: 28px 0 12px; }
+
+/* Search pill (UI only in Phase 1: filters the apps on this page by name/keyword) */
+.lib-search {
+  display: flex; align-items: center; gap: 10px; background: var(--surface);
+  border-radius: 999px; box-shadow: var(--lib-shadow-sm); padding: 0 18px; min-height: 52px;
+}
+.lib-search svg { flex: none; color: var(--ink-2); }
+.lib-search input { border: 0; outline: none; font: inherit; font-size: 17px; width: 100%; min-width: 0; background: transparent; color: var(--ink); }
+.lib-search input::placeholder { color: var(--ink-2); }
+
+/* Horizontal rows (workflows, capture) */
+.lib-row { display: flex; gap: 12px; overflow-x: auto; list-style: none; margin: 0; padding: 5px 5px 10px; scrollbar-width: none; }
+.lib-row::-webkit-scrollbar { display: none; }
+.lib-row > li { flex: 0 0 168px; }
+.lib-row--capture > li { flex-basis: 132px; }
+.lib-wf {
+  background: var(--surface); border-radius: var(--lib-radius);
+  box-shadow: var(--lib-shadow-sm); padding: 16px; min-height: 132px; height: 100%;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.lib-row--capture .lib-wf { min-height: 112px; }
+.lib-wf .nm { font-size: 17px; font-weight: 700; }
+.lib-wf .bl { font-size: 14px; color: var(--ink-2); }
+.lib-chip {
+  width: 46px; height: 46px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; flex: none;
+}
+.lib-chip svg { width: 24px; height: 24px; }
+.lib-chip.lg { width: 58px; height: 58px; border-radius: 16px; }
+.lib-chip.lg svg { width: 30px; height: 30px; }
+
+/* Category boxes: lead app + mini cluster */
+.lib-box { background: var(--surface); border-radius: 20px; box-shadow: var(--lib-shadow-sm); padding: 18px; margin: 0 0 14px; container-type: inline-size; }
+.lib-box-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+.lib-box-head .t { font-size: 20px; font-weight: 700; }
+.lib-box-head .tag { font-size: 14px; color: var(--ink-2); }
+.lib-box-head .all { margin-left: auto; font-size: 16px; font-weight: 600; color: var(--lib-accent-ink); min-height: 44px; display: inline-flex; align-items: center; }
+.lib-lead { display: flex; align-items: center; gap: 14px; padding: 10px 6px; border-radius: var(--lib-radius-sm); min-height: 76px; }
+.lib-lead > :last-child { min-width: 0; overflow-wrap: anywhere; }
+.lib-lead .nm { font-size: 19px; font-weight: 700; }
+.lib-lead .ds { font-size: 14px; color: var(--ink-2); }
+.lib-minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+@container (max-width: 14rem) { .lib-minis { grid-template-columns: 1fr; } }
+.lib-mini {
+  display: flex; align-items: center; gap: 10px; background: var(--paper); border-radius: var(--lib-radius-sm);
+  padding: 10px 12px; min-height: 58px; font-size: 16px; font-weight: 600; overflow-wrap: break-word;
+}
+.lib-mini .lib-chip { width: 38px; height: 38px; border-radius: 11px; flex: 0 0 38px; }
+.lib-mini .lib-chip svg { width: 20px; height: 20px; }
+@media (max-width: 440px) {
+  .lib-mini { gap: 8px; padding: 10px 8px; font-size: 15px; }
+  .lib-mini .lib-chip { width: 34px; height: 34px; flex: 0 0 34px; }
+}
+
+/* Full grid (category pages, dock editor) */
+.lib-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+@media (max-width: 640px) { .lib-grid { grid-template-columns: repeat(2, 1fr); } }
+.lib-tile {
+  background: var(--surface); border-radius: var(--lib-radius); box-shadow: var(--lib-shadow-sm);
+  padding: 16px; min-height: 118px; display: flex; flex-direction: column; gap: 10px;
+}
+.lib-tile .nm { font-size: 16px; font-weight: 600; line-height: 1.3; }
+.lib-tile .nt, .lib-tile .ds { font-size: 14px; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
+.lib-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 16px; }
+.lib-badge {
+  align-self: flex-start; background: var(--lib-accent-soft); color: var(--lib-accent-ink);
+  font-size: 13px; font-weight: 700; border-radius: 999px; padding: 3px 9px;
+}
+
+/* Buttons: labelled, >= 44px */
+.lib-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 10px 20px; border-radius: var(--lib-radius-sm); border: 0;
+  background: var(--ink); color: #fff; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
+}
+.lib-btn.secondary { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2, #cdd1d7); }
+.lib-btn.small { min-height: 44px; padding: 8px 14px; font-size: 15px; }
+.lib-notice { background: var(--lib-accent-soft); border-radius: var(--lib-radius); padding: 16px 18px; font-size: 16px; margin: 16px 0; }
+.lib-steps { counter-reset: step; list-style: none; padding: 0; margin: 14px 0; }
+.lib-steps li {
+  background: var(--surface); border-radius: var(--lib-radius-sm); box-shadow: var(--lib-shadow-sm);
+  padding: 14px 16px; margin: 0 0 8px; font-size: 16px; font-weight: 600;
+  display: flex; gap: 12px; align-items: center; min-height: 56px;
+}
+.lib-steps li::before {
+  counter-increment: step; content: counter(step);
+  width: 30px; height: 30px; border-radius: 50%; background: var(--lib-accent); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; flex: none;
+}
+.lib-pinrow { display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: var(--lib-radius-sm); box-shadow: var(--lib-shadow-sm); padding: 10px 12px; margin: 0 0 8px; min-height: 64px; }
+.lib-pinrow .nm { font-size: 16px; font-weight: 600; flex: 1; }
+.lib-empty { color: var(--ink-2); font-size: 16px; padding: 12px 2px; }
+
+/* The dock: translucent, labelled, >= 44px targets, desktop + mobile */
+.lib-dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  background: var(--lib-bar);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5);
+  border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.lib-dock-in { max-width: 560px; margin: 0 auto; display: flex; flex-wrap: wrap; padding: 6px 10px; gap: 4px; }
+.lib-dock a {
+  flex: 1 0 44px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  min-height: 58px; padding: 7px 2px 5px; border-radius: 14px; font-size: 13px; font-weight: 600; color: var(--ink-2);
+}
+.lib-dock a svg { width: 25px; height: 25px; }
+.lib-dock a:active { background: rgba(23, 25, 30, .06); }
+.lib-dock .edit { flex: 0 0 64px; }
+
+/* App shell (tool pages opened from the library): same bars, classic content untouched */
+body.lib-shell .shell { display: block; }
+body.lib-shell .content { margin: 0 auto; max-width: 1200px; padding-bottom: 110px; }
+.lib-appbar-title { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px) {
+  /* Reserve room if the dock wraps when the person enlarges the interface. */
+  .lib-wrap, body.lib-shell .content { padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Task cards, search and tool navigation in ROS App View. */
+.ros-search { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 18px 0; }
+.ros-search label { font-weight: 600; }
+.ros-search > div { display: flex; gap: 8px; }
+.ros-search input {
+  flex: 1; min-width: 0; min-height: 48px; padding: 8px 14px; border-radius: 12px;
+  border: 1px solid #9096a0; color: var(--ink); background: white; font: inherit;
+}
+.ros-search .lib-btn { color: white; background: var(--lib-accent-ink); }
+.ros-cards, .ros-list { display: grid; gap: 8px; }
+.ros-cards, .ros-departments { grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); }
+.ros-card, .ros-list > a, .ros-steps li, .ros-shortcuts a {
+  padding: 15px 16px; border: 1px solid var(--line); border-radius: 15px;
+  background: var(--surface); box-shadow: var(--lib-shadow-sm); overflow-wrap: anywhere;
+}
+.ros-card { display: grid; align-content: start; justify-items: start; gap: 6px; }
+.ros-card .lib-chip { margin-bottom: 4px; width: 36px; height: 36px; }
+.ros-card strong, .ros-list strong, .ros-steps strong { font-size: 1.06rem; }
+.ros-detail, .ros-list a span, .ros-steps a span { display: block; color: var(--ink-2); line-height: 1.45; }
+.ros-list > a, .ros-steps a { display: grid; align-content: center; gap: 2px; min-height: 52px; }
+.ros-shortcuts, .ros-path { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ros-shortcuts a, .ros-area {
+  display: inline-flex; gap: 6px; align-items: center; min-height: 44px; font-weight: 600;
+}
+.ros-area { color: var(--lib-accent-ink); border-inline-start: 1px solid var(--line); padding-inline: 12px; }
+.ros-steps { list-style: none; counter-reset: step; display: grid; gap: 8px; padding: 0; }
+.ros-steps li { counter-increment: step; position: relative; padding: 0; }
+.ros-steps li::before {
+  content: counter(step); position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%);
+  width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--lib-accent-soft); color: var(--lib-accent-ink); font-weight: 700; pointer-events: none;
+}
+.ros-steps a { padding: 12px 16px 12px 54px; }
+.ros-card:hover, .ros-list > a:hover, .ros-shortcuts a:hover, .ros-steps li:hover { border-color: #9b9fa6; }
+.lib-dock a[aria-current="page"] { background: var(--lib-accent-soft); color: var(--lib-accent-ink); }
+.ros-skip { position: fixed; left: 8px; top: -100px; z-index: 100; padding: 12px; background: white; }
+.ros-skip:focus { top: 8px; }
+.lib-shell .ros-options summary { cursor: pointer; min-height: 44px; padding: 12px; font-weight: 600; }
+.lib-shell .ros-options[open] { background: var(--surface); padding: 0 10px 10px; border-radius: 12px; }
+.lib-shell .content :is(.crm-tabs a, .crm-actions .btn, .inputs.controls .btn) { min-height: 44px; }
+.lib-shell :is(.content, .ros-path) :focus-visible { outline: 3px solid #2459bd; outline-offset: 2px; }
+.lib-shell .crm-tabs { max-width: 100%; overflow-x: auto; }
+@media (max-width: 640px) {
+  .ros-cards { grid-template-columns: 1fr; }
+  .ros-card { grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 0; align-items: center; }
+  .ros-card .lib-chip { grid-column: 1; grid-row: 1 / span 2; margin: 0; }
+  .ros-card strong, .ros-card .ros-detail { grid-column: 2; }
+  .lib-shell .lib-appbar-title { display: none; }
+  .lib-shell .lib-bar-in { gap: 4px; }
+}
+.lib-shell .ros-guides { margin: 24px 0; padding: 0 14px; border-block-start: 1px solid var(--line); }
+.lib-shell .ros-guides summary, .lib-shell .ros-guides a { min-height: 44px; padding-block: 12px; }
+.lib-shell .ros-guides summary { cursor: pointer; font-weight: 600; }
+.lib-shell .ros-guides nav { display: flex; flex-wrap: wrap; gap: 12px; }
+.lib-shell .ros-project { color: var(--ink-2); font-size: 1rem; margin: 4px 0; }
+
+/* Shared ROS navigation keeps comfortable targets on touch screens. */
+@media (pointer: coarse) {
+  .lib-shell :is(.lib-back, .lib-toggle button, .lib-toggle .on, .ros-area, .ros-options summary, .ros-guides summary, .ros-guides a) {
+    min-height: 48px;
+    min-width: 48px;
+  }
+  .lib-shell .ros-shortcuts a { min-height: 56px; }
+}
+
+.lib-shell .ros-job-work {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.lib-shell .ros-job-work h2 { margin: 0 0 8px; }
+.lib-shell .ros-job-progress { display: grid; gap: 6px; margin: 0 0 12px; }
+.lib-shell .ros-job-progress progress { width: min(100%, 320px); accent-color: var(--lib-accent-ink); }
+.lib-shell .ros-job-next { margin-bottom: 12px; }
+.lib-shell .ros-job-work .ros-shortcuts a { min-height: 56px; }
+
+/* ROS consolidation (2026-12-03): the ten-app home, app homes, Ask, All Tools,
+   role consoles and the roles admin. Same tokens, radii and target sizes. */
+.lib-dest-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 640px) { .lib-dest-grid { grid-template-columns: 1fr; } }
+.lib-dest {
+  display: flex; gap: 14px; align-items: flex-start; background: var(--surface);
+  border-radius: 20px; box-shadow: var(--lib-shadow-sm); padding: 18px; min-height: 104px;
+}
+.lib-dest .tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: break-word; }
+.lib-dest .nm { font-size: 19px; font-weight: 700; overflow-wrap: normal; word-break: normal; }
+.lib-dest .ds { font-size: 15px; color: var(--ink-2); }
+.lib-group-blurb { color: var(--ink-2); font-size: 15px; margin: -6px 0 12px; }
+.lib-lead--card { background: var(--surface); border-radius: var(--lib-radius); box-shadow: var(--lib-shadow-sm); margin: 0 0 10px; padding: 14px; }
+.lib-h3 { font-size: 17px; font-weight: 700; margin: 18px 0 8px; }
+
+/* Index-style rows (Ask results, All Tools, assignments) */
+.lib-idx { display: flex; flex-direction: column; gap: 8px; }
+.lib-idxrow {
+  display: flex; align-items: center; gap: 12px; background: var(--surface);
+  border-radius: var(--lib-radius-sm); box-shadow: var(--lib-shadow-sm);
+  padding: 10px 14px; min-height: 60px;
+}
+.lib-idxrow .lib-chip { width: 38px; height: 38px; border-radius: 11px; }
+.lib-idxrow .lib-chip svg { width: 20px; height: 20px; }
+.lib-idxrow .tx { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; flex: 1; }
+.lib-idxrow .nm { font-size: 16px; font-weight: 600; }
+.lib-idxrow .home { font-size: 13px; color: var(--ink-2); }
+.lib-idxrow select { font: inherit; font-size: 16px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); padding: 6px 10px; }
+.lib-letter { font-size: 19px; font-weight: 700; margin: 18px 0 2px; }
+
+/* Role consoles (Today) */
+.lib-console-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lib-console-list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  background: var(--paper); border-radius: var(--lib-radius-sm); padding: 12px 14px; min-height: 56px;
+}
+.lib-console-list .nm { font-size: 16px; font-weight: 600; flex: 1 1 200px; }
+.lib-console-list .own { font-size: 13px; color: var(--ink-2); }
+.lib-console-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+
+/* Roles admin */
+.lib-role-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+@media (max-width: 640px) { .lib-role-grid { grid-template-columns: 1fr; } }
+.lib-role-cell { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 16px; font-weight: 600; min-height: 48px; }
+.lib-role-cell select {
+  font: inherit; font-size: 16px; min-height: 44px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--surface); padding: 6px 10px;
+}
+
+/* Keep all ten entry points together, ahead of task shortcuts. */
+.lib-dest-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.lib-dest {
+  align-items: center; min-height: 86px; padding: 14px;
+  border: 1px solid var(--line);
+}
+.lib-dest:hover, .lib-lead--card:hover, .lib-idxrow[href]:hover {
+  background: var(--lib-accent-soft);
+}
+.ros-role > summary:focus-visible {
+  outline: 3px solid var(--lib-accent-ink); outline-offset: 2px;
+}
+.ros-role { padding-block: 0; }
+.ros-role > summary { display: list-item; margin: 0; padding: 14px 2px; cursor: pointer; }
+.ros-role > summary .tag { margin-inline-start: 8px; }
+.ros-role[open] { padding-bottom: 16px; }
+.lib-idxrow select { max-width: 100%; }
+@media (max-width: 640px) {
+  .lib-dest-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .lib-dest { display: grid; grid-template-columns: 32px 1fr; align-content: start; gap: 4px 8px; padding: 12px; }
+  .lib-dest .tx { display: contents; }
+  .lib-dest .ds { grid-column: 1 / -1; }
+  .lib-dest .lib-chip { width: 32px; height: 32px; border-radius: 10px; }
+  .lib-dest .lib-chip svg { width: 20px; height: 20px; }
+  .lib-dest .nm { font-size: 17px; }
+  .lib-dest .ds { font-size: 14px; }
+  .ros-assignments .lib-idxrow { align-items: flex-start; flex-direction: column; }
+}
+.lib-idxrow[hidden] { display: none; }
+
+.lib-console-title { margin-top: 0; }
+.lib-console-list li { padding: 0; }
+.lib-console-action { display: grid; width: 100%; padding: 10px 14px; min-height: 52px; }
+.ros-app-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
+.ros-app-heading .lib-back { font-size: 15px; text-decoration: underline; }
+#ros-tasks { scroll-margin-top: 84px; }
+/* ROS D3/D4 All-Apps 390px Mobile-First Discipline */
+@media (max-width: 767px) {
+  html, body { overflow-x: hidden; max-width: 100%; }
+  main, .lib-wrap, .page, .tool-wrap { padding-bottom: 104px; box-sizing: border-box; }
+  /* Stress test #43: button.w16-fb-open (app.css outranks the plain class selector, so the
+     pill used to sit at bottom:14px inside the dock, over the Edit centre). Park it above
+     the dock: clear of the dock's Edit link centre at 360/390/540px. */
+  button.w16-fb-open { left: auto; right: 10px; bottom: calc(84px + env(safe-area-inset-bottom)); opacity: 0.9; }
+  .crm-layout, .workspace-grid, .split, .two-col, .grid-2 { display: flex; flex-direction: column; gap: 12px; max-width: 100%; }
+  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  table th, table td { white-space: nowrap; }
+  .crm-tabs, .tabs, fieldset.chips { display: flex; flex-wrap: wrap; gap: 6px; overflow-x: visible; max-width: 100%; }
+}
+
+/* ROS 55-year-old contractor consolidation: crisp primary workflow cards above the fold
+   and >=54px collapsible disclosure drawers for specialist / power tools. */
+.ros-primary-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 8px 0 20px;
+}
+@media (max-width: 600px) {
+  .ros-primary-grid { grid-template-columns: 1fr; }
+}
+.ros-primary-tile {
+  border: 1px solid var(--line);
+  border-inline-start: 5px solid var(--lib-accent);
+  padding: 18px;
+  min-height: 112px;
+  justify-content: center;
+  gap: 8px;
+}
+.ros-primary-tile .nm {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ros-primary-tile .ds {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.ros-primary-tile:hover {
+  background: var(--lib-accent-soft);
+}
+.ros-more-drawer {
+  margin: 18px 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--lib-radius);
+  box-shadow: var(--lib-shadow-sm);
+}
+.ros-more-drawer > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 14px 18px;
+  font-size: 17px;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+.ros-more-drawer > summary::-webkit-details-marker { display: none; }
+.ros-more-drawer > summary::after {
+  content: "Show +";
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lib-accent-ink);
+  white-space: nowrap;
+}
+.ros-more-drawer[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+.ros-more-drawer[open] > summary::after {
+  content: "Hide −";
+}
+.ros-more-drawer > summary:focus-visible {
+  outline: 3px solid var(--lib-accent);
+  outline-offset: 2px;
+  border-radius: var(--lib-radius);
+}
+.ros-more-drawer-body {
+  padding: 16px 18px 20px;
+}

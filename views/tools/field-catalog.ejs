@@ -1,0 +1,361 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok' || vm.state === 'empty') {
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`;
+   const sel = (name, list, cur, label, words) => `<select name="${name}" aria-label="${label}">${list.map(v => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${words ? words[v] : v}</option>`).join('')}</select>`;
+   const dollars = c => (c == null ? '' : (Number(c) / 100).toFixed(2));
+   const histVal = (f, v) => (v == null || v === '' ? '' : (f === 'cost_cents' || /_cents$/.test(f)) ? '$' + (Number(v) / 100).toFixed(2) : v);
+   const pc = x.price_choices || { actions: [], grades: [], units: [], sources: [] };
+   const opt = (list, cur, blank) => `<option value="">${blank}</option>` + list.map(o => { const v = o.value !== undefined ? o.value : o; const label = o.label !== undefined ? o.label : o; return `<option value="${v}"${String(v) === String(cur || '') ? ' selected' : ''}>${label}</option>`; }).join('');
+   const tri = (name, cur, label) => `<label>${label}<select name="${name}" aria-label="${label}"><option value=""${cur == null || cur === '' ? ' selected' : ''}>not set</option><option value="yes"${Number(cur) === 1 ? ' selected' : ''}>Yes</option><option value="no"${cur === 0 || cur === '0' ? ' selected' : ''}>No</option></select></label>`;
+   const it = x.editing || {}; %>
+
+<div class="panel">
+  <h3><%= x.editing ? `Edit item: ${it.name}` : 'New item' %><% if (x.editing && !it.active) { %> <span class="chip"><%= tr('archived') %></span><% } %></h3>
+  <form method="post" action="/field/catalog" class="inputs"><%- hidden(x.editing ? 'update' : 'create') %>
+    <% if (x.editing) { %><input type="hidden" name="item_id" value="<%= it.id %>"><input type="hidden" name="revision" value="<%= it.revision %>"><% } %>
+    <label><%= tr('Name') %><input name="name" value="<%= it.name || '' %>" required maxlength="120"></label>
+    <label><%= tr('Office') %><select name="location_id"><option value="">All offices</option><% for (const office of (x.offices || []).filter(o => o.active || Number(o.id) === Number(it.location_id))) { %><option value="<%= office.id %>" <%= Number(office.id) === Number(it.location_id) ? 'selected' : '' %>><%= office.name %><%= office.active ? '' : ' (inactive)' %></option><% } %></select></label>
+    <label><%= tr('Type') %><%- sel('type', x.types, it.type || 'material', 'Type') %></label>
+    <label><%= tr('Mapping: the measurement fields this item sums (one unit group; none = quantity typed by hand)') %>
+      <input type="hidden" name="measure_keys" value="">
+      <select name="measure_keys" id="cat-mapping" multiple size="9" aria-label="<%= tr('Mapping') %>" data-units="<%= JSON.stringify(Object.fromEntries((x.mapping_groups || []).map(g => [g.key, g.unit]))) %>">
+        <% (x.mapping_groups || []).forEach(g => { %><optgroup label="<%= g.label %>" data-group="<%= g.key %>"><% g.keys.forEach(k => { %><option value="<%= k %>"<%= (it.measure_keys || []).includes(k) ? ' selected' : '' %>><%= x.measure_labels[k] || k %></option><% }) %></optgroup><% }) %>
+      </select></label>
+    <label><%= tr('Coverage per unit') %> <span id="cat-cov-unit" class="muted">(<%= it.coverage_unit ? it.coverage_unit : 'typed quantity' %>)</span><input name="coverage" value="<%= it.coverage != null ? it.coverage : 1 %>" inputmode="decimal" required></label>
+    <label><%= tr('Unit') %><%- sel('unit', x.units, it.unit || 'sq', 'Unit') %></label>
+    <label><%= tr('Cost per unit ($)') %><input name="cost" value="<%= dollars(it.cost_cents) %>" inputmode="decimal" placeholder="<%= tr('no cost yet') %>"></label>
+    <fieldset id="estimate-price">
+      <legend><%= tr('Estimate price') %></legend>
+      <p class="muted"><%= tr('Four parts. An empty part stays empty and shows as "no price yet". It is not $0. The unit price is added up on the server from the parts that have a number. Nothing fills itself in. This does not change the purchase cost above.') %></p>
+      <p><%= tr('Unit price:') %> <strong><%= it.unit_price_text || 'no price yet' %></strong></p>
+      <label><%= tr('Item code') %><input name="item_code" value="<%= it.item_code || '' %>" maxlength="60"></label>
+      <label><%= tr('Long description') %><textarea name="long_description" rows="2" maxlength="4000"><%= it.long_description || '' %></textarea></label>
+      <label><%= tr('Price list') %><input name="price_list_name" value="<%= it.price_list_name || '' %>" maxlength="120"></label>
+      <label><%= tr('Effective month') %><input name="effective_month" value="<%= it.effective_month || '' %>" placeholder="<%= tr('YYYY-MM') %>" maxlength="7"></label>
+      <label><%= tr('Price source note') %><input name="price_source_note" value="<%= it.price_source_note || '' %>" maxlength="255"></label>
+      <label><%= tr('Action') %><select name="default_action" aria-label="<%= tr('Action') %>"><%- opt(pc.actions, it.default_action, 'not set') %></select></label>
+      <label><%= tr('Grade') %><select name="grade" aria-label="<%= tr('Grade') %>"><%- opt(pc.grades, it.grade, 'not set') %></select></label>
+      <label><%= tr('Estimate unit') %><select name="estimate_unit" aria-label="<%= tr('Estimate unit') %>"><%- opt(pc.units, it.estimate_unit, 'not set') %></select></label>
+      <label><%= tr('Quantity comes from') %><select name="quantity_source" aria-label="<%= tr('Quantity source') %>"><%- opt(pc.sources, it.quantity_source, 'not set') %></select></label>
+      <label><%= tr('Materials ($)') %><input name="unit_materials" value="<%= dollars(it.unit_materials_cents) %>" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+      <label><%= tr('Labor ($)') %><input name="unit_labor" value="<%= dollars(it.unit_labor_cents) %>" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+      <label><%= tr('Equipment ($)') %><input name="unit_equipment" value="<%= dollars(it.unit_equipment_cents) %>" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+      <label><%= tr('Market conditions ($)') %><input name="unit_market" value="<%= dollars(it.unit_market_cents) %>" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+      <label><%= tr('Hours per unit') %><input name="labor_hours_per_unit" value="<%= it.labor_hours_per_unit == null ? '' : it.labor_hours_per_unit %>" inputmode="decimal" placeholder="<%= tr('no hours yet') %>"></label>
+      <label><%= tr('Trade') %><input name="trade" value="<%= it.trade || '' %>" maxlength="60"></label>
+      <%- tri('include_subtractions', it.include_subtractions, 'Include subtractions') %>
+      <%- tri('apply_op', it.apply_op, 'Apply overhead and profit') %>
+      <label><%= tr('Minimum charge group') %><input name="min_charge_group" value="<%= it.min_charge_group || '' %>" maxlength="60"></label>
+      <label><%= tr('Minimum charge ($)') %><input name="min_charge" value="<%= dollars(it.min_charge_cents) %>" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+      <label><%= tr('Debris volume') %><input name="debris_volume" value="<%= it.debris_volume == null ? '' : it.debris_volume %>" inputmode="decimal" placeholder="<%= tr('no amount yet') %>"></label>
+    </fieldset>
+    <label><%= tr('Waste %') %><input name="waste_pct" value="<%= it.waste_pct != null ? it.waste_pct : 0 %>" inputmode="decimal"></label>
+    <label><%= tr('Tax %') %><input name="tax_pct" value="<%= it.tax_pct != null ? it.tax_pct : 0 %>" inputmode="decimal"></label>
+    <label><%= tr('Pitch band') %><%- sel('pitch_band', x.bands, it.pitch_band || 'any', 'Pitch band') %></label>
+    <label><%= tr('Supplier') %><input name="supplier" value="<%= it.supplier || '' %>" maxlength="80"></label>
+    <label><%= tr('SKU') %><input name="sku" value="<%= it.sku || '' %>" maxlength="60"></label>
+    <label><%= tr('Category') %><input name="category" value="<%= it.category || '' %>" maxlength="40" list="r13-categories" placeholder="<%= tr('e.g. Shingles') %>"></label>
+    <datalist id="r13-categories"><% (x.categories || []).forEach(c => { %><option value="<%= c %>"><% }) %></datalist>
+    <label>Notes<textarea name="notes" rows="2" maxlength="2000"><%= it.notes || '' %></textarea></label>
+    <button class="btn" type="submit"><%= x.editing ? 'Save item' : 'Add item' %></button>
+    <% if (x.editing) { %><a class="btn-ghost" href="/field/catalog?project=<%= pid %>">Cancel</a><% } %>
+  </form>
+  <p class="muted">Coverage is how much of the mapped measurement one purchase unit covers, in the group's unit: a bundle that covers 32.8 sq ft of pitched roof has coverage 32.8 (sqft); a starter roll that runs 120.33 ft along eaves + rakes has coverage 120.33 (ft). Quantity = (sum of the mapped fields) ÷ coverage, then × (1 + waste ÷ 100), rounded up to whole units unless the proposal turns rounding off; the proposal shows the arithmetic on each Qty cell. A blank cost stays empty and shows as "no cost yet". Pitch bands: low 0–4/12, medium 5–8/12, steep 9/12 and up.</p>
+</div>
+
+<% const eb = x.editing_batch; const ea = x.editing_assembly; const liveItems = x.live_items || x.items || []; %>
+<div class="panel" id="catalog-batches">
+  <h3><%= eb ? 'Edit batch' : 'Batches' %></h3>
+  <p class="muted">A batch is a saved group of catalog items, dropped together onto an estimate. Saving from favourites uses the items you already marked. No price is stored on the batch.</p>
+  <form method="post" action="/field/catalog" class="inputs"><%- hidden('batch-save') %>
+    <% if (eb) { %><input type="hidden" name="id" value="<%= eb.id %>"><% } %>
+    <label>Batch name<input name="name" maxlength="120" required value="<%= eb ? eb.name : '' %>"></label>
+    <label><input type="checkbox" name="from_favourites" value="1"<%= eb ? '' : ' checked' %>> Use favourites</label>
+    <fieldset>
+      <legend>Catalog items</legend>
+      <% liveItems.forEach((it) => { %><label class="chk"><input type="checkbox" name="catalog_id" value="<%= it.id %>"<%= eb && eb.catalog_ids.includes(Number(it.id)) ? ' checked' : '' %>> <%= it.name %></label><% }) %>
+    </fieldset>
+    <button class="btn" type="submit"><%= eb ? 'Save batch' : 'Save batch' %></button>
+    <% if (eb) { %><a class="btn-ghost" href="/field/catalog?project=<%= pid %>#catalog-batches">Cancel</a><% } %>
+  </form>
+  <% if ((x.batches || []).length) { %><ul><% x.batches.forEach((b) => { %><li id="batch-<%= b.id %>"><%= b.name %> <span class="muted">(<%= b.catalog_ids.length %> items)</span>
+    <a class="btn-ghost" href="/field/catalog?project=<%= pid %>&amp;batch=<%= b.id %>#catalog-batches">Edit</a>
+    <form method="post" action="/field/catalog" class="est-inline"><%- hidden('batch-delete') %><input type="hidden" name="id" value="<%= b.id %>">
+      <label><input type="checkbox" name="confirm" value="1"> Confirm delete</label>
+      <button class="btn-ghost" type="submit">Delete batch</button>
+    </form>
+  </li><% }) %></ul><% } else { %><p class="muted">No batches yet.</p><% } %>
+</div>
+<div class="panel" id="assemblies">
+  <h3><%= ea ? 'Edit assembly' : 'Assemblies' %></h3>
+  <p class="muted">Questions and lines you write. Dropping an assembly asks those questions. A numeric answer becomes that line's quantity. A blank stays empty. Nothing is priced.</p>
+  <form method="post" action="/field/catalog" class="inputs"><%- hidden('assembly-save') %>
+    <% if (ea) { %><input type="hidden" name="id" value="<%= ea.id %>"><% } %>
+    <label>Name<input name="name" maxlength="120" required value="<%= ea ? ea.name : '' %>"></label>
+    <% const prompts = ea && ea.questions.length ? ea.questions.concat([{ prompt: '' }]) : [{ prompt: '' }]; %>
+    <% prompts.forEach((qst) => { %><label>Question<input name="prompt" maxlength="200" value="<%= qst.prompt || '' %>"<%= qst.prompt ? ' required' : '' %>></label><% }) %>
+    <% const lines = ea && ea.lines.length ? ea.lines.concat([{ description: '', question_id: null }]) : [{ description: '', question_id: 0 }]; %>
+    <% lines.forEach((ln) => { %>
+      <label>Line<input name="line" maxlength="300" value="<%= ln.description || '' %>"<%= ln.description ? ' required' : '' %>></label>
+      <label>Tied to question
+        <select name="line_question" aria-label="<%= tr('Tied to question') %>">
+          <option value="">None</option>
+          <% prompts.filter((qst) => qst.prompt).forEach((qst, idx) => { %><option value="<%= idx %>"<%= ea && ln.question_id != null && ea.questions[idx] && Number(ea.questions[idx].id) === Number(ln.question_id) ? ' selected' : (!ea && idx === 0 ? ' selected' : '') %>><%= idx + 1 %></option><% }) %>
+        </select>
+      </label>
+    <% }) %>
+    <button class="btn" type="submit">Save assembly</button>
+    <% if (ea) { %><a class="btn-ghost" href="/field/catalog?project=<%= pid %>#assemblies">Cancel</a><% } %>
+  </form>
+  <% if ((x.assemblies || []).length) { %><ul><% x.assemblies.forEach((a) => { %><li id="assembly-<%= a.id %>"><%= a.name %> <span class="muted">(<%= a.questions.length %> questions, <%= a.lines.length %> lines)</span>
+    <a class="btn-ghost" href="/field/catalog?project=<%= pid %>&amp;assembly=<%= a.id %>#assemblies">Edit</a>
+    <form method="post" action="/field/catalog" class="est-inline"><%- hidden('assembly-delete') %><input type="hidden" name="id" value="<%= a.id %>">
+      <label><input type="checkbox" name="confirm" value="1"> Confirm delete</label>
+      <button class="btn-ghost" type="submit">Delete assembly</button>
+    </form>
+  </li><% }) %></ul><% } %>
+</div>
+<% if (x.editing) { %>
+<div class="panel" id="catalog-note">
+  <h3>Comment and image</h3>
+  <p class="muted">Shown on an estimate line that uses this item. An empty comment stays empty. The image is one you upload.</p>
+  <% if (it.catalog_comment) { %><p><%= it.catalog_comment %></p><% } %>
+  <% if (it.catalog_image_path) { %><img src="/field/catalog-image/<%= it.id %>?project=<%= pid %>" alt="<%= tr('Catalog image') %>" class="est-cat-img"><% } %>
+  <form method="post" action="/field/catalog" enctype="multipart/form-data" class="inputs"><%- hidden('catalog-note') %><input type="hidden" name="catalog_id" value="<%= it.id %>">
+    <label>Catalog comment<textarea name="catalog_comment" rows="3" maxlength="4000"><%= it.catalog_comment || '' %></textarea></label>
+    <label>Catalog image<input type="file" name="catalog_image" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+    <label><input type="checkbox" name="clear_image" value="1"> Remove the image</label>
+    <button class="btn" type="submit">Save comment and image</button>
+  </form>
+</div>
+<div class="panel r13-item-taxes">
+  <h3>Named tax rates on this item</h3>
+  <% if (!(x.tax_rates || []).length) { %><p class="muted">No named tax rates yet. Add them under Named tax rates below (for example a state rate and a local rate).</p><% } else { %>
+  <form method="post" action="/field/catalog" class="inputs"><%- hidden('item-taxes') %><input type="hidden" name="item_id" value="<%= it.id %>"><input type="hidden" name="tax_rate_id" value="">
+    <% x.tax_rates.forEach(t => { %><label class="chk"><input type="checkbox" name="tax_rate_id" value="<%= t.id %>"<%= (x.editing_tax_ids || []).includes(t.id) ? ' checked' : '' %>> <%= t.name %> (<%= (t.rate_bp / 100).toFixed(2) %>%)</label><% }) %>
+    <button class="btn-ghost" type="submit">Save tax rates</button>
+  </form>
+  <p class="muted">Each rate is added to this item's cost (quantity × unit cost) before margin or markup, rounded per rate. A proposal keeps the rates it was priced with, so changing a rate later never changes a sent or signed total.</p>
+  <% } %>
+</div>
+<div class="panel" id="other-prices">
+  <h3>Other actions and grades</h3>
+  <p class="muted">This item's own price is in the form above. A different action or grade is a separate price of the same item, not a second item. Empty parts stay "no price yet".</p>
+  <% (it.prices || []).forEach(p => { %>
+  <form method="post" action="/field/catalog" class="inputs"><%- hidden('price-save') %><input type="hidden" name="catalog_id" value="<%= it.id %>"><input type="hidden" name="revision" value="<%= it.revision %>"><input type="hidden" name="price_id" value="<%= p.id %>"><input type="hidden" name="as_child" value="1">
+    <p>Unit price: <strong><%= p.unit_price_text || 'no price yet' %></strong></p>
+    <label>Action<select name="default_action" aria-label="<%= tr('Action') %>"><%- opt(pc.actions, p.action, 'not set') %></select></label>
+    <label>Grade<select name="grade" aria-label="<%= tr('Grade') %>"><%- opt(pc.grades, p.grade, 'not set') %></select></label>
+    <label>Estimate unit<select name="estimate_unit" aria-label="<%= tr('Estimate unit') %>"><%- opt(pc.units, p.estimate_unit, 'not set') %></select></label>
+    <label>Quantity comes from<select name="quantity_source" aria-label="<%= tr('Quantity source') %>"><%- opt(pc.sources, p.quantity_source, 'not set') %></select></label>
+    <label>Materials ($)<input name="unit_materials" value="<%= dollars(p.unit_materials_cents) %>" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+    <label>Labor ($)<input name="unit_labor" value="<%= dollars(p.unit_labor_cents) %>" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+    <label>Equipment ($)<input name="unit_equipment" value="<%= dollars(p.unit_equipment_cents) %>" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+    <label>Market conditions ($)<input name="unit_market" value="<%= dollars(p.unit_market_cents) %>" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+    <label>Hours per unit<input name="labor_hours_per_unit" value="<%= p.labor_hours_per_unit == null ? '' : p.labor_hours_per_unit %>" inputmode="decimal" placeholder="<%= tr('no hours yet') %>"></label>
+    <label>Trade<input name="trade" value="<%= p.trade || '' %>" maxlength="60"></label>
+    <%- tri('include_subtractions', p.include_subtractions, 'Include subtractions') %>
+    <%- tri('apply_op', p.apply_op, 'Apply overhead and profit') %>
+    <label>Minimum charge group<input name="min_charge_group" value="<%= p.min_charge_group || '' %>" maxlength="60"></label>
+    <label>Minimum charge ($)<input name="min_charge" value="<%= dollars(p.min_charge_cents) %>" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+    <label>Debris volume<input name="debris_volume" value="<%= p.debris_volume == null ? '' : p.debris_volume %>" inputmode="decimal" placeholder="<%= tr('no amount yet') %>"></label>
+    <button class="btn" type="submit">Save this price</button>
+  </form>
+  <form method="post" action="/field/catalog" class="inputs"><%- hidden('price-remove') %><input type="hidden" name="catalog_id" value="<%= it.id %>"><input type="hidden" name="revision" value="<%= it.revision %>"><input type="hidden" name="price_id" value="<%= p.id %>">
+    <label>Remove this price. Type REMOVE to confirm.<input name="confirm_text" autocomplete="off" aria-label="<%= tr('Type REMOVE to remove this price') %>"></label>
+    <button class="btn-ghost" type="submit">Remove price</button>
+  </form>
+  <% }) %>
+  <form method="post" action="/field/catalog" class="inputs"><%- hidden('price-save') %><input type="hidden" name="catalog_id" value="<%= it.id %>"><input type="hidden" name="revision" value="<%= it.revision %>"><input type="hidden" name="as_child" value="1">
+    <h4>Add a price</h4>
+    <label>Action<select name="default_action" aria-label="<%= tr('Action for the new price') %>"><%- opt(pc.actions, '', 'not set') %></select></label>
+    <label>Grade<select name="grade" aria-label="<%= tr('Grade for the new price') %>"><%- opt(pc.grades, '', 'not set') %></select></label>
+    <label>Estimate unit<select name="estimate_unit" aria-label="<%= tr('Estimate unit for the new price') %>"><%- opt(pc.units, '', 'not set') %></select></label>
+    <label>Quantity comes from<select name="quantity_source" aria-label="<%= tr('Quantity source for the new price') %>"><%- opt(pc.sources, '', 'not set') %></select></label>
+    <label>Materials ($)<input name="unit_materials" value="" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+    <label>Labor ($)<input name="unit_labor" value="" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+    <label>Equipment ($)<input name="unit_equipment" value="" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+    <label>Market conditions ($)<input name="unit_market" value="" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+    <label>Hours per unit<input name="labor_hours_per_unit" value="" inputmode="decimal" placeholder="<%= tr('no hours yet') %>"></label>
+    <label>Trade<input name="trade" value="" maxlength="60"></label>
+    <%- tri('include_subtractions', null, 'Include subtractions') %>
+    <%- tri('apply_op', null, 'Apply overhead and profit') %>
+    <label>Minimum charge group<input name="min_charge_group" value="" maxlength="60"></label>
+    <label>Minimum charge ($)<input name="min_charge" value="" inputmode="decimal" placeholder="<%= tr('no price yet') %>"></label>
+    <label>Debris volume<input name="debris_volume" value="" inputmode="decimal" placeholder="<%= tr('no amount yet') %>"></label>
+    <button class="btn" type="submit">Save this price</button>
+  </form>
+</div>
+<div class="panel">
+  <h3>History</h3>
+  <% if (!x.history.length) { %><p class="muted">No changes recorded.</p><% } else { %>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="<%= tr('Catalog item history') %>"><table><thead><tr><th>When (UTC)</th><th>Who</th><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>
+  <% x.history.forEach(h => { %><tr><td class="mono"><%= new Date(h.changed_at).toISOString().slice(0, 16).replace('T', ' ') %></td><td><%= h.changed_by_name || '—' %></td><td><%= h.field_name %></td><td><%= histVal(h.field_name, h.old_value) %></td><td><%= histVal(h.field_name, h.new_value) %></td></tr><% }) %>
+  </tbody></table></div>
+  <% } %>
+  <form method="post" action="/field/catalog" class="row"<%- it.active ? ` onsubmit="return window.confirm('Archive this item? Templates that use it will read incomplete.')"` : '' %>><%- hidden(it.active ? 'archive' : 'restore') %><input type="hidden" name="item_id" value="<%= it.id %>"><button class="btn-ghost" type="submit"><%= it.active ? 'Archive' : 'Restore' %></button></form>
+</div>
+<% } %>
+
+<div class="panel">
+  <h3><%= x.archived ? 'Archived items' : 'Catalog' %>
+    <a class="btn-ghost" href="/field/catalog?project=<%= pid %><%= x.archived ? '' : '&archived=1' %>"><%= x.archived ? 'Show live' : 'Show archived' %></a>
+    <% ['', 'material', 'labor', 'other'].forEach(k => { %><a class="btn-ghost<%= x.show === k ? ' active' : '' %>" href="/field/catalog?project=<%= pid %><%= k ? `&show=${k}` : '' %><%= x.archived ? '&archived=1' : '' %>"><%= k || 'all' %></a><% }) %>
+  </h3>
+  <% if (x.i) { %><p class="muted">The list is in the next panel.</p><% } else if (vm.tables && vm.tables[0] && vm.tables[0].rows.length) { %><%- include('../partials/tables.ejs') %><% } else { %><p class="muted"><%= x.archived ? 'Nothing archived.' : 'No items here yet.' %></p><% } %>
+  <% if (!x.archived) { %>
+  <form method="post" action="/field/catalog" class="row"><%- hidden('seed') %><button class="<%= x.total ? 'btn-ghost' : 'btn' %>" type="submit">Jumpstart</button> <small class="muted">Adds the standard asphalt reroof and flat-roof lists (<%= x.jumpstart_count %> items). Every cost starts empty; names already in the catalog are skipped.</small></form>
+  <form method="post" action="/field/catalog" class="row"><%- hidden('load-parts') %><button class="btn-ghost" type="submit"><%= tr('Load all roof parts') %></button> <small class="muted"><%= tr('Adds every part of a roof job') %> (<%= x.roof_parts_count %> <%= tr('parts: shingles, starter, underlayment, flashing, vents, decking, labor, disposal and the brand products with their SKUs). Every price starts empty and you type it later; names already in the catalog are skipped and no existing price or setting is changed.') %></small></form>
+  <form method="post" action="/field/catalog" class="row"><%- hidden('seed-pricebook') %><button class="btn-ghost" type="submit"><%= tr('Load insurance restoration price book') %></button> <small class="muted"><%= tr('Loads 20 property restoration trades, 76 multi-trade priced items (RFG, GTR, SDG, DRY, PNT, FCV, PLM, WTR, TMP, DMO), 10 system batches, and 6 scope assemblies. Existing customized prices are preserved.') %></small></form>
+  <% } %>
+</div>
+
+<%# RX-w6-42 Jumpstart wizard: pick brands, preview their items, save to the catalog. The items are Roofr's brand material list already in
+    src/field/roof-parts-brands.js; no price, SKU or supplier is made up. Step 1 and 2 only read; nothing is written until Save. %>
+<% if (!x.archived && x.jumpstart) { const js = x.jumpstart; %>
+<div class="panel" id="jumpstart">
+  <h3>Jumpstart wizard</h3>
+  <p class="muted">Pick your brands to preview their materials. Add a supplier price sheet now or enter costs later. Items already in your catalog are skipped.</p>
+  <form method="get" action="/field/catalog" class="stack"><input type="hidden" name="project" value="<%= Number(pid) || '' %>">
+    <fieldset><legend>1. Brands (<%= js.items_total %> items in all)</legend>
+      <% js.brands.forEach(b => { %>
+      <label><input type="checkbox" name="jbrand" value="<%= b.brand %>" <%= js.selected.includes(b.brand) ? 'checked' : '' %>> <%= b.brand %> <small class="muted"><%= b.count %> item<%= b.count === 1 ? '' : 's' %><%= b.loaded ? ', ' + b.loaded + ' already in your catalog' : '' %></small></label>
+      <% }) %>
+    </fieldset>
+    <button class="btn-ghost" type="submit">2. Preview items</button>
+  </form>
+  <% if (js.preview) { const pv = js.preview; %>
+  <h4>Preview: <%= pv.brands.join(', ') %></h4>
+  <details <%= js.price_csv ? 'open' : '' %>><summary>Add supplier costs</summary>
+    <form method="post" action="/field/catalog" class="stack"><%- hidden('jumpstart-preview') %>
+      <input type="hidden" name="brands" value="<%= pv.brands.join('|') %>">
+      <label>Supplier <select name="supplier"><% ['ABC', 'QXO', 'SRS'].forEach(name => { %><option <%= js.supplier === name ? 'selected' : '' %>><%= name %></option><% }) %></select></label>
+      <label>Paste supplier CSV with sku, unit and cost columns <textarea name="price_csv" rows="4" maxlength="100000" placeholder="<%= tr('sku,unit,cost') %>"><%= js.price_csv %></textarea></label>
+      <button class="btn-ghost" type="submit">Preview supplier costs</button>
+    </form>
+  </details>
+  <% if (pv.supplier) { %><p><%= pv.supplier %> price sheet · <%= pv.matched %> matched · <%= pv.unmatched %> unmatched. Prices are per purchase unit.</p><% } %>
+  <p class="muted"><%= pv.new_count %> new item<%= pv.new_count === 1 ? '' : 's' %> would be added, <%= pv.existing_count %> already in your catalog. Nothing is saved yet.</p>
+  <div style="overflow-x:auto"><table class="data">
+    <thead><tr><th>Brand</th><th>Item</th><th>Group</th><th>Sold by</th><th>ABC SKU</th><th>QXO SKU</th><th>SRS SKU</th><th>Price</th><th></th></tr></thead>
+    <tbody>
+    <% pv.items.forEach(i => { %>
+      <tr><td><%= i.brand %></td><td><%= i.name %></td><td><%= i.category %></td><td><%= i.sold_by %></td><td><%= i.abc %></td><td><%= i.qxo %></td><td><%= i.srs %></td><td><%= i.price == null ? '—' : (i.price / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' }) %></td><td><%= i.already ? 'in your catalog' : 'new' %></td></tr>
+    <% }) %>
+    </tbody></table></div>
+  <small class="muted">Items, units and SKUs are Roofr's own brand material list as read on 2026-10-30. Items without a matching supplier SKU and unit will start with an empty cost.</small>
+  <form method="post" action="/field/catalog" class="row"><%- hidden('jumpstart-save') %>
+    <% if (pv.supplier) { %><textarea hidden name="price_csv"><%= js.price_csv %></textarea><input type="hidden" name="supplier" value="<%= pv.supplier %>"><% } %><input type="hidden" name="brands" value="<%= pv.brands.join('|') %>"><button class="btn" type="submit" <%= pv.new_count && !js.price_error ? '' : 'disabled' %>>3. Save <%= pv.new_count %> item<%= pv.new_count === 1 ? '' : 's' %> to the catalog</button></form>
+  <% } %>
+</div>
+<% } %>
+
+<% if (x.i) { %><%- include('../partials/i-catalog.ejs', { x, pid }) %><% } %>
+<div class="panel r13-tax-rates">
+  <h3>Named tax rates</h3>
+  <% if ((x.tax_rates || []).length) { %><div class="m-scroll"><table class="data"><thead><tr><th>Name</th><th class="num">Rate</th><th></th></tr></thead><tbody>
+  <% x.tax_rates.forEach(t => { %><tr><td><%= t.name %></td><td class="num"><%= (t.rate_bp / 100).toFixed(2) %>%</td><td><form method="post" action="/field/catalog" class="inline"><%- hidden('tax-rate-archive') %><input type="hidden" name="tax_rate_id" value="<%= t.id %>"><button class="btn-ghost" type="submit">Archive</button></form></td></tr><% }) %>
+  </tbody></table></div><% } else { %><p class="muted">None yet.</p><% } %>
+  <form method="post" action="/field/catalog" class="inputs"><%- hidden('tax-rate-save') %>
+    <label>Name<input name="name" maxlength="80" required placeholder="<%= tr('KY sales tax') %>"></label>
+    <label>Rate %<input name="pct" inputmode="decimal" required placeholder="6"></label>
+    <button class="btn-ghost" type="submit">Add tax rate</button>
+  </form>
+  <p class="muted">Purchase taxes on material cost, the same side as Tax % on an item. Tick them per item on the item's page.</p>
+</div>
+
+<div class="panel r13-suppliers">
+  <h3>Default suppliers</h3>
+  <% const sd = x.supplier_defaults || []; const proj = sd.find(d => !d.category); %>
+  <p>Project default: <strong><%= proj ? proj.supplier : 'none' %></strong></p>
+  <% if (sd.filter(d => d.category).length) { %><ul><% sd.filter(d => d.category).forEach(d => { %><li><%= d.category %>: <strong><%= d.supplier %></strong></li><% }) %></ul><% } %>
+  <form method="post" action="/field/catalog" class="inputs"><%- hidden('supplier-default') %>
+    <label>Category (blank = project default)<input name="category" maxlength="40" list="r13-categories"></label>
+    <label>Supplier (blank removes)<input name="supplier" maxlength="80" placeholder="<%= tr('ABC Supply') %>"></label>
+    <button class="btn-ghost" type="submit">Save default</button>
+  </form>
+  <p class="muted">A material order line with no supplier of its own uses its category's default, else the project default. Nothing is ordered from any supplier: the order stays a list you send yourself.</p>
+</div>
+
+<div class="panel rx-suppliers">
+  <h3>Suppliers and branches</h3>
+  <% const sups = x.suppliers || []; %>
+  <% if (!sups.length) { %><p class="muted">No supplier records yet. Add one with its account number and pickup branches.</p><% } %>
+  <% sups.forEach(sp => { %>
+  <details <%- sp.archived ? '' : 'open' %>><summary><strong><%= sp.name %></strong><% if (sp.account_number) { %> · account <%= sp.account_number %><% } %><% if (sp.archived) { %> · archived<% } %></summary>
+    <form method="post" action="/field/catalog" class="inputs"><%- hidden('supplier-save') %><input type="hidden" name="supplier_id" value="<%= sp.id %>">
+      <label>Name<input name="name" maxlength="80" required value="<%= sp.name %>"></label>
+      <label>Account number<input name="account_number" maxlength="60" value="<%= sp.account_number %>"></label>
+      <label>Order email<input name="order_email" type="email" maxlength="190" value="<%= sp.order_email %>"></label>
+      <label>Phone<input name="phone" maxlength="40" value="<%= sp.phone %>"></label>
+      <label>Notes<input name="notes" maxlength="500" value="<%= sp.notes %>"></label>
+      <button class="btn-ghost" type="submit">Save</button></form>
+    <% if (sp.branches.length) { %><ul><% sp.branches.forEach(br => { %><li><%= br.name %>: <%= br.address %><% if (br.phone) { %> · <%= br.phone %><% } %>
+      <form method="post" action="/field/catalog" style="display:inline" onsubmit="return window.confirm('Remove this branch? Orders that already took its address keep it.')"><%- hidden('branch-remove') %><input type="hidden" name="branch_id" value="<%= br.id %>"><button class="link" type="submit">Remove</button></form></li><% }) %></ul><% } %>
+    <form method="post" action="/field/catalog" class="inputs"><%- hidden('branch-add') %><input type="hidden" name="supplier_id" value="<%= sp.id %>">
+      <label>Branch<input name="name" maxlength="80" required placeholder="<%= tr('Branch name') %>"></label>
+      <label>Address<input name="address" maxlength="255" required></label>
+      <label>Phone<input name="phone" maxlength="40"></label>
+      <button class="btn-ghost" type="submit">Add branch</button></form>
+    <form method="post" action="/field/catalog"><%- hidden('supplier-archive') %><input type="hidden" name="supplier_id" value="<%= sp.id %>"><% if (sp.archived) { %><input type="hidden" name="restore" value="1"><% } %><button class="link" type="submit"><%= sp.archived ? 'Restore' : 'Archive' %></button></form>
+  </details>
+  <% }) %>
+  <form method="post" action="/field/catalog" class="inputs"><%- hidden('supplier-save') %>
+    <label>New supplier<input name="name" maxlength="80" required></label>
+    <label>Account number<input name="account_number" maxlength="60"></label>
+    <label>Order email<input name="order_email" type="email" maxlength="190"></label>
+    <label>Phone<input name="phone" maxlength="40"></label>
+    <button class="btn-ghost" type="submit">Add supplier</button>
+  </form>
+  <p class="muted">A supplier's order email fills the To line of its material order email draft, with the account number in the message. Drafts are never sent from here. A branch can be picked as the pickup address on a material order.</p>
+</div>
+
+<div class="panel r13-csv-upload">
+  <h3>Upload a price list file</h3>
+  <form method="post" action="/field/catalog" class="inputs" enctype="multipart/form-data"><%- hidden('csv-map') %>
+    <label>CSV file<input type="file" name="file" accept=".csv,text/csv" required></label>
+    <button class="btn-ghost" type="submit">Read columns</button>
+  </form>
+  <% if (x.csv_mapping) { const mp = x.csv_mapping; %>
+  <p><%= mp.rows %> row<%= mp.rows === 1 ? '' : 's' %>. Match each column of the file to a catalog column (or leave it out), then Preview.</p>
+  <form method="post" action="/field/catalog" class="inputs"><%- hidden('csv-map-preview') %><textarea name="csv" hidden><%= mp.csv %></textarea>
+    <% mp.headers.forEach((h, i) => { %><label><span class="mono"><%= h || `(column ${i + 1})` %></span><select name="map_<%= i %>"><option value="">leave out</option><% (x.csv_target_columns || []).forEach(c => { %><option value="<%= c %>"<%= mp.suggest[i] === c ? ' selected' : '' %>><%= c %></option><% }) %></select></label><% }) %>
+    <button class="btn-ghost" type="submit">Preview</button>
+  </form>
+  <% } %>
+  <% if (x.map_report && x.csv_mapping) { const r = x.map_report; %>
+  <p><strong>Preview:</strong> <%= r.counts.new %> new · <%= r.counts.update %> update · <%= r.counts.same %> unchanged · <%= r.counts.reject %> rejected</p>
+  <div class="m-scroll"><table class="data"><thead><tr><th>Line</th><th>Item</th><th>Result</th><th>Details</th></tr></thead><tbody>
+  <% r.rows.forEach(row => { %><tr class="<%= row.disposition === 'reject' ? 'roofr-reject' : '' %>"><td class="mono"><%= row.line %></td><td><%= row.name %></td><td><span class="chip"><%= row.disposition %></span></td><td><%= (row.disposition === 'reject' ? row.reasons : row.changes).join('; ') %></td></tr><% }) %>
+  </tbody></table></div>
+  <% if (r.counts.new || r.counts.update) { %>
+  <form method="post" action="/field/catalog"><%- hidden('csv-map-apply') %><textarea name="csv" hidden><%= x.csv_mapping.csv %></textarea><% x.csv_mapping.suggest.forEach((c, i) => { %><input type="hidden" name="map_<%= i %>" value="<%= c %>"><% }) %><button class="btn" type="submit">Apply <%= r.counts.new + r.counts.update %> rows</button></form>
+  <% } %>
+  <% } %>
+</div>
+
+<div class="panel">
+  <h3>Import a price list (CSV)</h3>
+  <p class="muted">Header: <span class="mono" style="white-space:normal;overflow-wrap:anywhere"><%= x.csv_columns.join(',') %></span>. Rows match items by name. A blank cost leaves an existing cost as it is and leaves a new item with no cost. Preview first; nothing is saved until Apply.</p>
+  <form method="post" action="/field/catalog" class="inputs"><%- hidden('import-preview') %>
+    <label>CSV<textarea name="csv" rows="6" required><%= x.csv || '' %></textarea></label>
+    <button class="btn-ghost" type="submit">Preview</button>
+  </form>
+  <% if (x.report) { const r = x.report; %>
+  <p><strong>Preview:</strong> <%= r.counts.new %> new · <%= r.counts.update %> update · <%= r.counts.same %> unchanged · <%= r.counts.reject %> rejected</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="<%= tr('CSV import preview') %>"><table><thead><tr><th>Line</th><th>Item</th><th>Result</th><th>Details</th></tr></thead><tbody>
+  <% r.rows.forEach(row => { %><tr class="<%= row.disposition === 'reject' ? 'roofr-reject' : '' %>"><td class="mono"><%= row.line %></td><td><%= row.name %></td><td><span class="chip"><%= row.disposition %></span></td><td><%= (row.disposition === 'reject' ? row.reasons : row.changes).join('; ') %></td></tr><% }) %>
+  </tbody></table></div>
+  <% if (r.counts.new || r.counts.update) { %>
+  <form method="post" action="/field/catalog"><%- hidden('import-apply') %><textarea name="csv" hidden><%= x.csv %></textarea><button class="btn" type="submit">Apply <%= r.counts.new + r.counts.update %> rows</button></form>
+  <% } %>
+  <% } %>
+</div>
+<% } %>
+<script src="<%= asset('/static/field-catalog.js') %>" defer></script>
+<%- include('../partials/field-pricebook-gbb.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

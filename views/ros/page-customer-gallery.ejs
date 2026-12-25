@@ -1,0 +1,87 @@
+<%
+  const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  const galleryTitle = title === 'Customer gallery' ? tr('Customer gallery') : title;
+%><%- include('../partials/ros-native-head.ejs', { pageTitle: galleryTitle }) %>
+<%
+  const href = ({ page = 1, stage = view.stage, customer = view.selected?.id } = {}) => {
+    const query = new URLSearchParams({ project: projectId });
+    if (customer) query.set('customer', customer);
+    if (stage) query.set('stage', stage);
+    if (view.search) query.set('q', view.search);
+    if (page > 1) query.set('page', page);
+    return '/ros/capture/gallery?' + query;
+  };
+  const date = new Intl.DateTimeFormat(lang === 'es' ? 'es-US' : 'en-US', { dateStyle: 'medium', timeZone: 'America/New_York' });
+  const stageName = stage => {
+    const label = stage.charAt(0).toUpperCase() + stage.slice(1);
+    if (!view.stages.includes(stage)) return label;
+    return typeof crewTr === 'function' ? ct(label) : tr(label);
+  };
+%>
+<section class="ros-screen ros-gallery">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'capture', active: 'gallery', projectId }) %>
+  <header class="ros-screen-header">
+    <div>
+      <h1 class="ros-h1"><%= galleryTitle %></h1>
+      <% if (view.selected) { %><p class="ros-body"><%= view.selected.name %></p><% } %>
+    </div>
+    <div class="ros-action-row ros-no-print">
+      <a class="ros-btn ros-btn-primary" href="/ros/capture?project=<%= projectId %>"><%= tr('+ Take Job Photo') %></a>
+      <button type="button" class="ros-btn ros-btn-secondary" data-ros-print="1"><%= tr('Print Photo Sheet') %></button>
+      <% if (view.selected) { %>
+        <a class="ros-btn ros-btn-secondary" href="<%= href({ customer: null }) %>"><%= tr('All Customers') %></a>
+      <% } %>
+    </div>
+  </header>
+  <form role="search" method="get" action="/ros/capture/gallery" class="ros-search-bar ros-no-print">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <% if (view.selected) { %><input type="hidden" name="customer" value="<%= view.selected.id %>"><% } %>
+    <% if (view.stage) { %><input type="hidden" name="stage" value="<%= view.stage %>"><% } %>
+    <label class="ros-label"><%= tr('Find photos by customer, address or job number') %>
+      <input name="q" type="search" maxlength="120" class="ros-input" value="<%= view.search %>">
+    </label>
+    <button class="ros-btn ros-btn-primary" type="submit"><%= tr('Search') %></button>
+  </form>
+  <nav class="ros-action-row ros-no-print" aria-label="<%= tr('Photo stage') %>">
+    <% for (const stage of ['', ...view.stages]) { %>
+      <a class="ros-tab-pill <%= stage === view.stage ? 'is-active' : '' %>" href="<%= href({ stage }) %>" <% if (stage === view.stage) { %>aria-current="page"<% } %>><%= stage ? stageName(stage) : tr('All') %></a>
+    <% } %>
+  </nav>
+  <% if (!view.photos.length) { %>
+    <p class="ros-body"><%= tr('No photos match this view.') %></p>
+    <div class="ros-action-row">
+      <a class="ros-btn ros-btn-primary" href="/ros/capture?project=<%= projectId %>"><%= tr('+ Take Job Photo') %></a>
+      <a class="ros-btn ros-btn-secondary" href="/ros/capture/gallery?project=<%= projectId %>"><%= tr('Clear filters') %></a>
+    </div>
+  <% } %>
+  <div class="ros-gallery-grid">
+    <% for (const p of view.photos) {
+      const _withProj = (u) => u && typeof projectId !== 'undefined' && projectId && !String(u).includes('project=') ? u + (String(u).includes('?') ? '&' : '?') + 'project=' + encodeURIComponent(String(projectId)) : u;
+      const _thumb = _withProj(p.thumb_url); const _orig = _withProj(p.url); %>
+      <article class="ros-card">
+        <a class="ros-gallery-photo" href="<%= p.hasOriginal ? _orig : _thumb %>" aria-label="<%= tr('Open photo') %> · <%= p.customer %>">
+          <img src="<%= _thumb %>" alt="<%= p.caption || p.customer %>" loading="lazy" decoding="async">
+        </a>
+        <div class="ros-gallery-details">
+          <p class="ros-eyebrow"><%= stageName(p.stage) %> · <%= date.format(new Date(p.taken_at)) %></p>
+          <h2 class="ros-h2">
+            <a href="<%= href({ customer: p.customerId }) %>"><%= p.customer %></a>
+          </h2>
+          <% if (p.caption) { %><p class="ros-muted"><%= p.caption %></p><% } %>
+          <div class="ros-action-row ros-no-print">
+            <% if (canOpenRelated('/ros/jobs/:id')) { %>
+              <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= p.job_id %>?project=<%= projectId %>"><%= tr('Open job') %> <%= p.jobCode %></a>
+              <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= p.job_id %>/photo-report?project=<%= projectId %>"><%= tr('Photo report') %></a>
+            <% } else { %><span class="ros-muted"><%= p.jobCode %></span><% } %>
+            <% if (canOpenRelated('/ros/customers/:id')) { %>
+              <a class="ros-btn ros-btn-secondary" href="/ros/customers/<%= p.customerId %>?project=<%= projectId %>"><%= tr('Customer') %></a>
+            <% } %>
+          </div>
+        </div>
+      </article>
+    <% } %>
+  </div>
+  <%- include('../partials/ros-result-pages.ejs', { href }) %>
+</section>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

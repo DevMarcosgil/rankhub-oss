@@ -1,0 +1,274 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/opportunities'; const pid = project ? project.id : ''; const money = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }); const dealAttrs = (d, s) => ' data-deal="' + d.id + '" data-stage="' + d.stage_id + '" data-col="' + s.id + '"' + (x.canWrite ? ' draggable="true"' : '') + (x.cardColors && /^#[0-9a-f]{6}$/.test(x.cardColors[d.id] || '') ? ' style="background:' + x.cardColors[d.id] + '22;border-left:4px solid ' + x.cardColors[d.id] + '"' : ''); const dealHref = d => base + '?project=' + pid + '&opportunity=' + d.id; const ownerName = d => d.assignee_id ? (d.assignee_name || ('User ' + d.assignee_id)) : ''; const ownerQs = x.owner ? { owner: String(x.owner) } : {}; const hidden = '<input type="hidden" name="project" value="' + pid + '"><input type="hidden" name="pipeline_id" value="' + x.pipeline_id + '">' + (x.side === 'all' ? '<input type="hidden" name="side" value="all">' : ''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<link rel="stylesheet" href="<%= asset('/static/crm-deals.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/crm-w13.css') %>">
+<% const listView = x.tab === 'board' && query && query.view === 'list'; const viewQs = (v) => new URLSearchParams(Object.assign({ project: String(pid), pipeline_id: String(x.pipeline_id) }, query && query.search ? { search: String(query.search) } : {}, ownerQs, v === 'list' ? { view: 'list' } : {})).toString(); %>
+<div class="crm-toolbar">
+  <form class="crm-toolbar-form" method="get" action="<%= base %>">
+    <input type="hidden" name="project" value="<%= pid %>"><% if (x.source === 'lsa') { %><input type="hidden" name="source" value="lsa"><% } %><% if (x.tab !== 'board') { %><input type="hidden" name="tab" value="<%= x.tab %>"><% } %><% if (listView) { %><input type="hidden" name="view" value="list"><% } %>
+    <label class="sr-only" for="pipeline-select"><%= tr('Pipeline') %></label>
+    <select id="pipeline-select" name="pipeline_id" onchange="this.form.submit()"><% const mainPipes = x.pipelines.filter(p => Number(p.is_default)); const restPipes = x.pipelines.filter(p => !Number(p.is_default)); mainPipes.forEach(p => { %><option value="<%= p.id %>" <%= p.id === x.pipeline_id ? 'selected' : '' %>><%= p.name %></option><% }); if (restPipes.length) { %><optgroup label="Everything else"><% restPipes.forEach(p => { %><option value="<%= p.id %>" <%= p.id === x.pipeline_id ? 'selected' : '' %>><%= p.name %></option><% }) %></optgroup><% } %></select>
+    <span class="count-pill"><%= x.total %> <%= tr('opportunit') %><%= x.total === 1 ? 'y' : 'ies' %></span>
+    <% if (x.tab === 'board') { %><label class="sr-only" for="owner-select"><%= tr('Owner') %></label>
+    <select id="owner-select" name="owner" onchange="this.form.submit()"><option value="">All owners</option><option value="none" <%= x.owner === 'none' ? 'selected' : '' %>>Unassigned</option><% (x.members || []).forEach(m => { %><option value="<%= m.id %>" <%= String(m.id) === x.owner ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select><% } %>
+    <% if (x.tab === 'board' || x.tab === 'bulk') { %><span class="crm-toolbar-right"><label class="filter-text"><%- icon('search', 14) %><input type="search" name="search" value="<%= (query && query.search) || '' %>" placeholder="<%= tr('Search opportunities') %>" aria-label="<%= tr('Search opportunities') %>"></label><button class="btn-ghost" type="submit"><%= tr('Search') %></button></span><% } %>
+  </form>
+  <% if (x.tab === 'board') { const qsLsa = new URLSearchParams(Object.assign({ project: String(pid), pipeline_id: String(x.pipeline_id) }, x.side === 'all' ? { side: 'all' } : {}, ownerQs, x.source === 'lsa' ? {} : { source: 'lsa' })).toString(); %>
+  <a class="btn-ghost lsa-filter" href="<%= base %>?<%= qsLsa %>" <%= x.source === 'lsa' ? 'aria-current=true' : '' %>><%= x.source === 'lsa' ? 'All sources' : 'Google LSA only' %></a>
+  <% } %>
+  <% if (x.journeyBoard && x.tab === 'board') { const qsSide = new URLSearchParams(Object.assign({ project: String(pid), pipeline_id: String(x.pipeline_id) }, ownerQs, x.side === 'all' ? {} : { side: 'all' })).toString(); %>
+  <a class="btn-ghost" href="<%= base %>?<%= qsSide %>"><%= x.side === 'all' ? 'Hide the job side' : 'Show the job side' %></a>
+  <% } %>
+  <% if (x.tab === 'board') { %>
+  <nav class="view-toggle" aria-label="<%= tr('View') %>">
+    <a class="<%= listView ? '' : 'active' %>" href="<%= base %>?<%= viewQs('board') %>" title="<%= tr('Board view') %>" <%= listView ? '' : 'aria-current=page' %>><%- icon('columns', 16) %><span class="sr-only"><%= tr('Board') %></span></a>
+    <a class="<%= listView ? 'active' : '' %>" href="<%= base %>?<%= viewQs('list') %>" title="<%= tr('List view') %>" <%= listView ? 'aria-current=page' : '' %>><%- icon('actions', 16) %><span class="sr-only"><%= tr('List') %></span></a>
+  </nav>
+  <% const exq = new URLSearchParams({ project: String(pid), pipeline_id: String(x.pipeline_id) }); if (x.owner) exq.set('owner', String(x.owner)); if (query && query.search) exq.set('search', String(query.search)); if (x.source === 'lsa') exq.set('source', 'lsa'); %>
+  <a class="btn-ghost" href="/crm/export/opportunities.csv?<%= exq.toString() %>" download><%= tr('Export CSV') %></a> <!-- W1.3 D-A1-074 -->
+  <% } %>
+</div>
+<% if (x.tab !== 'board') { %><%- include('../partials/kpis.ejs') %><% } %>
+<% if (x.tab === 'board') { %><%- include('../partials/deal-filters.ejs', { x, base, pid, hidden, listView }) %><%- include('../partials/card-fields.ejs', { x, base, pid, hidden }) %><% } %>
+
+<% if (x.tab === 'forecast' && !x.forecast) { %>
+<p class="note"><%= tr('Values are hidden for your role (money.view).') %></p>
+<% } else if (x.tab === 'forecast') { const f = x.forecast; const st = f.byStatus || {}; %>
+<%- include('../partials/forecast-w13.ejs', { x, base, pid, hidden, money }) %>
+<section class="table-block">
+  <div class="table-head"><h3><%= tr('Open value by stage') %></h3></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th><%= tr('Stage') %></th><th class="num"><%= tr('Open opportunities') %></th><th class="num"><%= tr('Open value') %></th></tr></thead>
+    <tbody><% f.stages.forEach(s => { %><tr><td><%= s.name %><% if (s.kind !== 'open') { %> <span class="chip chip-muted"><%= s.kind %></span><% } %></td><td class="num mono"><%= s.deals %></td><td class="num mono"><%= money(s.cents) %></td></tr><% }) %></tbody>
+  </table></div>
+  <p class="note"><%= tr('Won:') %> <%= (st.won || {}).deals || 0 %> (<%= money((st.won || {}).cents || 0) %><%= tr(') · Lost:') %> <%= (st.lost || {}).deals || 0 %> (<%= money((st.lost || {}).cents || 0) %><%= tr(') · Abandoned:') %> <%= (st.abandoned || {}).deals || 0 %><%= tr('. Values are the amounts entered on each opportunity; no weighting is applied.') %></p>
+  <% if (f.lostReasons.length) { %><p class="note"><%= tr('Lost reasons:') %> <%= f.lostReasons.map(r => r.name + ' (' + r.deals + ')').join(', ') %></p><% } %>
+</section>
+
+<% } else if (x.tab === 'pipelines') { %>
+<% if (!x.canManage && !x.canEditStages) { %><p class="note"><%= tr('Only an owner or admin, or a person with edit access to this pipeline, can change its stages.') %></p><% } else { %>
+<section class="panel">
+  <h3><%= tr('Pipelines and stages') %></h3>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="tab" value="pipelines"><input type="hidden" name="action" value="create-pipeline">
+    <label><%= tr('New pipeline') %><input name="name" required maxlength="80"></label><button class="btn-ghost" type="submit"><%= tr('Create') %></button>
+  </form><% } %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="tab" value="pipelines"><input type="hidden" name="action" value="create-stage">
+    <label><%= tr('New stage') %><input name="name" required maxlength="80"></label>
+    <label><%= tr('Kind') %><select name="kind"><option>open</option><option>won</option><option>lost</option></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Add stage') %></button>
+  </form>
+  <p class="note"><%= tr('Drag a stage by its handle to reorder it — the new order saves through the same Position field.') %></p>
+  <ul class="inline-list" data-stage-list data-post-url="<%= base %>?format=json&project=<%= pid %>"><% x.stages.forEach(s => { %><li data-stage-item data-stage-id="<%= s.id %>" data-stage-name="<%= s.name %>" data-stage-kind="<%= s.kind %>">
+    <span class="stage-drag-handle" data-stage-drag draggable="true" title="<%= tr('Drag to reorder') %>" aria-label="<%= tr('Drag to reorder') %> <%= s.name %>">⠿</span>
+    <form method="post" action="<%= base %>" class="row" style="display:inline-flex">
+      <%- hidden %><input type="hidden" name="tab" value="pipelines"><input type="hidden" name="action" value="update-stage"><input type="hidden" name="stage_id" value="<%= s.id %>">
+      <input name="name" value="<%= s.name %>" maxlength="80" aria-label="<%= tr('Stage name') %>"><input type="number" name="position" value="<%= s.position %>" min="0" style="width:5em" aria-label="<%= tr('Position') %>">
+      <select name="kind" aria-label="<%= tr('Kind') %>"><% ['open','won','lost'].forEach(k => { %><option <%= k === s.kind ? 'selected' : '' %>><%= k %></option><% }) %></select>
+      <input type="color" name="color" value="<%= /^#[0-9a-f]{6}$/.test(s.color || '') ? s.color : '#888888' %>" aria-label="Stage color for <%= s.name %>"><label class="note"><input type="checkbox" name="color_off" value="1" <%= s.color ? '' : 'checked' %> onchange="this.form.elements.color.disabled=this.checked"> <%= tr('no color') %></label>
+      <input type="number" name="win_probability" value="<%= s.win_probability == null ? '' : s.win_probability %>" min="0" max="100" placeholder="<%= tr('win %') %>" aria-label="Win percent for <%= s.name %>">
+      <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+    </form>
+    <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="tab" value="pipelines"><input type="hidden" name="action" value="delete-stage"><input type="hidden" name="stage_id" value="<%= s.id %>"><button class="link" type="submit"><%= tr('delete') %></button></form>
+  </li><% }) %></ul>
+  <% if (x.canManage) { %><%- include('../partials/deal-settings.ejs', { x, base, pid, hidden }) %><% } %>
+  <%- include('../partials/pipeline-admin.ejs', { x, base, pid, hidden }) %>
+  <p class="note"><%= tr('Lost reasons are managed under Contacts › Custom Fields › Lost reasons.') %></p>
+</section>
+<% } %>
+
+<% } else if (x.tab === 'bulk') { %>
+<section class="table-block">
+  <% if (!x.items.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'No opportunities to update', hint: 'Bulk actions work on the opportunities in this pipeline.', primary: { label: '+ Add opportunity', href: base + '?project=' + pid + '&add=1' }, secondary: { label: 'Back to the board', href: base + '?project=' + pid } } }) %>
+  <% } else { %>
+  <form method="post" action="<%= base %>">
+    <%- hidden %><input type="hidden" name="tab" value="bulk"><input type="hidden" name="action" value="bulk-deals">
+    <div class="bulk-bar">
+      <select name="op" data-bulk-op aria-label="<%= tr('Bulk action') %>"><option value="move">Move to stage</option><option value="status">Set status</option><option value="archive">Archive</option><option value="unarchive">Restore from archive</option><option value="owner">Set owner</option><option value="pipeline">Move to a stage in another pipeline</option><option value="field">Set a custom field</option><% if (x.canManage) { %><option value="delete">Delete</option><% } %></select>
+      <select name="target_pipeline_id" data-bulk-target aria-label="<%= tr('Target pipeline') %>"><% x.pipelines.forEach(p => { %><option value="<%= p.id %>" <%= p.id === x.pipeline_id ? 'selected' : '' %>><%= p.name %></option><% }) %></select>
+      <select name="stage_id" data-bulk-stage aria-label="<%= tr('Stage') %>"><% (x.bulkStages && x.bulkStages.length ? x.bulkStages : x.stages).forEach(s => { %><option value="<%= s.id %>" data-pipeline="<%= s.pipeline_id || x.pipeline_id %>"><%= s.name %></option><% }) %></select>
+      <select name="status" aria-label="<%= tr('Status') %>"><option value="open">Open</option><option value="won">Won</option><option value="abandoned">Abandoned</option></select>
+      <select name="owner" aria-label="<%= tr('Owner') %>"><option value="none">Nobody</option><% (x.members || []).forEach(m => { %><option value="<%= m.id %>"><%= m.name || m.email %></option><% }) %></select>
+      <select name="field_key" aria-label="<%= tr('Field') %>"><% (x.fields || []).filter(f => !f.archived_at).forEach(f => { %><option value="<%= f.field_key %>"><%= f.label %></option><% }) %></select>
+      <input name="field_value" maxlength="500" placeholder="<%= tr('field value') %>" aria-label="<%= tr('Field value') %>">
+      <input type="hidden" name="confirm" value="">
+      <button class="btn-ghost" type="submit" onclick="var f=this.form,o=f.elements.op.value;if(o==='delete'){if(!window.confirm('Delete the ticked opportunities? You can restore them below.'))return false;f.elements.confirm.value='1';}else{f.elements.confirm.value='';}"><%= tr('Apply to selected') %></button>
+      <% if (x.showArchived) { %><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&pipeline_id=<%= x.pipeline_id %>&tab=bulk"><%= tr('Show open ones') %></a><% } else { %><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&pipeline_id=<%= x.pipeline_id %>&tab=bulk&show=archived"><%= tr('Show archived ones') %></a><% } %>
+    </div>
+    <div class="table-wrap"><table class="data">
+      <thead><tr><th><%= tr('Select') %></th><th><%= tr('Opportunity') %></th><th><%= tr('Contact') %></th><th><%= tr('Stage') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Value') %></th></tr></thead>
+      <tbody><% x.items.forEach(d => { %><tr><td><input type="checkbox" name="ids" value="<%= d.id %>" aria-label="Select <%= d.title %>"></td><td><%= d.title %></td><td><a href="/crm/contacts?project=<%= pid %>&contact=<%= d.contact_id %>" data-peek-contact="<%= d.contact_id %>"><%= d.contact_name %></a></td><td><%= d.stage_name %></td><td><%= d.status || 'open' %></td><td class="num mono"><% if (!x.hideMoney) { %><%= money(d.amount_cents) %><% } %></td></tr><% }) %></tbody>
+    </table></div>
+  </form>
+  <% } %>
+</section>
+<% if (x.canManage && (x.deletedDeals || []).length) { %>
+<section class="panel" id="deleted-deals">
+  <h3><%= tr('Deleted opportunities and pipelines') %></h3>
+  <ul class="inline-list"><% x.deletedDeals.forEach(dd => { %><li><%= dd.kind %>: <%= dd.label %> <span class="note"><%= fmt(dd.deleted_at, 'datetime') %></span>
+    <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="tab" value="bulk"><input type="hidden" name="action" value="restore-deleted"><input type="hidden" name="trash_id" value="<%= dd.id %>"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form></li><% }) %></ul>
+</section>
+<% } %>
+
+<% } else { %>
+<details class="drawer" <%= x.adding ? 'open' : '' %>><summary><%= tr('Add an opportunity') %></summary>
+  <a class="drawer-scrim" href="<%= base %>?project=<%= pid %>&pipeline_id=<%= x.pipeline_id %>" aria-label="<%= tr('Close') %>"></a><div class="drawer-body"><a class="drawer-x" href="<%= base %>?project=<%= pid %>&pipeline_id=<%= x.pipeline_id %>" aria-label="<%= tr('Close') %>">&times;</a><h3><%= tr('Add an opportunity') %></h3>
+  <% if (!x.contacts.length) { %><p><%= tr('Add a person below — they become the contact for the new opportunity.') %></p><% } %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="create-deal">
+    <label><%= tr('Title') %><input name="title" required maxlength="160"></label>
+    <label><%= tr('Find a person') %><input type="search" data-contact-search data-search-url="<%= base %>?format=json&project=<%= pid %>" placeholder="<%= tr('Search all contacts by name, email or phone') %>" aria-label="<%= tr('Search all contacts') %>"></label>
+    <label><%= tr('Contact') %><select name="contact_id" data-contact-results><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('Stage') %><select name="stage_id"><% x.stages.forEach(s => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %></select></label>
+    <label><%= tr('Value ($)') %><input name="amount" inputmode="decimal" placeholder="2500.00" autocomplete="off"></label>
+    <button class="btn" type="submit"><%= tr('Create opportunity') %></button>
+  </form>
+  <details class="journey-more"><summary><%= tr('+ Add a new person') %></summary>
+    <form method="post" action="<%= base %>" class="inputs">
+      <%- hidden %><input type="hidden" name="action" value="create-contact">
+      <label><%= tr('Name') %><input name="name" required maxlength="160"></label>
+      <label><%= tr('Phone') %><input name="phone" maxlength="40"></label>
+      <label><%= tr('Email') %><input name="email" maxlength="160"></label>
+      <button class="btn-ghost" type="submit"><%= tr('Add person') %></button>
+    </form>
+  </details>
+</div>
+</details>
+
+<% if (!x.items.length && !(query && query.search)) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No opportunities in this pipeline yet', hint: 'Add one by hand, or share a form and new leads arrive in the first stage.', primary: { label: '+ Add opportunity', href: base + '?project=' + pid + '&pipeline_id=' + x.pipeline_id + '&add=1' }, secondary: { label: 'Open Forms', href: '/crm/forms?project=' + pid } } }) %>
+<% } else if (!x.items.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No opportunities match this search', hint: 'Try another word, or clear the search.', primary: { label: 'Update search', href: base + '?project=' + pid + '&pipeline_id=' + x.pipeline_id }, secondary: { label: 'Clear filters', href: base + '?project=' + pid } } }) %>
+<% } %>
+
+<% if (listView) { %>
+<section class="table-block" data-sort-url="<%= base %>?format=json&amp;project=<%= pid %>" data-pipeline="<%= x.pipeline_id %>">
+  <% const sortQs = (k) => new URLSearchParams(Object.assign({ project: String(pid), pipeline_id: String(x.pipeline_id), view: 'list', sort: k }, query && query.search ? { search: String(query.search) } : {}, ownerQs, x.stale_days ? { stale_days: String(x.stale_days) } : {}, x.source === 'lsa' ? { source: 'lsa' } : {})).toString(); const day = (v) => v ? new Date(v).toISOString().slice(0, 10) : ''; %>
+  <div class="table-head"><h3><%= x.labels ? x.labels.opportunities.plural : 'Opportunities' %>: <span class="count mono"><%= x.items.length %></span></h3>
+    <form method="get" action="<%= base %>" class="row crm-sort"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="pipeline_id" value="<%= x.pipeline_id %>"><input type="hidden" name="view" value="list"><% if (x.owner) { %><input type="hidden" name="owner" value="<%= x.owner %>"><% } %><% if (query && query.search) { %><input type="hidden" name="search" value="<%= query.search %>"><% } %><% if (x.source === 'lsa') { %><input type="hidden" name="source" value="lsa"><% } %>
+      <label><%= tr('Sort') %> <select name="sort"><% [['created','Newest'],['activity','Recent activity'],['stale','Least recent activity'],['updated','Recently updated']].forEach(([k, l]) => { %><option value="<%= k %>" <%= x.sort === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+      <label><%= tr('Idle for') %> <select name="stale_days"><option value="">any time</option><% [7, 14, 30, 60].forEach(n => { %><option value="<%= n %>" <%= x.stale_days === n ? 'selected' : '' %>><%= n %>+ days</option><% }) %></select></label>
+      <button class="btn-ghost" type="submit"><%= tr('Apply') %></button></form></div>
+  <div class="table-wrap"><table class="data">
+    <% const cols = x.dealColumns || []; const colHead = { contact: 'Contact', property: 'Property', stage: 'Stage', status: 'Status', owner: 'Owner', value: 'Value', activity: 'Last activity', updated: 'Updated', close: 'Close date', stage_changed: 'Stage changed', created: 'Created', followers: 'Followers', tags: 'Tags' }; const cfLabel = Object.fromEntries((x.oppFieldMeta || []).map(f => [f.key, f.label])); cols.forEach(cn => { if (cn.startsWith('cf:')) colHead[cn] = cfLabel[cn] || cn.slice(3); }); %>
+    <thead><tr><th><%= tr('Opportunity') %></th><% cols.forEach(cn => { if (cn === 'property' && !x.pm_enabled) return; if (cn === 'value' && x.hideMoney) return; %><th<%- cn === 'value' ? ' class="num"' : '' %>><% if (cn === 'activity') { %><a href="<%= base %>?<%= sortQs(x.sort === 'activity' ? 'stale' : 'activity') %>"><%= colHead[cn] %></a><% } else if (cn === 'updated') { %><a href="<%= base %>?<%= sortQs('updated') %>"><%= colHead[cn] %></a><% } else { %><%= colHead[cn] %><% } %></th><% }) %></tr></thead>
+    <tbody><% x.items.forEach(d => { %><tr><td><a class="deal-link" href="<%= dealHref(d) %>"><%= d.title %></a><% if (Number(d.from_lsa)) { %> <span class="chip chip-muted" title="<%= tr('From Google Local Services Ads') %>"><%= tr('LSA') %></span><% } %><%- include('../partials/intake-attribution.ejs', { fields: d.intakeFields || [] }) %></td><% cols.forEach(cn => { if (cn === 'property' && !x.pm_enabled) return; if (cn === 'value' && x.hideMoney) return; %><td<%- cn === 'value' ? ' class="num mono"' : ['activity', 'updated', 'close', 'stage_changed', 'created'].includes(cn) ? ' class="mono"' : '' %>><%
+        if (cn === 'contact') { %><%= d.contact_name %><% }
+        else if (cn === 'property') { if (d.property_id && d.property_name) { %><a href="/pm/property?project=<%= pid %>&id=<%= d.property_id %>"><%= d.property_name %></a><% } }
+        else if (cn === 'stage') { %><%= (x.stages.find(st => st.id === d.stage_id) || {}).name || d.stage_name || '' %><% }
+        else if (cn === 'status') { %><%= d.status || 'open' %><% }
+        else if (cn === 'owner') { %><%= ownerName(d) %><% }
+        else if (cn === 'value') { %><%= money(d.amount_cents) %><% }
+        else if (cn === 'activity') { %><%= day(d.last_activity_at) %><% }
+        else if (cn === 'updated') { %><%= day(d.updated_at) %><% }
+        else if (cn === 'close') { %><%= d.close_date ? day(d.close_date) : '' %><% }
+        else if (cn === 'stage_changed') { %><%= day(d.stage_changed_at) %><% }
+        else if (cn === 'created') { %><%= day(d.created_at) %><% }
+        else if (cn === 'followers') { %><%= ((x.followerNames || {})[d.id] || []).join(', ') %><% }
+        else if (cn === 'tags') { %><%- include('../partials/tag-chips.ejs', { tags: d.tags || [], colors: x.tagColors }) %><% }
+        else if (cn.startsWith('cf:')) { %><%= ((x.dealFields || {})[d.id] || {})[cn.slice(3)] || '' %><% }
+      %></td><% }) %></tr><% }) %></tbody>
+  </table></div>
+</section>
+<% } else { %>
+<% if (x.canWrite) { %><p class="flash flash-error" role="alert" data-board-error hidden></p><% } %>
+<div class="kanban" data-pipeline="<%= x.pipeline_id %>" data-layout-url="<%= base %>?format=json&amp;project=<%= pid %>" data-layout="<%= JSON.stringify(x.layout || {}) %>"<%- x.canWrite ? ' data-board data-board-url="' + base + '?format=json&project=' + pid + '"' : '' %>>
+  <% x.stages.forEach(s => { const deals = x.items.filter(d => (d.column_stage_id ?? d.stage_id) === s.id); const tot = x.stageTotals[s.id] || { count: 0, label: x.hideMoney ? '' : '$0.00' }; %>
+  <% const sc = /^#[0-9a-f]{6}$/.test(s.color || '') ? s.color : ''; const disp = (x.pipeRow || {}).stage_display || 'dot'; %>
+  <section class="kanban-col<%= sc && disp === 'tint' ? ' stage-tint' : '' %>"<%- sc ? ' style="--stage:' + sc + '"' : '' %> aria-label="<%= s.name %>" data-stage="<%= s.id %>">
+    <div class="kanban-col-head"><button type="button" class="col-fold" data-fold aria-expanded="true" title="<%= tr('Fold this stage') %>"><span class="fold-sign">&minus;</span><span class="sr-only"> <%= tr('fold') %> <%= s.name %></span></button><strong><% if (sc && disp === 'dot') { %><span class="stage-dot" aria-hidden="true"></span><% } %><%= s.name %><% if (s.kind !== 'open') { %> <span class="chip chip-muted"><%= s.kind %></span><% } %></strong><span class="kanban-meta"><span><%= tot.count %> <%= tr('opportunit') %><%= tot.count === 1 ? 'y' : 'ies' %></span><span class="kanban-total mono"><%= tot.label %></span></span></div>
+    <% deals.forEach(d => { %>
+    <% const cd = (x.cards || {})[d.id] || {}; if (x.journeyBoard) { %>
+    <div class="kanban-card journey-card"<%- dealAttrs(d, s) %>>
+      <span class="journey-name"><a href="/crm/contacts?project=<%= pid %>&contact=<%= d.contact_id %>" data-peek-contact="<%= d.contact_id %>"><%= d.contact_name %></a></span><% if (Number(d.from_lsa)) { %> <span class="chip chip-muted" title="<%= tr('From Google Local Services Ads') %>"><%= tr('LSA') %></span><% } %><br>
+      <% if ((d.tags || []).length) { %><div class="card-tags"><%- include('../partials/tag-chips.ejs', { tags: d.tags, colors: x.tagColors }) %></div><% } %>
+      <%- include('../partials/card-cells.ejs', { x, d }) %>
+      <% if ((x.fields || []).length) { %><details class="journey-more"><summary><%= tr('Fields') %></summary><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-fields"><input type="hidden" name="opportunity_id" value="<%= d.id %>"><%- include('../partials/crm-field-inputs.ejs', { fields: x.fields, values: (x.dealFields || {})[d.id] || {}, script: false, recordId: d.id }) %><button class="btn-ghost" type="submit"><%= tr('Save fields') %></button></form></details><% } %>
+      <% if (d.contact_phone) { %><a class="journey-tel" href="tel:<%= String(d.contact_phone).replace(/[^\d+]/g, '') %>"><%= d.contact_phone %></a><br><% } %>
+      <a class="deal-link" href="<%= dealHref(d) %>"><%= d.title %></a><% if (d.status && d.status !== 'open') { %> <span class="chip chip-muted"><%= d.status %></span><% } %><% if (!x.hideMoney) { %> · <span class="mono"><%= money(d.amount_cents) %></span><% } %><br>
+      <% if (ownerName(d)) { %><span class="deal-owner" title="<%= tr('Owner') %>"><%= ownerName(d) %></span><br><% } else { %><span class="chip chip-muted deal-owner-none"><%= tr('Unassigned') %></span><br><% } %>
+      <% if (x.pm_enabled && d.property_id && d.property_name) { %><a class="journey-meta" href="/pm/property?project=<%= pid %>&id=<%= d.property_id %>"><%= tr('Property:') %> <%= d.property_name %></a><br><% } %>
+      <span class="journey-meta"><%= cd.days %> <%= tr('day') %><%= cd.days === 1 ? '' : 's' %> <%= tr('in') %> <%= cd.step_label %></span>
+      <%- include('../partials/intake-attribution.ejs', { fields: d.intakeFields || [] }) %>
+      <% if ((cd.actions || []).length) { %>
+      <% if (cd.actions.some(a => a.step !== 'lost')) { %><form method="post" action="<%= base %>" class="journey-actions">
+        <%- hidden %><input type="hidden" name="action" value="step"><input type="hidden" name="opportunity_id" value="<%= d.id %>"><input type="hidden" name="expected_stage_id" value="<%= d.stage_id %>">
+        <% cd.actions.filter(a => a.step !== 'lost').forEach(a => { %><button class="journey-btn primary" type="submit" name="step" value="<%= a.step %>"><%= a.label %></button><% }) %>
+      </form><% } %>
+      <% if (cd.actions.some(a => a.step === 'lost')) { %>
+      <details class="journey-more"><summary><%= tr('Lost') %></summary>
+        <form method="post" action="<%= base %>" class="inputs">
+          <%- hidden %><input type="hidden" name="action" value="step"><input type="hidden" name="step" value="lost"><input type="hidden" name="opportunity_id" value="<%= d.id %>"><input type="hidden" name="expected_stage_id" value="<%= d.stage_id %>">
+          <% if (x.lostReasons.length) { %><label><%= tr('Why') %><select name="lost_reason_id"><% x.lostReasons.forEach(r => { %><option value="<%= r.id %>"><%= r.name %></option><% }) %></select></label><% } else { %><label><%= tr('Why') %><input name="lost_reason" required maxlength="200"></label><% } %>
+          <button class="journey-btn" type="submit"><%= tr('Mark lost') %></button>
+        </form>
+      </details>
+      <% } %>
+      <% } %>
+      <details class="journey-more"><summary><%= tr('More') %></summary>
+    <% } else { %>
+    <div class="kanban-card"<%- dealAttrs(d, s) %>>
+      <strong><a class="deal-link" href="<%= dealHref(d) %>"><%= d.title %></a></strong><% if (d.status && d.status !== 'open') { %> <span class="chip chip-muted"><%= d.status %></span><% } %><% if (d.external_source === 'ghl') { %> <span class="chip chip-muted" title="<%= tr('Imported from GoHighLevel') %>"><%= tr('GHL') %></span><% } %><% if (Number(d.from_lsa)) { %> <span class="chip chip-muted" title="<%= tr('From Google Local Services Ads') %>"><%= tr('LSA') %></span><% } %><br><span><%= d.contact_name %></span><% if (!x.hideMoney) { %> · <span class="mono"><%= money(d.amount_cents) %></span><% } %><% if (ownerName(d)) { %><br><span class="deal-owner" title="<%= tr('Owner') %>"><%= ownerName(d) %></span><% } else { %> <span class="chip chip-muted deal-owner-none"><%= tr('Unassigned') %></span><% } %><% if (x.pm_enabled && d.property_id && d.property_name) { %><br><a class="journey-meta" href="/pm/property?project=<%= pid %>&id=<%= d.property_id %>"><%= tr('Property:') %> <%= d.property_name %></a><% } %>
+      <% if ((d.tags || []).length) { %><div class="card-tags"><%- include('../partials/tag-chips.ejs', { tags: d.tags, colors: x.tagColors }) %></div><% } %>
+      <%- include('../partials/card-cells.ejs', { x, d }) %>
+      <%- include('../partials/intake-attribution.ejs', { fields: d.intakeFields || [] }) %>
+      <% if ((x.fields || []).length) { %><details class="journey-more"><summary><%= tr('Fields') %></summary><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-fields"><input type="hidden" name="opportunity_id" value="<%= d.id %>"><%- include('../partials/crm-field-inputs.ejs', { fields: x.fields, values: (x.dealFields || {})[d.id] || {}, script: false, recordId: d.id }) %><button class="btn-ghost" type="submit"><%= tr('Save fields') %></button></form></details><% } %>
+    <% } %>
+      <form method="post" action="<%= base %>" class="row">
+        <%- hidden %><input type="hidden" name="action" value="move">
+        <input type="hidden" name="opportunity_id" value="<%= d.id %>"><input type="hidden" name="expected_stage_id" value="<%= d.stage_id %>">
+        <select name="stage_id" aria-label="<%= tr('Move to stage') %>"><% x.stages.forEach(t => { %><option value="<%= t.id %>" <%= t.id === d.stage_id ? 'selected' : '' %>><%= t.name %></option><% }) %></select>
+        <button class="btn-ghost" type="submit"><%= tr('Move') %></button>
+      </form>
+      <form method="post" action="<%= base %>" class="row">
+        <%- hidden %><input type="hidden" name="action" value="set-status"><input type="hidden" name="opportunity_id" value="<%= d.id %>">
+        <select name="status" aria-label="<%= tr('Status') %>"><% ['open','won','lost','abandoned'].forEach(v => { %><option <%= (d.status || 'open') === v ? 'selected' : '' %>><%= v %></option><% }) %></select>
+        <% if (x.lostReasons.length) { %><select name="lost_reason_id" aria-label="<%= tr('Lost reason') %>"><option value="">Lost reason</option><% x.lostReasons.forEach(r => { %><option value="<%= r.id %>" <%= d.lost_reason_id === r.id ? 'selected' : '' %>><%= r.name %></option><% }) %></select><% } %>
+        <button class="btn-ghost" type="submit"><%= tr('Set') %></button>
+      </form>
+      <% if (typeof apps !== 'undefined' && apps && apps.has && apps.has('concierge')) { %><a class="btn-ghost" href="/concierge/refer?project=<%= pid %>&contact_id=<%= d.contact_id %>&opportunity_id=<%= d.id %>"><%= tr('Refer this move') %></a><% } %>
+      <% if (x.canManage) { %><form method="post" action="<%= base %>" class="row" onsubmit="return window.confirm('Delete this opportunity? This cannot be undone. A deal that became a job stays on file: archive it instead.')"><%- hidden %><input type="hidden" name="action" value="delete-deal"><input type="hidden" name="opportunity_id" value="<%= d.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit"><%= tr('Delete') %></button></form><% } %><%# r12-crm BUG-057 %>
+    <% if (x.journeyBoard) { %></details><% } %>
+    </div>
+    <% }) %>
+  </section>
+  <% }) %>
+</div>
+<% } %>
+<% } %>
+<% if (x.ghl && (x.tab === 'board' || x.tab === 'pipelines')) { const last = x.ghl.last; %>
+<details class="panel" <%= last ? '' : 'open' %>><summary><%= tr('Import from GoHighLevel (owner)') %></summary>
+  <p class="note"><%= tr('Reads pipelines, stages, opportunities (open, won, lost, abandoned), contacts (every email, phone, tag and lead source GoHighLevel returns) and workflows from GoHighLevel (') %><%= x.ghl.locations.join(' + ') %><%= tr(') and adds or refreshes them here by GoHighLevel id. Read-only toward GoHighLevel: nothing is changed there and nobody is messaged. Running it again adds nothing new.') %></p>
+  <% if (x.ghl.locations.includes('wsg')) { %><p class="note"><%= tr('wsg (Legacy Services Group): every pipeline, contact and workflow goes to acmeroofing.example, and each of its contacts is tagged "wsg" so it can be filtered.') %></p><% } %>
+  <p class="note"><%= tr('Workflows come in as drafts in the folder "GoHighLevel import": the GoHighLevel API gives only their name and status, not their triggers or steps, so each one has to be rebuilt here before it can be published. An imported workflow never runs or sends anything on its own.') %></p>
+  <form method="post" action="<%= base %>" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="pipelines"><input type="hidden" name="ghl_form" value="1">
+    <label><input type="checkbox" name="all_contacts" value="1" checked> <%= tr('Every contact, including those with no opportunity') %></label>
+    <label><input type="checkbox" name="workflows" value="1" checked> <%= tr('Workflows (as drafts)') %></label>
+    <button class="btn-ghost" type="submit" name="action" value="ghl-import-preview"><%= tr('Preview counts') %></button>
+    <button class="btn" type="submit" name="action" value="ghl-import"><%= tr('Import from GoHighLevel') %></button>
+  </form>
+  <% if (last) { const r = last.result || {}; %>
+  <p class="note"><%= tr('Last run #') %><%= last.id %>: <strong><%= last.state %></strong><%= last.payload && last.payload.dryRun ? ' (preview)' : '' %> &middot; <%= fmtLocal(last.updated_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %><% if (last.error) { %> &middot; <%= last.error %><% } %></p>
+  <% (r.locations || []).forEach(l => { const sm = l.summary || {}; const st = sm.byStatus || {}; %>
+  <p class="note mono"><%= sm.location %>: <%= (sm.pipelines || []).length %> <%= tr('pipelines,') %> <%= sm.stages %> <%= tr('stages,') %> <%= sm.deals %> <%= tr('opportunities (open') %> <%= st.open %><%= tr(', won') %> <%= st.won %><%= tr(', lost') %> <%= st.lost %><%= tr(', abandoned') %> <%= st.abandoned %>), <%= sm.contacts %> <%= tr('contacts on deals, value $') %><%= Number(sm.totalValue || 0).toLocaleString('en-US') %></p>
+  <p class="note mono"><%= sm.location %>: <%= sm.contactsTotal != null ? sm.contactsTotal : sm.contacts %> <%= tr('contacts read') %><% if (sm.contactsReportedByGhl != null) { %> <%= tr('(GoHighLevel reports') %> <%= sm.contactsReportedByGhl %>)<% } %><% if (sm.contactsTruncated) { %> &middot; <%= tr('stopped at the page limit') %><% } %>: <%= sm.contactsWithEmail || 0 %> <%= tr('with email,') %> <%= sm.contactsWithPhone || 0 %> <%= tr('with phone,') %> <%= sm.contactsWithExtraEmails || 0 %> <%= tr('with extra emails,') %> <%= sm.contactsWithExtraPhones || 0 %> <%= tr('with extra phones') %> &middot; <%= tr('workflows:') %> <% if (sm.workflowsError) { %><%= tr('not read (') %><%= sm.workflowsError %>)<% } else if (sm.workflows == null) { %><%= tr('not requested') %><% } else { %><%= sm.workflows %><%= Object.entries(sm.workflowsByStatus || {}).sort(([a], [b]) => (a === 'published' ? 0 : a === 'draft' ? 1 : 2) - (b === 'published' ? 0 : b === 'draft' ? 1 : 2) || a.localeCompare(b)).map(([k, v]) => ' ' + k + ' ' + v).join(',') %><% } %></p>
+  <% Object.entries((l.workflowsWritten || {}).projects || {}).forEach(([d, n]) => { %><p class="note mono"><%= sm.location %> &rarr; <%= d %><%= tr(': workflows +') %><%= n.inserted %> <%= tr('new drafts,') %> <%= n.updated %> <%= tr('updated,') %> <%= n.unchanged %> <%= tr('unchanged') %></p><% }) %>
+  <% }) %>
+  <% } %>
+</details>
+<% } %>
+<% } %>
+<% if (x.tab === 'board') { %><script src="<%= asset('/static/crm-fold.js') %>" defer></script><script src="<%= asset('/static/crm-w13.js') %>" defer></script><script src="<%= asset('/static/crm-add-person.js') %>" defer></script><% } %>
+<% if (x.tab === 'pipelines') { %><script src="<%= asset('/static/crm-stage-drag.js') %>" defer></script><% } %>
+<% if (x.tab === 'bulk') { %><script src="<%= asset('/static/crm-bulk-pipeline.js') %>" defer></script><% } %>
+<% if (x.canWrite && x.tab === 'board') { %><script src="<%= asset('/static/crm-board.js') %>" defer></script><% } %>
+<% if ((x.fields || []).some(f => f.show_if_field)) { %><script src="<%= asset('/static/crm-field-rules.js') %>" defer></script><% } %>
+<link rel="stylesheet" href="<%= asset('/static/crm-contacts.css') %>">
+<script src="<%= asset('/static/crm-contacts.js') %>" defer></script>
+<%- include('../partials/tool-foot.ejs') %>

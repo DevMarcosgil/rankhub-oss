@@ -1,0 +1,63 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+   const customerTr = typeof tr === 'function' ? tr : ct;
+   const reminders = ct('Follow-up reminders'); %><%#
+  ROS native Customers list — buildCustomerListViewModel (same model as
+  /api/ros/v2/customers): search + filter chips, one card per customer with
+  the suite ros-customer-summary-card (truthful paid/owed/open-jobs totals).
+  Customer cards open the selected project's native contact detail.
+%>
+<%- include('../partials/ros-native-head.ejs', { pageTitle: customerTr('Customers') }) %>
+<section class="ros-screen">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'customers', active: 'list', projectId }) %>
+  <header class="ros-screen-header">
+    <div>
+      <h1 class="ros-h1"><%= customerTr('Customers') %></h1>
+      <p class="ros-muted"><%= vm.count %> <%= customerTr(vm.count === 1 ? 'customer' : 'customers') %></p>
+    </div>
+    <div class="ros-action-row">
+      <% if (typeof canEditJobs === 'undefined' || canEditJobs) { %>
+      <button type="button" class="ros-btn ros-btn-primary" data-ros-modal-open="ros-add-customer-modal"><%= customerTr('+ Add Customer') %></button>
+      <% } %>
+      <% if (projectId) { %>
+        <a class="ros-btn ros-btn-secondary" href="/ros/leads/new?project=<%= projectId %>"><%= customerTr('+ Start New Job') %></a>
+      <% } %>
+      <% if (projectId && (typeof canUseServicePlans === 'undefined' || canUseServicePlans !== false)) { %>
+        <a class="ros-btn ros-btn-secondary" href="/ros/service-plans?project=<%= projectId %>#service-reminder"><%= reminders === 'Follow-up reminders' && typeof lang !== 'undefined' && lang === 'es' ? 'Recordatorios' : reminders %></a>
+      <% } %>
+    </div>
+  </header>
+
+  <form class="ros-stack" method="get" action="/ros/customers" role="search">
+    <input type="hidden" name="project" value="<%= projectId || '' %>">
+    <label class="ros-label" for="ros-customer-q"><%= customerTr('Find a customer') %></label>
+    <input id="ros-customer-q" name="q" type="search" class="ros-input" value="<%= vm.search_query || '' %>" placeholder="<%= customerTr('Name, phone, email or address') %>">
+    <button type="submit" class="ros-btn ros-btn-secondary"><%= customerTr('Search') %></button>
+  </form>
+
+  <nav class="ros-tab-strip" aria-label="<%= customerTr('Customer filters') %>">
+    <% vm.filters.forEach(function (f) { %>
+      <a class="ros-tab-pill <%= f.active ? 'is-active' : '' %>" href="/ros/customers?project=<%= projectId || '' %>&filter=<%= f.key %>"><%= customerTr(f.label) %></a>
+    <% }); %>
+  </nav>
+
+  <% if (!vm.cards.length) { %>
+    <div class="ros-empty-card">
+      <p class="ros-card-title"><%= vm.search_query ? customerTr('No customers match "{name}"').replace('{name}', () => vm.search_query) : customerTr('No customers here yet.') %></p>
+      <p class="ros-muted"><%= vm.empty_state ? customerTr(vm.empty_state.subtitle) : '' %></p>
+    </div>
+  <% } else { %>
+    <div class="ros-card-stack">
+      <% vm.cards.forEach(function (c) { %>
+        <article class="ros-card">
+          <h2 class="ros-card-title"><a href="<%= c.href %>"><%= c.name %></a></h2>
+          <p class="ros-muted"><%= c.phone || '' %><% if (c.email) { %> · <%= c.email %><% } %><% if (c.address) { %> · <%= c.address %><% } %></p>
+          <% if (c.health_score != null) { %><p class="ros-muted">Record health: <strong><%= c.health_score %>%</strong></p><% } %>
+          <%- include('../partials/ros-customer-summary-card.ejs', { customerSummary: c.summary, tr: customerTr }) %>
+        </article>
+      <% }); %>
+    </div>
+  <% } %>
+</section>
+<% if (typeof canEditJobs === 'undefined' || canEditJobs) { %><%- include('../partials/ros-add-customer-modal.ejs', { tr: customerTr }) %><% } %>
+<script defer src="<%= asset('/static/ros-ops-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

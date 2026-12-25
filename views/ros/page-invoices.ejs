@@ -1,0 +1,77 @@
+<%#
+  ROS native Invoices / Accounts Receivable — every invoice on the business
+  from the adapter's getMoneyData read (crm_documents, kind=invoice), with
+  owed + overdue totals computed from integer-cent balances.
+%>
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  const docStatus = value => [
+    'draft','sent','approved','declined','void','canceled','cancelled','paid','partial','partially_paid',
+    'accepted','rejected','expired','signed','viewed','pending','overdue','open'
+  ].includes(value) ? ct(value) : value; %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Invoices & A/R') }) %>
+<section class="ros-screen">
+  <header class="ros-screen-header">
+    <div>
+      <h1 class="ros-h1"><%= ct('Invoices & Money Owed') %></h1>
+      <p class="ros-muted"><%= view.owed_count %> <%= ct('open') %> · <%= view.owed_total_display %> <%= ct('owed') %><% if (view.overdue_count) { %> · <%= view.overdue_count %> <%= ct('overdue') %> (<%= view.overdue_total_display %>)<% } %></p>
+    </div>
+    <a class="ros-btn ros-btn-secondary" href="/ros/money?project=<%= projectId || '' %>"><%= ct('Money') %></a>
+  </header>
+
+  <% if (view.job_id) { %>
+    <div class="ros-header-actions">
+      <a class="ros-secondary-btn" href="/ros/jobs/<%= view.job_id %>?project=<%= projectId %>"><%= ct('Back to Job') %></a>
+      <a class="ros-secondary-btn" href="/ros/money/invoices?project=<%= projectId %>"><%= ct('All Invoices') %></a>
+    </div>
+  <% } %>
+  <div class="ros-kpi-grid">
+    <div class="ros-kpi-card">
+      <span class="ros-kpi-label"><%= ct('Owed to You') %></span>
+      <strong class="ros-kpi-value"><%= view.owed_total_display %></strong>
+    </div>
+    <div class="ros-kpi-card">
+      <span class="ros-kpi-label"><%= ct('Overdue') %></span>
+      <strong class="ros-kpi-value"><%= view.overdue_total_display %></strong>
+    </div>
+    <div class="ros-kpi-card">
+      <span class="ros-kpi-label"><%= ct('Open Invoices') %></span>
+      <strong class="ros-kpi-value"><%= view.owed_count %></strong>
+    </div>
+  </div>
+
+  <% if (!view.invoices.length) { %>
+    <div class="ros-empty-card">
+      <p class="ros-card-title"><%= view.job_id ? ct('No invoices linked to this job.') : ct('No invoices yet.') %></p>
+      <p class="ros-muted"><%= ct('Invoices you create show up here with what is still owed.') %></p>
+    </div>
+  <% } else { %>
+    <div class="ros-card-stack">
+      <% view.invoices.forEach(function (i) { %>
+        <article class="ros-card">
+          <div class="ros-row-between">
+            <div>
+              <h2 class="ros-card-title"><%= i.invoice_number %></h2>
+              <p class="ros-muted"><%= i.customer_name || ct('Customer') %> · <%= docStatus(i.status) %><% if (i.due_date) { %> · <%= ct('Due') %> <%= i.due_date %><% } %></p>
+            </div>
+            <div>
+              <strong><%= i.balance_display %></strong>
+              <p class="ros-muted"><%= ct('of') %> <%= i.total_display %></p>
+            </div>
+          </div>
+          <% if (i.is_overdue) { %><p><span class="ros-pill-warn"><%= ct('Overdue') %></span></p><% } %>
+          <% if (i.is_open && canRecordPayment && i.source !== 'field_ar') { %>
+            <details<%= view.job_id && view.owed_count === 1 ? ' open' : '' %>>
+              <summary class="ros-btn ros-btn-primary"><%= ct('Record Payment') %></summary>
+              <%- include('../partials/ros-record-payment-form.ejs', { invoiceId: i.id, projectId: projectId }) %>
+            </details>
+          <% } %>
+          <% if (i.field_job_id) { %>
+            <div class="ros-action-row">
+              <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= i.field_job_id %>?project=<%= projectId || '' %>"><%= ct('Open Job') %></a>
+            </div>
+          <% } %>
+        </article>
+      <% }); %>
+    </div>
+  <% } %>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

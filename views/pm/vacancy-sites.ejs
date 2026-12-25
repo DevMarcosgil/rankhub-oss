@@ -1,0 +1,76 @@
+<section id="rental-sites" aria-labelledby="rental-sites-heading">
+  <h2 id="rental-sites-heading"><%= tr('Your rental websites') %></h2>
+  <p><%= tr('Give renters one link to search available homes. Each website contains only the listings and details you choose. Share the link yourself. This does not send listings to other rental networks.') %></p>
+  <% if(!siteGroups.length){ %>
+    <p class="pmo-panel"><%= tr('Approve at least one vacancy above to start a website. Turn on inquiries for each home that should accept requests.') %></p>
+  <% }else{ %>
+    <div class="pmo-panel">
+      <h3><%= tr('Create a rental website') %></h3>
+      <% for(const group of siteGroups){ %>
+        <details>
+          <summary><%= group.name %> <%= tr('· Choose from') %> <%= group.offers.length %> <%= tr('available') %></summary>
+          <%- include('vacancy-site-form.ejs',{group,site:null}) %>
+        </details>
+      <% } %>
+    </div>
+  <% } %>
+  <% for(const site of sites){ %>
+    <article class="pmo-panel" id="rental-site-<%= site.id %>" data-vacancy-site="<%= site.id %>">
+      <p class="pmo-kicker"><%= tr('Website #') %><%= site.id %> · <%= site.channel %> <%= tr('· Version') %> <%= site.revision %></p>
+      <h3><%= site.title %></h3>
+      <% if(site.path||site.blocked){ %>
+        <% if(site.blocked){ %>
+          <p class="pmo-alert"><%= tr('Website paused. Remove private links or codes from the name and introduction before sharing. You can also close the website.') %></p>
+        <% }else{ %>
+        <p><b><%= site.liveCount %> <%= tr('available') %></b> <%= tr('· Link expires') %> <%= businessTime(site.expires_at) %> <%= tr('Eastern') %></p>
+        <p><%= site.intro %></p>
+        <p><%= site.include_area?'City and state enabled':'Location hidden' %> · <%= site.include_descriptions?'Descriptions enabled':'Descriptions hidden' %> · <%= site.include_inquiries?'Inquiries enabled where approved':'Inquiries off' %></p>
+        <% if(!site.liveCount){ %><p class="pmo-alert"><%= tr('No homes are currently available. The link opens an empty page until you update the selection.') %></p><% } %>
+        <p><a class="pmo-button pmo-primary" data-open-site href="<%= site.path %>" target="_blank" rel="noopener noreferrer"><%= tr('Open public website ↗') %></a></p>
+        <small><%= tr('Check the public page before copying its address. Anyone with the link can see it.') %></small>
+        <details>
+          <summary><%= tr('Replace the website link') %></summary>
+          <form method="post" action="<%= base %>" class="pmo-stack" data-rotate-site>
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="siteId" value="<%= site.id %>">
+            <input type="hidden" name="revision" value="<%= site.revision %>">
+            <p><%= tr('Use this if the link was shared by mistake. Current homes, permissions and expiration stay the same. Saved guest cards keep their original source.') %></p>
+            <label class="pmo-check"><input name="confirm" value="yes" type="checkbox" required>
+              <%= tr('Disable the old website and inquiry links now. I will share the new address.') %>
+            </label>
+            <button class="pmo-button" name="action" value="rotate-site"><%= tr('Replace link') %></button>
+          </form>
+        </details>
+        <% } %>
+        <% if(site.group){ %>
+          <details>
+            <summary><%= tr('Change public details or available homes') %></summary>
+            <%- include('vacancy-site-form.ejs',{group:site.group,site}) %>
+          </details>
+        <% } %>
+        <details>
+          <summary><%= tr('Close this website') %></summary>
+          <form method="post" action="<%= base %>" class="pmo-stack" data-close-site>
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="siteId" value="<%= site.id %>">
+            <input type="hidden" name="revision" value="<%= site.revision %>">
+            <label class="pmo-check"><input name="confirm" value="yes" type="checkbox" required>
+              <%= tr('Stop sharing this website and all its inquiry links. The original listing and other partner links stay separate.') %>
+            </label>
+            <button class="pmo-button" name="action" value="revoke-site"><%= tr('Close website') %></button>
+          </form>
+        </details>
+      <% }else{ %>
+        <p><%= site.revoked_at?'Closed':'Unavailable' %> <%= tr('· The link no longer shows homes.') %></p>
+      <% } %>
+      <% if(site.referrals.length){ %>
+        <details>
+          <summary><%= tr('Inquiries ·') %> <%= site.referrals.length %></summary>
+          <% for(const card of site.referrals){ %>
+            <p><a data-site-referral href="/pm/applications?project=<%= projectId %>&amp;card=<%= card.application_id %>"><%= tr('Guest card #') %><%= card.application_id %></a> <%= tr('· Version') %> <%= card.revision %> · <%= businessTime(card.created_at) %> <%= tr('Eastern') %></p>
+          <% } %>
+        </details>
+      <% } %>
+    </article>
+  <% } %>
+</section>

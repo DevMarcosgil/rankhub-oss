@@ -1,0 +1,101 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Shelf counts') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/merch.css') %>">
+<%
+ const money=c=>'$'+(Number(c)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+%>
+<div class="rs-board merch">
+  <% if(error){ %><p class="rs-warn" role="alert"><%=error%></p><% } %>
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Shelf — Merchandising & Inventory') %></span>
+    <h1><%= tr('Counts') %></h1>
+    <p><%= tr('Count first, approve second: entered counts change nothing until a manager approves the session. Variance is shown live, in units and dollars.') %></p>
+  </header>
+  <nav class="rs-links" aria-label="<%= tr('Shelf navigation') %>">
+    <a href="/ros/merch?project=<%=projectId%>"><%= tr('Shelf home') %></a>
+    <a href="/ros/shelf/scan?project=<%=projectId%>"><%= tr('Scan') %></a>
+    <a href="/ros/merch/count?project=<%=projectId%>"><%= tr('Quick count') %></a>
+    <a href="/ros/shelf/reports?project=<%=projectId%>"><%= tr('Reports') %></a>
+  </nav>
+
+  <section class="ros-card">
+    <h2><%= tr('Start a count session') %></h2>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+      <input type="hidden" name="action" value="count_create">
+      <label><%= tr('Location') %>
+        <select name="location_id" required>
+          <% for(const l of view.form.locations){ %><option value="<%=l.id%>"><%=l.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Kind') %>
+        <select name="kind"><option value="cycle">cycle</option><option value="full">full</option></select>
+      </label>
+      <label><%= tr('Department (optional)') %>
+        <select name="department_id">
+          <option value="">All</option>
+          <% for(const d of view.form.departments){ %><option value="<%=d.id%>"><%=d.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Category (optional)') %>
+        <select name="category_id">
+          <option value="">All</option>
+          <% for(const c of view.categories){ %><option value="<%=c.id%>"><%=c.name%></option><% } %>
+        </select>
+      </label>
+      <button type="submit"><%= tr('Start count') %></button>
+    </form>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+      <input type="hidden" name="action" value="category">
+      <label><%= tr('New category under department') %>
+        <select name="department_id" required>
+          <% for(const d of view.form.departments){ %><option value="<%=d.id%>"><%=d.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Category name') %> <input name="name" required maxlength="120"></label>
+      <button type="submit"><%= tr('Add category') %></button>
+    </form>
+  </section>
+
+  <% for(const s of view.sessions){ %>
+  <section class="ros-card">
+    <h2><%= tr('Count') %> #<%=s.id%> — <%=s.kind%> · <%=s.status%> · <%= tr('Variance') %> <%=money(s.varianceCents)%></h2>
+    <table class="merch-table">
+      <thead><tr><th><%= tr('Item') %></th><th><%= tr('Expected') %></th><th><%= tr('Counted') %></th><th><%= tr('Variance') %></th><th><%= tr('Variance $') %></th><% if(s.status==='open'){ %><th><%= tr('Enter count') %></th><% } %></tr></thead>
+      <tbody>
+      <% for(const l of s.lines){ %>
+        <tr>
+          <td><%=l.name%> (<%=l.sku%>)</td><td><%=l.expectedQty%></td>
+          <td><%=l.countedQty==null?'—':l.countedQty%></td>
+          <td><%=l.varianceQty==null?'—':l.varianceQty%></td>
+          <td><%=l.varianceCents==null?'—':money(l.varianceCents)%></td>
+          <% if(s.status==='open'){ %>
+          <td>
+            <form method="post" action="/ros/shelf?project=<%=projectId%>">
+              <input type="hidden" name="action" value="count_enter">
+              <input type="hidden" name="session_id" value="<%=s.id%>">
+              <input type="hidden" name="item_id" value="<%=l.itemId%>">
+              <input name="counted_qty" inputmode="numeric" size="5" required>
+              <button type="submit"><%= tr('Save') %></button>
+            </form>
+          </td>
+          <% } %>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% if(s.status==='open'){ %>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+      <input type="hidden" name="action" value="count_approve">
+      <input type="hidden" name="session_id" value="<%=s.id%>">
+      <button type="submit"><%= tr('Approve and post levels (manager)') %></button>
+    </form>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+      <input type="hidden" name="action" value="count_reject">
+      <input type="hidden" name="session_id" value="<%=s.id%>">
+      <button type="submit"><%= tr('Reject (levels stay untouched)') %></button>
+    </form>
+    <% } %>
+  </section>
+  <% } %>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

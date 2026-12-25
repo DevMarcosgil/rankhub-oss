@@ -1,0 +1,175 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Business journey') }) %>
+<link rel="stylesheet" href="<%= asset('/static/business-journey.css') %>">
+<%
+const base = '/ros/grow/journey?project=' + projectId;
+const stageUrl = key => base + '&stage=' + key;
+const post = stageUrl(selected);
+const stage = view.stages.find(s => s.key === selected);
+const active = view.stages.find(s => s.key === view.current);
+const totals = view.evidence;
+const owner = id => view.team.find(member => member.id === id)?.name || (id ? 'Former member' : 'Unassigned');
+const labels = { open:'To do', doing:'In progress', blocked:'Blocked', done:'Done' };
+const money = (n, currency='USD') => n == null ? 'Unavailable' : currency + ' ' + (n / 100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const form = action => { %>
+  <input type="hidden" name="revision" value="<%= view.revision %>">
+  <input type="hidden" name="action" value="<%= action %>">
+<% }; %>
+<div class="journey">
+  <% if (error) { %><p role="alert"><%= error %> <%= tr('Your changes were not saved.') %></p><% } else if (saved) { %><p role="status"><%= tr('Changes saved.') %></p><% } %>
+  <header class="jy-intro">
+    <div>
+      <span class="jy-kicker"><%= tr('Business journey ·') %> <%= view.project %></span>
+      <h1><%= active.title %></h1>
+      <p><%= active.purpose %></p>
+      <progress value="<%= active.done %>" max="<%= active.total %>" aria-label="<%= tr('Current stage') %>"></progress>
+      <span><%= active.done %> <%= tr('of') %> <%= active.total %> <%= tr('milestones complete') %></span>
+    </div>
+    <div class="jy-next">
+      <% if (view.next) { %>
+        <span class="jy-kicker"><%= view.urgent.length ? 'Needs attention' : 'Next step' %></span>
+        <a href="<%= stageUrl(view.next.stage || active.key) %>&focus=<%= view.next.key %>#<%= view.next.key %>"><%= view.next.title %> →</a>
+        <span><%= view.next.hint %></span>
+      <% } else { %>
+        <strong><%= tr('Stage complete') %></strong><span><%= tr('Choose the next stage below when you’re ready.') %></span>
+      <% } %>
+    </div>
+  </header>
+  <% if (strategyCards.length) { %>
+    <nav class="jy-tabs jy-tools" aria-label="<%= tr('Planning tools') %>">
+      <% for (const card of strategyCards) { %>
+        <a href="<%= card.href %>"><%= card.title %></a>
+      <% } %>
+    </nav>
+  <% } %>
+  <nav class="jy-tabs" aria-label="<%= tr('Explore stages') %>">
+    <% view.stages.forEach((s,i) => { %>
+      <a href="<%= stageUrl(s.key) %>#plan" <%- s.key === selected ? 'aria-current="page"' : '' %>>
+        <span><%= i+1 %> / <%= s.key === view.current ? 'Current' : s.done + ' of ' + s.total %></span><strong><%= s.title %></strong>
+      </a>
+    <% }) %>
+  </nav>
+  <%- include('../partials/business-transition-nav.ejs') %>
+  <% if (view.urgent.length) { %>
+    <details class="jy-box"><summary><%= view.urgent.length %> <%= tr('blocked or overdue') %></summary>
+      <% for (const m of view.urgent) { %><p><a href="<%= stageUrl(m.stage) %>&focus=<%= m.key %>#<%= m.key %>"><%= m.title %></a> · <%= owner(m.assignee) %> · <%= m.due || 'No due date' %></p><% } %>
+    </details>
+  <% } %>
+  <div class="jy-columns">
+    <section id="plan" class="jy-box">
+      <span class="jy-kicker"><%= selected === view.current ? 'Current plan' : 'Preview stage' %> · <%= stage.done %>/<%= stage.total %></span>
+      <h2><%= stage.title %></h2><p><%= stage.purpose %></p>
+      <% if (selected !== view.current) { %>
+        <form method="post" action="<%= post %>">
+          <% form('stage') %><input type="hidden" name="stage" value="<%= selected %>">
+          <% if (selected === 'sold') { %>
+            <p><%= tr('Record closing evidence in Sale first. Confirm settlement for any signed offer. This updates the tracker only. Account ownership and access stay the same.') %></p>
+            <label><%= tr('Type SOLD to confirm') %><input name="confirm" required pattern="SOLD" autocomplete="off"></label>
+          <% } %>
+          <button type="submit"><%= tr('Set') %> <%= stage.title %> <%= tr('as current') %></button>
+        </form>
+      <% } %>
+      <% for (const m of stage.items) { %>
+        <details id="<%= m.key %>" class="jy-row" <%- focus === m.key ? 'open' : '' %>>
+          <summary>
+            <span class="jy-title"><%= m.title %></span>
+            <span class="jy-status <%= m.overdue ? 'blocked' : m.status %>"><%= m.overdue ? 'Overdue' : labels[m.status] %></span>
+            <% if (m.due || m.assignee) { %><small><%= owner(m.assignee) %> <%= m.due ? ' · Due ' + m.due : '' %></small><% } %>
+          </summary>
+          <p><%= m.hint %></p>
+          <% const tool = ({capacity:'ramp',role:'ramp',payroll:'ramp',training:'ramp',dispatch:'duty',process:'duty',leaders:'duty',absence:'drill',
+             monthly:'plan',legal:'document',room:'document',systems:'document',buyers:'offer',terms:'offer',agreement:'offer',closing:'offer',
+             diligence:'obligation',settlement:'obligation',transition:'obligation',transfer:'obligation',revoke:'obligation'})[m.key]; %>
+          <% if (tool) { %><p><a href="<%= base %>&amp;work=<%= tool %>"><%= sections[tool].title %> →</a></p><% } %>
+          <% if (m.href && (books || !['monthly','financials'].includes(m.key))) { %>
+            <a class="jy-open" href="<%= m.href.startsWith('#') ? m.href : m.href + '?project=' + projectId %>"><%= tr('Open related tool →') %></a>
+          <% } %>
+          <form method="post" action="<%= post %>">
+            <% form('milestone') %><input type="hidden" name="key" value="<%= m.key %>">
+            <div class="jy-pair">
+              <label><%= tr('Status') %><select name="status"><% for (const [k,v] of Object.entries(labels)) { %>
+                <option value="<%= k %>" <%= m.status === k ? 'selected' : '' %>><%= v %></option>
+              <% } %></select></label>
+              <label><%= tr('Due date (UTC)') %><input type="date" name="due" value="<%= m.due || '' %>"></label>
+            </div>
+            <label><%= tr('Responsible person') %><select name="assignee"><option value="">Unassigned</option>
+              <% for (const person of view.team) { %><option value="<%= person.id %>" <%= m.assignee === person.id ? 'selected' : '' %>><%= person.name %></option><% } %>
+            </select></label>
+            <label><%= tr('Evidence or blocker') %><textarea rows="3" name="note" maxlength="1000" placeholder="<%= tr('What happened? Where is the record?') %>"><%= m.note || '' %></textarea></label>
+            <small><%= tr('Required for Done or Blocked. Private to the owner. No message will be sent.') %></small>
+            <button type="submit"><%= tr('Save milestone') %></button>
+          </form>
+        </details>
+      <% } %>
+    </section>
+    <aside class="jy-box" id="records">
+      <span class="jy-kicker"><%= tr('From your records · All time') %></span>
+      <h2><%= tr('Business snapshot') %></h2>
+      <dl>
+        <% for (const [key,name] of Object.entries({ customers:'Active customers', jobs:'Jobs on file', photographed:'With photos', signedJobs:'With a signed proposal', paidJobs:'With a paid invoice', completeFiles:'With all three' })) { %>
+          <div><dt><%= name %></dt><dd><%= totals[key] %></dd></div>
+        <% } %>
+      </dl>
+      <a href="/ros/jobs?project=<%= projectId %>"><%= tr('Review job files →') %></a>
+      <% for (const inv of totals.invoices) { %>
+        <dl>
+          <div><dt><%= tr('Invoice receipts') %></dt><dd><%= money(inv.paidCents,inv.currency) %></dd></div>
+          <div><dt><%= tr('Outstanding') %></dt><dd><%= money(inv.openCents,inv.currency) %></dd></div>
+          <div><dt><%= tr('Largest customer’s share of receipts') %></dt><dd><%= inv.largestShare === null ? 'Unknown' : inv.largestShare + '%' %></dd></div>
+        </dl>
+      <% } %>
+      <% if (!totals.invoices.length) { %><p><%= tr('No issued invoices yet.') %></p><% } %>
+      <p><%= tr('Counts use linked records. Review each file before marking a milestone done.') %></p>
+      <div id="summary">
+        <h3><%= tr('Readiness summary') %></h3>
+        <p><%= tr('Includes milestone status and financial totals. Excludes names, notes, procedures and deal scenarios. Review before sharing.') %></p>
+        <a href="/ros/grow/journey/summary.json?project=<%= projectId %>" download><%= tr('Download summary (JSON)') %></a>
+      </div>
+    </aside>
+  </div>
+  <h2><%= tr('Owner tools') %></h2>
+  <div class="jy-columns">
+    <% for (const [key,title,fields] of [
+      ['hire','Can I cover a hire?',{payroll:'Monthly pay, taxes and benefits',overhead:'Other new monthly costs',contribution:'Extra revenue per job less direct costs'}],
+      ['deal','Cash at closing',{offer:'Cash offer before deductions',debt:'Debt payoff',fees:'Transaction fees',holdback:'Escrow or holdback'}]
+    ]) { const scenario = view[key]; %>
+      <section class="jy-box" id="<%= key %>">
+        <h3><%= title %></h3>
+        <p><a href="<%= base %>&amp;work=<%= key==='hire'?'ramp':'offer' %>"><%= key==='hire'?'Plan training and first payroll':'Compare offers and track settlement' %> →</a></p>
+        <% if (scenario) { %>
+          <strong class="jy-result"><%= key === 'hire' ? scenario.jobsNeeded + ' extra jobs per month' : money(scenario.closingCents) + ' before tax' %></strong>
+        <% } %>
+        <p><%= key === 'hire' ? 'Estimate how many additional jobs cover one month of new costs.' : 'Estimate proceeds after deductions. Exclude future earn-outs.' %> <%= tr('Amounts in USD.') %></p>
+        <form method="post" action="<%= post %>">
+          <% form(key); for (const [field,label] of Object.entries(fields)) { %>
+            <label><%= label %><input name="<%= field %>" required inputmode="decimal" maxlength="14" value="<%= scenario ? (scenario[field]/100).toFixed(2) : '' %>"></label>
+          <% } %>
+          <button type="submit"><%= tr('Calculate and save') %></button>
+        </form>
+      </section>
+    <% } %>
+  </div>
+  <section class="jy-box" id="procedures">
+    <h2><%= tr('Operating procedures') %></h2><p><%= tr('Write down what another person needs to do the work. Keep passwords and private customer information out of these instructions.') %></p>
+    <% for (const item of [{},...view.procedures]) { %>
+      <details class="jy-row">
+        <summary><%= item.id ? item.title + ' · v' + item.version : '+ Document a process' %></summary>
+        <form method="post" action="<%= post %>">
+          <% form('procedure') %><input type="hidden" name="id" value="<%= item.id || '' %>">
+          <div class="jy-pair">
+            <label><%= tr('Process') %><input required name="title" maxlength="100" value="<%= item.title || '' %>"></label>
+            <label><%= tr('Responsible role') %><input required name="responsible" maxlength="100" value="<%= item.responsible || '' %>"></label>
+          </div>
+          <label><%= tr('Steps and checks') %><textarea required name="steps" rows="6" maxlength="6000" placeholder="<%= tr('When to start, steps, what needs approval, how to check the result') %>"><%= item.steps || '' %></textarea></label>
+          <button type="submit"><%= tr('Save version') %></button>
+        </form>
+        <% for (const past of item.previous || []) { %>
+          <details><summary>v<%= past.version %> · <%= past.title %> · <%= past.responsible %></summary><pre><%= past.steps %></pre></details>
+        <% } %>
+      </details>
+    <% } %>
+  </section>
+  <details class="jy-box"><summary><%= tr('Recent changes (') %><%= view.history.length %>)</summary>
+    <% for (const event of view.history) { %><p><%= event.at.toISOString().slice(0,16).replace('T',' ') %> <%= tr('UTC ·') %> <%= event.detail %></p><% } %>
+  </details>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

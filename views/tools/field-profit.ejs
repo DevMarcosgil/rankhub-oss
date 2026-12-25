@@ -1,0 +1,71 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = c => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const pct = v => v == null ? '—' : Number(v).toFixed(1) + '%'; const hours = m => (Number(m || 0) / 60).toFixed(2).replace(/\.?0+$/, '') + 'h';
+   // Column headers link to the same page re-sorted; clicking the current column flips the direction.
+   const FKEYS = ['search', 'status', 'period', 'date_field', 'from', 'to', 'type', 'sales_rep', 'crew', 'lead_source', 'company', 'profit', 'min_price', 'max_price'];
+   const hrefWith = (over) => { const p = new URLSearchParams({ project: String(pid) }); FKEYS.forEach(k => { const v = k in over ? over[k] : x[k]; if (v) p.set(k, v); }); const so = over.sort || x.sort; const di = over.dir || x.dir; if (so) p.set('sort', so); if (di) p.set('dir', di); if (x.archived) p.set('archived', '1'); return '/field/profit?' + p.toString(); };
+   const sortHref = col => hrefWith({ sort: col, dir: x.sort === col && x.dir === 'asc' ? 'desc' : 'asc' });
+   const th = (col, label, title) => `<th${title ? ` title="${title}"` : ''}><a href="${sortHref(col)}">${label}${x.sort === col ? (x.dir === 'desc' ? ' ▾' : ' ▴') : ''}</a></th>`; %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %><nav class="list-chips" aria-label="<%= tr('Period') %>" data-profit-periods><% x.periods.filter(([k]) => k !== 'custom').forEach(([k, label]) => { %><a class="chip<%= (x.period || '') === k ? ' chip-good' : '' %>" href="<%= hrefWith({ period: k, from: '', to: '' }) %>" <%= (x.period || '') === k ? 'aria-current="true"' : '' %>><%= label %></a><% }) %></nav>
+<% if (x.range) { %><p class="muted" data-profit-range><%= tr('Showing jobs with') %> <%= (x.date_fields.find(([k]) => k === x.date_field) || x.date_fields[0])[1] %> <%= x.range.from ? 'from ' + x.range.from : '' %> <%= x.range.to ? 'to ' + x.range.to : '' %><%= tr('. The totals below cover these jobs only.') %></p><% } } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { const t = x.totals; %>
+<% if (x.jobs.length) { %><p class="muted"><%= tr('Quoted, not yet sold') %> <%= money(t.quoted_cents) %> <%= tr('· Canceled') %> <%= money(t.canceled_cents) %> <%= tr('(not counted in gross profit, margin or outstanding)') %></p><% } %>
+<div class="panel">
+  <form class="inputs" method="get" action="/field/profit">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="sort" value="<%= x.sort %>"><input type="hidden" name="dir" value="<%= x.dir %>">
+    <label><%= tr('Search') %><input type="search" name="search" value="<%= x.search %>" placeholder="<%= tr('Job ID or customer') %>"></label>
+    <label><%= tr('Status') %><select name="status"><option value="">All</option><% x.statuses.forEach(st => { %><option <%= x.status === st ? 'selected' : '' %>><%= st %></option><% }) %></select></label>
+    <label><%= tr('Period') %><select name="period"><% x.periods.forEach(([k, label]) => { %><option value="<%= k %>" <%= (x.period || '') === k ? 'selected' : '' %>><%= label %></option><% }) %></select></label>
+    <label><%= tr('Date') %><select name="date_field"><% x.date_fields.forEach(([k, label]) => { %><option value="<%= k %>" <%= (x.date_field || 'date_received') === k ? 'selected' : '' %>><%= label %></option><% }) %></select></label>
+    <label><%= tr('From') %><input type="date" name="from" value="<%= x.from %>"></label><label><%= tr('To') %><input type="date" name="to" value="<%= x.to %>"></label>
+    <details class="profit-more" <%= (x.type || x.sales_rep || x.crew || x.lead_source || x.company || x.profit || x.min_price || x.max_price) ? 'open' : '' %>><summary><%= tr('More filters') %></summary>
+    <label><%= tr('Type') %><input name="type" value="<%= x.type %>" maxlength="40"></label>
+    <label><%= tr('Sales Rep') %><input name="sales_rep" value="<%= x.sales_rep %>" maxlength="80"></label>
+    <label><%= tr('Crew') %><input name="crew" value="<%= x.crew %>" maxlength="120"></label>
+    <label><%= tr('Lead Source') %><input name="lead_source" value="<%= x.lead_source %>" maxlength="60"></label>
+    <label><%= tr('Company') %><input name="company" value="<%= x.company %>" maxlength="80"></label>
+    <label><%= tr('Profit') %><select name="profit"><% x.bands.forEach(([k, label]) => { %><option value="<%= k %>" <%= (x.profit || '') === k ? 'selected' : '' %>><%= label %></option><% }) %></select></label>
+    <label><%= tr('Min price ($)') %><input name="min_price" value="<%= x.min_price %>" inputmode="decimal"></label><label><%= tr('Max price ($)') %><input name="max_price" value="<%= x.max_price %>" inputmode="decimal"></label>
+    </details>
+    <label><input type="checkbox" name="archived" value="1" <%= x.archived ? 'checked' : '' %>> <%= tr('Include archived') %></label>
+    <button class="btn" type="submit"><%= tr('Show') %></button> <a class="btn-ghost" href="/field/profit?project=<%= pid %>"><%= tr('Clear') %></a>
+  </form>
+  <% if (!x.jobs.length) { %><p class="muted"><%= tr('No jobs match. Jobs come from the') %> <a href="/field/board?project=<%= pid %>"><%= tr('Job Board') %></a> <%= tr('or the') %> <a href="/field/import?project=<%= pid %>"><%= tr('sheet import') %></a>.</p><% } else { %>
+  <div class="table-scroll" data-profit-scroll><table><thead><tr>
+    <%- th('job_code', 'Job ID') %><%- th('customer', 'Customer') %><%- th('status', 'Status') %>
+    <%- th('price', 'Price', 'Picked bid option, else the Repair Price') %><%- th('received', 'Received', 'Payments recorded on receivables') %>
+    <%- th('costs', 'Costs', 'Job Costing: materials + sub labor + employee labor') %><%- th('ap', 'A/P', 'Bills on the job') %><%- th('total_cost', 'Total cost', 'Costs + A/P') %>
+    <%- th('gross_profit', 'Gross profit', 'Price - total cost') %><%- th('margin', 'Margin', 'Gross profit as a share of price') %><%- th('outstanding', 'Outstanding', 'Price - received') %>
+    <%- th('labor_cost', 'Tracked labor', 'Time entries x worker hourly rate (Timesheets), beside the Job Costing labor') %>
+    <%- th('gross_profit_after_labor', 'GP after labor', 'Gross profit - tracked labor') %><%- th('contract', 'Contract after COs', 'Price + signed change orders') %>
+    <% if (x.has_budgets) { %><th title="<%= tr('Budget tab on the job: planned cost across its cost types') %>"><%= tr('Planned') %></th><th title="<%= tr('Planned - total cost; positive is under budget') %>"><%= tr('Variance') %></th><% } %>
+  </tr></thead><tbody>
+  <% x.jobs.forEach(j => { %><tr<%- j.negative_margin ? ' class="is-negative" data-negative="1"' : '' %>>
+    <td><a class="mono" href="/field/job?project=<%= pid %>&job=<%= j.id %>"><%= j.job_code %></a><% if (j.archived) { %> <span class="chip chip-muted"><%= tr('archived') %></span><% } %></td>
+    <td><%= j.customer_name %></td><td><%= j.status || '—' %></td>
+    <td class="mono"><% if (j.needs_price) { %><span class="chip chip-warn"><%= tr('needs a price') %></span><% } else { %><%= money(j.price_cents) %> <small class="muted" title="<%= { bid: 'Picked bid option', job: 'Repair Price on the job', ar: 'A/R total: no Repair Price was filled' }[j.price_source] || '' %>"><%= j.price_source === 'ar' ? 'A/R' : j.price_source %></small><% } %><% if (!j.sold) { %> <span class="chip chip-muted" title="<%= tr('Quotes and canceled jobs are not counted in gross profit, margin or outstanding') %>"><%= j.status === 'Canceled' ? 'canceled' : 'quote' %></span><% } %></td>
+    <td class="mono"><%= money(j.received_cents) %></td><td class="mono"><%= money(j.costs_cents) %></td><td class="mono"><%= money(j.ap_cents) %></td><td class="mono"><%= money(j.total_cost_cents) %></td>
+    <td class="mono budget-var <%= j.gross_profit_cents != null && j.gross_profit_cents < 0 ? 'is-over' : '' %>"><%= money(j.gross_profit_cents) %></td><td class="mono"><%= pct(j.margin_pct) %></td><td class="mono"><%= money(j.outstanding_cents) %></td>
+    <td class="mono"><% if (j.labor_minutes) { %><%= money(j.labor_cost_cents) %> <small class="muted"><%= hours(j.labor_minutes) %></small><% } else { %>—<% } %></td>
+    <td class="mono budget-var <%= j.negative_margin ? 'is-over' : '' %>"><%= money(j.gross_profit_after_labor_cents) %><% if (j.negative_margin) { %> <span class="chip chip-bad"><%= tr('losing money') %></span><% } %></td>
+    <td class="mono"><%= money(j.contract_cents) %><% if (j.co_cents) { %> <small class="muted"><%= j.co_cents > 0 ? '+' : '' %><%= money(j.co_cents) %> <%= tr('CO') %></small><% } %></td>
+    <% if (x.has_budgets) { %><td class="mono"><%= money(j.planned_cents) %></td><td class="mono budget-var <%= j.variance_cents != null ? (j.variance_cents < 0 ? 'is-over' : 'is-under') : '' %>"><%= money(j.variance_cents) %></td><% } %></tr><% }) %>
+  </tbody><tfoot><tr>
+    <th colspan="3"><%= tr('Total (') %><%= t.jobs %> <%= tr('jobs') %><%= t.needs_price ? `, ${t.needs_price} without a price` : '' %>)</th>
+    <th class="mono"><%= money(t.price_cents) %></th><th class="mono"><%= money(t.received_cents) %></th><th class="mono"><%= money(t.costs_cents) %></th><th class="mono"><%= money(t.ap_cents) %></th><th class="mono"><%= money(t.total_cost_cents) %></th>
+    <th class="mono"><%= money(t.gross_profit_cents) %></th><th class="mono"><%= pct(t.margin_pct) %></th><th class="mono"><%= money(t.outstanding_cents) %></th>
+    <th class="mono"><%= money(t.labor_cost_cents) %> <small class="muted"><%= hours(t.labor_minutes) %></small></th>
+    <th class="mono"><%= money(t.gross_profit_after_labor_cents) %></th><th class="mono"><%= money(t.contract_cents) %></th>
+    <% if (x.has_budgets) { %><th class="mono"><%= money(x.budget_totals.planned_cents) %></th><th class="mono"><%= money(x.budget_totals.variance_cents) %></th><% } %>
+  </tr></tfoot></table></div>
+  <% if (t.needs_price) { %><p class="muted"><%= tr('Gross profit, margin and outstanding count only jobs with a price.') %> <%= money(t.unpriced_cost_cents) %> <%= tr('of cost sits on the') %> <%= t.needs_price %> <%= tr('job') %><%= t.needs_price === 1 ? '' : 's' %> <%= tr('that still need a price; set the price on the job to bring it into the totals.') %></p><% } %>
+  <% } %>
+  <table><tbody><tr>
+    <th><%= tr('Company expenses (not tied to a job)') %></th><td class="mono"><%= money(x.company_expenses.total_cents) %></td>
+    <td class="muted"><%= x.company_expenses.count %> <%= tr('bill') %><%= x.company_expenses.count === 1 ? '' : 's' %> · <a href="/field/expenses?project=<%= pid %>"><%= tr('Company Expenses') %></a><%= tr('. Kept outside every job above, so the job numbers stay honest.') %></td>
+  </tr></tbody></table>
+  <p class="muted"><%= tr('Read-only. Price is the picked bid option, else the job\'s Repair Price, else the A/R total when an invoice was recorded (tagged bid / job / A/R). Jobs in Needs Bid, Bid Submitted or Canceled stay in the table but are out of the gross profit, margin and outstanding totals. Received is payments on receivables; Costs are the Job Costing lines; A/P is bills on the job. Default order is margin, thinnest first. Tracked labor is the') %> <a href="/field/timesheets?project=<%= pid %>"><%= tr('Timesheets') %></a> <%= tr('minutes times each worker\'s rate. Gross profit is before it; GP after labor takes it out too (if your crew\'s pay is also typed as Employee Labor in Job Costing, read the first line). Rows losing money are marked. Contract after COs is the price plus signed change orders.') %></p>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

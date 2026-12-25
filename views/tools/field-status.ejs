@@ -1,0 +1,37 @@
+<%- include('../partials/page-head.ejs') %>
+<%# 109 (JN-269): status page. Rendered by the field/status tool (signed in) and by GET /status (public, no layout
+    shell). Facts only: database up, migrations count, queue depth, last worker heartbeat and cron tick. %>
+<% const st = (vm.extra && vm.extra.status) || {}; const v = st.verdict || { label: '—', tone: 'muted', why: '' }; %>
+<section class="panel">
+  <h2><span class="chip chip-<%= v.tone %>"><%= v.label %></span></h2>
+  <p><%= v.why %></p>
+</section>
+<%- include('../partials/kpis.ejs') %>
+<% const notices = st.notices; %>
+<% if (notices && notices.available) { %>
+  <% const headings = [['active','Current notices','No current notices.'],['upcoming','Scheduled maintenance','No maintenance scheduled.'],['history','Incident and maintenance history','No past notices published.']]; %>
+  <% for (const [group, heading, empty] of headings) { %>
+    <section class="panel"><h2><%= heading %></h2>
+      <% if (!notices[group].length) { %><p class="muted"><%= empty %></p><% } %>
+      <% for (const n of notices[group]) { %>
+        <article><h3><%= n.title %></h3><p><%= n.detail %></p>
+          <small><%= n.kind === 'incident' ? 'Incident' : 'Maintenance' %> ·
+            <time datetime="<%= n.start %>"><%= n.start.slice(0, 16).replace('T',' ') %> <%= tr('UTC') %></time>
+            <% if (n.end) { %> <%= tr('to') %> <time datetime="<%= n.end %>"><%= n.end.slice(0, 16).replace('T',' ') %> <%= tr('UTC') %></time><% } %>
+          </small></article>
+      <% } %>
+    </section>
+  <% } %>
+<% } else { %><p class="panel"><%= tr('Maintenance and incident notices are temporarily unavailable.') %></p><% } %>
+<section class="panel">
+  <table class="data"><tbody>
+    <tr><th><%= tr('Database') %></th><td><%= st.db ? 'Up' : 'Down' %></td></tr>
+    <tr><th><%= tr('Migrations run') %></th><td class="mono"><%= st.migrations == null ? '—' : st.migrations %></td></tr>
+    <tr><th><%= tr('Jobs queued / running / failed') %></th><td class="mono"><%= st.queue ? `${st.queue.queued} / ${st.queue.running} / ${st.queue.failed}` : '—' %></td></tr>
+    <tr><th><%= tr('Background worker') %></th><td><%= st.worker ? (st.worker.healthy ? 'Running' : 'Not answering') : '—' %><% if (st.worker) { %> <small class="muted">(<%= st.worker.workers %> <%= tr('worker') %><%= st.worker.workers === 1 ? '' : 's' %><%= tr(', last heartbeat') %> <%= st.worker.last_heartbeat %>)</small><% } %></td></tr>
+    <tr><th><%= tr('Last cron tick') %></th><td><%= st.worker ? st.worker.last_cron_tick : 'never' %></td></tr>
+    <tr><th><%= tr('Checked') %></th><td class="mono"><%= st.time %></td></tr>
+  </tbody></table>
+  <p class="muted"><%= tr('The same facts as JSON:') %> <a href="/status?format=json"><%= tr('/status?format=json') %></a>.</p>
+</section>
+<% if (typeof publicPage === 'undefined' || !publicPage) { %><%- include('../partials/tool-foot.ejs') %><% } %>

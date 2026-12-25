@@ -1,0 +1,119 @@
+<% const allKeys = typeof keys !== 'undefined' ? keys : []; const masterKeys = allKeys.filter((k) => Number(k.is_master) === 1); const activeMaster = masterKeys.find((k) => !k.revoked_at); const ownerView = typeof isOwnerSession !== 'undefined' && isOwnerSession; const tableKeys = ownerView ? allKeys.filter((k) => Number(k.is_master) !== 1) : allKeys; const scopeList = (k) => { try { const v = typeof k.scopes === 'string' ? JSON.parse(k.scopes) : k.scopes; return Array.isArray(v) ? v : []; } catch { return []; } }; const mcpUrl = appUrl + '/mcp'; const jsonConfig = '{\n  "mcpServers": {\n    "rankhub": {\n      "url": "' + mcpUrl + '",\n      "headers": { "Authorization": "Bearer rh_…" }\n    }\n  }\n}'; %>
+<div class="page-head">
+  <div>
+    <div class="crumbs"><a href="/settings"><%= tr('Settings') %></a> / <%= tr('API & MCP') %></div>
+    <h1><%= tr('API & MCP') %></h1>
+    <p class="muted"><%= tr('Connect your own AI to this workspace. Keys act as you, inside this workspace only, and every paid call counts against the key’s monthly limit and your plan.') %></p>
+  </div>
+</div>
+
+<% if (typeof justCreated !== 'undefined' && justCreated) { %>
+  <section class="panel" style="border-color:var(--amber)">
+    <h2 style="margin-top:0"><%= tr('Copy this key now') %></h2>
+    <p class="muted"><%= tr('This is the only time the full key is shown. Store it somewhere safe — anyone holding it can act as you in this workspace.') %></p>
+    <p><code class="block mono" id="just-created-key" style="word-break:break-all"><%= justCreated %></code></p>
+    <button type="button" class="btn-ghost" data-copy-target="#just-created-key" data-copied-label="<%= tr('Copied') %>"><%= tr('Copy key') %></button>
+  </section>
+<% } %>
+
+<% if (ownerView) { %>
+  <section class="panel">
+    <h2 style="margin-top:0"><%= tr('Master key') %></h2>
+    <p class="muted"><%= tr('One key for every workspace you own — the REST API and MCP alike. It carries every scope and never expires; revoking it is how you retire it. It can never reach a workspace owned by somebody else.') %></p>
+    <% if (activeMaster) { %>
+      <p><strong><%= activeMaster.name %></strong> · <code class="mono"><%= activeMaster.prefix %>…</code> · <%= tr('created') %> <%= fmt(activeMaster.created_at, 'date') %> · <%= activeMaster.last_used_at ? tr('last used') + ' ' + fmt(activeMaster.last_used_at, 'datetime') + (activeMaster.last_used_via ? ' ' + tr('via') + ' ' + activeMaster.last_used_via : '') : tr('never used') %>
+        <form method="post" action="/settings/api-keys/<%= activeMaster.id %>/revoke" style="display:inline" onsubmit="return window.confirm('<%= tr('Revoke this master key? Anything using it stops working immediately.') %>')"><button class="btn-ghost danger" type="submit"><%= tr('Revoke') %></button></form></p>
+    <% } else { %>
+      <p class="muted"><%= tr('No master key yet.') %></p>
+    <% } %>
+    <% for (const rk of masterKeys.filter((k) => k.revoked_at)) { %><p class="muted"><%= rk.name %> · <code class="mono"><%= rk.prefix %>…</code> · <%= tr('revoked') %> <%= fmt(rk.revoked_at, 'date') %></p><% } %>
+    <form method="post" action="/settings/api-keys/master" class="inline-form">
+      <label><%= tr('Name') %><input name="name" placeholder="<%= tr('Master key') %>"></label>
+      <label><%= tr('Monthly spend limit (USD, optional)') %><input name="max_spend_usd_month" inputmode="decimal" placeholder="50"></label>
+      <button class="btn" type="submit"><%= activeMaster ? tr('Rotate master key') : tr('Create master key') %></button>
+    </form>
+    <% if (activeMaster) { %><p class="muted"><%= tr('Rotating revokes the current master key the moment the new one is created.') %></p><% } %>
+    <p class="muted"><%= tr('Workspaces this key can act in:') %> <%= (typeof ownedWorkspaces !== 'undefined' ? ownedWorkspaces : []).map((w) => w.name).join(', ') %>. <%= tr('Send the header') %> <code class="mono">X-RankHub-Workspace</code> <%= tr('with a workspace id or slug to act in a different one; without it, the key acts in the workspace it was created in.') %> <code class="mono"><%= tr('GET /api/v1/workspaces') %></code> <%= tr('lists them all.') %></p>
+  </section>
+<% } %>
+
+<section class="panel">
+  <h2 style="margin-top:0"><%= tr('Connect your AI (MCP)') %></h2>
+  <p class="muted"><%= tr('RankHub is a harness: bring your own AI. Point your AI client at the MCP server below and sign in with one of your keys — it gets this workspace’s tools, nothing else.') %></p>
+  <p><%= tr('MCP server') %><br><code class="block mono"><%= mcpUrl %></code></p>
+  <p><%= tr('REST API base') %><br><code class="block mono"><%= appUrl %><%= tr('/api/v1') %></code> <a href="/api/v1/docs"><%= tr('API documentation') %></a></p>
+  <ol>
+    <li><%= tr('Create a key below with the scopes your AI needs.') %></li>
+    <li><%= tr('Add the server to your AI client (copy a snippet below) and paste your key where the placeholder is.') %></li>
+    <li><%= tr('Your AI connects with the key and works in this workspace.') %></li>
+  </ol>
+  <p><strong><%= tr('Claude Code') %></strong></p>
+  <p><code class="block mono" id="mcp-claude-code"><%= 'claude mcp add --transport http rankhub ' + mcpUrl + ' --header "Authorization: Bearer rh_…"' %></code>
+  <button type="button" class="btn-ghost" data-copy-target="#mcp-claude-code" data-copied-label="<%= tr('Copied') %>"><%= tr('Copy') %></button></p>
+  <p><strong><%= tr('Any MCP client (JSON config)') %></strong></p>
+  <pre class="block mono" id="mcp-json-config" style="white-space:pre-wrap;word-break:break-all"><%= jsonConfig %></pre>
+  <p><button type="button" class="btn-ghost" data-copy-target="#mcp-json-config" data-copied-label="<%= tr('Copied') %>"><%= tr('Copy') %></button></p>
+  <p class="muted"><strong><%= tr('Scopes') %></strong> — <%= tr('read: retrieve data. run: run tools and paid data calls (the key’s monthly limit and your plan caps apply). write: create and edit data in the workspace. publish: send and publish actions (they still ask for confirm=true). A key never exceeds its owner’s role, and a master key adds the workspaces you own — nothing more.') %></p>
+</section>
+
+<section class="panel">
+  <h2 style="margin-top:0"><%= tr('API keys') %></h2>
+  <form method="post" action="/settings/api-keys" class="inline-form">
+    <label><%= tr('Name') %><input name="name" required placeholder="<%= tr('e.g. My Claude') %>"></label>
+    <fieldset class="checkrow"><legend><%= tr('Scopes') %></legend>
+      <% for (const s of ['read','run','write','publish']) { %><label class="check"><input type="checkbox" name="scopes" value="<%= s %>" <%= s === 'read' ? 'checked' : '' %>> <%= s %></label><% } %>
+    </fieldset>
+    <label><%= tr('Expires in days') %><input name="expires_days" type="number" min="1" max="365" value="90" required></label>
+    <label><%= tr('Monthly spend limit (USD, optional)') %><input name="max_spend_usd_month" inputmode="decimal" placeholder="50"></label>
+    <% if (typeof harnessKeys !== 'undefined' && harnessKeys) { %>
+    <label><%= tr('Preset') %><select name="preset"><option value=""><%= tr('Custom scopes') %></option><option value="read-only-ai"><%= tr('Read-only AI (look, never change)') %></option></select></label>
+    <label><%= tr('Agent label (optional)') %><input name="agent_label" maxlength="120" placeholder="<%= tr('e.g. External User’s Claude — read-only') %>"></label>
+    <label><%= tr('Brief profile') %><select name="profile"><option value=""><%= tr('Workspace default') %></option><option value="guided">guided</option><option value="standard">standard</option><option value="lean">lean</option></select></label>
+    <fieldset class="checkrow"><legend><%= tr('Toolkits this key may use (none ticked = all)') %></legend>
+      <% for (const t of (typeof toolkitOptions !== 'undefined' ? toolkitOptions : [])) { %><label class="check"><input type="checkbox" name="toolkits" value="<%= t.key %>"> <%= t.title %></label><% } %>
+    </fieldset>
+    <fieldset class="checkrow"><legend><%= tr('Projects this key may touch (none ticked = all)') %></legend>
+      <% for (const p of (typeof projects !== 'undefined' ? projects : [])) { %><label class="check"><input type="checkbox" name="projects" value="<%= p.id %>"> <%= p.name %></label><% } %>
+    </fieldset>
+    <% } %>
+    <button class="btn" type="submit"><%= tr('Create key') %></button>
+  </form>
+  <table class="table"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Key') %></th><th><%= tr('Scopes') %></th><th><%= tr('This month') %></th><th><%= tr('Last used') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+  <% if (!tableKeys.length) { %><tr><td colspan="7" class="muted"><%= tr('No keys yet. Create one to connect an AI client or a script.') %></td></tr><% } %>
+  <% for (const k of tableKeys) { %>
+    <tr>
+      <td><strong><%= k.name %></strong><% if (Number(k.is_master) === 1) { %> <span class="tag"><%= tr('Master') %></span><% } %><div class="muted"><%= tr('by') %> <%= k.user_email || '—' %></div><% if (typeof harnessKeys !== 'undefined' && harnessKeys && k.harness && k.harness.label) { %><div class="muted"><%= tr('Agent:') %> <%= k.harness.label %></div><% } %></td>
+      <td><code class="mono"><%= k.prefix %>…</code></td>
+      <td><% if (typeof harnessKeys !== 'undefined' && harnessKeys && k.harness) { %><%= scopeList(k).filter((s) => ['read','run','write','publish'].includes(s)).join(', ') || 'read' %><% if (k.harness.toolkits) { %><div class="muted"><%= tr('Toolkits:') %> <%= k.harness.toolkits.join(', ') %><%= k.harness.tools && k.harness.tools.length ? ' + ' + k.harness.tools.join(', ') : '' %></div><% } %><% if (k.harness.projects) { %><div class="muted"><%= tr('Projects:') %> <%= k.harness.projects.join(', ') %></div><% } %><% if (k.harness.profile) { %><div class="muted"><%= tr('Profile:') %> <%= k.harness.profile %></div><% } %><% } else { %><%= scopeList(k).join(', ') || 'read' %><% } %></td>
+      <td><%= fmt(Number(k.month_spend_usd || 0), 'usd') %><%= k.max_spend_usd_month != null ? ' of ' + fmt(Number(k.max_spend_usd_month), 'usd') : ' (plan cap only)' %><% if (typeof harnessKeys !== 'undefined' && harnessKeys && k.log_month_spend_usd != null) { %><div class="muted"><%= tr('AI log this month:') %> <%= fmt(Number(k.log_month_spend_usd || 0), 'usd') %> · <%= Number(k.log_entries_month || 0) %> <%= tr('calls') %><%= k.log_last_activity_at ? ' · ' + tr('last') + ' ' + fmt(k.log_last_activity_at, 'date') : '' %></div><% } %></td>
+      <td><%= k.last_used_at ? fmtLocal(k.last_used_at, auth.workspace.timezone) + (k.last_used_via ? ' · ' + k.last_used_via : '') : tr('Never') %></td>
+      <td><%= k.revoked_at ? tr('revoked') + ' ' + fmt(k.revoked_at, 'date') : (k.idle_blocked ? tr('Idle-expired') : tr('Active')) %><% if (k.expires_at) { %><div class="muted"><%= tr('expires') %> <%= fmt(k.expires_at, 'date') %></div><% } %></td>
+      <td><% if (!k.revoked_at) { %><form method="post" action="/settings/api-keys/<%= k.id %>/revoke" onsubmit="return window.confirm('<%= tr('Revoke this key? Apps using it will stop working.') %>')"><button class="btn-ghost danger" type="submit"><%= tr('Revoke') %></button></form><% } %></td>
+    </tr>
+  <% } %>
+  </tbody></table>
+  <p class="muted"><%= tr('Read-only endpoints also answer JSON or CSV in the browser: append ?format=json or ?format=csv to a page URL while signed in. Keys authenticate on /api/* and /mcp only — never on settings pages.') %></p>
+</section>
+
+<% if (typeof harnessKeys !== 'undefined' && harnessKeys) { %>
+<section class="panel">
+  <h2 style="margin-top:0"><%= tr('Key harness settings') %></h2>
+  <p class="muted"><%= tr('Per key: the agent label and brief profile the AI works under, and the toolkits it may touch. A key with toolkits ticked is refused everything else — the tool simply does not exist for it — and every refusal is written to the AI work log. Unticking every toolkit gives the key all toolkits again.') %></p>
+  <% for (const k of tableKeys.filter((x) => !x.revoked_at)) { %>
+    <form method="post" action="/settings/api-keys/<%= k.id %>/harness" class="inline-form" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px">
+      <strong><%= k.name %></strong> <code class="mono"><%= k.prefix %>…</code>
+      <label><%= tr('Agent label') %><input name="agent_label" maxlength="120" value="<%= (k.harness && k.harness.label) || '' %>"></label>
+      <label><%= tr('Brief profile') %><select name="profile"><option value=""><%= tr('Workspace default') %></option><% for (const p of ['guided','standard','lean']) { %><option value="<%= p %>" <%= k.harness && k.harness.profile === p ? 'selected' : '' %>><%= p %></option><% } %></select></label>
+      <fieldset class="checkrow"><legend><%= tr('Toolkits') %></legend>
+        <input type="hidden" name="toolkits_present" value="1">
+        <% for (const t of (typeof toolkitOptions !== 'undefined' ? toolkitOptions : [])) { %><label class="check"><input type="checkbox" name="toolkits" value="<%= t.key %>" <%= k.harness && k.harness.toolkits && k.harness.toolkits.includes(t.key) ? 'checked' : '' %>> <%= t.title %></label><% } %>
+      </fieldset>
+      <fieldset class="checkrow"><legend><%= tr('Projects (none ticked = all)') %></legend>
+        <input type="hidden" name="projects_present" value="1">
+        <% for (const p of (typeof projects !== 'undefined' ? projects : [])) { %><label class="check"><input type="checkbox" name="projects" value="<%= p.id %>" <%= k.harness && k.harness.projects && k.harness.projects.includes(Number(p.id)) ? 'checked' : '' %>> <%= p.name %></label><% } %>
+      </fieldset>
+      <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+    </form>
+  <% } %>
+</section>
+<% } %>

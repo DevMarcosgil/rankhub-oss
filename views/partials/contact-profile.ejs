@@ -1,0 +1,44 @@
+<%# lane F (RX-w2-17..30): type, label or role, second email and phone, consent per channel, flags, lifetime value, grouped jobs. Locals: x, base, pid, hidden, c. %>
+<% const pf = x.profile; if (pf) { %>
+<h4><%= tr('Contact type and details') %></h4>
+<p class="note">
+  <% [['has_jobs', 'Has jobs'], ['has_invoices', 'Has invoices'], ['is_primary_contact', 'Primary contact on a job'], ['is_proposal_cosigner', 'Co-signs a proposal']].forEach(([k, label]) => { %><% if (pf.flags[k]) { %><span class="chip chip-muted"><%= label %></span> <% } %><% }) %>
+  <%= tr('Lifetime value:') %> <strong><%= pf.lifetime.cents == null ? 'nothing paid on record' : '$' + (pf.lifetime.cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }) %></strong>
+  <% if (pf.lifetime.cents != null) { %><span class="mono"><%= tr('(payments recorded on') %> <%= pf.lifetime.jobs %> <%= tr('job') %><%= pf.lifetime.jobs === 1 ? '' : 's' %><%= tr(', from your receivables)') %></span><% } %>
+</p>
+<form method="post" action="<%= base %>" class="inputs">
+  <%- hidden %><input type="hidden" name="action" value="save-profile"><input type="hidden" name="contact_id" value="<%= c.id %>">
+  <label><%= tr('Type') %><select name="contact_type"><% pf.types.system.forEach(t => { %><option <%= t === pf.contact_type ? 'selected' : '' %>><%= t %></option><% }) %><% pf.types.custom.forEach(t => { %><option <%= t === pf.contact_type ? 'selected' : '' %>><%= t %></option><% }) %></select></label>
+  <label><%= tr('Label or role') %><input name="label_role" value="<%= pf.label_role %>" maxlength="80" placeholder="<%= tr('Co-signer, tenant, adjuster') %>"></label>
+  <label><%= tr('Phone extension') %><input name="phone_ext" value="<%= pf.phone_ext %>" maxlength="8" inputmode="numeric"></label>
+  <label><%= tr('Second email') %><input type="email" name="email2" value="<%= pf.email2 %>" maxlength="254"></label>
+  <label><%= tr('Second phone') %><input name="phone2" value="<%= pf.phone2 %>" maxlength="40" inputmode="tel"></label>
+  <label><%= tr('Second phone extension') %><input name="phone2_ext" value="<%= pf.phone2_ext %>" maxlength="8" inputmode="numeric"></label>
+  <button class="btn" type="submit"><%= tr('Save details') %></button>
+</form>
+<p class="note"><%= tr('A customer who is the main contact on a job, or who has invoices, keeps the Customer type. A crew lead needs an email.') %></p>
+<% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="add-contact-type"><label><%= tr('New contact type') %><input name="name" maxlength="40" required></label><button class="btn-ghost" type="submit"><%= tr('Add type') %></button></form><% } %>
+
+<h4><%= tr('Messaging consent') %></h4>
+<div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Channel') %></th><th><%= tr('Status') %></th><th><%= tr('Recorded by') %></th><th><%= tr('Source') %></th><th><%= tr('When') %></th><th><%= tr('Record a change') %></th></tr></thead><tbody>
+<% x.consentChannels.forEach(ch => { const k = pf.consents[ch]; const label = { email: 'Email', email2: 'Second email', sms: 'Text', sms2: 'Second phone text' }[ch]; %>
+<tr><td><%= label %></td><td><%= k.state === 'opted_in' ? 'Opted in' : k.state === 'opted_out' ? 'Opted out' : 'Not recorded' %></td><td><%= k.author || '' %></td><td><%= k.source ? k.source.replace('_', ' ') : '' %></td><td><%= k.at ? fmtLocal(k.at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) : '' %></td>
+<td><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="record-consent"><input type="hidden" name="contact_id" value="<%= c.id %>"><input type="hidden" name="channel" value="<%= ch %>">
+<select name="state" aria-label="Consent for <%= label %>"><option value="opted_in">Opted in</option><option value="opted_out">Opted out</option></select>
+<select name="source" aria-label="<%= tr('Source') %>"><% x.consentSources.forEach(sr => { %><option value="<%= sr %>"><%= sr.replace('_', ' ') %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Record') %></button></form></td></tr>
+<% }) %></tbody></table></div>
+
+<h4><%= tr('Jobs by state') %></h4>
+<% if (!x.jobGroups.some(g => g.jobs.length)) { %><p class="note"><%= tr('No jobs yet for this contact.') %></p><% } %>
+<% x.jobGroups.filter(g => g.jobs.length).forEach(g => { %>
+<h5><%= g.name %> (<%= g.jobs.length %>)</h5>
+<ul class="inline-list"><% g.jobs.forEach(j => { %><li><a class="mono" href="/field/job?project=<%= pid %>&job=<%= j.id %>"><%= j.job_code %></a> <%= j.status %><%= j.address ? ' · ' + j.address : '' %></li><% }) %></ul>
+<% }) %>
+<script>
+// Note toolbar: wraps the selected text in <b>, <i> or <u>. Plain textarea, no library.
+document.querySelectorAll('[data-note-tool]').forEach(function (b) { b.addEventListener('click', function () {
+  var t = b.closest('form').querySelector('textarea'); var tag = b.getAttribute('data-note-tool');
+  var s = t.selectionStart, e = t.selectionEnd; t.value = t.value.slice(0, s) + '<' + tag + '>' + t.value.slice(s, e) + '</' + tag + '>' + t.value.slice(e); t.focus();
+}); });
+</script>
+<% } %>

@@ -1,0 +1,100 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const d = x.data || {}; const pid = project ? project.id : ''; const cats = x.categories || {}; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (x.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<% if (x.error) { %><p class="flash"><%= x.error %></p><% } %>
+<div class="panel">
+  <h3><%= tr('Company Profiles') %></h3>
+  <form method="get" action="/grow/companies" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Company domain') %> <input name="domain" value="<%= d.domain || '' %>" size="32" placeholder="example.com"></label>
+    <label><%= tr('Month') %> <input type="month" name="month" value="<%= d.month || '' %>"></label>
+    <label><%= tr('Compare with') %> <input name="peer" value="<%= d.peer || '' %>" size="24"></label>
+    <button class="btn" type="submit"><%= tr('Open profile') %></button>
+  </form>
+  <% if ((d.choices || []).length) { %><p class="muted"><%= tr('Known companies') %>: <% d.choices.forEach(c => { %><a href="/grow/companies?project=<%= pid %>&domain=<%= encodeURIComponent(c) %>"><%= c %></a> · <% }) %></p><% } %>
+  <p class="muted"><%= tr('Templates') %>: <a href="/grow/companies?project=<%= pid %>&template=metrics&format=csv"><%= tr('Metric import CSV') %></a> · <a href="/grow/companies?project=<%= pid %>&template=permits&format=csv"><%= tr('Permit import CSV') %></a></p>
+</div>
+<% if (d.domain) { %>
+<div class="panel">
+  <h3><%= d.domain %> — <%= tr('coverage') %> <%= d.coverage || 0 %> / <%= Object.keys(cats).length %></h3>
+  <% if ((d.roles || []).length) { %>
+  <h4><%= tr('Public leadership') %></h4>
+  <table>
+    <thead><tr><th><%= tr('Department') %></th><th><%= tr('Role') %></th><th><%= tr('Name') %></th><th><%= tr('Observed') %></th><th></th></tr></thead>
+    <tbody><% d.roles.forEach(r => { %><tr><td><%= r.department %></td><td><%= r.label %></td><td><a href="<%= r.url %>" target="_blank" rel="noopener"><%= r.value %></a></td><td><%= r.observedOn %><%= r.stale ? ' (' + tr('stale') + ')' : '' %></td><td><form method="post" action="/grow/companies" class="inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="remove"><input type="hidden" name="domain" value="<%= d.domain %>"><input type="hidden" name="id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td></tr><% }) %></tbody>
+  </table>
+  <% } %>
+  <% if ((d.facts || []).length) { %>
+  <h4><%= tr('Evidence') %></h4>
+  <table>
+    <thead><tr><th><%= tr('Kind') %></th><th><%= tr('Observed') %></th><th><%= tr('Detail') %></th><th></th></tr></thead>
+    <tbody><% d.facts.slice(0, 100).forEach(f => { %><tr>
+      <td><%= tr(cats[f.kind] || f.kind || '') %></td><td><%= f.observedOn || '' %><%= f.stale ? ' (' + tr('stale') + ')' : '' %></td>
+      <td><%= f.label ? f.label + ': ' : '' %><%= f.value ?? f.metric ?? '' %><% if (f.url) { %> · <a href="<%= f.url %>" target="_blank" rel="noopener"><%= tr('Source') %></a><% } %></td>
+      <td><% if (f.manual && f.id) { %><form method="post" action="/grow/companies" class="inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="remove"><input type="hidden" name="domain" value="<%= d.domain %>"><input type="hidden" name="id" value="<%= f.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } %></td>
+    </tr><% }) %></tbody>
+  </table>
+  <% } else { %><p class="muted"><%= tr('No evidence recorded for this company yet. Add an observation below.') %></p><% } %>
+  <% if ((d.batches || []).length) { %>
+  <h4><%= tr('Permit imports') %></h4>
+  <table>
+    <thead><tr><th><%= tr('City') %></th><th><%= tr('Company') %></th><th><%= tr('Month') %></th><th><%= tr('Imported') %></th><th></th></tr></thead>
+    <tbody><% d.batches.forEach(b => { %><tr><td><%= b.city %></td><td><%= b.company %></td><td><%= b.month %></td><td><%= b.checked %></td><td><form method="post" action="/grow/companies" class="inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="forget"><input type="hidden" name="domain" value="<%= d.domain %>"><input type="hidden" name="id" value="<%= b.id %>"><button class="btn-ghost" type="submit"><%= tr('Forget') %></button></form></td></tr><% }) %></tbody>
+  </table>
+  <% } %>
+</div>
+<div class="panel">
+  <h3><%= tr('Add evidence') %></h3>
+  <form method="post" action="/grow/companies">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="add"><input type="hidden" name="domain" value="<%= d.domain %>">
+    <label><%= tr('Kind') %> <select name="kind"><% Object.entries(cats).forEach(([k, v]) => { %><option value="<%= k %>"><%= tr(v) %></option><% }) %></select></label>
+    <label><%= tr('Label') %> <input name="label" maxlength="120"></label>
+    <label><%= tr('Value') %> <input name="value" maxlength="300"></label>
+    <label><%= tr('Observed on') %> <input type="date" name="observedOn" value="<%= x.today %>"></label>
+    <label><%= tr('Source organization') %> <input name="source" maxlength="120"></label>
+    <label><%= tr('Source URL') %> <input name="url" maxlength="500"></label>
+    <button class="btn" type="submit"><%= tr('Add observation') %></button>
+  </form>
+  <form method="post" action="/grow/companies">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="measure"><input type="hidden" name="domain" value="<%= d.domain %>">
+    <label><%= tr('Metric') %> <select name="metric"><% Object.entries(x.metrics || {}).forEach(([k, def]) => { %><option value="<%= k %>"><%= def.label || k %></option><% }) %></select></label>
+    <label><%= tr('Channel') %> <select name="channel"><% [...new Set(Object.values(x.channels || {}).flat())].forEach(c => { %><option value="<%= c %>"><%= c %></option><% }) %></select></label>
+    <label><%= tr('Market') %> <input name="market" maxlength="64"></label>
+    <label><%= tr('Value') %> <input name="value" maxlength="60"></label>
+    <label><%= tr('Observed on') %> <input type="date" name="observedOn" value="<%= x.today %>"></label>
+    <label><%= tr('Source organization') %> <input name="source" maxlength="120"></label>
+    <label><%= tr('Source URL') %> <input name="url" maxlength="500"></label>
+    <label><input type="checkbox" name="confirm" value="yes" required> <%= tr('I verified the company match and the commercial rights to store and display these figures.') %></label>
+    <button class="btn-ghost" type="submit"><%= tr('Record metric') %></button>
+  </form>
+</div>
+<div class="panel">
+  <h3><%= tr('Permit lookup') %></h3>
+  <p class="muted"><%= x.permitCaveat %></p>
+  <form method="post" action="/grow/companies">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="permits"><input type="hidden" name="domain" value="<%= d.domain %>">
+    <label><%= tr('Registered company name') %> <input name="company" maxlength="120"></label>
+    <label><%= tr('City') %> <select name="city"><% (x.cities || []).forEach(c => { %><option value="<%= c %>"><%= c %></option><% }) %></select></label>
+    <label><%= tr('Month') %> <input type="month" name="month" value="<%= d.month || '' %>"></label>
+    <label><input type="checkbox" name="confirm" value="yes" required> <%= tr('I verified the registered name and authorize the city lookup.') %></label>
+    <button class="btn-ghost" type="submit"><%= tr('Look up permits') %></button>
+  </form>
+</div>
+<% if (x.preview) { %>
+<div class="panel">
+  <h3><%= tr('Import preview') %></h3>
+  <p><%= JSON.stringify(x.preview).slice(0, 800) %></p>
+  <form method="post" action="/grow/companies">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="domain" value="<%= d.domain %>">
+    <% Object.entries(x.review || {}).forEach(([k, v]) => { if (!['project','_csrf'].includes(k)) { %><input type="hidden" name="<%= k %>" value="<%= v %>"><% } }) %>
+    <input type="hidden" name="replace" value="yes">
+    <button class="btn" type="submit"><%= tr('Import with replacement') %></button>
+  </form>
+</div>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

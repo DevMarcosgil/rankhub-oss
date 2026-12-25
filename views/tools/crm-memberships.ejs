@@ -1,0 +1,358 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/memberships'; const pid = project ? project.id : '';
+   const hidden = (extra = {}) => '<input type="hidden" name="project" value="' + pid + '"><input type="hidden" name="tab" value="' + x.tab + '">' + Object.entries(extra).map(([k, v]) => '<input type="hidden" name="' + k + '" value="' + String(v).replace(/"/g, '&quot;') + '">').join('');
+   const day = v => v ? (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10) : ''; const money = c => '$' + (Number(c) / 100).toFixed(2);
+   const opt = (list, sel, val = 'id', lab = 'title') => list.map(o => '<option value="' + o[val] + '"' + (String(o[val]) === String(sel) ? ' selected' : '') + '>' + String(o[lab]).replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</option>').join(''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (x.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (x.result && x.result.token) { %>
+<section class="panel"><h3><%= tr('Login link') %></h3>
+  <p><%= tr('Copy this link now. It is shown once and expires') %> <%= day(x.result.expires_at) %><%= tr('. Nothing was emailed.') %></p>
+  <p><input readonly value="<%= x.baseUrl %><%= x.result.path %>" style="width:100%" onclick="this.select()"></p></section>
+<% } %>
+
+<% if (x.tab === 'courses') { %>
+<% if (x.editor) { const ed = x.editor; %>
+<p><a href="<%= base %>?project=<%= pid %>&tab=courses">&larr; <%= tr('All courses') %></a></p>
+<section class="panel"><h3><%= ed.course.title %> <span class="chip"><%= ed.course.status %></span></h3>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-course', id: ed.course.id, course: ed.course.id }) %>
+    <label><%= tr('Title') %><input name="title" value="<%= ed.course.title %>" required maxlength="160"></label>
+    <label><%= tr('Description') %><input name="description" value="<%= ed.course.description || '' %>" maxlength="4000"></label>
+    <label><%= tr('Cover image link (https)') %><input name="cover_url" value="<%= ed.course.cover_url || '' %>"></label>
+    <label><%= tr('Course certificate') %><select name="certificate_template_id"><option value="">None</option><%- opt(x.certTemplates, ed.course.certificate_template_id, 'id', 'name') %></select></label>
+    <label><%= tr('Upsell offer') %><select name="upsell_offer_id"><option value="">None</option><%- opt(x.offers.filter(o => o.status === 'active'), ed.course.upsell_offer_id) %></select></label>
+    <label><input type="checkbox" name="welcome_badge" value="1" <%= Number(ed.course.welcome_badge) ? 'checked' : '' %>> <%= tr('Give a welcome badge on enrolment') %></label>
+    <% if (x.flags && x.flags.courseFlow) { %><label><input type="checkbox" name="auto_next" value="1" <%= Number(ed.course.auto_next) ? 'checked' : '' %>> <%= tr('Move the learner to the next lesson when they finish one') %></label>
+    <label><input type="checkbox" name="in_order" value="1" <%= Number(ed.course.in_order) ? 'checked' : '' %>> <%= tr('Lessons must be finished in order') %></label><% } %>
+    <% if (x.flags && x.flags.offerCheckout) { %><label><%= tr('Course price (optional; sells the course on its own buy page)') %><select name="price_id"><option value="">No price</option><% (x.prices || []).forEach(pr => { %><option value="<%= pr.id %>"<%= x.courseCheckout && String(x.courseCheckout.price_id) === String(pr.id) ? ' selected' : '' %>><%= pr.product %>: <%= pr.label || pr.kind %> ($<%= (pr.amount_cents / 100).toFixed(2) %>)</option><% }) %></select></label>
+    <% if (x.courseCheckout && x.courseCheckout.checkout_token) { %><p class="note"><%= tr('Buy link: /share/offer/') %><%= x.courseCheckout.checkout_token %></p><% } %><% } %>
+    <button class="btn" type="submit"><%= tr('Save course') %></button></form>
+  <% if (x.flags && x.flags.courseTags) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-course-tags', course_id: ed.course.id, course: ed.course.id }) %>
+    <label><%= tr('Tags (comma separated, for example English, beginner, roofing)') %><input name="tags" maxlength="400" value="<%= (x.editorTags || []).join(', ') %>"></label><button class="btn-ghost" type="submit"><%= tr('Save tags') %></button></form><% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'set-course-status', course_id: ed.course.id, course: ed.course.id }) %>
+    <label><%= tr('Status') %><select name="status"><% ['draft', 'published', 'archived'].forEach(k => { %><option <%= ed.course.status === k ? 'selected' : '' %>><%= k %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Change status') %></button></form>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'copy-course', course_id: ed.course.id, course: ed.course.id }) %><label><%= tr('Title of the copy (optional)') %><input name="title" maxlength="160"></label><button class="btn-ghost" type="submit"><%= tr('Copy course as a draft') %></button></form>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'announce-course', course_id: ed.course.id, course: ed.course.id }) %><label><%= tr('Announcement title') %><input name="title" required maxlength="160"></label><label><%= tr('Message') %><textarea name="body" rows="3" maxlength="600"></textarea></label><label><input type="checkbox" name="email" value="1"> <%= tr('Also draft an email to each learner (drafts only; nothing is sent)') %></label><button class="btn-ghost" type="submit"><%= tr('Announce to course members') %></button></form>
+</section>
+<% ed.categories.forEach(k => { %>
+<section class="table-block"><div class="table-head"><h3><%= k.parent_id ? '↳ ' : '' %><%= k.title %></h3>
+  <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'move-item', kind: 'category', id: k.id, dir: 'up', course: ed.course.id }) %><button class="link" type="submit"><%= tr('up') %></button></form>
+  <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'move-item', kind: 'category', id: k.id, dir: 'down', course: ed.course.id }) %><button class="link" type="submit"><%= tr('down') %></button></form>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'delete-category', category_id: k.id, course: ed.course.id }) %><button class="link" type="submit"><%= tr('delete') %></button></form><% } %></div>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Lesson') %></th><th><%= tr('Type') %></th><th><%= tr('Opens') %></th><th></th></tr></thead><tbody>
+  <% k.lessons.forEach(l => { %><tr><td><%= l.title %><%= Number(l.published) ? '' : ' (hidden)' %></td><td><%= l.kind %></td><td><%= l.drip_days != null ? l.drip_days + ' days after enrolment' : '' %><%= l.drip_on ? ' on ' + day(l.drip_on) : '' %></td>
+    <td><% if (l.kind === 'quiz') { %><a href="<%= base %>?project=<%= pid %>&tab=courses&course=<%= ed.course.id %>&lesson=<%= l.id %>"><%= tr('Quiz') %><%= l.quiz_id ? '' : ' (set up)' %></a> <% } %>
+      <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'move-item', kind: 'lesson', id: l.id, dir: 'up', course: ed.course.id }) %><button class="link" type="submit"><%= tr('up') %></button></form>
+      <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'move-item', kind: 'lesson', id: l.id, dir: 'down', course: ed.course.id }) %><button class="link" type="submit"><%= tr('down') %></button></form>
+      <% if (x.canManage) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'delete-lesson', lesson_id: l.id, course: ed.course.id }) %><button class="link" type="submit"><%= tr('delete') %></button></form><% } %></td></tr><% }) %>
+  </tbody></table></div>
+  <details class="panel"><summary><%= tr('Edit section or add a lesson') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-category', id: k.id, course_id: ed.course.id, parent_id: k.parent_id || '', course: ed.course.id }) %>
+      <label><%= tr('Section title') %><input name="title" value="<%= k.title %>" required></label><label><%= tr('Opens after (days)') %><input name="drip_days" type="number" min="0" value="<%= k.drip_days ?? '' %>"></label>
+      <label><%= tr('Or opens on') %><input name="drip_on" type="date" value="<%= day(k.drip_on) %>"></label>
+      <label><%= tr('Section certificate') %><select name="certificate_template_id"><option value="">None</option><%- opt(x.certTemplates, k.certificate_template_id, 'id', 'name') %></select></label><button class="btn-ghost" type="submit"><%= tr('Save section') %></button></form>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-lesson', course_id: ed.course.id, category_id: k.id, course: ed.course.id }) %>
+      <label><%= tr('Lesson title') %><input name="title" required maxlength="160"></label>
+      <label><%= tr('Type') %><select name="kind"><% ['text', 'video', 'embed', 'file', 'assignment', 'quiz'].concat(x.flags && x.flags.lessonPages ? ['page'] : [], x.flags && x.flags.lessonAudio ? ['audio'] : []).forEach(t => { %><option><%= t %></option><% }) %></select></label>
+      <label><%= tr('Link (https; needed for video, embedded page, audio or file)') %><input name="media_url"></label>
+      <% if (x.flags && x.flags.lessonPages) { %><label><%= tr('Site page (page lessons)') %><select name="site_page_id"><option value="">Pick a page</option><% (x.sitePages || []).forEach(pg => { %><option value="<%= pg.id %>"><%= pg.site_slug %>/<%= pg.slug %> - <%= pg.title %></option><% }) %></select></label><% } %>
+      <% if (x.flags && x.flags.lessonAudio) { %><label><%= tr('Thumbnail image link (https)') %><input name="thumbnail_url"></label><% } %>
+      <label><%= tr('Text') %><textarea name="body" rows="3" maxlength="20000"></textarea></label>
+      <label><%= tr('Opens after (days)') %><input name="drip_days" type="number" min="0"></label><label><%= tr('Or opens on') %><input name="drip_on" type="date"></label>
+      <% if (x.flags && x.flags.assignmentCertificate) { %><label><%= tr('Certificate when the teacher marks an assignment passed (assignments only)') %><select name="certificate_template_id"><option value="">None</option><%- opt(x.certTemplates, '', 'id', 'name') %></select></label><% } %>
+      <% if (x.flags && x.flags.lessonComments) { %><label><%= tr('Comments') %><select name="comments_mode"><option value="on">On</option><option value="locked">Locked (read only)</option><option value="off">Off</option></select></label><% } %>
+      <button class="btn" type="submit"><%= tr('Add lesson') %></button></form>
+  </details>
+</section>
+<% }) %>
+<section class="panel"><h3><%= tr('Add a section') %></h3>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-category', course_id: ed.course.id, course: ed.course.id }) %>
+    <label><%= tr('Title') %><input name="title" required maxlength="160"></label>
+    <label><%= tr('Inside') %><select name="parent_id"><option value="">Top level</option><%- opt(ed.categories.filter(k => !k.parent_id), '', 'id', 'title') %></select></label>
+    <label><%= tr('Opens after (days)') %><input name="drip_days" type="number" min="0"></label><label><%= tr('Or opens on') %><input name="drip_on" type="date"></label><button class="btn" type="submit"><%= tr('Add section') %></button></form></section>
+<% if (x.lessonId) { const z = x.quiz; %>
+<section class="panel"><h3><%= tr('Quiz for lesson') %> <%= x.lessonId %></h3>
+  <p class="note">Questions are JSON: a list of { "key", "type": "choice" | "multi" | "truefalse", "label", "options": [..], "correct": [index], "points" }. Learners never see the correct answers.</p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'apply-quiz-template', lesson_id: x.lessonId, course: ed.course.id, lesson: x.lessonId }) %>
+    <label><%= tr('Start from a template') %><select name="template"><% x.quizTemplates.forEach(t => { %><option value="<%= t.key %>"><%= t.title %>: <%= t.goal %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Load template') %></button></form>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-quiz', lesson_id: x.lessonId, course: ed.course.id, lesson: x.lessonId }) %>
+    <label><%= tr('Title') %><input name="title" value="<%= z ? z.title : '' %>"></label><label><%= tr('Pass mark (%)') %><input name="pass_pct" type="number" min="1" max="100" value="<%= z ? z.pass_pct : 70 %>"></label>
+    <label><%= tr('Attempts allowed (empty = unlimited)') %><input name="max_attempts" type="number" min="1" value="<%= z && z.max_attempts ? z.max_attempts : '' %>"></label>
+    <label><input type="checkbox" name="email_learner" value="1" <%= z && Number(z.email_learner) ? 'checked' : '' %>> <%= tr('Draft a result email to the learner') %></label>
+    <label><%= tr('Certificate when a learner passes') %><select name="certificate_template_id"><option value="">None</option><%- opt(x.certTemplates, z ? z.certificate_template_id : '', 'id', 'name') %></select></label>
+    <label><%= tr('Questions') %><textarea name="questions" rows="10" required><%= z ? JSON.stringify(z.questions, null, 1) : '' %></textarea></label><button class="btn" type="submit"><%= tr('Save quiz') %></button></form></section>
+<% } %>
+<% if (x.flags && x.flags.lessonCaptions) { %>
+<section class="panel"><h3><%= tr('Lesson captions (video lessons with a direct file link)') %></h3>
+  <p class="note"><%= tr('Captions are WebVTT text. Hosted embeds (YouTube, Vimeo) keep their own captions; these tracks show on videos whose link is the file itself.') %></p>
+  <form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="courses"><input type="hidden" name="course" value="<%= ed.course.id %>">
+    <label><%= tr('Lesson') %><select name="caplesson"><option value="">Pick a lesson</option><% ed.categories.forEach(k => k.lessons.forEach(l => { %><option value="<%= l.id %>"<%= String(x.capLesson) === String(l.id) ? ' selected' : '' %>><%= l.title %> (<%= l.kind %>)</option><% })) %></select></label><button class="btn-ghost" type="submit"><%= tr('Open captions') %></button></form>
+  <% if (x.capLesson) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-lesson-captions', lesson_id: x.capLesson, course: ed.course.id }) %>
+    <% [0, 1, 2].forEach(i => { const c = (x.captions || [])[i] || {}; %><fieldset><legend><%= tr('Track') %> <%= i + 1 %></legend>
+      <label><%= tr('Language code (en, es, ...)') %><input name="language_<%= i %>" value="<%= c.language || '' %>" maxlength="12"></label>
+      <label><%= tr('Label') %><input name="label_<%= i %>" value="<%= c.label || '' %>" maxlength="80"></label>
+      <label><%= tr('WebVTT') %><textarea name="vtt_<%= i %>" rows="5" maxlength="200000" placeholder="WEBVTT&#10;&#10;00:00.000 --> 00:03.000&#10;Hello"><%= c.vtt || '' %></textarea></label></fieldset><% }) %>
+    <p class="note"><%= tr('Saving replaces the lesson\'s tracks. A track with an empty language is removed.') %></p>
+    <button class="btn" type="submit"><%= tr('Save captions') %></button></form><% } %>
+</section>
+<% } %>
+<% if (x.flags && x.flags.lessonComments) { %>
+<section class="panel"><h3><%= tr('Lesson comments') %></h3>
+  <form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="courses"><input type="hidden" name="course" value="<%= ed.course.id %>">
+    <label><%= tr('Lesson') %><select name="lesson"><option value="">Pick a lesson</option><% ed.categories.forEach(k => k.lessons.forEach(l => { %><option value="<%= l.id %>"<%= String(x.lessonCommentsFor) === String(l.id) ? ' selected' : '' %>><%= l.title %></option><% })) %></select></label><button class="btn-ghost" type="submit"><%= tr('Open comments') %></button></form>
+  <% if (x.lessonComments) { %><ul><% x.lessonComments.forEach(c => { %><li><strong><%= c.author %></strong> (<%= c.status %>): <%= c.body %>
+    <% ['hide', 'restore', 'remove'].forEach(act => { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'moderate-lesson-comment', comment_id: c.id, mod: act, course: ed.course.id, lesson: x.lessonCommentsFor }) %><button class="link" type="submit"><%= act %></button></form><% }) %></li><% }) %></ul><% if (!x.lessonComments.length) { %><p class="note"><%= tr('No comments on this lesson.') %></p><% } %><% } %>
+</section>
+<% } %>
+<% } else { %>
+<section class="panel"><h3><%= tr('New course') %></h3>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-course' }) %><label><%= tr('Title') %><input name="title" required maxlength="160"></label><label><%= tr('Description') %><input name="description" maxlength="4000"></label><% if (x.flags && x.flags.offerCheckout) { %><label><%= tr('Course price (optional)') %><select name="price_id"><option value="">No price</option><% (x.prices || []).forEach(pr => { %><option value="<%= pr.id %>"><%= pr.product %>: <%= pr.label || pr.kind %> ($<%= (pr.amount_cents / 100).toFixed(2) %>)</option><% }) %></select></label><% } %><button class="btn" type="submit"><%= tr('Create course') %></button></form>
+  <% if (x.canManage) { %><details><summary><%= tr('Import a course from a JSON file') %></summary><form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'import-course' }) %>
+    <label><%= tr('JSON') %><textarea name="json" rows="6" placeholder='{ "title": "...", "categories": [ { "title": "...", "lessons": [ { "title": "...", "kind": "text", "body": "..." } ] } ] }'></textarea></label><button class="btn-ghost" type="submit"><%= tr('Import as draft') %></button></form></details><% } %></section>
+<% if (!x.courses.length) { %><p class="note"><%= tr('No courses yet.') %></p><% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Course') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Sections') %></th><th class="num"><%= tr('Lessons') %></th><th class="num"><%= tr('Learners') %></th><th class="num"><%= tr('Finished') %></th></tr></thead><tbody>
+<% x.courses.forEach(c => { %><tr><td><a href="<%= base %>?project=<%= pid %>&tab=courses&course=<%= c.id %>"><%= c.title %></a></td><td><span class="chip"><%= c.status %></span></td><td class="num"><%= c.categories %></td><td class="num"><%= c.lessons %></td><td class="num"><%= c.learners %></td><td class="num"><%= c.finished %></td></tr><% }) %>
+</tbody></table></div></section><% } %>
+<% } %>
+
+<% } else if (x.tab === 'offers') { %>
+<section class="panel"><h3><%= tr('New offer') %></h3>
+  <p class="note"><%= tr('An offer gives a member one or more courses and community groups. Nothing here charges a card: grant it by hand, from a workflow after a payment, or from a group level rule.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-offer' }) %>
+    <label><%= tr('Title') %><input name="title" required maxlength="160"></label><label><%= tr('Description') %><input name="description" maxlength="2000"></label>
+    <label><%= tr('Catalog price (optional)') %><select name="price_id"><option value="">None</option><% x.prices.forEach(p => { %><option value="<%= p.id %>"><%= p.product %>: <%= p.label || p.kind %> <%= money(p.amount_cents) %></option><% }) %></select></label>
+    <label><%= tr('Courses') %><select name="course_ids" multiple size="4"><%- opt(x.courseList, '') %></select></label>
+    <label><%= tr('Groups') %><select name="group_ids" multiple size="4"><%- opt(x.groupList, '') %></select></label>
+    <% if (x.flags && x.flags.offerDrafts) { %><label><%= tr('Status') %><select name="status"><option value="active">Active</option><option value="draft">Draft (cannot be granted yet)</option><option value="archived">Archived</option></select></label><% } %>
+    <% if (x.flags && x.flags.accessWindow) { %><label><%= tr('Access lasts (days, blank = no end)') %><input name="access_days" type="number" min="1" max="3650"></label><label><%= tr('Access opens on (blank = from the grant)') %><input name="opens_on" type="date"></label><% } %>
+    <button class="btn" type="submit"><%= tr('Create offer') %></button></form></section>
+<% if (x.flags && x.flags.offerDrafts) { %><form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="offers"><label><%= tr('Show') %><select name="status"><option value="">All offers</option><% ['active', 'draft', 'archived'].forEach(k => { %><option value="<%= k %>"<%= x.statusFilter === k ? ' selected' : '' %>><%= k %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Filter') %></button></form><% } %>
+<% if (!x.offers.length) { %><p class="note"><%= tr('No offers yet.') %></p><% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th>#</th><th><%= tr('Offer') %></th><th><%= tr('Courses') %></th><th><%= tr('Groups') %></th><th class="num"><%= tr('Holders') %></th><th><%= tr('Status') %></th></tr></thead><tbody>
+<% x.offers.forEach(o => { %><tr><td class="mono"><%= o.id %></td><td><%= o.title %><%= o.price_label ? ' · ' + o.price_label + ' ' + money(o.amount_cents) : '' %></td><td><%= o.courses.map(c => c.title).join(', ') %></td><td><%= o.groups.map(g => g.title).join(', ') %></td><td class="num"><%= o.holders %></td><td><%= o.status %><%= o.access_days ? ', lasts ' + o.access_days + ' days' : '' %><%= o.opens_on ? ', opens ' + day(o.opens_on) : '' %><% if (x.flags && x.flags.offerCheckout && o.checkout_token) { %><br><span class="muted"><%= tr('Buy link: /share/offer/') %><%= o.checkout_token %></span><% } %></td></tr><% }) %>
+</tbody></table></div></section><% } %>
+
+<% } else if (x.tab === 'members') { %>
+<% if (x.memberCounts) { %><p class="note"><%= tr('Members:') %> <%= x.memberCounts.total %> <%= tr('� invited') %> <%= x.memberCounts.invited %> <%= tr('� joined') %> <%= x.memberCounts.joined %> <%= tr('� invited but never opened') %> <%= x.memberCounts.never_opened %>.</p><% } %>
+<section class="panel"><h3><%= tr('Add a member') %></h3>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'add-member' }) %><label><%= tr('Name') %><input name="name" required maxlength="120"></label><label><%= tr('Email') %><input name="email" type="email"></label><button class="btn" type="submit"><%= tr('Add member') %></button></form>
+  <form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="members"><label><%= tr('Search') %><input name="q" value="<%= x.search %>"></label><button class="btn-ghost" type="submit"><%= tr('Search') %></button></form></section>
+<% if (x.member) { const m = x.member; %>
+<section class="panel"><h3><%= m.display_name %> <span class="chip"><%= m.status %></span></h3><p class="note"><%= m.email || 'no email' %> · <%= m.login_count %> <%= tr('logins') %><%= m.last_login_at ? ', last ' + day(m.last_login_at) : '' %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'make-link', member_id: m.id, member: m.id }) %><label><%= tr('Link life in days (empty =') %> <%= x.settings.link_days %>)<input name="days" type="number" min="1" max="180"></label><button class="btn" type="submit"><%= tr('Make login link') %></button></form>
+  <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'revoke-links', member_id: m.id, member: m.id }) %><button class="btn-ghost" type="submit"><%= tr('Turn off all links') %></button></form>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'set-member-status', member_id: m.id, status: m.status === 'active' ? 'blocked' : 'active', member: m.id }) %><button class="btn-ghost" type="submit"><%= m.status === 'active' ? 'Block' : 'Unblock' %></button></form><% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'grant-offer', member_id: m.id, member: m.id }) %><label><%= tr('Grant an offer') %><select name="offer_id"><%- opt(x.offerList, '') %></select></label><button class="btn" type="submit"><%= tr('Grant') %></button></form>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'send-notice', member_id: m.id, member: m.id }) %><label><%= tr('Portal notice') %><input name="title" required maxlength="160"></label><label><%= tr('Message') %><input name="body" maxlength="600"></label><button class="btn-ghost" type="submit"><%= tr('Send notice') %></button></form>
+  <% if (x.flags && x.flags.invite) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'send-invite', member_id: m.id, member: m.id }) %><button class="btn-ghost" type="submit"><%= tr('Send invite') %></button></form><% } %>
+  <% if (x.memberFiles) { %><h4><%= tr('Files') %></h4><table class="data"><thead><tr><th><%= tr('File') %></th><th><%= tr('From') %></th><th><%= tr('Shared with member') %></th><th></th></tr></thead><tbody><% x.memberFiles.forEach(f => { %><tr><td><%= f.filename %></td><td><%= Number(f.member_upload) ? 'member' : 'team' %></td><td><%= Number(f.shared_with_member) ? 'yes' : 'no' %></td>
+    <td><form method="post" action="<%= base %>"><%- hidden({ action: 'set-file-shared', file_id: f.id, shared: Number(f.shared_with_member) ? '0' : '1', member: m.id }) %><button class="link" type="submit"><%= Number(f.shared_with_member) ? 'unshare' : 'share' %></button></form></td></tr><% }) %></tbody></table><% } %>
+  <% if (x.memberAccess.length) { %><table class="data"><thead><tr><th><%= tr('Offer') %></th><th><%= tr('Status') %></th><th><%= tr('Since') %></th><th></th></tr></thead><tbody><% x.memberAccess.forEach(a => { %><tr><td><%= a.title %></td><td><%= a.status %></td><td><%= day(a.granted_at) %> (<%= a.source %>)</td>
+    <td><% if (a.status === 'active') { %><form method="post" action="<%= base %>"><%- hidden({ action: 'revoke-offer', member_id: m.id, offer_id: a.offer_id, member: m.id }) %><button class="link" type="submit"><%= tr('revoke') %></button></form><% } %></td></tr><% }) %></tbody></table><% } %>
+</section>
+<% } %>
+<% if (!x.memberList.length) { %><p class="note"><%= tr('No members yet.') %></p><% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Member') %></th><th><%= tr('Email') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Offers') %></th><th class="num"><%= tr('Live links') %></th><th><%= tr('Last login') %></th></tr></thead><tbody>
+<% x.memberList.forEach(m => { %><tr><td><a href="<%= base %>?project=<%= pid %>&tab=members&member=<%= m.id %>"><%= m.display_name %></a></td><td><%= m.email || '' %></td><td><%= m.status %></td><td class="num"><%= m.grants %></td><td class="num"><%= m.live_links %></td><td><%= day(m.last_login_at) %></td></tr><% }) %>
+</tbody></table></div></section><% } %>
+
+<% } else if (x.tab === 'communities') { %>
+<% if (x.flags && x.flags.communitySearch) { %><section class="panel"><h3><%= tr('Search the community') %></h3>
+  <form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="communities"><label><%= tr('Search posts, comments and members') %><input name="sq" value="<%= x.staffQuery || '' %>" minlength="2" maxlength="80"></label><button class="btn-ghost" type="submit"><%= tr('Search') %></button></form>
+  <% if (x.staffSearch) { const ss = x.staffSearch; %><% if (!ss.searched) { %><p class="note"><%= tr('Type at least') %> <%= ss.min %> <%= tr('characters.') %></p><% } else { %>
+  <h4><%= tr('Posts') %></h4><ul><% ss.posts.forEach(sp => { %><li><strong><%= sp.title || sp.excerpt %></strong> - <%= sp.group_title %> #<%= sp.channel_name %> - <%= sp.author %></li><% }) %><% if (!ss.posts.length) { %><li class="muted"><%= tr('None') %></li><% } %></ul>
+  <h4><%= tr('Comments') %></h4><ul><% ss.comments.forEach(sc => { %><li><%= sc.excerpt %> <%= tr('- on') %> <%= sc.post_title || 'a post' %> - <%= sc.author %></li><% }) %><% if (!ss.comments.length) { %><li class="muted"><%= tr('None') %></li><% } %></ul>
+  <h4><%= tr('Members') %></h4><ul><% ss.members.forEach(sm => { %><li><strong><%= sm.display_name %></strong><% if (sm.groups) { %> - <%= sm.groups %><% } %></li><% }) %><% if (!ss.members.length) { %><li class="muted"><%= tr('None') %></li><% } %></ul><% } %><% } %>
+</section><% } %>
+<% if (x.analytics) { const an = x.analytics; const gq = an.group_id ? '&group=' + an.group_id : ''; %>
+<section class="panel"><h3><%= tr('Community analytics') %></h3>
+  <p class="note"><%= an.group_id ? 'This community' : 'All communities' %><%= tr(', last') %> <%= an.window_days %> <%= tr('days, times in') %> <%= an.time_zone %>.
+    <% [7, 30, 90].forEach(d => { %> <a href="<%= base %>?project=<%= pid %>&tab=communities&days=<%= d %><%= gq %>"><%= d %> <%= tr('days') %></a><% }) %></p>
+  <ul><li><%= tr('Members:') %> <%= an.totals.members %></li><li><%= tr('Active in the window:') %> <%= an.totals.active_in_window %></li><li><%= tr('Posts:') %> <%= an.totals.posts %></li><li><%= tr('Comments:') %> <%= an.totals.comments %></li><li><%= tr('Likes:') %> <%= an.totals.likes %></li><li><%= tr('Engagement per post (likes and comments):') %> <%= an.engagement.per_post %></li></ul>
+  <p class="note"><%= an.traffic.note %></p>
+  <p><a href="<%= base %>?format=csv&project=<%= pid %>&tab=communities&table=0&days=<%= an.window_days %><%= gq %>"><%= tr('Download inactive members (CSV)') %></a> | <a href="<%= base %>?format=csv&project=<%= pid %>&tab=communities&table=1&days=<%= an.window_days %><%= gq %>"><%= tr('Download hours (CSV)') %></a></p>
+</section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Inactive members (no post, comment or like in the window)') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Member') %></th><th><%= tr('Joined') %></th><th><%= tr('Last active') %></th></tr></thead><tbody>
+  <% an.inactive.slice(0, 50).forEach(m => { %><tr><td><%= m.name %></td><td><%= day(m.joined_at) %></td><td><%= m.last_active_at ? day(m.last_active_at) : 'never' %></td></tr><% }) %>
+  <% if (!an.inactive.length) { %><tr><td colspan="3"><%= tr('Everyone was active in this window.') %></td></tr><% } %>
+</tbody></table></div></section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Busiest hours (posts and comments)') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Hour') %></th><th class="num"><%= tr('Posts and comments') %></th></tr></thead><tbody>
+  <% an.peak_hours.forEach(h => { %><tr><td><%= String(h.hour).padStart(2, '0') %>:00</td><td class="num"><%= h.count %></td></tr><% }) %>
+</tbody></table></div></section>
+<% } %>
+<% if (x.importEnabled) { %>
+<section class="panel"><h3><%= tr('Import from Skool (CSV)') %></h3>
+  <p class="note"><%= tr('Members file: header row with') %> <code><%= tr('email') %></code> <%= tr('and') %> <code><%= tr('name') %></code><%= tr('. Posts file: header row with') %> <code><%= tr('author_email') %></code> <%= tr('and') %> <code><%= tr('body') %></code><%= tr(', and optionally') %> <code><%= tr('title') %></code> <%= tr('and') %> <code><%= tr('created_at') %></code><%= tr('. Preview first; nothing is written until you apply. No one is emailed.') %></p>
+  <% if (x.importPreview) { const ip = x.importPreview.preview; %>
+  <div class="panel"><p><strong><%= tr('Preview:') %></strong> <%= tr('members ready') %> <%= ip.members.valid %><%= tr(', posts ready') %> <%= ip.posts.valid %><%= tr(', refused') %> <%= ip.members.refused.length + ip.posts.refused.length %>.</p>
+    <% [...ip.members.refused, ...ip.posts.refused].slice(0, 30).forEach(r => { %><p class="note"><%= tr('Line') %> <%= r.line %>: <%= r.reason %></p><% }) %></div>
+  <% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'import-community' }) %>
+    <label><%= tr('Community') %><select name="group_id" required><%- opt(x.groups, '') %></select></label>
+    <label><%= tr('Members CSV') %><textarea name="members_csv" rows="5"></textarea></label>
+    <label><%= tr('Posts CSV') %><textarea name="posts_csv" rows="5"></textarea></label>
+    <button class="btn-ghost" type="submit"><%= tr('Preview') %></button>
+  </form>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'import-community', apply: '1' }) %>
+    <label><%= tr('Community') %><select name="group_id" required><%- opt(x.groups, '') %></select></label>
+    <label><%= tr('Members CSV') %><textarea name="members_csv" rows="5"></textarea></label>
+    <label><%= tr('Posts CSV') %><textarea name="posts_csv" rows="5"></textarea></label>
+    <button class="btn" type="submit"><%= tr('Apply import') %></button>
+  </form>
+</section>
+<% } %>
+<% if (x.admin) { const a = x.admin; %>
+<p><a href="<%= base %>?project=<%= pid %>&tab=communities">&larr; <%= tr('All communities') %></a></p>
+<section class="panel"><h3><%= a.group.title %> <span class="chip"><%= a.group.status %></span></h3>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-group', id: a.group.id, group: a.group.id }) %>
+    <label><%= tr('Title') %><input name="title" value="<%= a.group.title %>" required></label><label><%= tr('Description') %><input name="description" value="<%= a.group.description || '' %>"></label>
+    <label><%= tr('Access') %><select name="access"><% (a.joinQuestions !== undefined || a.group.access === 'request' ? ['open', 'invite', 'paid', 'request'] : ['open', 'invite', 'paid']).forEach(k => { %><option <%= a.group.access === k ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+    <% if (a.joinQuestions !== undefined) { %><label><%= tr('Questions to join (one per line, up to 5)') %><textarea name="join_questions" maxlength="1200"><%= (a.joinQuestions || []).join('\n') %></textarea></label><% } %>
+    <label><%= tr('Offer that opens it (paid groups)') %><select name="offer_id"><option value="">None</option><%- opt(x.offerList, a.group.offer_id) %></select></label>
+    <label><%= tr('Accent colour') %><input name="accent" value="<%= a.group.accent %>"></label><label><%= tr('Banner image link') %><input name="banner_url" value="<%= a.group.banner_url || '' %>"></label>
+    <label><input type="checkbox" name="hold_posts" value="1" <%= Number(a.group.hold_posts) ? 'checked' : '' %>> <%= tr('Review members\' posts before they show') %></label>
+    <% if (x.flags && x.flags.groupStyle) { %><label><%= tr('Theme') %><select name="theme"><option value="">Default</option><% ['classic', 'dark', 'minimal'].forEach(t => { %><option value="<%= t %>"<%= a.group.theme === t ? ' selected' : '' %>><%= t %></option><% }) %></select></label>
+    <label>Tab labels (JSON, for example {"posts":"Chat","leaderboard":"Top members","channels":"Rooms"})<input name="tab_labels" value="<%= a.group.tab_labels || '' %>" maxlength="300"></label>
+    <label><%= tr('Custom CSS (plain styles only; no links, no scripts)') %><textarea name="custom_css" rows="4" maxlength="4000"><%= a.group.custom_css || '' %></textarea></label>
+    <label><input type="checkbox" name="pinned" value="1" <%= Number(a.group.pinned) ? 'checked' : '' %>> <%= tr('Pin this group first in the portal') %></label><% } %>
+    <% if (x.flags && x.flags.groupOwner) { %><label><%= tr('Group owner') %><select name="owner_member_id"><option value="">None (staff only)</option><% x.memberList.forEach(m => { %><option value="<%= m.id %>"<%= String(a.group.owner_member_id) === String(m.id) ? ' selected' : '' %>><%= m.name %></option><% }) %></select></label>
+    <label><input type="checkbox" name="profile_required" value="1" <%= Number(a.group.profile_required) ? 'checked' : '' %>> <%= tr('Members must write a short profile') %></label><% } %>
+    <button class="btn" type="submit"><%= tr('Save group') %></button></form>
+  <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'set-group-status', group_id: a.group.id, status: a.group.status === 'active' ? 'archived' : 'active', group: a.group.id }) %><button class="btn-ghost" type="submit"><%= a.group.status === 'active' ? 'Archive' : 'Reopen' %></button></form>
+  <% if (x.flags && x.flags.groupLive) { %><% if (x.live) { %><p class="note"><%= tr('Live now:') %> <strong><%= x.live.title %></strong> - <%= x.live.meeting_url %></p>
+    <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'end-live', group_id: a.group.id, group: a.group.id }) %><button class="btn-ghost" type="submit"><%= tr('End live session') %></button></form>
+    <% } else { %><form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'start-live', group_id: a.group.id, group: a.group.id }) %><label><%= tr('Live session title') %><input name="title" maxlength="160" placeholder="<%= a.group.title %> - live"></label><label><%= tr('Meeting link (https; empty = make one on Zoom when connected)') %><input name="meeting_url"></label><button class="btn-ghost" type="submit"><%= tr('Go live') %></button></form><% } %><% } %></section>
+<% if (a.joinRequests !== undefined) { %><section class="table-block"><div class="table-head"><h3><%= tr('Join requests') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Member') %></th><th><%= tr('Answers') %></th><th><%= tr('Asked') %></th><th></th></tr></thead><tbody>
+  <% a.joinRequests.forEach(r => { %><tr><td><%= r.display_name %><br><span class="muted"><%= r.email || '' %></span></td><td><% r.answers.forEach(x => { %><div><strong><%= x.q %></strong>: <%= x.a %></div><% }) %></td><td><%= new Date(r.created_at).toISOString().slice(0, 10) %></td><td><form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'decide-join', request_id: r.id, decision: 'approve', group: a.group.id }) %><button class="link" type="submit"><%= tr('approve') %></button></form> <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'decide-join', request_id: r.id, decision: 'reject', group: a.group.id }) %><button class="link" type="submit"><%= tr('reject') %></button></form></td></tr><% }) %>
+  <% if (!a.joinRequests.length) { %><tr><td colspan="4" class="muted"><%= tr('No requests waiting.') %></td></tr><% } %>
+</tbody></table></div></section><% } %>
+<section class="table-block"><div class="table-head"><h3><%= tr('Channels') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th>#</th><th><%= tr('Name') %></th><th><%= tr('Type') %></th><th class="num"><%= tr('Granted') %></th><th></th></tr></thead><tbody>
+  <% a.channels.forEach(c => { %><tr><td class="mono"><%= c.id %></td><td><%= c.icon ? c.icon + ' ' : '' %>#<%= c.name %></td><td><%= Number(c.private) ? 'private' : 'open' %><%= Number(c.announcement) ? ', announcement' : '' %></td><td class="num"><%= c.granted %></td><td><form method="post" action="<%= base %>"><%- hidden({ action: 'archive-channel', channel_id: c.id, group: a.group.id }) %><button class="link" type="submit"><%= tr('archive') %></button></form></td></tr><% }) %></tbody></table></div>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-channel', group_id: a.group.id, group: a.group.id }) %><label><%= tr('New channel') %><input name="name" required maxlength="80"></label><label><input type="checkbox" name="private" value="1"> <%= tr('Private') %></label><% if (a.channelTools) { %><label><%= tr('Emoji') %><input name="icon" maxlength="8"></label><label><input type="checkbox" name="announcement" value="1"> <%= tr('Announcement (only moderators post)') %></label><% } %><button class="btn" type="submit"><%= tr('Add channel') %></button></form></section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Members') %></h3></div>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'add-group-member', group_id: a.group.id, group: a.group.id }) %><label><%= tr('Member') %><select name="member_id"><%- opt(x.memberList, '', 'id', 'name') %></select></label><label><%= tr('Role') %><select name="role"><option>member</option><option>moderator</option></select></label><button class="btn" type="submit"><%= tr('Add') %></button></form>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'grant-channel', group: a.group.id }) %><label><%= tr('Member') %><select name="member_id"><%- opt(x.memberList, '', 'id', 'name') %></select></label><label><%= tr('Private channel') %><select name="channel_id"><%- opt(a.channels.filter(c => Number(c.private)), '', 'id', 'name') %></select></label><button class="btn-ghost" type="submit"><%= tr('Grant private channel') %></button></form>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Member') %></th><th><%= tr('Role') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Level') %></th><th class="num"><%= tr('Points') %></th><th></th></tr></thead><tbody>
+  <% a.members.forEach(m => { %><tr><td><%= m.display_name %></td><td><%= m.role %></td><td><%= m.status %></td><td class="num"><%= m.level %></td><td class="num"><%= m.points %></td><td><% if (m.status === 'active') { %><form method="post" action="<%= base %>"><%- hidden({ action: 'remove-group-member', group_id: a.group.id, member_id: m.member_id, group: a.group.id }) %><button class="link" type="submit"><%= tr('remove') %></button></form><% } %></td></tr><% }) %></tbody></table></div></section>
+<section class="panel"><h3><%= tr('Course unlocks') %></h3><p class="note"><%= tr('Members of this group get an offer at a level (1 = as soon as they join)') %><% if (x.flags && x.flags.unlockKinds) { %><%= tr(', or by another rule: for everyone, after some days in the group, or by buying the offer') %><% } %>.</p>
+  <ul><% a.unlocks.forEach(u => { %><li><%= u.title %> - <%= x.flags && x.flags.unlockKinds && u.kind && u.kind !== 'level' ? (u.kind === 'all' ? 'for every member' : u.kind === 'days' ? 'after ' + u.days + ' days in the group' : 'unlocked by buying it') : 'from level ' + u.min_level %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'delete-unlock', rule_id: u.id, group: a.group.id }) %><button class="link" type="submit"><%= tr('remove') %></button></form></li><% }) %></ul>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-unlock', group_id: a.group.id, group: a.group.id }) %><label><%= tr('Offer') %><select name="offer_id"><%- opt(x.offerList, '') %></select></label><% if (x.flags && x.flags.unlockKinds) { %><label><%= tr('Unlock') %><select name="kind"><option value="level">At a level</option><option value="all">For every member</option><option value="days">Days after joining</option><option value="buy">By buying the offer</option></select></label><label><%= tr('Days (for the days rule)') %><input name="days" type="number" min="0" max="3650"></label><% } %><label><%= tr('From level') %><input name="min_level" type="number" min="1" max="9" value="1"></label><button class="btn" type="submit"><%= tr('Save rule') %></button></form></section>
+<% if (a.pending.length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Posts waiting for review') %></h3></div><ul><% a.pending.forEach(p => { %><li><strong><%= p.author || 'Member' %></strong>: <%= p.body %>
+  <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'moderate', kind: 'post', id: p.id, mod: 'approve', group: a.group.id }) %><button class="link" type="submit"><%= tr('approve') %></button></form>
+  <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'moderate', kind: 'post', id: p.id, mod: 'remove', group: a.group.id }) %><button class="link" type="submit"><%= tr('remove') %></button></form></li><% }) %></ul></section><% } %>
+<% if (a.channelTools && a.recent.length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Move a post to another channel') %></h3></div><ul><% a.recent.forEach(p => { %><li><strong><%= p.title || 'Post' %></strong> <%= tr('in #') %><%= p.channel %>: <%= p.excerpt %>
+  <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'moderate', kind: 'post', id: p.id, mod: 'move', group: a.group.id }) %><select name="to_channel_id" aria-label="<%= tr('Move to') %>"><%- opt(a.channels.filter(c => Number(c.id) !== Number(p.channel_id)), '', 'id', 'name') %></select><button class="link" type="submit"><%= tr('move') %></button></form></li><% }) %></ul></section><% } %>
+<% if (a.reports.length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Open reports') %></h3></div><ul><% a.reports.forEach(r => { %><li><%= r.target_kind %> #<%= r.target_id %> <%= tr('reported by') %> <%= r.reporter %><%= r.reason ? ': ' + r.reason : '' %>
+  <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'moderate', kind: r.target_kind, id: r.target_id, mod: 'hide', group: a.group.id }) %><button class="link" type="submit"><%= tr('hide it') %></button></form>
+  <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'dismiss-report', report_id: r.id, group: a.group.id }) %><button class="link" type="submit"><%= tr('dismiss') %></button></form></li><% }) %></ul></section><% } %>
+<% } else { %>
+<section class="panel"><h3><%= tr('New community group') %></h3>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-group' }) %><label><%= tr('Title') %><input name="title" required maxlength="160"></label><label><%= tr('Description') %><input name="description" maxlength="2000"></label>
+    <label><%= tr('Access') %><select name="access"><option>open</option><option>invite</option><option>paid</option></select></label><label><%= tr('Offer that opens it (paid)') %><select name="offer_id"><option value="">None</option><%- opt(x.offerList, '') %></select></label><button class="btn" type="submit"><%= tr('Create group') %></button></form></section>
+<% if (!x.groups.length) { %><p class="note"><%= tr('No groups yet.') %></p><% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th>#</th><th><%= tr('Group') %></th><th><%= tr('Access') %></th><th class="num"><%= tr('Members') %></th><th class="num"><%= tr('Posts') %></th><th class="num"><%= tr('Waiting') %></th><th class="num"><%= tr('Reports') %></th></tr></thead><tbody>
+<% x.groups.forEach(g => { %><tr><td class="mono"><%= g.id %></td><td><a href="<%= base %>?project=<%= pid %>&tab=communities&group=<%= g.id %>"><%= g.title %></a> <span class="chip"><%= g.status %></span></td><td><%= g.access %></td><td class="num"><%= g.members %></td><td class="num"><%= g.posts %></td><td class="num"><%= g.pending %></td><td class="num"><%= g.open_reports %></td></tr><% }) %>
+</tbody></table></div></section><% } %>
+<% } %>
+
+<% } else if (x.tab === 'certificates') { %>
+<section class="panel"><h3><%= tr('Certificate design') %></h3>
+  <p class="note">Use {{member}}, {{course}} and {{date}} in the body text. A certificate is a PDF the member downloads from the portal; the code on it checks out at /share/verify/CODE.</p>
+  <% if (x.flags && x.flags.certStarters) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-template-starter' }) %><label><%= tr('Start from') %><select name="starter"><% (x.certStarters || []).forEach(s2 => { %><option value="<%= s2.key %>"><%= s2.name %></option><% }) %></select></label><label><%= tr('Design name') %><input name="name" maxlength="120" placeholder="<%= tr('Starter name is used when empty') %>"></label><button class="btn-ghost" type="submit"><%= tr('Start from this design') %></button></form><% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-template' }) %><label><%= tr('Name') %><input name="name" required maxlength="120"></label><label><%= tr('Heading') %><input name="heading" value="Certificate of Completion" maxlength="120"></label>
+    <label><%= tr('Body text') %><input name="body_text" value="This certifies that {{member}} completed {{course}} on {{date}}." maxlength="600"></label><label><%= tr('Signer') %><input name="signer_name" maxlength="120"></label><label><%= tr('Signer title') %><input name="signer_title" maxlength="120"></label>
+    <label><%= tr('Accent colour') %><input name="accent" value="#1f3a5f"></label>
+    <% if (x.flags && x.flags.certExpiry) { %><label><%= tr('Valid for (days, blank = never expires)') %><input name="valid_days" type="number" min="1" max="36500"></label><% } %>
+    <% if (x.flags && x.flags.certLayout) { %><label><%= tr('Frame') %><select name="frame"><option value="">None</option><option value="single">Single line</option><option value="double">Double line</option><option value="corner">Corners</option></select></label>
+    <label><%= tr('Signature image link (https, PNG or JPG)') %><input name="signature_url"></label>
+    <label>Layout (JSON, optional). Boxes: {"key","text","x","y","size","align","bold","color"} on a 792x612 page, plus "logo_url", "background_url", "badge_shape" (circle or shield). Leave empty for the standard layout.<textarea name="layout_json" rows="5" maxlength="20000" placeholder='{"boxes":[{"key":"heading","x":396,"y":120,"size":30,"align":"center"}],"logo_url":"https://...","badge_shape":"circle"}'></textarea></label><% } %>
+    <button class="btn" type="submit"><%= tr('Save design') %></button></form>
+  <ul><% x.templates.forEach(t => { %><li><%= t.name %>: <%= t.heading %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'archive-template', template_id: t.id }) %><button class="link" type="submit"><%= tr('archive') %></button></form></li><% }) %></ul></section>
+<section class="panel"><h3><%= tr('Issue a certificate by hand') %></h3>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'issue-certificate' }) %><label><%= tr('Member') %><select name="member_id"><%- opt(x.memberList, '', 'id', 'name') %></select></label><label><%= tr('Course') %><select name="course_id"><%- opt(x.courseList, '') %></select></label><button class="btn" type="submit"><%= tr('Issue') %></button></form>
+  <% if (x.flags && x.flags.issueEmail) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'issue-by-email' }) %><label><%= tr('Email') %><input name="email" type="email" required></label><label><%= tr('Name (optional)') %><input name="name" maxlength="120"></label><label><%= tr('Design') %><select name="template_id"><%- opt(x.templates, '', 'id', 'name') %></select></label><label><%= tr('Title (optional)') %><input name="title" maxlength="200"></label><button class="btn-ghost" type="submit"><%= tr('Issue and queue the certificate email') %></button></form><% } %></section>
+<% if (x.submissions.length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Assignments waiting') %></h3></div><% x.submissions.forEach(s => { %>
+  <div class="panel"><p><strong><%= s.member %></strong> · <%= s.course %> · <%= s.lesson %></p><p><%= s.body %></p>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'grade-submission', submission_id: s.id }) %><label><%= tr('Verdict') %><select name="status"><option value="passed">Passed</option><option value="failed">Needs another try</option></select></label><label><%= tr('Feedback') %><input name="feedback" maxlength="2000"></label><button class="btn" type="submit"><%= tr('Mark') %></button></form></div><% }) %></section><% } %>
+<% if (x.credentials.length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Issued') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Member') %></th><th><%= tr('Kind') %></th><th><%= tr('Title') %></th><th><%= tr('Code') %></th><th><%= tr('Date') %></th><th></th></tr></thead><tbody>
+<% x.credentials.forEach(c => { %><tr><td><%= c.member %></td><td><%= c.kind %></td><td><%= c.title %></td><td class="mono"><%= c.code %></td><td><%= day(c.issued_at) %><%= c.revoked_at ? ' (off)' : '' %><%= c.expired ? ' - Expired' : (c.expires_at ? ' - until ' + day(c.expires_at) : '') %></td>
+  <td><% if (!c.revoked_at && x.canManage) { %><form method="post" action="<%= base %>"><%- hidden({ action: 'revoke-credential', credential_id: c.id }) %><button class="link" type="submit"><%= tr('turn off') %></button></form><% } %></td></tr><% }) %></tbody></table></div></section><% } %>
+
+<% } else if (x.tab === 'reports') { const rp = x.reports; const fn = rp.dashboard.funnel; %>
+<section class="panel"><h3><%= tr('Course dashboard') %></h3>
+  <p class="note"><%= tr('Learners are members with an active grant to a course.') %><% if (!rp.dashboard.revenue) { %> <%= tr('Revenue is not shown yet.') %><% } %></p>
+  <p><%= tr('Granted') %> <%= fn.granted %> <%= tr('� started') %> <%= fn.started %> (<%= fn.started_pct %><%= tr('%) � finished') %> <%= fn.finished %> (<%= fn.finished_pct %>%)</p>
+  <% if (rp.dashboard.top_courses.length) { %><ul><% rp.dashboard.top_courses.forEach(c => { %><li><%= c.title %>: <%= c.finished %> <%= tr('finished of') %> <%= c.learners %> <%= tr('learners (') %><%= c.finished_pct %>%)</li><% }) %></ul><% } %>
+</section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Course progress') %></h3><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=reports&format=csv&table=0"><%= tr('CSV') %></a></div>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Course') %></th><th><%= tr('Status') %></th><th><%= tr('Learners') %></th><th><%= tr('Started') %></th><th><%= tr('Not started') %></th><th><%= tr('Finished') %></th><th><%= tr('Finished %') %></th></tr></thead><tbody>
+  <% rp.courses.forEach(c => { %><tr><td><%= c.title %></td><td><%= c.status %></td><td><%= c.learners %></td><td><%= c.started %></td><td><%= c.not_started %></td><td><%= c.finished %></td><td><%= c.finished_pct %>%</td></tr><% }) %>
+  </tbody></table></div></section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Lesson progress') %></h3><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=reports&format=csv&table=1"><%= tr('CSV') %></a></div>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Course') %></th><th><%= tr('Section') %></th><th><%= tr('Lesson') %></th><th><%= tr('Type') %></th><th><%= tr('Started') %></th><th><%= tr('Completed') %></th></tr></thead><tbody>
+  <% rp.lessons.forEach(l => { %><tr><td><%= l.course %></td><td><%= l.section %></td><td><%= l.title %></td><td><%= l.kind %></td><td><%= l.started %></td><td><%= l.completed %></td></tr><% }) %>
+  </tbody></table></div></section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Assessment results') %></h3><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=reports&format=csv&table=2"><%= tr('CSV') %></a></div>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Quiz') %></th><th><%= tr('Course') %></th><th><%= tr('Pass mark') %></th><th><%= tr('Attempts') %></th><th><%= tr('Learners') %></th><th><%= tr('Passed') %></th><th><%= tr('Pass rate') %></th><th><%= tr('Average score') %></th></tr></thead><tbody>
+  <% rp.quizzes.forEach(z => { %><tr><td><%= z.title %></td><td><%= z.course %></td><td><%= z.pass_pct %>%</td><td><%= z.attempts %></td><td><%= z.takers %></td><td><%= z.passers %></td><td><%= z.pass_rate %>%</td><td><%= z.avg_score == null ? '' : z.avg_score + '%' %></td></tr><% }) %>
+  </tbody></table></div></section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Member activity') %></h3><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=reports&format=csv&table=3"><%= tr('CSV') %></a></div>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Member') %></th><th><%= tr('Status') %></th><th><%= tr('Last login') %></th><th><%= tr('Logins') %></th><th><%= tr('Lessons done') %></th><th><%= tr('Sections done') %></th><th><%= tr('Courses done') %></th><th><%= tr('Active offers') %></th></tr></thead><tbody>
+  <% rp.members.forEach(m => { %><tr><td><%= m.name %></td><td><%= m.status %></td><td><%= m.last_login_at ? day(m.last_login_at) : 'never' %></td><td><%= m.logins %></td><td><%= m.lessons_done %></td><td><%= m.sections_done %></td><td><%= m.courses_done %></td><td><%= m.active_offers %></td></tr><% }) %>
+  </tbody></table></div></section>
+<section class="panel"><h3><%= tr('Issued certificates and badges') %></h3><p><%= tr('Issued:') %> <%= rp.credentials %>. <a href="<%= base %>?project=<%= pid %>&tab=reports&format=csv&table=4"><%= tr('Download CSV') %></a></p></section>
+<% if (rp.dashboard.revenue) { %><section class="table-block"><div class="table-head"><h3><%= tr('Course revenue') %></h3><span><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=reports&format=csv&table=6"><%= tr('Course CSV') %></a> <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=reports&format=csv&table=5"><%= tr('Offer CSV') %></a></span></div>
+  <p class="note"><%= tr('From paid orders whose lines carry a price an offer points at. Refunded orders count as refunds.') %></p>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Course') %></th><th class="num"><%= tr('Paid orders') %></th><th class="num"><%= tr('Gross') %></th><th class="num"><%= tr('Refunds') %></th><th class="num"><%= tr('Net') %></th><th class="num"><%= tr('Average order') %></th></tr></thead><tbody>
+  <% rp.dashboard.revenue.forEach(r => { %><tr><td><%= r.title %></td><td class="num"><%= r.orders %></td><td class="num"><%= money(r.gross_cents) %></td><td class="num"><%= money(r.refund_cents) %></td><td class="num"><%= money(r.net_cents) %></td><td class="num"><%= money(r.aov_cents) %></td></tr><% }) %>
+  <% if (!rp.dashboard.revenue.length) { %><tr><td colspan="6" class="muted"><%= tr('No paid orders follow an offer price yet.') %></td></tr><% } %>
+  </tbody></table></div></section><% } %>
+
+<% } else if (x.tab === 'settings') { const st = x.settings; %>
+<section class="panel"><h3><%= tr('Member portal') %></h3>
+  <p class="note"><%= tr('Members open the portal from a private link you make on the Members tab. The name, colour and logo below also name the installed app on a member\'s phone.') %></p>
+  <% if (!x.canManage) { %><p class="note"><%= tr('Only an owner or admin can change these.') %></p><% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden({ action: 'save-settings' }) %>
+    <label><input type="checkbox" name="enabled" value="1" <%= Number(st.enabled) ? 'checked' : '' %>> <%= tr('Portal is on (off = every member link stops working)') %></label>
+    <label><%= tr('Portal name') %><input name="portal_name" value="<%= st.portal_name %>" maxlength="80"></label><label><%= tr('Accent colour') %><input name="accent" value="<%= st.accent %>"></label>
+    <label><%= tr('Logo link (https)') %><input name="logo_url" value="<%= st.logo_url || '' %>"></label><label><%= tr('Welcome text') %><input name="welcome_text" value="<%= st.welcome_text || '' %>" maxlength="400"></label>
+    <label><%= tr('Login link life (days)') %><input name="link_days" type="number" min="1" max="180" value="<%= st.link_days %>"></label>
+    <label><input type="checkbox" name="welcome_email" value="1" <%= Number(st.welcome_email) ? 'checked' : '' %>> <%= tr('Email each new member a welcome with their personal sign-in link (there is no password; the link works up to 7 days; sent only while Outbound email is on, otherwise saved as a draft)') %></label>
+    <label><%= tr('Welcome email subject') %><input name="welcome_subject" value="<%= st.welcome_subject || '' %>" maxlength="160" placeholder="Welcome to {{portal_name}}"></label>
+    <label>Welcome email text ({{name}} {{portal_name}} {{login_link}} {{expires}})<textarea name="welcome_body" rows="6" maxlength="4000" placeholder="<%= tr('Leave empty for the standard text') %>"><%= st.welcome_body || '' %></textarea></label>
+    <% if (x.flags && x.flags.resultEmails) { %><label><%= tr('Quiz and assignment results also go to (admin address, optional)') %><input name="result_admin_email" value="<%= st.result_admin_email || '' %>" maxlength="200"></label><% } %>
+    <% if (x.flags && x.flags.playerThemes) { %><input type="hidden" name="player_form" value="1"><label><%= tr('Course player theme') %><select name="player_theme"><option value="">Default</option><% ['classic', 'dark', 'minimal'].forEach(t => { %><option value="<%= t %>"<%= st.player_theme === t ? ' selected' : '' %>><%= t %></option><% }) %></select></label>
+    <label><input type="checkbox" name="player_progress" value="1" <%= st.player_progress === undefined || Number(st.player_progress) ? 'checked' : '' %>> <%= tr('Show the progress bar in the player') %></label>
+    <label><input type="checkbox" name="player_outline" value="1" <%= st.player_outline === undefined || Number(st.player_outline) ? 'checked' : '' %>> <%= tr('Show the course outline') %></label>
+    <label><input type="checkbox" name="player_instructor" value="1" <%= st.player_instructor === undefined || Number(st.player_instructor) ? 'checked' : '' %>> <%= tr('Show the instructor name') %></label><% } %>
+    <% if (x.w84) { %>
+    <input type="hidden" name="apps_form" value="1">
+    <fieldset><legend><%= tr('Portal areas') %></legend>
+    <label><input type="checkbox" name="app_courses" value="1" <%= Number(st.app_courses) ? 'checked' : '' %>> <%= tr('Courses') %></label>
+    <label><input type="checkbox" name="app_communities" value="1" <%= Number(st.app_communities) ? 'checked' : '' %>> <%= tr('Communities') %></label>
+    <label><input type="checkbox" name="app_appointments" value="1" <%= Number(st.app_appointments) ? 'checked' : '' %>> <%= tr('Appointments (members see their upcoming bookings; they cannot change them here)') %></label>
+    </fieldset>
+    <label><%= tr('Browser icon link (https, optional)') %><input name="favicon_url" value="<%= st.favicon_url || '' %>"></label>
+    <label><%= tr('Page language tag (for example en or es-MX).') %><% if (x.flags && x.flags.portalStrings) { %> <%= tr('The portal wording follows it (English and Spanish packs).') %><% } else { %> <%= tr('It sets the language of the page only; the text stays English.') %><% } %><input name="language" value="<%= st.language || '' %>" maxlength="12"></label>
+    <label><input type="checkbox" name="app_billing" value="1" <%= Number(st.app_billing) ? 'checked' : '' %>> <%= tr('Billing (members see their documents and subscriptions)') %></label>
+    <% if (x.flags && x.flags.portalLogin) { %><label><%= tr('Sign-in page image link (https)') %><input name="login_image_url" value="<%= st.login_image_url || '' %>"></label>
+    <label><input type="checkbox" name="signin_email" value="1" <%= Number(st.signin_email) ? 'checked' : '' %>> <%= tr('Members can email themselves a new sign-in link at /share/member-login') %></label><% } %>
+    <% if (x.flags && x.flags.portalChat) { %><label><%= tr('Chat widget on member pages') %><select name="chat_widget_id"><option value="">None</option><% (x.chatWidgets || []).forEach(w => { %><option value="<%= w.id %>"<%= String(st.chat_widget_id) === String(w.id) ? ' selected' : '' %>><%= w.name %></option><% }) %></select></label><% } %>
+    <label><%= tr('Booking calendar (the Book button on the appointments page)') %><select name="booking_calendar_id"><option value="">None</option><% (x.calendars || []).forEach(c => { %><option value="<%= c.id %>"<%= String(st.booking_calendar_id) === String(c.id) ? ' selected' : '' %>><%= c.name %></option><% }) %></select></label>
+    <% } %>
+    <fieldset><legend>Notice emails (the words are yours; tokens {{name}} {{portal_name}} {{title}} {{body}})</legend>
+    <label><%= tr('Notice email subject') %><input name="notice_subject" value="<%= st.notice_subject || '' %>" maxlength="160" placeholder="{{title}}"></label>
+    <label><%= tr('Notice email text') %><textarea name="notice_body" rows="3" maxlength="2000" placeholder="{{title}}&#10;&#10;{{body}}"><%= st.notice_body || '' %></textarea></label>
+    <label><%= tr('File-shared email subject') %><input name="fileshare_subject" value="<%= st.fileshare_subject || '' %>" maxlength="160"></label>
+    <label><%= tr('File-shared email text') %><textarea name="fileshare_body" rows="3" maxlength="2000"><%= st.fileshare_body || '' %></textarea></label>
+    </fieldset>
+    <button class="btn" type="submit"><%= tr('Save') %></button></form>
+  <% if (x.flags && x.flags.portalDomain && x.domains) { %><h4><%= tr('Portal domain') %></h4><p class="note"><%= tr('A verified domain can serve the member portal instead of a site. Member links then use it.') %></p>
+    <ul><% x.domains.forEach(d => { %><li><%= d.domain %> (<%= d.status %>)<%= Number(d.portal) ? ' - the portal domain' : '' %> <% if (d.status === 'verified') { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden({ action: 'assign-portal-domain', domain_id: d.id, portal: Number(d.portal) ? '0' : '1' }) %><button class="link" type="submit"><%= Number(d.portal) ? 'stop using for the portal' : 'use for the portal' %></button></form><% } %></li><% }) %></ul><% } %>
+  </section>
+<% } %>
+<% } %>
+
+<%- include('../partials/tool-foot.ejs') %>

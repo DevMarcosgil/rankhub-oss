@@ -1,0 +1,103 @@
+<% const g=mine.game, last=mine.journal.at(-1), done=mine.result, before=mine.history[done?1:0];
+const same=before&&before.seed===mine.seed;
+const hints={
+  agency:'Turn a local offer into search visibility. Check what happens to inquiries, paid jobs and margin when you improve the page or spend more to attract visitors.',
+  dispatch:'Check skill coverage, van availability and reserved materials before committing a crew. Resolve delays and distinguish completed jobs from cleared cash.',
+  districts:'Scout neighboring districts, compare rival coverage and decide when to expand. Win enough repeat visits to cover the extra costs without overloading a crew.',
+  runway:'Separate income from one-off calls and recurring plan margin. Each month, fund the household draw and overhead. Watch what remains after debt when emergency work dries up.',
+  roof:'Confirm scope before pricing. Track signed changes and costs through the crew schedule, stop-work decisions, inspection and final payment.',
+  studio:'Balance the number of service calls you can deliver against customer demand. Collect invoices, train a lead and weigh an offer against staying independent.',
+  realty:'Compare turnover with the number of competing offices. Protect permission, seller proceeds and liquidity from prospecting to the broker payout.',
+  shop:'Test an original download. Price for fees, pay for traffic and track the time you spend supporting each order. All rates are examples.'
+};
+%>
+<% if(!g){ %>
+  <section class="pl-panel pl-intro">
+    <img alt="" width="400" height="216" src="<%= asset('/static/play-learn/'+course.id+'.svg') %>">
+    <div><span class="pl-tag"><%= course.rounds %> <%= tr('decisions ·') %> <%= course.skill %></span>
+    <h2><%= course.subtitle %></h2>
+    <p><%= hints[course.id] %></p>
+    <p><%= tr('Check the numbers before each move. You can leave and resume at any step, then replay with the same conditions.') %></p>
+<% }else{ %>
+  <section id="decision" class="pl-turn" aria-label="<%= tr('Current decision') %>" tabindex="-1">
+    <div class="pl-bar"><span class="pl-tag"><%= done?'Run finished':course.unit+' '+g.round+' of '+course.rounds %> <%= tr('· Case') %> <%= mine.seed %></span>
+      <ol class="pl-path" aria-label="<%= tr('Decisions made') %>"><% for(let n=1;n<=course.rounds;n++){ %><li class="<%= mine.steps>=n?'played':g.round===n?'now':'' %>" <%= !done&&g.round===n?'aria-current=step':'' %>><%= n %></li><% } %></ol>
+    </div>
+    <% if(last){ %><div class="pl-feedback" role="status"><strong><%= last.feedback.title %></strong><p><%= last.feedback.text %></p>
+      <% if(last.feedback.lesson){ %><details><summary><%= tr('Why it matters') %></summary><p><%= last.feedback.lesson %></p></details><% } %>
+      <% if(same&&before.journal[mine.steps-1]&&before.journal[mine.steps-1].key!==last.key){ %><p><%= tr('Previous run at this step ·') %> <%= before.journal[mine.steps-1].choice %></p><% } %>
+    </div><% } %>
+    <dl class="pl-ledger">
+      <% for(const m of g.metrics){ %><div><dt><%= m.label %></dt><dd><%= m.value %></dd><% if(m.hint){ %><small><%= m.hint %></small><% } %></div><% } %>
+    </dl>
+    <% if(g.districts){ %><%- include('learn-map.ejs',{g,last,done,here}) %><% } %>
+    <div class="pl-board">
+      <div class="pl-panel">
+        <% if(!done){ %>
+          <h2><%= g.heading %></h2>
+          <p><%= g.prompt %></p>
+          <details class="pl-tip"><summary><%= tr('Think it through') %></summary><p><%= g.lesson %></p></details>
+          <form method="post" action="<%= here %>" class="pl-moves">
+            <input type="hidden" name="revision" value="<%= mine.revision %>">
+            <input type="hidden" name="action" value="choose">
+            <% for(const [i,c] of g.choices.entries()){ %>
+              <button id="decision-<%= c.id %>" type="submit" name="choice" value="<%= c.id %>" <%= !writable||c.disabled?'disabled':'' %>>
+                <b aria-hidden="true"><%= String.fromCharCode(65+i) %></b>
+                <span><strong><%= c.label %></strong><span><%= c.detail %></span><% if(c.disabled){ %><em><%= c.disabled %></em><% } %></span>
+              </button>
+            <% } %>
+          </form>
+        <% }else{ %>
+          <span class="pl-tag"><%= done.won?'Goal met':'Try another route' %> · <%= done.score %> / 100</span>
+          <h2><%= done.title %></h2><p><%= done.text %></p>
+          <ul><% for(const line of done.lessons){ %><li><%= line %></li><% } %></ul>
+          <% if(same){ %><h3><%= tr('Replay comparison') %></h3>
+            <p><%= tr('Previous score') %> <%= before.score %> <%= tr('· Current score') %> <%= done.score %></p>
+            <% for(const m of g.metrics){const old=before.journal.at(-1)?.metrics.find(a=>a.label===m.label);if(old){ %>
+              <p><%= m.label %> · <%= old.value %> → <strong><%= m.value %></strong></p>
+            <% }} %>
+          <% } %>
+          <div class="pl-actions">
+            <% if(writable){ %><form method="post" action="<%= here %>">
+              <input type="hidden" name="revision" value="<%= mine.revision %>"><input type="hidden" name="action" value="replay">
+              <button class="pl-btn"><%= tr('Replay this case') %></button>
+            </form><% } %>
+            <a href="<%= here %>&amp;tab=apply"><%= tr('Try it at work →') %></a>
+            <a href="<%= here %>&amp;tab=history"><%= tr('Review decisions') %></a>
+            <a href="<%= here %>&amp;tab=study"><%= mine.complete?'Review lessons':'Finish the checks' %></a>
+          </div>
+        <% } %>
+      </div>
+      <aside class="pl-panel pl-goal">
+        <img alt="" width="400" height="216" src="<%= asset('/static/play-learn/'+course.id+'.svg') %>">
+        <span class="pl-tag"><%= tr('Your objective') %></span><p><%= g.goal %></p>
+        <dl><% for(const d of g.detail||[]){ %><div><dt><%= d.label %></dt><dd><%= d.value %></dd></div><% } %></dl>
+      </aside>
+    </div>
+  </section>
+<% } %>
+<% if(writable){ %>
+  <form method="post" action="<%= here %>" class="pl-actions pl-start">
+    <input type="hidden" name="revision" value="<%= mine.revision %>">
+    <% if(mine.playing){ %>
+      <input type="hidden" name="action" value="restart">
+      <details><summary><%= tr('Replace this run') %></summary>
+        <p><%= tr('Your unfinished decisions will be discarded. Finished runs and lesson progress stay saved.') %></p>
+        <label><input type="checkbox" name="confirm" value="yes" required> <%= tr('Discard unfinished decisions') %></label>
+        <div class="pl-actions"><button class="pl-btn alt"><%= tr('Restart with a new case') %></button><button class="pl-btn alt" name="workshop" value="yes"><%= tr('Restart with case 17') %></button></div>
+      </details>
+    <% }else{ %>
+      <input type="hidden" name="action" value="start">
+      <button class="pl-btn"><%= done?'Start new case':'Start game' %> →</button>
+      <button name="workshop" value="yes" class="pl-btn alt"><%= tr('Workshop case 17') %></button>
+    <% } %>
+  </form>
+<% } %>
+<% if(!g){ %>
+    </div>
+  </section>
+  <h3><%= tr('Learn the decisions') %></h3>
+  <div class="pl-grid"><% for(const [i,l] of selected.entries()){ %>
+    <a class="pl-panel" href="<%= here+'&tab=study#'+l.id %>"><span class="pl-tag"><%= tr('Lesson 0') %><%= i+1 %></span><h3><%= l.title %> →</h3><p><%= l.objective %></p></a>
+  <% } %></div>
+<% } %>

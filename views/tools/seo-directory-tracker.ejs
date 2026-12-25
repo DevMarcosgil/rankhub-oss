@@ -1,0 +1,42 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && vm.message) { %><p class="note"><%= vm.message %></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (project) { const x = vm.extra || {}; const f = x.filters || {}; %>
+<section class="panel">
+  <h3><%= tr('Find a directory') %></h3>
+  <form method="get" action="/seo/directory-tracker" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <label><%= tr('Search') %><input type="text" name="q" value="<%= f.q || '' %>" placeholder="<%= tr('name or domain') %>"></label>
+    <label><%= tr('Category') %><select name="category"><option value="">All categories</option><% (x.categories || []).forEach(c => { %><option value="<%= c %>"<%= f.category === c ? ' selected' : '' %>><%= c %></option><% }) %></select></label>
+    <label><%= tr('Cost') %><select name="cost"><option value="">Any cost</option><% ['free', 'freemium', 'paid'].forEach(c => { %><option value="<%= c %>"<%= f.cost === c ? ' selected' : '' %>><%= c %></option><% }) %></select></label>
+    <label><%= tr('Status') %><select name="status"><option value="">Any status</option><% (x.statuses || []).forEach(s => { %><option value="<%= s %>"<%= f.status === s ? ' selected' : '' %>><%= x.statusLabels[s] %></option><% }) %></select></label>
+    <label><%= tr('Verified targets only') %><input type="checkbox" name="targets" value="1"<%= f.targetsOnly ? ' checked' : '' %>></label>
+    <button class="btn" type="submit"><%= tr('Search') %></button>
+  </form>
+  <p class="note"><%= tr('Tracking only: this page never submits anything to a directory. Work a listing at the directory, then record where it stands below.') %></p>
+</section>
+<% if ((x.trackedRows || []).length) { %>
+<section class="panel">
+  <h3><%= tr('Tracker (') %><%= x.trackedRows.length %>)</h3>
+  <% x.trackedRows.forEach(e => { %>
+  <form method="post" action="/seo/directory-tracker" class="row" style="align-items:flex-end;border-bottom:1px solid var(--line, #ddd);padding:6px 0">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <input type="hidden" name="action" value="update">
+    <input type="hidden" name="domain" value="<%= e.domain %>">
+    <label style="min-width:180px"><strong><%= e.name %></strong><br><span class="mono small"><%= e.domain %></span><% if (e.verifiedTarget) { %><br><span class="small"><%= tr('Verified target —') %> <%= e.competitorsLinked %> <%= tr('competitor') %><%= e.competitorsLinked === 1 ? '' : 's' %> <%= tr('listed') %></span><% } %></label>
+    <label><%= tr('Status') %><select name="status"><% x.statuses.forEach(s => { %><option value="<%= s %>"<%= e.status === s ? ' selected' : '' %>><%= x.statusLabels[s] %></option><% }) %></select></label>
+    <label><%= tr('Listing URL') %><input type="url" name="listing_url" value="<%= e.listingUrl || '' %>" placeholder="https://<%= e.domain %>/..."></label>
+    <label><%= tr('Blocked reason') %><input type="text" name="blocked_reason" value="<%= e.blockedReason || '' %>" placeholder="<%= tr('why it is stuck') %>"></label>
+    <label><%= tr('Notes') %><input type="text" name="notes" value="<%= e.notes || '' %>"></label>
+    <span class="small muted"><% if (e.listingUrl) { %><a href="<%= e.listingUrl %>" target="_blank" rel="noopener nofollow"><%= tr('open listing') %></a> · <% } %><a href="<%= e.signup %>" target="_blank" rel="noopener nofollow"><%= tr('claim / sign up') %></a><% if (e.statusAt) { %><br><%= tr('status since') %> <%= x.fmtDate(e.statusAt) %><% } %></span>
+    <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+  </form>
+  <% }) %>
+  <p class="note"><%= tr('Status moves: forward along Not started → Filled → Submitted → Live (steps may be skipped), one step back to fix a mistake, Blocked from anywhere — a blocked row needs its reason, and a live row needs its listing URL on the directory\'s own domain.') %></p>
+</section>
+<% } %>
+<% } %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,71 @@
+<%- include('../partials/page-head.ejs') %>
+<% /* Field chat (2026-10-05, src/tools/field-chat.js + src/field/chat.js): phone-first. Type or paste dictated text, the
+      model proposes ONE entry as a read-back card, and only Confirm writes it. Amounts show large and in words. */
+   const x = vm.extra || {}; const pid = project ? project.id : ''; const msgs = x.messages || [];
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`;
+   const when = v => v ? new Date(v).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '';
+   const STATUS = { pending: 'Waiting for you', running: 'Saving', confirmed: 'Saved', canceled: 'Canceled', failed: 'Not saved', expired: 'Expired' }; %>
+<% if (vm.flash) { %><p class="flash" role="status"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="fchat" data-fchat>
+  <% if (x.ai_needs) { %>
+  <div class="panel fchat-needs">
+    <h3><%= tr('AI not configured') %></h3>
+    <p><%= tr('Field chat needs') %> <strong><%= x.ai_needs.needs ? x.ai_needs.needs.what : 'setup' %></strong><% if (x.ai_needs.needs && x.ai_needs.needs.envVar) { %> (<span class="mono"><%= x.ai_needs.needs.envVar %></span>)<% } %>. <%= x.ai_needs.needs ? x.ai_needs.needs.how : x.ai_needs.message %></p>
+    <p class="muted small"><%= tr('Until then, add entries on the') %> <a href="/field/board?project=<%= pid %>"><%= tr('Job Board') %></a> <%= tr('and the Job page. Nothing here is faked.') %></p>
+  </div>
+  <% } %>
+  <p class="muted small fchat-note"><%= tr('Say what happened, for example') %> <em><%= tr('"spent 240 at ABC on 26-63 shingles"') %></em><%= tr('. You get one card to check; nothing is saved to a job until you tap Confirm.') %>
+    <% if (x.max_cost_usd != null) { %><%= tr('Each Send runs the AI model: at most about $') %><%= x.max_cost_usd.toFixed(4) %> <%= tr('per message, counted against this workspace\'s monthly AI cap.') %><% } %>
+    <%= tr('Chat history is kept') %> <%= x.retention_days %> <%= tr('days.') %></p>
+
+  <% const caps = x.can_log || []; const cannot = caps.filter(c => !c.allowed); const limited = caps.filter(c => c.allowed && c.note); %>
+  <% if (cannot.length || limited.length) { %>
+  <details class="panel fchat-can" <%= msgs.length ? '' : 'open' %>>
+    <summary><%= tr('What your role can log here') %></summary>
+    <ul class="fchat-can-list small">
+      <% caps.filter(c => c.allowed).forEach(c => { %><li class="fchat-can-yes"><strong><%= c.label %></strong><% if (c.note) { %> <span class="muted"><%= c.note %></span><% } %></li><% }) %>
+      <% cannot.forEach(c => { %><li class="fchat-can-no"><strong><%= c.label %></strong><%= tr(': not from your role. It') %> <%= c.why %>.</li><% }) %>
+    </ul>
+    <p class="muted small"><%= x.time_note %><% if (cannot.length) { %> <%= tr('To log the others, ask the workspace owner to change your role on Team.') %><% } %></p>
+  </details>
+  <% } %>
+
+  <ol class="fchat-log" aria-label="<%= tr('Conversation') %>">
+    <% if (!msgs.length) { %><li class="fchat-empty muted"><%= tr('No messages yet.') %></li><% } %>
+    <% msgs.forEach(m => { %>
+    <li class="fchat-msg fchat-<%= m.role === 'assistant' ? 'bot' : 'me' %>">
+      <p class="fchat-body"><%= m.body %></p>
+      <% const c = m.card; if (c) { %>
+      <div class="fchat-card fchat-card-<%= c.status %>" data-card="<%= c.id %>">
+        <p class="fchat-card-head"><span class="chip"><%= c.label %></span> <strong><%= c.title %></strong> <span class="muted small"><%= STATUS[c.status] || c.status %></span></p>
+        <dl class="fchat-lines">
+          <% (c.lines || []).forEach(l => { %><div class="fchat-line<%= l.money ? ' fchat-money' : '' %>"><dt><%= l.label %></dt><dd><span class="fchat-val"><%= l.value %></span><% if (l.words) { %><span class="fchat-words"><%= l.words %></span><% } %><% if (l.was) { %><span class="muted small"><%= tr('was') %> <%= l.was %></span><% } %></dd></div><% }) %>
+        </dl>
+        <% if (c.status === 'failed' && c.error) { %><p class="fchat-err"><%= c.error %></p><% } %>
+        <% if (c.status === 'confirmed' && c.result && c.result.job_id) { %><p class="small"><a href="/field/job?project=<%= pid %>&job=<%= c.result.job_id %>"><%= tr('Open the job') %></a></p><% } %>
+        <% if (c.status === 'pending') { %>
+        <div class="fchat-actions">
+          <form method="post" action="/field/chat"><%- hidden('confirm') %><input type="hidden" name="proposal_id" value="<%= c.id %>"><button class="btn fchat-confirm" type="submit"><%= tr('Confirm') %></button></form>
+          <form method="post" action="/field/chat"><%- hidden('cancel') %><input type="hidden" name="proposal_id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= tr('Cancel') %></button></form>
+        </div>
+        <% } %>
+      </div>
+      <% } %>
+      <p class="fchat-meta muted small"><%= when(m.created_at) %><% if (m.cost_usd != null && m.role === 'assistant') { %> <%= tr('· AI $') %><%= Number(m.cost_usd).toFixed(4) %><% } %></p>
+    </li>
+    <% }) %>
+  </ol>
+  <span id="chat-end"></span>
+
+  <form method="post" action="/field/chat" class="fchat-send">
+    <%- hidden('ask') %><input type="hidden" name="run" value="1">
+    <label for="fchat-text" class="sr-only"><%= tr('Message') %></label>
+    <textarea id="fchat-text" name="text" rows="3" maxlength="<%= x.max_text %>" placeholder="<%= tr('spent 240 at ABC on 26-63 shingles') %>" <%= x.ai_needs ? 'disabled' : '' %> required><%= x.draft %></textarea>
+    <button class="btn" type="submit" <%= x.ai_needs ? 'disabled' : '' %>><%= tr('Send') %></button>
+  </form>
+  <% if (msgs.length) { %><form method="post" action="/field/chat" class="fchat-clear"><%- hidden('clear') %><button class="btn-ghost small" type="submit"><%= tr('Clear my chat history') %></button></form><% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

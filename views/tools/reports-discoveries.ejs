@@ -1,0 +1,105 @@
+<%- include('../partials/page-head.ejs') %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% const x = vm.extra || {}; const rows = x.rows || []; const isPrint = typeof printMode !== 'undefined' && printMode; const backUrl = '/reports/discoveries' + (query && Object.keys(query).length ? '?' + new URLSearchParams(Object.assign({}, query || {})).toString() : ''); %>
+<% if (x.tab === 'opportunities') { const tasks = x.tasks || []; const live = tasks.filter(t => t.status !== 'dropped').length; %>
+<section class="panel" id="weekly-tasks">
+  <h3><%= tr('Weekly task list') %> <span class="count mono"><%= live %>/<%= x.weeklyMax %></span> <span class="muted small"><%= tr('week of') %> <%= x.week %></span></h3>
+  <% if (tasks.length) { %>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>#</th><th><%= tr('Page') %></th><th><%= tr('Change') %></th><th><%= tr('Keyword') %></th><th><%= tr('Expected effect') %></th><th><%= tr('Owner') %></th><th><%= tr('Gate') %></th><th><%= tr('Status') %></th></tr></thead>
+      <tbody>
+        <% tasks.forEach(t => { %>
+        <tr>
+          <td class="mono"><%= t.id %></td><td><%= t.page || '—' %></td><td><%= t.change_text %></td><td><%= t.keyword || '—' %></td><td><%= t.expected_effect || '—' %></td><td><%= t.owner || '—' %></td><td class="small"><%= t.gate || '—' %></td>
+          <td><% if (!isPrint) { %><form method="post" action="/reports/discoveries?tab=opportunities&project=<%= x.projectId %>" class="row"><input type="hidden" name="action" value="task-status"><input type="hidden" name="task" value="<%= t.id %>"><select name="task_status"><% (x.taskStatuses || []).forEach(s => { %><option value="<%= s %>" <%= t.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form><% } else { %><%= t.status %><% } %></td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <% } else { %><p class="note"><%= tr('No tasks yet this week. Pick up to') %> <%= x.weeklyMax %> <%= tr('from the opportunities below ("add to weekly tasks"), or add one by hand.') %></p><% } %>
+  <% if (!isPrint && live < x.weeklyMax) { %>
+  <details>
+    <summary><%= tr('Add a task by hand') %></summary>
+    <form method="post" action="/reports/discoveries?tab=opportunities&project=<%= x.projectId %>" class="stack">
+      <input type="hidden" name="action" value="add-task">
+      <div class="row">
+        <label><%= tr('Page') %><input type="text" name="page" placeholder="<%= tr('/campton/') %>"></label>
+        <label><%= tr('Keyword') %><input type="text" name="keyword" placeholder="<%= tr('land for sale campton ky') %>"></label>
+        <label><%= tr('Owner') %><input type="text" name="owner" value="<%= x.defaultOwner %>"></label>
+      </div>
+      <label><%= tr('Change') %><input type="text" name="change" required placeholder="<%= tr('What will be changed on the page') %>"></label>
+      <label><%= tr('Expected effect') %><input type="text" name="effect" placeholder="<%= tr('What should move, and where to') %>"></label>
+      <label><%= tr('Gate') %><input type="text" name="gate" value="<%= x.defaultGate %>"></label>
+      <button class="btn" type="submit"><%= tr('Add task') %></button>
+    </form>
+  </details>
+  <% } %>
+</section>
+<% } else { %>
+<% if (!isPrint) { %>
+<section class="panel">
+  <form method="get" action="/reports/discoveries" class="row">
+    <% if (x.tab && x.tab !== 'all') { %><input type="hidden" name="tab" value="<%= x.tab %>"><% } %>
+    <label><%= tr('Kind') %><select name="kind"><option value="">any</option><% (x.kinds || []).forEach(k => { %><option value="<%= k %>" <%= x.kind === k ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+    <label><%= tr('Status') %><select name="status"><option value="">any</option><% (x.statuses || []).forEach(s => { %><option value="<%= s %>" <%= x.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Filter') %></button>
+  </form>
+</section>
+<% } %>
+<% if (rows.length) { %>
+<section class="panel">
+  <h3><%= tr('Findings') %> <span class="count mono"><%= rows.length %></span></h3>
+  <ul class="inline-list stack">
+    <% rows.forEach(r => { %>
+    <li class="card stack" id="<%= r.id %>">
+      <div class="row">
+        <strong class="mono"><%= r.id %></strong>
+        <span class="chip chip-muted"><%= r.kind %></span>
+        <span class="chip <%= r.effective === 'done' ? 'chip-good' : r.effective === 'building' ? 'chip-warn' : r.effective === 'parked' || r.effective === 'wontfix' ? 'chip-bad' : 'chip-muted' %>"><%= r.effective %></span>
+        <% if (r.edited) { %><span class="muted small"><%= tr('file says') %> <%= r.status %></span><% } %>
+        <% if (r.commit_hash) { %><span class="mono small"><%= tr('commit') %> <%= r.commit_hash %></span><% } %>
+        <span class="muted small"><%= r.date || '' %></span>
+      </div>
+      <p><%= r.discovery %></p>
+      <p class="small"><strong><%= tr('Source:') %></strong> <%= r.source || '—' %> · <strong><%= tr('Action:') %></strong> <%= r.action || '—' %></p>
+      <% if (x.owner && !isPrint) { %>
+      <form method="post" action="/reports/discoveries/<%= r.id %>/status" class="row">
+        <input type="hidden" name="back" value="<%= backUrl %>">
+        <label><%= tr('Status') %><select name="app_status"><% (x.statuses || []).forEach(s => { %><option value="<%= s %>" <%= r.effective === s ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
+        <label><%= tr('Commit') %><input type="text" name="commit_hash" value="<%= r.commit_hash || '' %>" placeholder="<%= tr('abc1234') %>" style="width:120px"></label>
+        <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+      </form>
+      <% } %>
+    </li>
+    <% }) %>
+  </ul>
+</section>
+<% } %>
+<% if (x.owner && !isPrint) { %>
+<section class="panel">
+  <h3><%= tr('Add discovery') %></h3>
+  <form method="post" action="/reports/discoveries/add" class="stack">
+    <div class="row">
+      <label><%= tr('Kind') %><select name="kind"><% (x.kinds || []).forEach(k => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+      <label><%= tr('Status') %><select name="status"><% (x.statuses || []).forEach(s => { %><option value="<%= s %>"><%= s %></option><% }) %></select></label>
+      <label><%= tr('Date') %><input type="date" name="date" value="<%= new Date().toISOString().slice(0, 10) %>"></label>
+    </div>
+    <label><%= tr('Discovery') %><textarea name="discovery" rows="3" required placeholder="<%= tr('What we learned, with the number that proves it') %>"></textarea></label>
+    <div class="row">
+      <label><%= tr('Source') %><input type="text" name="source" placeholder="<%= tr('Semrush Keyword Magic / RankHub live SERP / deploy') %>"></label>
+      <label><%= tr('Action') %><input type="text" name="action" placeholder="<%= tr('What changes because of it') %>"></label>
+    </div>
+    <button class="btn" type="submit"><%= tr('Add') %></button>
+    <p class="note"><%= tr('The next D-nnn is allocated automatically.') %> <%= x.fileWritable ? 'This deployment also writes the row into docs/DISCOVERIES.md.' : 'On this deployment only the database changes; copy the row into docs/DISCOVERIES.md in the repo.' %></p>
+  </form>
+</section>
+<% } else if (!isPrint) { %>
+<p class="note"><%= tr('Status edits and new rows are owner-only.') %></p>
+<% } %>
+<% } %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

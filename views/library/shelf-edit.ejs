@@ -1,0 +1,109 @@
+<%# Edit screens (App Shelf pages, 2026-12-14): plain-language editor for the person's
+    home screens. State lives in one JS object rendered from shelfJson; every change
+    rewrites the hidden pages_json field, and Save posts it to /library/shelf.
+    Big tap targets throughout (55yo rule). %>
+<h1 class="lib-h1"><%= tr('Edit screens') %></h1>
+<p class="lib-sub"><%= tr('Your home screens are the pages of apps you swipe through, like a phone home screen. Add the apps you use, take off the ones you don\'t, and put them in your order. Your screens follow you on every device. Nothing here changes anyone else\'s screens.') %></p>
+<% if (typeof saved !== 'undefined' && saved) { %><p class="lib-badge" role="status"><%= saved %></p><% } %>
+
+<div id="shelf-editor">
+  <noscript><p class="lib-empty"><%= tr('Turn on JavaScript to edit your screens. Your current screens are:') %></p>
+    <ul><% layout.pages.forEach(function(p) { %><li><strong><%= p.name %></strong> — <%= p.apps.map(function(a){ return a.name; }).join(', ') %></li><% }); %></ul></noscript>
+  <div data-pages></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0;">
+    <button type="button" class="lib-btn secondary" data-add-page style="min-height:48px;"><%= tr('Add a new screen') %></button>
+  </div>
+  <form method="post" action="/library/shelf" data-save-form>
+    <input type="hidden" name="pages_json" data-pages-json>
+    <button type="submit" class="lib-btn" style="min-height:48px;"><%= tr('Save my screens') %></button>
+    <a class="lib-back" href="/library" style="margin-left:10px;"><%= tr('Back to my apps') %></a>
+  </form>
+  <form method="post" action="/library/shelf/reset" style="margin-top:18px;">
+    <button type="submit" class="lib-btn secondary" style="min-height:48px;"><%= tr('Go back to the standard screens') %></button>
+  </form>
+</div>
+
+<style>
+  .shelf-page-edit { border:1px solid #cbd5e1; border-radius:14px; padding:14px; margin-bottom:14px; background:#fff; }
+  .shelf-page-edit h2 { margin:0 0 8px; font-size:18px; }
+  .shelf-page-edit input[type="text"] { font-size:16px; min-height:48px; padding:8px 10px; width:100%; box-sizing:border-box; margin-bottom:10px; }
+  .shelf-app-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid #e2e8f0; flex-wrap:wrap; }
+  .shelf-app-row .nm { flex:1 1 140px; font-size:16px; }
+  .shelf-app-row button, .shelf-page-edit select { min-height:48px; font-size:15px; }
+  .shelf-page-tools { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .shelf-page-tools button { min-height:48px; font-size:15px; }
+</style>
+
+<script>
+  const SHELF = <%- shelfJson %>;
+  const MAX_PAGES = 6, MAX_APPS = 12;
+  const pickerById = new Map(SHELF.picker.map((a) => [a.id, a]));
+  let pages = SHELF.pages.map((p) => ({ name: p.name, apps: [...p.apps] }));
+  const host = document.querySelector('[data-pages]');
+  const hidden = document.querySelector('[data-pages-json]');
+
+  function sync() { hidden.value = JSON.stringify(pages); }
+  function el(tag, text, attrs = {}) {
+    const n = document.createElement(tag);
+    if (text !== undefined) n.textContent = text;
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    return n;
+  }
+  function btn(text, fn, cls) {
+    const b = el('button', text, { type: 'button' });
+    if (cls) b.className = cls;
+    b.addEventListener('click', () => { fn(); render(); });
+    return b;
+  }
+
+  function render() {
+    host.replaceChildren();
+    pages.forEach((page, pi) => {
+      const box = el('div', undefined, { class: 'shelf-page-edit' });
+      box.append(el('h2', `Screen ${pi + 1} of ${pages.length}`));
+      const name = el('input', undefined, { type: 'text', maxlength: '40', value: page.name, 'aria-label': 'Screen name' });
+      name.addEventListener('input', () => { page.name = name.value; sync(); });
+      box.append(name);
+
+      page.apps.forEach((id, ai) => {
+        const app = pickerById.get(id);
+        if (!app) return;
+        const row = el('div', undefined, { class: 'shelf-app-row' });
+        row.append(el('span', app.name, { class: 'nm' }));
+        row.append(btn('Earlier', () => { if (ai > 0) [page.apps[ai - 1], page.apps[ai]] = [page.apps[ai], page.apps[ai - 1]]; }, 'lib-btn secondary small'));
+        row.append(btn('Later', () => { if (ai < page.apps.length - 1) [page.apps[ai + 1], page.apps[ai]] = [page.apps[ai], page.apps[ai + 1]]; }, 'lib-btn secondary small'));
+        row.append(btn('Remove', () => { page.apps.splice(ai, 1); }, 'lib-btn secondary small'));
+        box.append(row);
+      });
+      if (!page.apps.length) box.append(el('p', 'No apps on this screen yet. Add one below — a screen with no apps is not saved.', { class: 'lib-empty' }));
+
+      const addRow = el('div', undefined, { class: 'shelf-app-row' });
+      const select = el('select', undefined, { 'aria-label': 'Add an app to this screen' });
+      select.append(el('option', 'Add app…', { value: '' }));
+      for (const app of SHELF.picker) {
+        if (page.apps.includes(app.id)) continue;
+        select.append(el('option', app.name, { value: app.id }));
+      }
+      const addBtn = btn('Add app', () => {
+        if (select.value && page.apps.length < MAX_APPS) page.apps.push(select.value);
+      }, 'lib-btn small');
+      addRow.append(select, addBtn);
+      box.append(addRow);
+
+      const tools = el('div', undefined, { class: 'shelf-page-tools' });
+      tools.append(btn('Move screen earlier', () => { if (pi > 0) [pages[pi - 1], pages[pi]] = [pages[pi], pages[pi - 1]]; }, 'lib-btn secondary small'));
+      tools.append(btn('Move screen later', () => { if (pi < pages.length - 1) [pages[pi + 1], pages[pi]] = [pages[pi], pages[pi + 1]]; }, 'lib-btn secondary small'));
+      tools.append(btn('Remove this screen', () => { pages.splice(pi, 1); }, 'lib-btn secondary small'));
+      box.append(tools);
+      host.append(box);
+    });
+    sync();
+  }
+
+  document.querySelector('[data-add-page]').addEventListener('click', () => {
+    if (pages.length >= MAX_PAGES) return;
+    pages.push({ name: `Screen ${pages.length + 1}`, apps: [] });
+    render();
+  });
+  render();
+</script>

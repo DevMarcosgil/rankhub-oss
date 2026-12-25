@@ -1,0 +1,42 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Books › Bank (Books PR 4, src/tools/books-bank.js): the bank, savings, card and cash accounts of this book. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const P = x.perms || {}; const money = c => (Number(c) < 0 ? '-' : '') + '$' + (Math.abs(Number(c)) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<div class="panel">
+  <p class="small"><%= tr('Statement lines come in by CSV or OFX, then each one is matched to what the books already know, added, or excluded by a person. An import never posts anything.') %></p>
+  <% if (!x.accounts.length) { %><p class="muted"><%= tr('No bank accounts yet. Add one below, then import its statement.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Name') %></th><th><%= tr('Kind') %></th><th><%= tr('Ledger account') %></th><th class="num"><%= tr('Ledger balance') %></th><th class="num"><%= tr('To review') %></th><th><%= tr('Reconciled through') %></th><th></th></tr></thead><tbody>
+  <% x.accounts.forEach(a => { %><tr data-bank="<%= a.id %>" class="<%= a.active ? '' : 'muted' %>">
+    <td><%= a.name %><% if (a.last4) { %> <span class="small">…<%= a.last4 %></span><% } %><% if (!a.active) { %> <span class="small"><%= tr('(inactive)') %></span><% } %></td>
+    <td><%= a.kind %></td><td><a href="/books/account?project=<%= pid %>&id=<%= a.account_id %>&basis=cash"><%= a.account_number %> <%= a.account_name %></a></td>
+    <td class="num mono"><%= money(a.ledger_balance_cents) %></td><td class="num"><%= a.new_count %></td><td><%= a.reconciled_through || 'never' %></td>
+    <td><a class="btn-ghost" href="/books/bank-import?project=<%= pid %>&bank_account_id=<%= a.id %>"><%= tr('Import') %></a> <a class="btn-ghost" href="/books/bank-review?project=<%= pid %>&bank_account_id=<%= a.id %>"><%= tr('Review') %><% if (a.new_count) { %> (<%= a.new_count %>)<% } %></a> <a class="btn-ghost" href="/books/bank-reconcile?project=<%= pid %>&bank_account_id=<%= a.id %>"><%= tr('Reconcile') %></a>
+      <% if (P.books_edit) { %><form method="post" action="/books/bank?project=<%= pid %>" style="display:inline"><input type="hidden" name="action" value="update-bank-account"><input type="hidden" name="id" value="<%= a.id %>"><input type="hidden" name="active" value="<%= a.active ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= a.active ? 'Deactivate' : 'Reactivate' %></button></form><% } %></td></tr>
+  <% }) %>
+  </tbody></table>
+  <% } %>
+</div>
+<% if (P.books_edit) { %>
+<div class="panel">
+  <h3><%= tr('Add a bank account') %></h3>
+  <% if (!x.free.length) { %><p class="muted"><%= tr('Every bank, savings and card account in the chart is already here. Add another on') %> <a href="/books/accounts?project=<%= pid %>"><%= tr('Chart of Accounts') %></a> <%= tr('first (mark it as a bank account).') %></p>
+  <% } else { %>
+  <form method="post" action="/books/bank?project=<%= pid %>" class="inputs" data-add-bank>
+    <input type="hidden" name="action" value="add-bank-account">
+    <label><%= tr('Ledger account') %> <select name="account_id"><% x.free.forEach(a => { %><option value="<%= a.id %>"><%= a.number %> <%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Name') %> <input name="name" maxlength="120" placeholder="<%= tr('Operating account') %>"></label>
+    <label><%= tr('Kind') %> <select name="kind"><option value="">Automatic</option><% x.kinds.forEach(k => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+    <label><%= tr('Last 4') %> <input name="last4" maxlength="4" size="4" inputmode="numeric"></label>
+    <label><%= tr('Opening balance') %> <input name="opening_balance" placeholder="0.00" inputmode="decimal"></label>
+    <label><%= tr('As of') %> <input type="date" name="opening_on"></label>
+    <button class="btn" type="submit"><%= tr('Add bank account') %></button>
+  </form>
+  <p class="small"><%= tr('Opening balance is the bank\'s own balance before your first reconciliation. Leave it 0.00 if the books already carry an opening-balance entry for this account: tick that entry when you reconcile.') %></p>
+  <% } %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

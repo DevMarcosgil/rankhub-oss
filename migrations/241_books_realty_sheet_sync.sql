@@ -1,0 +1,125 @@
+-- 241_books_realty_sheet_sync.sql (Books PR8 foundation).
+-- Realty Books is a separate 21-tab book. The row snapshot keeps every mapped non-formula cell while typed deal and
+-- deal-cost records connect the important rows to RankHub's CRM/Field/Books records. Sync is disabled by default.
+-- No workbook values are seeded by this migration.
+-- resumable
+CREATE TABLE IF NOT EXISTS books_realty_deals (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  workspace_id INT NOT NULL,
+  project_id INT NOT NULL,
+  job_id BIGINT NULL,
+  opportunity_id BIGINT NULL,
+  deal_id VARCHAR(40) NOT NULL,
+  date_closed DATE NULL,
+  square_feet DECIMAL(12,2) NULL,
+  list_price_cents BIGINT NULL,
+  commission_percent DECIMAL(8,4) NULL,
+  commission_cents BIGINT NULL,
+  property_type VARCHAR(40) NOT NULL DEFAULT '',
+  consult_date DATE NULL,
+  agreement_date DATE NULL,
+  under_contract_date DATE NULL,
+  inspection_date DATE NULL,
+  appraisal_date DATE NULL,
+  closing_date DATE NULL,
+  mls_number VARCHAR(40) NOT NULL DEFAULT '',
+  coop_agent VARCHAR(120) NOT NULL DEFAULT '',
+  lender_title VARCHAR(160) NOT NULL DEFAULT '',
+  extra_data TEXT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_books_realty_deal_job (project_id, job_id),
+  UNIQUE KEY uq_books_realty_deal_code (project_id, deal_id),
+  UNIQUE KEY uq_books_realty_deal_opportunity (project_id, opportunity_id),
+  INDEX idx_books_realty_deals_scope (workspace_id, project_id, closing_date)
+);
+
+CREATE TABLE IF NOT EXISTS books_deal_costs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  workspace_id INT NOT NULL,
+  project_id INT NOT NULL,
+  realty_deal_id BIGINT NULL,
+  job_id BIGINT NULL,
+  cost_on DATE NULL,
+  actual_revenue_cents BIGINT NULL,
+  marketing_spend_cents BIGINT NULL,
+  photography_staging_cents BIGINT NULL,
+  referral_fees_cents BIGINT NULL,
+  brokerage_split_cents BIGINT NULL,
+  other_costs_cents BIGINT NULL,
+  cost_notes VARCHAR(1000) NOT NULL DEFAULT '',
+  agent_split_cents BIGINT NULL,
+  company_overhead_cents BIGINT NULL,
+  extra_data TEXT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_books_deal_cost_job (project_id, job_id),
+  UNIQUE KEY uq_books_deal_cost_deal (project_id, realty_deal_id),
+  INDEX idx_books_deal_cost_scope (workspace_id, project_id, cost_on)
+);
+
+CREATE TABLE IF NOT EXISTS books_realty_sync_settings (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  workspace_id INT NOT NULL,
+  project_id INT NOT NULL,
+  spreadsheet_id VARCHAR(128) NOT NULL DEFAULT '',
+  mapping TEXT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 0,
+  dry_run_at DATETIME(3) NULL,
+  dry_run_summary VARCHAR(500) NOT NULL DEFAULT '',
+  last_version VARCHAR(40) NOT NULL DEFAULT '',
+  last_pull_at DATETIME(3) NULL,
+  last_full_at DATETIME(3) NULL,
+  last_push_at DATETIME(3) NULL,
+  next_try_at DATETIME(3) NULL,
+  backoff_s INT NOT NULL DEFAULT 0,
+  last_error VARCHAR(500) NOT NULL DEFAULT '',
+  last_result VARCHAR(500) NOT NULL DEFAULT '',
+  updated_by INT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_books_realty_sync_project (project_id),
+  INDEX idx_books_realty_sync_scope (workspace_id, project_id, enabled)
+);
+
+CREATE TABLE IF NOT EXISTS books_realty_sync_rows (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  workspace_id INT NOT NULL,
+  project_id INT NOT NULL,
+  tab_key VARCHAR(24) NOT NULL,
+  entity_key VARCHAR(255) NOT NULL,
+  model_kind VARCHAR(24) NOT NULL DEFAULT '',
+  model_id BIGINT NULL,
+  row_hint INT NULL,
+  payload MEDIUMTEXT NOT NULL,
+  base MEDIUMTEXT NULL,
+  state VARCHAR(12) NOT NULL DEFAULT 'ok',
+  note VARCHAR(255) NOT NULL DEFAULT '',
+  last_writer VARCHAR(8) NOT NULL DEFAULT '',
+  last_synced_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_books_realty_sync_row (project_id, tab_key, entity_key),
+  INDEX idx_books_realty_sync_rows_scope (workspace_id, project_id, state),
+  INDEX idx_books_realty_sync_model (project_id, model_kind, model_id)
+);
+
+CREATE TABLE IF NOT EXISTS books_realty_sync_outbox (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  workspace_id INT NOT NULL,
+  project_id INT NOT NULL,
+  tab_key VARCHAR(24) NOT NULL,
+  entity_key VARCHAR(255) NOT NULL,
+  op VARCHAR(8) NOT NULL DEFAULT 'upsert',
+  payload MEDIUMTEXT NULL,
+  pending_key VARCHAR(300) NULL,
+  version INT NOT NULL DEFAULT 1,
+  state VARCHAR(10) NOT NULL DEFAULT 'pending',
+  attempts INT NOT NULL DEFAULT 0,
+  last_error VARCHAR(500) NOT NULL DEFAULT '',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  done_at DATETIME(3) NULL,
+  UNIQUE KEY uq_books_realty_outbox_pending (project_id, pending_key),
+  INDEX idx_books_realty_outbox_state (workspace_id, project_id, state, id)
+);

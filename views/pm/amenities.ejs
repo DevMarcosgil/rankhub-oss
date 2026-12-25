@@ -1,0 +1,200 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-amenities.css') %>">
+<% const a=selected;
+   const locationFor=(id,date)=>base+(resident?'?':'&')+'amenity='+id+(date?'&day='+date:'');
+   const params=()=>{ %>
+     <% if(!resident){ %><input type="hidden" name="project" value="<%= projectId %>"><% } %>
+     <% if(a){ %><input type="hidden" name="amenity" value="<%= a.id %>"><% } %>
+<% };
+   const sessionSelect=()=>{ %>
+     <input type="hidden" name="day" value="<%= day %>">
+     <label><%= tr('Session on') %> <%= day %><select name="start" required>
+       <% for(const s of open){ %><option value="<%= s.start %>"><%= s.time %> ET</option><% } %>
+     </select></label>
+<% };
+   const settings=space=>{ %>
+     <form method="post" action="<%= base %>">
+       <input type="hidden" name="project" value="<%= projectId %>">
+       <% if(space){ %>
+         <input type="hidden" name="amenity" value="<%= space.id %>">
+         <p><%= tr('Change the schedule when all bookings, events and blocks have finished. To stop new reservations immediately, pause this space.') %></p>
+       <% }else{ %>
+         <p><%= tr('Add one shared space at a time. Residents with a current lease can book from their private portal.') %></p>
+         <label><%= tr('Property') %><select name="property" required>
+           <% for(const p of properties){ %><option value="<%= p.id %>" <%= a&&a.property_id===p.id?'selected':'' %>><%= p.name %></option><% } %>
+         </select></label>
+       <% } %>
+       <div class="pmo-grid">
+         <label><%= tr('Space name') %><input name="name" value="<%= space?.name||'' %>" maxlength="100" placeholder="<%= tr('Clubhouse') %>" required></label>
+         <label><%= tr('Open days') %><select name="days">
+           <% for(const [k,v] of Object.entries(rules)){ %><option value="<%= k %>" <%= space?.day_rule===k?'selected':'' %>><%= v %></option><% } %>
+         </select></label>
+         <label><%= tr('Opens (Eastern)') %><input type="time" name="opens" min="04:00" required value="<%= space?hhmm(space.opens):'08:00' %>"></label>
+         <label><%= tr('Closes (Eastern)') %><input type="time" name="closes" required value="<%= space?hhmm(space.closes):'20:00' %>"></label>
+         <label><%= tr('Session length') %><select name="minutes">
+           <% for(const d of durations){ %><option value="<%= d %>" <%= (space?.minutes||60)===d?'selected':'' %>><%= d %> minutes</option><% } %>
+         </select></label>
+         <label><%= tr('Maximum people') %><input type="number" name="capacity" value="<%= space?.capacity||8 %>" min="1" max="999" required></label>
+         <label><%= tr('Sessions per lease each day') %><input type="number" name="daily" value="<%= space?.daily_limit||1 %>" min="1" max="12" required></label>
+         <label><%= tr('Days ahead to book') %><input type="number" name="window" value="<%= space?.window_days||14 %>" min="1" max="90" required></label>
+         <% if(canManageDeposit){ %><label><%= tr('Refundable deposit ($)') %><input type="number" name="deposit" value="<%= ((space?.deposit_cents||0)/100).toFixed(2) %>" min="0" step="0.01" required></label><% } %>
+       </div>
+       <p><%= tr('Choose hours that divide evenly into sessions. A single group gets the entire space. Any deposit is handled separately by the office.') %></p>
+       <button class="pmo-button pmo-primary" name="action" value="<%= space?'edit':'create' %>"><%= space?'Save booking rules':'Add space' %></button>
+     </form>
+<% };
+   const bookingList=entries=>{ %>
+     <% for(const b of entries){ %>
+       <article class="pma-entry">
+         <strong><%= b.date %> · <%= b.time %> <%= tr('ET') %></strong>
+         <% if(b.canceled){ %><span class="pmo-urgent"><%= tr('Canceled') %></span><% } %>
+         <p><%= b.kind==='event'?b.title:b.kind==='block'?'Blocked':(b.household||'Your household')+' · party of '+b.size %></p>
+         <% if(b.review){ %><p class="pmo-alert"><%= tr('Lease dates or status changed. Check eligibility and cancel if needed.') %></p><% } %>
+         <% if(b.deposit){ const d=b.deposit; %>
+           <p><%= tr('Deposit of') %> <b><%= money(d.amount) %></b> · <%= ({due:'Due at the office',held:'Held by the office',returned:'Returned',void:'No longer due'})[d.state] %>
+           <% if(d.state==='held'&&b.canceled){ %> <%= tr('· Return pending') %><% } %></p>
+           <% if(d.receipt){ %><small><%= tr('Receipt') %> <%= d.receipt %></small><% } %>
+           <% if(d.refund){ %><small><%= tr('Return') %> <%= d.refund %></small><% } %>
+           <% if(canManageDeposit&&['held','due'].includes(d.state)){ const hold=d.state==='due'; %>
+             <details>
+               <summary><%= hold?'Record receipt':'Record return' %></summary>
+               <form method="post" action="<%= base %>">
+                 <% params(); %><input type="hidden" name="booking" value="<%= b.id %>">
+                 <p><%= tr('Use the office record for the full amount. This saves a reference only. No money moves or posts to Books. Omit bank and card details.') %></p>
+                 <label><%= hold?'Receipt':'Return' %> <%= tr('reference') %><input name="reference" required maxlength="80"></label>
+                 <button class="pmo-button" name="action" value="<%= hold?'hold':'refund' %>"><%= tr('Confirm') %> <%= money(d.amount) %> <%= hold?'received':'returned' %></button>
+               </form>
+             </details>
+           <% } %>
+         <% } %>
+         <% if(b.canCancel){ %>
+           <details>
+             <summary><%= b.kind==='block'?'Reopen this time':b.kind==='event'?'Cancel event':'Cancel reservation' %></summary>
+             <form method="post" action="<%= base %>">
+               <% params(); %><input type="hidden" name="booking" value="<%= b.id %>">
+               <p><%= tr('This releases the session. Contact the office about any deposit already paid.') %></p>
+               <button class="pmo-button" name="action" value="cancel"><%= tr('Confirm cancellation') %></button>
+             </form>
+           </details>
+         <% } %>
+       </article>
+     <% } %>
+<% }; %>
+<div class="pmo" data-amenities>
+  <nav class="pmo-top" aria-label="<%= tr('Return') %>">
+    <% if(resident){ %><a href="<%= portal %>"><%= tr('Your home') %></a>
+    <% }else{ %><a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a><span><%= project.name %></span><% } %>
+  </nav>
+  <h1><%= title %></h1>
+  <% if(problem){ %><p role="alert" class="pmo-alert"><%= problem %></p><% } %>
+  <% if(saved){ %><p role="status" class="pmo-good"><%= saved %></p><% } %>
+  <% if(!a){ %>
+    <% if(resident){ %><p><%= tr('The office has not added any spaces yet.') %></p>
+    <% }else if(!properties.length){ %><p><a href="/pm/properties?project=<%= projectId %>"><%= tr('Add a property') %></a> <%= tr('before setting up a shared space.') %></p>
+    <% }else{ %><section class="pmo-panel"><h2><%= tr('Add your first space') %></h2><% settings(null); %></section><% } %>
+  <% }else{ %>
+    <p><%= tr('Choose a space and date. All times are Eastern. Only public events and availability are shared with other residents.') %></p>
+    <nav class="pmo-actions" aria-label="<%= tr('Spaces') %>">
+      <% for(const space of spaces){ %>
+        <a class="pmo-button <%= space.id===a.id?'pmo-primary':'' %>" href="<%= locationFor(space.id) %>" <%- space.id===a.id?'aria-current="page"':'' %>><%= resident?'':space.property+' · ' %><%= space.name %><%= space.paused?' (paused)':'' %></a>
+      <% } %>
+      <a class="pmo-button" href="#reservations"><%= resident?'Your reservations':'Bookings' %> (<%= upcoming.length %>)</a>
+      <% if(!resident){ %><a href="#manage"><%= tr('Manage spaces') %></a><% } %>
+    </nav>
+    <h2><%= a.property %> · <%= a.name %></h2>
+    <p><%= rules[a.day_rule] %> · <%= range(a.opens,a.closes) %> <%= tr('ET ·') %> <%= a.minutes %> <%= tr('minutes per session · Up to') %> <%= a.capacity %> <%= tr('people.') %></p>
+    <p><%= tr('Each household can book') %> <%= a.daily_limit %> <%= a.daily_limit===1?'session':'sessions' %> <%= tr('per day, up to') %> <%= a.window_days %> <%= tr('days ahead.') %></p>
+    <% if(a.paused){ %><p class="pmo-alert"><%= tr('New bookings are paused. Existing reservations still apply.') %></p><% } %>
+    <form class="pmo-controls" method="get" action="<%= base.split('?')[0] %>">
+      <% params(); %>
+      <label><%= tr('Date') %><input type="date" name="day" min="<%= today %>" max="<%= end %>" value="<%= day %>" required></label>
+      <button class="pmo-button"><%= tr('Show times') %></button>
+      <% if(prev){ %><a class="pmo-button" href="<%= locationFor(a.id,prev) %>"><%= tr('Previous day') %></a><% } %>
+      <% if(next){ %><a class="pmo-button" href="<%= locationFor(a.id,next) %>"><%= tr('Next day') %></a><% } %>
+    </form>
+    <div class="pmo-grid">
+      <section class="pmo-panel">
+        <h2><%= day %> · <%= open.length %> <%= tr('open') %></h2>
+        <% if(closed){ %><p><%= tr('Closed on this day. Try another date.') %></p><% } %>
+        <dl class="pmo-totals"><% for(const s of slots){ %>
+          <div><dt><%= s.time %></dt><dd class="<%= s.available?'pma-open':'' %>"><%= s.label %></dd></div>
+        <% } %></dl>
+      </section>
+      <section class="pmo-panel">
+        <h2><%= tr('Reserve a session') %></h2>
+        <% if(!open.length){ %><p><%= tr('No more sessions are available on this date. Try another day.') %></p>
+        <% }else if(full){ %><p><%= tr('You have reached your daily limit here. Choose another day or cancel an existing reservation.') %></p>
+        <% }else if(!eligible){ %><p><%= resident?'Your lease does not cover this date.':'No current leases cover this date.' %></p>
+        <% }else if(a.requiresDeposit&&!canSeeDeposit){ %><p><%= tr('Ask a colleague with money access to book this space.') %></p>
+        <% }else{ %>
+          <form method="post" action="<%= base %>">
+            <% params(); sessionSelect(); %>
+            <% if(!resident){ %><label><%= tr('Household') %><select name="lease" required>
+              <option value="">Choose a unit</option>
+              <% for(const l of leases){ %><option value="<%= l.id %>"><%= l.label %> · lease #<%= l.id %></option><% } %>
+            </select></label><% } %>
+            <label><%= tr('People attending, including you') %><input type="number" name="guests" min="1" max="<%= a.capacity %>" required value="1"></label>
+            <input type="hidden" name="deposit" value="<%= a.deposit_cents||0 %>">
+            <% if(a.requiresDeposit){ %><p><%= tr('Refundable deposit of') %> <strong><%= money(a.deposit_cents) %></strong> <%= tr('due at the office. This form does not collect payments.') %></p>
+            <% }else{ %><p><%= tr('No deposit required.') %></p><% } %>
+            <button class="pmo-button pmo-primary" name="action" value="reserve"><%= tr('Reserve this time') %></button>
+          </form>
+        <% } %>
+        <% if(!resident&&open.length){ %>
+          <details><summary><%= tr('Block a session') %></summary>
+            <form method="post" action="<%= base %>">
+              <% params(); sessionSelect(); %>
+              <button class="pmo-button" name="action" value="block"><%= tr('Block time') %></button>
+            </form>
+          </details>
+          <details><summary><%= tr('Publish a community event') %></summary>
+            <form method="post" action="<%= base %>">
+              <% params(); sessionSelect(); %>
+              <label><%= tr('Public event name') %><input required maxlength="96" name="title" placeholder="<%= tr('Community potluck') %>"></label>
+              <p><%= tr('All residents at this property will see the event. Leave out personal details.') %></p>
+              <button class="pmo-button" name="action" value="event"><%= tr('Publish event') %></button>
+            </form>
+          </details>
+        <% } %>
+      </section>
+    </div>
+    <div class="pmo-grid">
+      <section class="pmo-panel" id="reservations">
+        <h2><%= resident?'Your reservations':'Bookings' %> · <%= a.name %></h2>
+        <% if(!upcoming.length){ %><p><%= tr('No upcoming bookings for this space.') %></p><% } %>
+        <% bookingList(upcoming); %>
+        <% if(history.length){ %>
+          <details <%= history.some(b=>b.deposit?.state==='held')?'open':'' %>>
+            <summary><%= tr('Past, canceled or in progress (') %><%= history.length %>)</summary>
+            <p><%= tr('Last 30 days, future cancellations and outstanding deposits.') %></p>
+            <% bookingList(history); %>
+          </details>
+        <% } %>
+      </section>
+      <section class="pmo-panel">
+        <h2><%= tr('Community events') %></h2>
+        <% if(!events.length){ %><p><%= tr('No events planned at') %> <%= a.property %>.</p><% } %>
+        <% for(const e of events){ %><article class="pma-entry">
+          <b><%= e.title %></b>
+          <p><%= e.name %> · <%= e.date %> · <%= e.time %> <%= tr('ET') %></p>
+        </article><% } %>
+      </section>
+    </div>
+    <% if(!resident){ %>
+      <section class="pmo-panel" id="manage">
+        <h2><%= tr('Manage spaces') %></h2>
+        <form method="post" action="<%= base %>">
+          <% params(); %>
+          <button class="pmo-button" name="action" value="<%= a.paused?'resume':'pause' %>"><%= a.paused?'Reopen':'Pause' %> <%= tr('bookings for') %> <%= a.name %></button>
+          <p><%= tr('Existing reservations stay on the calendar. Share changes with residents separately.') %></p>
+        </form>
+        <% if(!a.requiresDeposit||canManageDeposit){ %>
+          <details><summary><%= tr('Edit') %> <%= a.name %></summary><% settings(a); %></details>
+        <% } %>
+        <details><summary><%= tr('Add a space') %></summary><% settings(null); %></details>
+      </section>
+    <% } %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

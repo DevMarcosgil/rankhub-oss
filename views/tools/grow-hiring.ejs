@@ -1,0 +1,97 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const view = x.view || {}; const plan = view.plan || null; const pid = project ? project.id : ''; const base = '/grow/hiring'; const usd = (c) => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US'); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Hiring Forecast & Training') %></h3>
+  <p class="muted"><%= tr('Staffing versus waiting and subcontracting, against 12 months of cash flow — plus the training and certification matrix below.') %></p>
+  <p class="muted"><%= tr('Live evidence') %>: <%= view.live?.active ?? 0 %> <%= tr('active workers') %> · <%= view.live?.completed ?? 0 %> <%= tr('completed jobs in the sample') %> · <%= tr('as of') %> <%= view.live?.date || '' %></p>
+  <% if ((view.recent || []).length) { %><p><% view.recent.forEach(r => { %><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&plan=<%= r.id %>"><%= r.role_name || ('#' + r.id) %></a> <% }) %></p><% } %>
+</div>
+<% if (x.editing || !plan) { %>
+<div class="panel">
+  <h3><%= tr('New forecast') %></h3>
+  <form method="post" action="<%= base %>">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="forecast">
+    <input type="hidden" name="request_id" value="<%= x.requestId %>">
+    <% if (view.live?.months?.[0]) { %><input type="hidden" name="starts" value="<%= view.live.months[0].month %>"><% } %>
+    <label><%= tr('Role') %> <input name="role_name" value="<%= x.values?.role_name || '' %>" maxlength="80"></label>
+    <% (x.sections || []).forEach(sec => { %>
+      <h4><%= tr(sec.title) %></h4><p class="muted"><%= tr(sec.help) %></p>
+      <% sec.fields.forEach(([key, label]) => { %><label><%= tr(label) %> <input name="<%= key %>" value="<%= x.values?.[key] ?? '' %>"></label> <% }) %>
+    <% }) %>
+    <h4><%= tr('Seasonal jobs per month') %></h4>
+    <% (view.live?.months || []).forEach((m, i) => { %><label><%= m.month %> <input name="jobs_<%= i + 1 %>" value="<%= x.values?.['jobs_' + (i + 1)] ?? '' %>"></label> <% }) %>
+    <button class="btn" type="submit"><%= tr('Build forecast') %></button>
+  </form>
+</div>
+<% } %>
+<% if (plan) { %>
+<div class="panel">
+  <h3><%= tr('Comparison') %> — <%= plan.role_name || plan.forecast?.inputs?.role_name || '' %></h3>
+  <table>
+    <thead><tr><th><%= tr('Option') %></th><th><%= tr('Month') %></th><th><%= tr('Ending cash') %></th><th><%= tr('Lowest cash') %></th><th><%= tr('Downside ending cash') %></th></tr></thead>
+    <tbody>
+    <% (x.optionRows || []).forEach(r => { %><tr><td><%= tr(r.option) %></td><td><%= r.month %></td><td><%= r.ending %></td><td><%= r.lowest %></td><td><%= r.downside %></td></tr><% }) %>
+    </tbody>
+  </table>
+  <p><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&edit=1"><%= tr('Edit forecast') %></a>
+     <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&new=1"><%= tr('New forecast') %></a></p>
+</div>
+<div class="panel">
+  <h3><%= tr('Decision') %></h3>
+  <% if (!plan.choice) { %>
+  <form method="post" action="<%= base %>">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="decide">
+    <input type="hidden" name="plan" value="<%= plan.id %>"><input type="hidden" name="version" value="<%= plan.version ?? 0 %>">
+    <label><%= tr('Staffing option') %> <select name="choice"><% Object.entries(x.choices || {}).forEach(([k, v]) => { %><option value="<%= k %>"><%= tr(v) %></option><% }) %></select></label>
+    <label><%= tr('Review date') %> <input type="date" name="review" value="<%= x.reviewDate || '' %>"></label>
+    <label><%= tr('Reason or outcome') %> <input name="why" maxlength="800"></label>
+    <button class="btn" type="submit"><%= tr('Record decision') %></button>
+  </form>
+  <% } else { %>
+  <p class="muted"><%= tr((x.choices || {})[plan.choice] || plan.choice) %><% if (plan.review) { %> · <%= tr('Review') %> <%= plan.review %><% } %></p>
+  <% (plan.steps || []).forEach((step, i) => { %>
+  <form method="post" action="<%= base %>" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="milestone">
+    <input type="hidden" name="plan" value="<%= plan.id %>"><input type="hidden" name="version" value="<%= plan.version ?? 0 %>">
+    <input type="hidden" name="index" value="<%= i %>"><input type="hidden" name="done" value="<%= step.done ? '0' : '1' %>">
+    <span><%= step.done ? '✓' : '○' %> <%= step.title %></span>
+    <button class="btn-ghost" type="submit"><%= step.done ? tr('Reopen') : tr('Mark done') %></button>
+  </form>
+  <% }) %>
+  <% if (!plan.outcome) { %>
+  <form method="post" action="<%= base %>">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="outcome">
+    <input type="hidden" name="plan" value="<%= plan.id %>"><input type="hidden" name="version" value="<%= plan.version ?? 0 %>">
+    <label><%= tr('Month') %> <input name="month" size="4"></label>
+    <label><%= tr('Actual cash') %> <input name="actual_cash"></label>
+    <label><%= tr('Actual delivery hours') %> <input name="actual_hours"></label>
+    <label><%= tr('Reason or outcome') %> <input name="why" maxlength="800"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Record outcome') %></button>
+  </form>
+  <% } %>
+  <% } %>
+</div>
+<% } %>
+<% const training = view.training; %>
+<% if (training) { %>
+<div class="panel">
+  <h3><%= tr('Training & certification matrix') %></h3>
+  <% if (training.summary) { %><p class="muted"><%= JSON.stringify(training.summary) %></p><% } %>
+  <table>
+    <thead><tr><th><%= tr('Worker') %></th><th><%= tr('Role') %></th><th><%= tr('Ready') %></th><th><%= tr('Skill gaps') %></th><th><%= tr('Credential gaps') %></th><th><%= tr('Renewals') %></th></tr></thead>
+    <tbody>
+    <% (training.list || []).forEach(p => { %><tr><td><a href="<%= base %>?project=<%= pid %>&worker=<%= p.id %>"><%= p.name %></a></td><td><%= p.role || '—' %></td><td><%= p.ready ? tr('Yes') : tr('No') %></td><td><%= p.missingSkills ?? '' %></td><td><%= p.missingCredentials ?? '' %></td><td><%= p.renewals ?? '' %></td></tr><% }) %>
+    </tbody>
+  </table>
+  <% if ((training.renewals || []).length) { %><ul><% training.renewals.forEach(r => { %><li><%= r.name %> · <%= r.kind %> · <%= r.expires %> · <%= tr(r.status) %></li><% }) %></ul><% } %>
+  <p class="muted"><%= tr('Training updates (roles, skills, credentials, goals) post through the same saveHiring service the ROS page uses.') %></p>
+</div>
+<% } %>
+<% if (view.coverage) { %>
+<div class="panel"><h3><%= tr('Coverage') %></h3><p class="muted"><%= JSON.stringify(view.coverage) %></p></div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

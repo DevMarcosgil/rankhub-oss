@@ -1,0 +1,51 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const base = '/grow/website-health'; const sites = x.sites || []; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Website Health') %></h3>
+  <p class="muted"><%= tr('Per-site checks with a fix queue tracked by due date and evidence. Queue actions write the same queue the ROS page writes.') %></p>
+  <p><% Object.entries(x.filters || {}).forEach(([k, v]) => { %><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&filter=<%= k %>"><%= tr(v) %></a> <% }) %></p>
+</div>
+<% sites.forEach(site => { %>
+<div class="panel">
+  <h3><%= site.label %></h3>
+  <table>
+    <thead><tr><th><%= tr('Check') %></th><th><%= tr('Status') %></th><th><%= tr('Evidence') %></th><th><%= tr('Next step') %></th><th><%= tr('Fix') %></th></tr></thead>
+    <tbody>
+    <% (site.checks || []).forEach(c => { const t = c.task || null; const next = !t ? 'queue' : (t.open ? null : 'reopen'); %><tr>
+      <td><%= tr(c.label || c.id) %></td>
+      <td><%= tr(c.status) %></td>
+      <td><%= c.detail || '' %><% if (c.observedAt) { %><br><span class="muted"><%= c.observedAt %></span><% } %></td>
+      <td><%= c.action || '' %></td>
+      <td>
+      <% if (c.status !== 'retired' && next) { %>
+        <form method="post" action="<%= base %>?filter=<%= x.filter || 'all' %>" class="inline">
+          <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="<%= next %>">
+          <input type="hidden" name="site" value="<%= site.key %>"><input type="hidden" name="check" value="<%= c.id %>"><input type="hidden" name="revision" value="<%= t?.revision ?? 0 %>">
+          <label><input type="checkbox" name="confirm" value="1"> <%= tr('Confirm') %></label>
+          <button class="btn-ghost" type="submit"><%= next === 'queue' ? tr('Queue fix') : tr('Reopen') %></button>
+        </form>
+      <% } %>
+      <% if (t?.open) { %>
+        <form method="post" action="<%= base %>?filter=<%= x.filter || 'all' %>" class="inline">
+          <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="site" value="<%= site.key %>"><input type="hidden" name="check" value="<%= c.id %>"><input type="hidden" name="revision" value="<%= t.revision ?? 0 %>">
+          <label><input type="checkbox" name="confirm" value="1"> <%= tr('Confirm') %></label>
+          <label><%= tr('Due') %> <input type="date" name="due" value="<%= t.due || '' %>"></label>
+          <label><%= tr('Note') %> <input name="note" value="<%= t.note || '' %>" maxlength="500"></label>
+          <button class="btn-ghost" type="submit" name="action" value="update"><%= tr('Update') %></button>
+          <% if (t.status === 'queued') { %><button class="btn-ghost" type="submit" name="action" value="start"><%= tr('Start') %></button><% } %>
+          <button class="btn-ghost" type="submit" name="action" value="resolve"><%= tr('Resolve') %></button>
+          <button class="btn-ghost" type="submit" name="action" value="dismiss"><%= tr('Dismiss') %></button>
+        </form>
+      <% } %>
+      <% if (t) { %><span class="muted"><%= tr(t.status) %><% if (t.due) { %> · <%= tr('Due') %> <%= t.due %><% } %></span><% } %>
+      </td>
+    </tr><% }) %>
+    </tbody>
+  </table>
+</div>
+<% }) %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,70 @@
+<%# GHL parity W2.2: Email sequences. Handler src/tools/crm-email-w22.js, store src/crm/sequences.js. Plain text only; stops on a reply; one sequence per contact. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/email-sequences'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const stamp = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 16).replace('T', ' ') : '');
+   const ed = x.editing; const steps = ed ? ed.steps.slice() : [];
+   const want = Math.min(x.maxSteps || 12, Math.max(3, steps.length + 1)); while (steps.length < want) steps.push({ delay_days: steps.length ? 2 : 0, subject: '', body: '' }); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+
+<% if (x.canManage && (ed || x.newOne)) { %>
+<section class="panel"><h3><%= ed ? 'Edit sequence' : 'New sequence' %></h3>
+  <form method="post" action="<%= base %>?action=save-sequence" class="stack"><%- hidden %>
+    <% if (ed) { %><input type="hidden" name="sequence_id" value="<%= ed.id %>"><input type="hidden" name="revision" value="<%= ed.revision %>"><% } %>
+    <label><%= tr('Name') %><input name="name" required maxlength="120" value="<%= ed ? ed.name : '' %>"></label>
+    <label><input type="hidden" name="stop_on_reply" value="0"><input type="checkbox" name="stop_on_reply" value="1" <%= !ed || ed.stop_on_reply ? 'checked' : '' %>> <%= tr('Stop the moment the contact replies') %></label>
+    <% if (x.folders.length) { %><label><%= tr('Folder') %><select name="folder_id"><option value="">Top level</option><% x.folders.forEach(f => { %><option value="<%= f.id %>" <%= ed && Number(ed.folder_id) === f.id ? 'selected' : '' %>><%= '— '.repeat(f.depth) + f.name %></option><% }) %></select></label><% } %>
+    <p class="note"><%= tr('Plain-text emails only, up to') %> <%= x.maxSteps %> steps. Each step is sent after the wait, counted from the step before. You can use merge fields like {{contact.first_name}}. Every email carries the unsubscribe line. Leave a step blank to skip it.</p>
+    <% steps.forEach((st, i) => { %>
+    <fieldset><legend><%= tr('Step') %> <%= i + 1 %></legend>
+      <label><%= tr('Wait before sending (days)') %><input name="step_<%= i + 1 %>_delay" type="number" min="0" max="90" value="<%= st.delay_days %>"></label>
+      <label><%= tr('Subject') %><input name="step_<%= i + 1 %>_subject" maxlength="200" value="<%= st.subject %>"></label>
+      <label><%= tr('Message') %><textarea name="step_<%= i + 1 %>_body" rows="5" maxlength="5000"><%= st.body %></textarea></label>
+    </fieldset>
+    <% }) %>
+    <button class="btn" type="submit"><%= tr('Save sequence') %></button> <a class="btn-ghost" href="<%= base %>?project=<%= pid %>"><%= tr('Cancel') %></a></form>
+  <p class="note"><%= tr('Need another step? Save, then edit again: one blank step always follows the ones you have.') %></p>
+</section>
+<% } %>
+
+<section class="panel"><h3><%= tr('Sequences') %></h3>
+  <% if (!x.sequences.length) { %><p class="note"><%= tr('No sequences yet.') %></p><% } %>
+  <% x.sequences.forEach(sq => { %>
+  <div class="stack" data-sequence="<%= sq.id %>">
+    <strong><a href="<%= base %>?project=<%= pid %>&amp;sequence=<%= sq.id %>"><%= sq.name %></a></strong>
+    <span class="chip <%= sq.status === 'active' ? 'chip-good' : 'chip-muted' %>"><%= sq.status === 'active' ? 'on' : 'paused' %></span>
+    <span class="note"><%= sq.steps.length %> <%= tr('step') %><%= sq.steps.length === 1 ? '' : 's' %> · <%= sq.active %> <%= tr('in progress ·') %> <%= sq.replied %> <%= tr('replied ·') %> <%= sq.finished %> <%= tr('finished') %><%= sq.stop_on_reply ? '' : ' · does not stop on a reply' %></span>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=set-sequence-status" class="row"><%- hidden %><input type="hidden" name="sequence_id" value="<%= sq.id %>"><input type="hidden" name="status" value="<%= sq.status === 'active' ? 'paused' : 'active' %>"><button class="btn-ghost" type="submit"><%= sq.status === 'active' ? 'Pause' : 'Turn on' %></button>
+      <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&amp;edit=<%= sq.id %>"><%= tr('Edit') %></a></form>
+    <form method="post" action="<%= base %>?action=delete-sequence" class="row"><%- hidden %><input type="hidden" name="sequence_id" value="<%= sq.id %>"><input type="hidden" name="confirm" value="1"><button class="btn-ghost" type="submit" onclick="return window.confirm('Delete this sequence? Everyone still in it is stopped.')"><%= tr('Delete') %></button></form>
+    <% } %>
+  </div>
+  <% }) %>
+</section>
+
+<% if (x.open) { %>
+<section class="panel"><h3><%= tr('People in "') %><%= x.open.name %>"</h3>
+  <% if (x.canManage || x.found.length) { %>
+  <form method="get" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="sequence" value="<%= x.open.id %>"><label><%= tr('Find a contact to enrol') %><input name="find" maxlength="60" value="<%= x.find %>" placeholder="<%= tr('name or email') %>"></label><button class="btn-ghost" type="submit"><%= tr('Search') %></button></form>
+  <% } %>
+  <% if (x.found.length && x.canManage) { %>
+  <form method="post" action="<%= base %>?action=enroll" class="stack"><%- hidden %><input type="hidden" name="sequence_id" value="<%= x.open.id %>">
+    <% x.found.forEach(c => { %><label><input type="checkbox" name="contact_ids" value="<%= c.id %>"> <%= c.name %> (<%= c.email %>)</label><% }) %>
+    <button class="btn" type="submit"><%= tr('Enrol the ticked people') %></button></form>
+  <p class="note"><%= tr('Only people with email consent for that address are enrolled, and nobody who is already in another sequence.') %></p>
+  <% } %>
+  <% if (!x.enrollments.length) { %><p class="note"><%= tr('Nobody has been enrolled yet.') %></p><% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Contact') %></th><th><%= tr('State') %></th><th><%= tr('Next step') %></th><th><%= tr('Next send (UTC)') %></th><th></th></tr></thead><tbody>
+    <% x.enrollments.forEach(e => { %><tr><td><%= e.name %><br><span class="note"><%= e.email %></span></td>
+      <td><%= e.state === 'active' ? 'In progress' : e.state === 'replied' ? 'Replied, stopped' : e.state === 'done' ? 'Finished' : 'Stopped' %><%= e.stop_reason && e.state !== 'replied' ? ': ' + e.stop_reason : '' %></td>
+      <td><%= e.state === 'active' ? 'Step ' + (e.step_index + 1) : '' %></td><td><%= e.state === 'active' ? stamp(e.next_at) : '' %></td>
+      <td><% if (e.state === 'active' && x.canManage) { %><form method="post" action="<%= base %>?action=stop-enrollment"><%- hidden %><input type="hidden" name="sequence_id" value="<%= x.open.id %>"><input type="hidden" name="enrollment_id" value="<%= e.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } %></td></tr><% }) %>
+  </tbody></table></div>
+  <% } %>
+</section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

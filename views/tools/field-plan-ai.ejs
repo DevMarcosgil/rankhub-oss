@@ -1,0 +1,135 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const a = x.analysis; const pid = x.pid || '';
+   const sheetLink = n => x.plan_href ? `<a href="${x.plan_href}">sheet ${n}</a>` : `sheet ${n}`;
+   const sheetList = list => (list || []).map(sheetLink).join(', ');
+   const when = v => v ? new Date(v).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : ''; %>
+<% if (x.error) { %><p class="flash" role="alert"><%= x.error %><% if (x.running_href) { %> <a href="<%= x.running_href %>"><%= tr('Open the running analysis') %></a>.<% } %></p><% } %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+
+<div class="panel">
+  <% if (!x.can_edit) { %>
+  <p><%= tr('Your role can open this page but cannot upload plans. Ask the workspace owner to change your role on Team.') %></p>
+  <% } else if (!x.ai_ready) { %>
+  <p><%= tr('The AI is not set up yet: the Claude API key (ANTHROPIC_API_KEY) is missing. Nothing can be read until it is added.') %></p>
+  <% } else if (!x.jobs.length) { %>
+  <p><%= tr('There are no jobs yet. Create a job first; the plan is filed on a job.') %></p>
+  <% } else { %>
+  <form method="post" action="/field/plan-ai" enctype="multipart/form-data" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="upload-analyze">
+    <label><%= tr('Job') %>
+      <select name="job_id" required>
+        <% x.jobs.forEach(j => { %><option value="<%= j.id %>" <%= Number(x.job_id) === j.id ? 'selected' : '' %>><%= j.job_code %><%= j.customer_name ? ' - ' + j.customer_name : '' %></option><% }) %>
+      </select>
+    </label>
+    <label><%= tr('Plan PDF') %> <input type="file" id="plan-file" name="file" accept=".pdf,application/pdf" required></label>
+    <label><%= tr('Question (optional)') %> <input id="plan-question" name="question" maxlength="500" placeholder="<%= tr('For example: what roofing material do the notes call for?') %>"></label>
+    <button class="btn" type="submit"><%= tr('Upload and analyze') %></button>
+  </form>
+  <p class="muted"><%= tr('Up to') %> <%= x.max_mb %> <%= tr('MB. The AI reads the text printed on each sheet (the first 20 sheets). It does not measure and does not estimate sizes, areas or prices. For quantities, use scaled markups in Plan takeoff.') %></p>
+  <% } %>
+</div>
+
+<% if (a) { %>
+<div class="panel" aria-label="<%= tr('Analysis') %>">
+  <h2><%= tr('Analysis #') %><%= a.id %></h2>
+  <% if (a.question) { %><p><%= tr('Question:') %> <%= a.question %></p><% } %>
+  <% if (a.status === 'queued') { %>
+  <p role="status"><%= tr('Waiting for the sheets to be prepared. This page refreshes by itself.') %></p>
+  <% } else if (a.status === 'running') { %>
+  <p role="status"><%= tr('Reading sheets:') %> <%= a.progress.done %> <%= tr('of') %> <%= a.progress.total %> <%= tr('done. This page refreshes by itself.') %></p>
+  <% } else if (a.status === 'failed') { %>
+  <p role="alert"><%= tr('The analysis did not finish.') %> <%= a.error %></p>
+  <% } %>
+
+  <% if (a.summary) { const sm = a.summary; %>
+  <h3><%= tr('Summary') %></h3>
+  <p><%= sm.overview %></p>
+  <p class="muted"><%= tr('The summary above is the AI\'s own wording of the notes below.') %></p>
+  <% if (sm.scope_items.length) { %>
+  <h3><%= tr('Scope the AI read on the plans') %></h3>
+  <ul><% sm.scope_items.forEach(i => { %><li><%= i.text %> <%= tr('(printed on') %> <%- sheetList(i.sheets) %>)</li><% }) %></ul>
+  <% } %>
+  <% if (sm.materials.length) { %>
+  <h3><%= tr('Materials the AI read on the plans') %></h3>
+  <ul><% sm.materials.forEach(i => { %><li><%= i.text %> <%= tr('(printed on') %> <%- sheetList(i.sheets) %>)</li><% }) %></ul>
+  <% } %>
+  <% if (sm.printed_dimensions.length) { %>
+  <h3><%= tr('Dimensions the AI read on the plans') %></h3>
+  <table><thead><tr><th><%= tr('Printed text') %></th><th><%= tr('Sheet') %></th></tr></thead><tbody>
+    <% sm.printed_dimensions.forEach(d => { %><tr><td><%= d.text %></td><td><%- sheetLink(d.sheet) %></td></tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <% const dropN = sm.dropped ? sm.dropped.scope_items + sm.dropped.materials + sm.dropped.printed_dimensions : 0; if (dropN) { %>
+  <p class="muted"><%= dropN %> <%= tr('entr') %><%= dropN === 1 ? 'y' : 'ies' %> <%= tr('the AI listed left out because the text was not found on the sheet it named.') %></p>
+  <% } %>
+  <% if (sm.unverified_numbers && sm.unverified_numbers.length) { %>
+  <p role="alert"><%= tr('These numbers in the AI\'s own wording are not in any sheet item:') %> <%= sm.unverified_numbers.map(u => u.value + ' (' + u.in + ')').join(', ') %><%= tr('. Do not rely on them.') %></p>
+  <% } %>
+  <% if (sm.questions.length) { %>
+  <h3><%= tr('Questions to confirm (the AI\'s own wording)') %></h3>
+  <ul><% sm.questions.forEach(t => { %><li><%= t %></li><% }) %></ul>
+  <% } %>
+  <% if (sm.skipped_sheets.length) { %>
+  <h3><%= tr('Sheets not read') %></h3>
+  <ul><% sm.skipped_sheets.forEach(k => { %><li><%= tr('Sheet') %> <%= k.sheet %>: <%= k.reason %></li><% }) %></ul>
+  <% } %>
+  <% } else if (a.over_limit_sheets && a.over_limit_sheets.length) { %>
+  <p class="muted"><%= tr('Sheets over the 20 sheet limit, not read:') %> <%- sheetList(a.over_limit_sheets) %>.</p>
+  <% } %>
+  <% if (a.can_continue && x.can_edit && x.ai_ready) { %>
+  <form method="post" action="/field/plan-ai" class="row"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="continue-analysis"><input type="hidden" name="measure_id" value="<%= x.measure_id %>"><input type="hidden" name="analysis_id" value="<%= a.id %>">
+    <% if (a.unread_sheets > 0) { %>
+    <button class="btn-ghost" type="submit"><%= tr('Read the') %> <%= a.unread_sheets %> <%= tr('sheet') %><%= a.unread_sheets === 1 ? '' : 's' %> <%= tr('not yet read and make the summary') %></button> <span class="muted"><%= tr('This sends') %> <%= a.unread_sheets %> <%= tr('more sheet') %><%= a.unread_sheets === 1 ? '' : 's' %> <%= tr('to Claude and is charged. Sheets already read are kept.') %></span>
+    <% } else { %>
+    <button class="btn-ghost" type="submit"><%= tr('Make the summary again') %></button> <span class="muted"><%= tr('Uses the sheets already read; they are not read or paid for again. The summary request itself is charged again.') %></span>
+    <% } %></form>
+  <% } %>
+
+  <% if (a.sheets.some(sh => sh.status !== 'waiting')) { %>
+  <details>
+    <summary><%= tr('Sheet by sheet (') %><%= a.progress.done %> <%= tr('of') %> <%= a.progress.total %>)</summary>
+    <% a.sheets.forEach(sh => { %>
+      <h3><%= tr('Sheet') %> <%= sh.sheet %><%= sh.sheet_number ? ' (' + sh.sheet_number + ')' : '' %><%= sh.sheet_title ? ': ' + sh.sheet_title : '' %></h3>
+      <% if (sh.status === 'read') { %>
+        <p class="muted"><%= tr('Printed scale:') %> <%= sh.printed_scale || 'not printed' %></p>
+        <% if (!sh.items.length) { %><p><%= tr('Nothing relevant is printed on this sheet.') %></p><% } else { %>
+        <ul><% sh.items.forEach(it => { %><li><span class="chip"><%= it.kind %></span> <%= it.text %><%= it.where ? ' (' + it.where + ')' : '' %></li><% }) %></ul>
+        <% } %>
+        <% if (sh.questions.length) { %><p><%= tr('To confirm:') %> <%= sh.questions.join(' ') %></p><% } %>
+      <% } else if (sh.status === 'waiting') { %>
+        <p class="muted"><%= tr('Not read yet.') %></p>
+      <% } else if (sh.status === 'reading') { %>
+        <p class="muted"><%= tr('Being read now.') %></p>
+      <% } else { %>
+        <p><%= sh.status === 'skipped' ? 'Skipped' : 'Not read' %>: <%= sh.error %></p>
+      <% } %>
+    <% }) %>
+  </details>
+  <% } %>
+
+  <p class="muted">
+    <%= tr('The AI reads the drawing and does not measure. Each entry under Scope, Materials and Dimensions is the AI\'s reading of the sheet it names. It was found in that sheet\'s notes, but the AI can misread a drawing: check the drawing. The summary and the questions are the AI\'s own words.') %>
+    <% if (x.plan_href) { %><a href="<%= x.plan_href %>"><%= tr('Open the plan takeoff') %></a> <%= tr('to measure.') %><% } %>
+  </p>
+  <p class="muted">
+    <% if (x.see_cost && a.cost_usd != null) { %><%= tr('Cost of this run: $') %><%= a.cost_usd.toFixed(4) %> (<%= a.input_tokens %> <%= tr('input and') %> <%= a.output_tokens %> <%= tr('output tokens).') %>
+    <% } else { %><%= tr('AI use for this run:') %> <%= a.input_tokens %> <%= tr('input and') %> <%= a.output_tokens %> <%= tr('output tokens.') %><% } %>
+    <% if (a.model) { %><%= tr('Model:') %> <%= a.model %>.<% } %> <%= tr('Started') %> <%= when(a.created_at) %>.
+  </p>
+</div>
+<% } %>
+
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>
+<% if (x.active) { %>
+<script data-plan-refresh>
+  // Reload to show progress, but never while a file is chosen or a question is typed (a reload would wipe them).
+  setInterval(function () {
+    var f = document.getElementById('plan-file'), q = document.getElementById('plan-question');
+    if ((f && f.value) || (q && q.value)) return;
+    location.reload();
+  }, 10000);
+</script>
+<% } %>

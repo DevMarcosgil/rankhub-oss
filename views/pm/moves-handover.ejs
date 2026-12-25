@@ -1,0 +1,149 @@
+<% const m=exitInfo,l=m.lease,h=m.handoff,c=m.current,f=m.frozen,here=root+'&exit='+l.id; %>
+<h2><%= tr('Unit') %> <%= l.unit %> <%= tr('· Lease #') %><%= l.id %></h2>
+<p><%= tr('Recorded move-out') %> <%= l.move %> · <%= l.status==='ended'?'Lease closed':'Notice recorded' %></p>
+<div class="pmo-actions">
+  <a href="/pm/lease?project=<%= projectId %>&amp;id=<%= l.id %>"><%= tr('Lease details') %></a>
+  <a href="/pm/turns?project=<%= projectId %>&amp;id=<%= m.turn.id %>"><%= tr('Turnover #') %><%= m.turn.id %> <%= tr('and deductions') %></a>
+</div>
+<% if(saved){ %><p role="status" class="pmo-good"><%= tr('Record saved. No money moved or notice sent.') %></p><% } %>
+<section class="pmo-panel">
+  <h2><%= tr('1. Check the move-out inspection') %></h2>
+  <% if(!m.inspections.length){ %><p><%= tr('No move-out inspection is linked to this lease.') %></p><% } %>
+  <% for(const i of m.inspections){ %>
+    <a class="pmo-row" href="/pm/inspection?project=<%= projectId %>&amp;id=<%= i.id %>">
+      <span><%= tr('Inspection #') %><%= i.id %> · <%= fmtDate(i.performed_on) %></span><b><%= i.status %></b>
+    </a>
+  <% } %>
+  <% if(rights.edit&&!m.inspections.some(i=>i.status==='scheduled')){ %>
+    <form class="pmo-controls" method="post" action="<%= base %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="property" value="<%= property.id %>">
+      <input type="hidden" name="lease" value="<%= l.id %>">
+      <label><%= tr('Inspection date') %><input type="date" name="day" value="<%= l.move>today?l.move:today %>" required></label>
+      <button class="pmo-button" name="action" value="walkthrough"><%= tr('Schedule and open inspection') %></button>
+    </form>
+  <% } %>
+</section>
+<section class="pmo-panel">
+  <h2><%= tr('2. Verify possession and access') %></h2>
+  <% if(h){ %>
+    <p class="<%= m.ready?'pmo-good':'pmo-alert' %>"><%= m.ready?'Handover #'+h.id+' on file':'The inspection or turnover changed. Save an updated handover.' %></p>
+    <p><%= fmtDate(h.possession_on) %> · <%= keys[h.key_status] %> <%= tr('· Inspection #') %><%= h.inspection_id %></p>
+    <p><%= tr('Evidence ·') %> <%= h.proof %> <%= tr('· Staff #') %><%= h.created_by %></p>
+    <p class="<%= fmtDate(h.review_due)<today&&(m.stale||!c?.receipt_id)?'pmo-urgent':'' %>"><%= tr('Deposit review due') %> <%= fmtDate(h.review_due) %></p>
+  <% } %>
+  <% if(!m.completed.length){ %><p><%= tr('Open the inspection above and record the completed walk-through first.') %></p>
+  <% }else if(l.move>today){ %><p><%= tr('Return on or after the recorded move-out date.') %></p>
+  <% }else{ %>
+    <details <%= m.ready?'':'open' %>>
+      <summary><%= h?'Correct the handover':'Record the handover' %></summary>
+      <p><%= tr('Use confirmed dates and evidence. Check local deadlines. A correction keeps the original record and requires a fresh deposit review.') %></p>
+      <form data-handover method="post" action="<%= base %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="property" value="<%= property.id %>">
+        <input type="hidden" name="lease" value="<%= l.id %>">
+        <input type="hidden" name="stamp" value="<%= m.stamp %>">
+        <div class="pmo-grid">
+          <label><%= tr('Completed inspection') %><select name="inspection" required>
+            <% for(const i of m.completed){ %><option value="<%= i.id %>">#<%= i.id %> · <%= fmtDate(i.performed_on) %></option><% } %>
+          </select></label>
+          <label><%= tr('Possession returned') %><input required type="date" name="possession" min="<%= l.move %>" max="<%= today %>"></label>
+          <label><%= tr('Key disposition') %><select name="keys" required>
+            <option value=""><%= tr('Choose verified outcome') %></option>
+            <% for(const [k,v] of Object.entries(keys)){ %><option value="<%= k %>"><%= v %></option><% } %>
+          </select></label>
+          <label><%= tr('Return or access log reference') %><input name="proof" maxlength="120" required placeholder="<%= tr('No access codes or personal data') %>"></label>
+          <label><%= tr('Deposit review due') %><input type="date" name="due" min="<%= l.move %>" required></label>
+        </div>
+        <label class="pmm-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('I verified possession, access and inspection records for this unit.') %></label>
+        <button class="pmo-button pmo-primary" name="action" value="handover"><%= tr('Save handover') %></button>
+      </form>
+    </details>
+  <% } %>
+</section>
+<% if(m.ready&&l.status==='notice'){ %><p><a href="<%= root+'#departures' %>"><%= tr('Review and close eligible leases') %></a><%= tr('. Deposit follow-up stays open after closure.') %></p><% } %>
+<% if(moneyAccess){ %>
+  <section class="pmo-panel">
+    <h2><%= tr('3. Review the deposit') %></h2>
+    <p><%= tr('Lease amount ·') %> <b><%= money(m.source.contract) %></b><%= tr('. Verify the actual amount received independently before using this worksheet.') %></p>
+    <% if(m.hasTrust){ %>
+      <p><%= tr('Security deposit allocations ·') %> <%= money(m.received) %> <%= tr('received ·') %> <%= money(m.released) %> <%= tr('released. Verify payees and account reconciliation separately.') %></p>
+      <a href="/pm/trust?project=<%= projectId %>"><%= tr('Review trust accounts') %></a>
+    <% } %>
+    <div data-disposition-review>
+      <dl class="pmo-totals">
+        <% for(const d of m.source.deductions){ %>
+          <div><dt>#<%= d.id %> · <%= d.text %><small><%= d.photo_id?'Photo #'+d.photo_id:d.inspection_item_id?'Inspection item #'+d.inspection_item_id:'Verify supporting evidence' %></small></dt><dd><%= money(d.amount_cents) %></dd></div>
+        <% } %>
+        <div><dt><%= tr('Turnover deductions') %></dt><dd><%= money(m.source.total) %></dd></div>
+        <% if(c&&!m.stale){ %>
+          <div><dt><%= tr('Verified by staff ·') %> <%= f.ledger %></dt><dd><%= money(f.received) %></dd></div>
+          <div><dt><%= tr('Retained from deposit') %></dt><dd><%= money(f.held) %></dd></div>
+          <div><dt><%= tr('Earlier refunds') %></dt><dd><%= money(m.earlier) %></dd></div>
+          <% if(c.receipt_id){ %><div><dt><%= tr('Refund recorded in this review') %></dt><dd><%= money(c.amount_cents) %></dd></div><% } %>
+          <div><dt><b><%= tr('Remaining refund') %></b></dt><dd><%= money(m.balance.refund) %></dd></div>
+          <% if(m.balance.overpaid){ %><div><dt><%= tr('Overpayment to review') %></dt><dd><%= money(m.balance.overpaid) %></dd></div><% } %>
+          <% if(f.excess){ %><div><dt><%= tr('Additional costs to review separately') %></dt><dd><%= money(f.excess) %></dd></div><% } %>
+        <% } %>
+      </dl>
+    </div>
+    <% if(m.stale){ %>
+      <p data-stale class="pmo-alert" role="alert"><%= tr('Supporting records changed. Check the original figures and any earlier refunds before revising. Never issue a second refund from this worksheet.') %></p>
+    <% } %>
+    <% if(m.ready&&(!c?.receipt_id||m.stale)){ %>
+      <details <%= !c||m.stale?'open':'' %>>
+        <summary><%= c?'Prepare corrected figures':'Prepare disposition' %></summary>
+        <p><%= tr('Check all deductions and any statutory interest or adjustments externally. Enter the full amount originally received. This review subtracts the listed deductions and all recorded refunds. Keep bank details and personal information out of references.') %></p>
+        <form data-disposition method="post" action="<%= base %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="property" value="<%= property.id %>">
+          <input type="hidden" name="lease" value="<%= l.id %>">
+          <input type="hidden" name="stamp" value="<%= m.financeStamp %>">
+          <div class="pmo-grid">
+            <label><%= tr('Deposit actually received ($)') %><input name="received" required inputmode="decimal"></label>
+            <label><%= tr('Receipt or ledger reference') %><input name="ledger" maxlength="120" required></label>
+          </div>
+          <label class="pmm-check"><input name="confirm" required type="checkbox" value="1"> <%= tr('I checked the actual deposit, supporting evidence and permitted deductions.') %></label>
+          <button name="action" value="disposition" class="pmo-button pmo-primary"><%= tr('Calculate and save review') %></button>
+        </form>
+      </details>
+    <% } %>
+    <% if(c&&!m.stale){ %><div class="pmo-actions"><a href="<%= here+'&format=csv' %>"><%= tr('Download itemized handoff CSV') %></a></div><% } %>
+  </section>
+  <section class="pmo-panel">
+    <h2><%= tr('4. Record settlement evidence') %></h2>
+    <p><%= tr('Payments and delivery take place separately. Staff records do not verify bank settlement, issue a refund or send a statement.') %></p>
+    <% if(!m.stale&&m.balance?.overpaid){ %>
+      <p class="pmo-alert" role="alert"><%= tr('Earlier refunds exceed this calculation. Do not issue another refund. Check the prior records with your accountant. Correct the supporting records if needed. Any recovery must be handled separately.') %></p>
+    <% }else if(c?.receipt_id){ %>
+      <p data-evidence class="pmo-good"><%= tr('Evidence recorded by staff #') %><%= c.recorded_by %> · <%= fmtDate(c.paid_on) %> · <%= money(c.amount_cents) %> · <%= c.evidence_ref %> <%= tr('· Delivery') %> <%= c.delivery_ref %></p>
+    <% }else if(c&&!m.stale&&l.status==='ended'){ %>
+      <form data-remittance method="post" action="<%= base %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="property" value="<%= property.id %>">
+        <input type="hidden" name="lease" value="<%= l.id %>">
+        <input type="hidden" name="stamp" value="<%= m.financeStamp %>">
+        <div class="pmo-grid">
+          <label><%= tr('Actual refund ($), including zero') %><input name="amount" required inputmode="decimal"></label>
+          <label><%= tr('Settlement evidence date') %><input name="paid" required type="date" min="<%= fmtDate(h.possession_on) %>" max="<%= today %>"></label>
+          <label><%= f.refund?'Refund receipt':'Zero refund decision reference' %><input name="reference" required maxlength="120"></label>
+          <label><%= tr('Itemized statement delivery reference') %><input name="statement" required maxlength="120"></label>
+        </div>
+        <label class="pmm-check"><input name="confirm" type="checkbox" value="1" required> <%= tr('I checked the original settlement and statement delivery records.') %></label>
+        <button class="pmo-button pmo-primary" name="action" value="remittance"><%= tr('Save external evidence') %></button>
+      </form>
+    <% }else{ %><p><%= tr('Complete the review and close the lease to add evidence.') %></p><% } %>
+  </section>
+  <% if(m.history.length>1||m.stale||m.handoffs.length>1){ %>
+    <details><summary><%= tr('Prior records') %></summary>
+      <% for(const row of m.handoffs){ %><p><%= tr('Handover #') %><%= row.id %> · <%= fmtDate(row.possession_on) %> · <%= row.proof %></p><% } %>
+      <% for(const row of m.history){ const snap=JSON.parse(row.snapshot_json); %>
+        <p><%= tr('Review #') %><%= row.id %> · <%= fmtDate(row.created_at) %> <%= tr('· Refund calculation') %> <%= money(snap.refund) %> · <%= row.receipt_id?money(row.amount_cents)+' recorded on '+fmtDate(row.paid_on)+' · '+row.evidence_ref+' · Delivery '+row.delivery_ref:'No receipt recorded' %></p>
+      <% } %>
+    </details>
+  <% } %>
+<% }else if(m.priorHeld){ %>
+  <p class="pmo-alert" role="alert"><%= tr('Review the earlier leases and their trust accounts before settling this deposit. Confirm the renewal history and resolve any outstanding balances for each beneficiary.') %></p>
+  <a href="/pm/trust?project=<%= projectId %>"><%= tr('Open trust accounts') %></a>
+<% }else if(m.restricted){ %><p><%= tr('Ask a trust account administrator to review the deposit.') %></p>
+<% }else{ %><p><%= tr('Ask a lease and finance editor to review the deposit.') %></p><% } %>

@@ -1,0 +1,38 @@
+<%# W3.1: the date and time block of the public booking page: service menu, length, time zone, the day, and the open times. The times join the POST
+    form (id bk-post) with form="bk-post". Day links keep the choices in the address through link(date). %>
+<%
+  const money = (c) => (c == null ? '' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const isEvent = calendar.calendar_type === 'event'; const hasMenu = !!(menu && menu.services);
+  const hidden = (name, val) => (val ? '<input type="hidden" name="' + name + '" value="' + String(val).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '">' : '');
+%>
+<section class="bk-step" aria-label="<%= tr('Pick a time') %>">
+  <h2><%= tr('Pick a time') %></h2>
+  <p class="muted"><%= hasMenu || isEvent ? '' : (pickDuration || calendar.duration_minutes) + ' minutes · ' %><%= tr('times shown in') %> <%= tz || calendar.timezone %></p>
+  <% if (error) { %><p class="error"><%= error %></p><% } %>
+  <form method="get" action="<%= base %>" class="stack bk-pick">
+    <% if (hasMenu) { const chosen = menu.services.find(sv => sv.id === want.service_id); %>
+    <label><%= tr('Service') %><select name="service" required><option value="">Choose a service</option>
+      <% menu.services.forEach(sv => { %><option value="<%= sv.id %>" <%= want.service_id === sv.id ? 'selected' : '' %>><%= sv.category ? sv.category + ': ' : '' %><%= sv.name %> (<%= sv.duration_minutes %> min<%= sv.price_cents != null ? ', ' + money(sv.price_cents) : '' %>)</option><% }) %></select></label>
+    <% if (chosen && chosen.description) { %><p class="muted"><%= chosen.description %></p><% } %>
+    <% if (chosen && chosen.location) { %><p class="muted"><%= tr('Location:') %> <%= chosen.location.name %><%= chosen.location.address ? ', ' + chosen.location.address : '' %></p><% } %>
+    <% if (menu.addons.length) { %><fieldset><legend><%= tr('Add-ons') %></legend><% menu.addons.forEach(a => { %><label><input type="checkbox" name="addons" value="<%= a.id %>" <%= (want.addon_ids || []).includes(a.id) ? 'checked' : '' %>> <%= a.name %><%= a.minutes ? ' (+' + a.minutes + ' min' + (a.price_cents != null ? ', ' + money(a.price_cents) : '') + ')' : (a.price_cents != null ? ' (' + money(a.price_cents) + ')' : '') %></label><% }) %></fieldset><% } %>
+    <% if (chosen && chosen.staff.length > 1) { %><label><%= tr('With') %><select name="staff"><option value="">Anyone available</option><% chosen.staff.forEach(st => { %><option value="<%= st.id %>" <%= want.staff_user_id === st.id ? 'selected' : '' %>><%= st.name %><%= st.role_label ? ' (' + st.role_label + ')' : '' %><%= st.price_cents != null ? ', ' + money(st.price_cents) : '' %></option><% }) %></select></label><% } %>
+    <% if (chosen && chosen.staff.some(st => st.role_label)) { %><p class="muted bk-staff"><% chosen.staff.forEach(st => { %><span class="bk-badge"><%= st.name %><%= st.role_label ? ': ' + st.role_label : '' %></span> <% }) %></p><% } %>
+    <% } %>
+    <% if (durations.length > 1 && !hasMenu && !isEvent) { %><label><%= tr('Length') %><select name="duration"><% durations.forEach(d => { %><option value="<%= d %>" <%= d === (pickDuration || calendar.duration_minutes) ? 'selected' : '' %>><%= d %> minutes</option><% }) %></select></label><% } %>
+    <% if (calendar.show_tz_picker) { %><label><%= tr('Your time zone') %><select name="tz"><% zones.forEach(z => { %><option value="<%= z %>" <%= z === (tz || calendar.timezone) ? 'selected' : '' %>><%= z.replace(/_/g, ' ') %></option><% }) %></select></label><% } %>
+    <label><%= tr('Day') %><input type="date" name="date" value="<%= slots.date %>"></label>
+    <%- hidden('embed', embed ? '1' : '') %>
+    <button class="btn-ghost" type="submit"><%= tr('Show times') %></button>
+  </form>
+  <p class="bk-nav"><a href="<%= link(prev) %>"><%= tr('‹ Previous day') %></a> · <strong><%= slots.date %></strong> · <a href="<%= link(next) %>"><%= tr('Next day ›') %></a></p>
+  <% if (slots.needs_service) { %><p class="muted"><%= tr('Choose a service to see open times.') %></p>
+  <% } else if (!slots.items.length) { %><p class="muted"><%= slots.full ? 'This day is fully booked.' : isEvent ? 'No events with open seats on this day. Try another day.' : 'No open times on this day. Try another day.' %></p>
+  <% } else if (isEvent) { %>
+  <fieldset><legend><%= tr('Event') %></legend><% slots.items.forEach((s, i) => { %><label><input form="bk-post" type="radio" name="event_id" value="<%= s.event_id %>" <%= i === 0 ? 'required' : '' %>> <strong><%= s.title %></strong> · <%= s.label %><%= s.location ? ' · ' + s.location : '' %><%= s.seats_left != null ? ' (' + s.seats_left + ' seats left)' : '' %></label><% }) %></fieldset>
+  <label><%= tr('Seats') %><input form="bk-post" type="number" name="seats" min="1" max="20" value="<%= values.seats || 1 %>"></label>
+  <% } else { %>
+  <fieldset><legend><%= tr('Time') %></legend><div class="bk-times"><% slots.items.forEach((s, i) => { %><label><input form="bk-post" type="radio" name="start_at" value="<%= s.start_at %>" <%= i === 0 ? 'required' : '' %>> <%= s.label %><%= s.seats_left != null ? ' (' + s.seats_left + ' seats left)' : '' %></label><% }) %></div></fieldset>
+  <% if (calendar.calendar_type === 'class' && calendar.capacity > 1) { %><label><%= tr('Seats') %><input form="bk-post" type="number" name="seats" min="1" max="<%= calendar.capacity %>" value="<%= values.seats || 1 %>"></label><% } %>
+  <% } %>
+</section>

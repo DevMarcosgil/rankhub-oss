@@ -1,0 +1,166 @@
+<%
+  const {assessments,checks,proficiency,actions}=trainingTools;
+  const endpoint=planUrl+'&worker='+member.id;
+  const statuses={current:'In date',revoked:'Revoked',due:'Expires within 30 days',expired:'Expired'};
+  const concern=member.missingSkills.length+member.missingCredentials.length;
+%>
+<article class="hp-person" id="employee">
+  <header class="hp-history">
+    <div><p class="hp-kicker"><%= tr('Worker #') %><%= member.id %> · <%= roleTitle(member.role) %></p>
+      <h2><%= member.name %></h2></div>
+    <a href="<%= planUrl %>&amp;team=all#roster"><%= tr('Other workers') %></a>
+  </header>
+  <% if (member.opening) { %>
+    <p><a href="<%= url %>&amp;plan=<%= member.opening %>#workforce"><%= tr('Onboarding record #') %><%= member.opening %></a> <%= tr('supplies observed skills until you enter a separate assessment here.') %></p>
+  <% } %>
+  <div class="<%= member.ready?'hp-advice':'hp-alert' %>">
+    <h3><%= !member.role?'Choose a role':concern?'Requirements outstanding':member.ready?'Ready with backup':'Backup needed' %></h3>
+    <% if (member.role) { %>
+      <% if (member.missingSkills.length) { %><p><%= tr('Verify skills ·') %> <%= names(member.missingSkills,capabilities) %></p><% } %>
+      <% if (member.missingCredentials.length) { %><p><%= tr('Verify credentials ·') %> <%= names(member.missingCredentials,credentials) %></p><% } %>
+      <% if (member.backupName) { %>
+        <p><%= tr('Backup ·') %> <a href="<%= selectWorker(member.backup) %>"><%= member.backupName %></a></p>
+        <% if (member.backupGaps.missingSkills.length) { %><p><%= tr('Backup needs ·') %> <%= names(member.backupGaps.missingSkills,capabilities) %></p><% } %>
+        <% if (member.backupGaps.missingCredentials.length) { %><p><%= tr('Backup credentials missing ·') %> <%= names(member.backupGaps.missingCredentials,credentials) %></p><% } %>
+      <% } else { %><p><%= tr('Choose another active worker who can cover this role.') %></p><% } %>
+    <% } %>
+  </div>
+  <nav class="hp-actions" aria-label="<%= tr('Training sections') %>">
+    <a href="#role"><%= tr('Role') %></a><a href="#skills"><%= tr('Skills') %></a><a href="#certificates"><%= tr('Credentials') %></a><a href="#development"><%= tr('Training') %></a>
+  </nav>
+  <details id="role" <%= !member.role?'open':'' %>>
+    <summary><%= tr('Assign responsibilities and a backup') %></summary>
+    <p><%= tr('Each role has core skills. Add any other required skills and credentials after checking the rules for the work. These settings only affect this readiness review.') %></p>
+    <form class="hp-form" method="post" action="<%= endpoint %>">
+      <%- include('./hiring-training-action.ejs',{op:'team_role'}) %>
+      <div class="hp-grid">
+        <label><%= tr('Primary role') %><select name="role" required>
+          <option value="">Select a role</option>
+          <% for (const [key,[label,...base]] of Object.entries(roleTemplates)) { %>
+            <option value="<%= key %>" <%= member.role===key?'selected':'' %>><%= label %> · <%= names(base,capabilities) %></option>
+          <% } %>
+        </select></label>
+        <label><%= tr('Backup') %><select name="backup" required>
+          <option value="0">Not assigned yet</option>
+          <% for (const w of training.choices) { %><option value="<%= w.id %>" <%= member.backup===w.id?'selected':'' %>><%= w.name %> · #<%= w.id %><%= w.eligible?' · Meets current requirements':'' %></option><% } %>
+        </select></label>
+      </div>
+      <% for (const [field,title,labels,selected] of [['extra','Additional skills',capabilities,member.extra],['required','Required credentials',credentials,member.required]]) { %>
+        <fieldset class="hp-skills">
+          <legend><%= title %></legend>
+          <% for (const [key,label] of Object.entries(labels)) { %>
+            <label class="hp-check"><input type="checkbox" name="<%= field %>" value="<%= key %>" <%= selected.includes(key)?'checked':'' %>><%= Array.isArray(label)?label[0]:label %></label>
+          <% } %>
+        </fieldset>
+      <% } %>
+      <button class="hp-button"><%= tr('Save role and backup') %></button>
+    </form>
+    <% if (member.role) { %>
+      <details>
+        <summary><%= tr('Clear this role') %></summary>
+        <form class="hp-form" action="<%= endpoint %>" method="post">
+          <%- include('./hiring-training-action.ejs',{op:'team_unassign'}) %>
+          <label class="hp-check"><input type="checkbox" name="confirmed" value="1" required><%= tr('Remove this role and its backup from the coverage review. Keep existing skills, goals and credentials.') %></label>
+          <button class="hp-outline"><%= tr('Clear role assignment') %></button>
+        </form>
+      </details>
+    <% } %>
+  </details>
+  <section id="skills">
+    <h3><%= tr('Demonstrated skills') %></h3>
+    <p><%= tr('Record only what you have verified. A previous assessment can establish an existing worker’s level. For an active goal, verify each step in sequence.') %></p>
+    <% for (const [key,[label,sample]] of Object.entries(capabilities)) {
+      const level=member.levels[key] || 0, obs=member.observations[key], goal=member.goals[key];
+      const required=member.skills.includes(key);
+    %>
+      <details>
+        <summary><%= label %><%= required?' · Required':'' %> · <%= proficiency[level] %></summary>
+        <p><%= sample %></p>
+        <% if (obs) { %><p><%= assessments[obs.basis] || 'Reopened' %> · <%= obs.date %> <%= tr('· Owner #') %><%= obs.by %></p>
+        <% } else if (level) { %><p><%= tr('Verified during onboarding') %></p><% } %>
+        <% if (level<3) { %>
+          <form class="hp-form" method="post" action="<%= endpoint %>">
+            <%- include('./hiring-training-action.ejs',{op:'team_verify'}) %>
+            <input type="hidden" name="skill" value="<%= key %>">
+            <div class="hp-grid">
+              <label><%= tr('Demonstrated level') %><select name="level" required>
+                <option value="">Select a level</option>
+                <% for (let i=level+1;i<=(goal?level+1:3);i++) { %><option value="<%= i %>"><%= proficiency[i] %></option><% } %>
+              </select></label>
+              <label><%= tr('Evidence') %><select name="basis" required>
+                <option value="">How did you verify it?</option>
+                <% for (const [id,name] of Object.entries(assessments)) { %><option value="<%= id %>"><%= name %></option><% } %>
+              </select></label>
+            </div>
+            <button class="hp-button"><%= tr('Verify') %> <%= label %></button>
+          </form>
+        <% } %>
+        <% if (level) { %>
+          <form class="hp-form" method="post" action="<%= endpoint %>">
+            <%- include('./hiring-training-action.ejs',{op:'team_reset'}) %>
+            <input type="hidden" name="skill" value="<%= key %>">
+            <label class="hp-check"><input type="checkbox" name="confirmed" value="1" required><%= tr('Clear this level until reassessment. This may affect role coverage.') %></label>
+            <button class="hp-outline"><%= tr('Reopen skill') %></button>
+          </form>
+        <% } %>
+      </details>
+    <% } %>
+  </section>
+  <%- include('./hiring-certificates.ejs',{member,credentials,checks,statuses,endpoint}) %>
+  <section id="development">
+    <h3><%= tr('Training goals') %></h3>
+    <p><%= tr('Practice with supervision, demonstrate the task independently, then teach it to a teammate. The owner verifies each demonstration under Skills.') %></p>
+    <% for (const [key,goal] of Object.entries(member.goals)) { %>
+      <div class="hp-option">
+        <strong><%= capabilities[key][0] %> · <%= proficiency[goal.target] %></strong>
+        <p><%= goal.complete?'Met · Target date':goal.due<live.date?'Overdue':'Due' %> · <%= goal.due %> <%= tr('· Coach') %> <%= goal.coachName %></p>
+        <form class="hp-form" method="post" action="<%= endpoint %>">
+          <%- include('./hiring-training-action.ejs',{op:'team_cancel'}) %>
+          <input type="hidden" name="skill" value="<%= key %>">
+          <label class="hp-check"><input type="checkbox" name="confirmed" value="1" required><%= tr('Close this goal and retain the skill level.') %></label>
+          <button class="hp-outline"><%= tr('Close goal') %></button>
+        </form>
+      </div>
+    <% } %>
+    <details>
+      <summary><%= tr('Set or revise a training goal') %></summary>
+      <p><%= tr('Choosing a skill with an open goal updates its coach, target and date.') %></p>
+      <form class="hp-form" method="post" action="<%= endpoint %>">
+        <%- include('./hiring-training-action.ejs',{op:'team_goal'}) %>
+        <div class="hp-grid">
+          <label><%= tr('Skill') %><select name="skill" required>
+            <option value="">Choose a skill</option>
+            <% for (const [key,[label]] of Object.entries(capabilities)) { if (member.levels[key]!==3) { %>
+              <option value="<%= key %>"><%= label %></option>
+            <% } } %>
+          </select></label>
+          <label><%= tr('Target') %><select name="target" required>
+            <option value="">Choose a higher level</option>
+            <% for (let i=1;i<4;i++) { %><option value="<%= i %>"><%= proficiency[i] %></option><% } %>
+          </select></label>
+          <label><%= tr('Coach') %><select name="coach" required>
+            <option value="0">Owner</option>
+            <% for (const w of training.choices) { %><option value="<%= w.id %>"><%= w.name %> · #<%= w.id %></option><% } %>
+          </select></label>
+          <label><%= tr('Target date') %><input type="date" name="due" min="<%= live.date %>" required></label>
+        </div>
+        <button class="hp-button"><%= tr('Save training goal') %></button>
+      </form>
+    </details>
+  </section>
+  <details>
+    <summary><%= tr('Recent reviews ·') %> <%= member.history.length %></summary>
+    <p><%= tr('Most recent 50 changes. Earlier entries stay in the project history.') %></p>
+    <ol class="hp-checks">
+      <% for (const event of member.history) { const d=event.details; %>
+        <li><div>
+          <strong><%= actions[event.key] %> · <%= d.skill?capabilities[d.skill][0]:d.kind?credentials[d.kind]:roleTitle(d.role) %></strong>
+          <p><%= tr('Owner #') %><%= event.by %> · <%= event.at.toISOString().slice(0,16).replace('T',' ') %> <%= tr('UTC') %></p>
+          <% if (d.basis) { %><p><%= assessments[d.basis] || checks[d.basis] %><%= d.level?' · '+proficiency[d.level]:'' %></p><% } %>
+          <% if (d.expires) { %><p><%= tr('Expiration ·') %> <%= d.expires %></p><% } %>
+          <% if (d.target) { %><p><%= proficiency[d.target] %> · <%= d.due %></p><% } %>
+        </div></li>
+      <% } %>
+    </ol>
+  </details>
+</article>

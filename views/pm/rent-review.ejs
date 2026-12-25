@@ -1,0 +1,169 @@
+<% if (!classic) { %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-rent-review.css') %>">
+<script defer src="<%= asset('/static/pm-rent-review.js') %>"></script>
+<%
+const {filters:f,totals:t,properties,today}=report;
+const month=today.slice(0,7);
+const metricRows=[
+  ['Monthly rent',t.monthlyRent,t.active+' active or on notice'],
+  ['Open balance',t.balance,t.openInvoices+' unpaid or partly paid invoices'],
+  ['Past due',t.overdue,t.late+' leases with overdue invoices'],
+  ['Net receipts',t.net,f.month+'-01 to '+f.through],
+];
+const scopeName=properties.find(p=>p.id===f.property)?.name || 'All permitted properties';
+%>
+<div class="pm-rent-review">
+  <a href="/pm/home?project=<%= projectId %>"><%= tr('‹ Property management') %></a>
+  <div class="prr-toolbar">
+    <div><p class="prr-eyebrow"><%= project.name %> <%= tr('· Property management') %></p>
+      <h1><%= tr('Rent and collections') %></h1>
+      <p><%= tr('Balances as of') %> <%= today %> <%= tr('Eastern. Choose a month to review receipts.') %></p>
+    </div>
+    <div class="prr-actions">
+      <a href="/pm/installments?project=<%= project.id %>"><%= tr('Rent installments') %></a>
+      <a href="/pm/rent-roll?project=<%= project.id %>"><%= tr('Rent roll') %></a>
+      <a href="<%= href({format:'csv',page:null}) %>" download><%= tr('Save CSV') %></a>
+      <button type="button" data-print-rent hidden><%= tr('Print') %></button>
+    </div>
+  </div>
+  <form class="prr-filters" method="get" action="/pm/rent-review">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <label><%= tr('Property') %>
+      <select name="property">
+        <option value="">All permitted properties</option>
+        <% for (const p of properties) { %>
+          <option value="<%= p.id %>" <%= p.id===f.property?'selected':'' %>><%= p.name %></option>
+        <% } %>
+      </select>
+    </label>
+    <label><%= tr('Charges') %>
+      <select name="kind">
+        <% for (const [value,label] of Object.entries(kinds)) { %>
+          <option value="<%= value %>" <%= value===f.kind?'selected':'' %>><%= label %></option>
+        <% } %>
+      </select>
+    </label>
+    <label><%= tr('Receipts month') %>
+      <input type="month" name="month" value="<%= f.month %>" max="<%= month %>" required>
+    </label>
+    <label><%= tr('Find a unit, tenant or property') %>
+      <input type="search" name="search" value="<%= f.search %>" maxlength="100">
+    </label>
+    <label><%= tr('Show leases') %>
+      <select name="view">
+        <% for(const [value,label] of Object.entries(views)){ %>
+          <option value="<%= value %>" <%= value===f.view?'selected':'' %>><%= label %></option>
+        <% } %>
+      </select>
+    </label>
+    <div class="prr-actions"><button type="submit"><%= tr('Apply') %></button><a href="<%= home %>"><%= tr('Reset') %></a></div>
+  </form>
+  <p class="prr-selection"><strong><%= scopeName %></strong> · <%= kinds[f.kind] %> · <%= views[f.view] %><%= f.search?' · '+f.search:'' %> · <%= total %> <%= total===1?'lease':'leases' %></p>
+  <% if(total){ %>
+    <section aria-label="<%= tr('Selected lease totals') %>" class="prr-metrics">
+      <% for(const [label,value,hint] of metricRows){ %>
+        <div><h2><%= label %></h2><strong><%= money(value) %></strong><p><%= hint %></p></div>
+      <% } %>
+    </section>
+    <section aria-label="<%= tr('Balance and payment breakdown') %>" class="prr-breakdown">
+      <div>
+        <h2><%= tr('How long has money been due?') %></h2>
+        <% for(const [key,label] of Object.entries(ages)){
+          const amount=t.aging[key];
+          if(key==='undated' && !amount) continue;
+        %>
+          <div class="prr-aging">
+            <span><%= label %></span><meter aria-label="<%= label %> share of open balance" min="0" max="<%= t.balance||1 %>" value="<%= amount %>"></meter>
+            <strong><%= money(amount) %></strong>
+          </div>
+        <% } %>
+        <p><%= tr('Due dates come from posted invoices. A late balance does not automatically mean a late fee applies.') %></p>
+      </div>
+      <div>
+        <h2><%= tr('Receipts for') %> <%= f.month %></h2>
+        <dl>
+          <div><dt><%= tr('Payments recorded') %></dt><dd><%= money(t.received) %></dd></div>
+          <div><dt><%= tr('Reversals deducted') %></dt><dd><%= money(t.reversed) %></dd></div>
+          <div><dt><%= tr('Net receipts') %></dt><dd><%= money(t.net) %></dd></div>
+        </dl>
+        <p><%= tr('Payments include partial receipts and payments for earlier invoices. Credits and gift cards reduce the amount owed and are excluded from receipts. Check the bank separately to confirm deposits.') %></p>
+      </div>
+    </section>
+    <% if(t.review){ %>
+      <div class="prr-note">
+        <strong><%= t.review %> <%= t.review===1?'lease needs':'leases need' %> <%= tr('review') %></strong>
+        <p><%= t.drafts %> <%= tr('draft charges and') %> <%= t.excluded %> <%= tr('charges with invalid or duplicate invoice links, amounts or unsupported currencies are excluded.') %> <%= t.undated %> <%= tr('open invoices have no due date.') %></p>
+      </div>
+    <% } %>
+    <div class="prr-toolbar">
+      <h2><%= tr('Leases by oldest unpaid date') %></h2>
+      <div class="prr-actions">
+        <% for(const v of ['all','late','check']){ %>
+          <a href="<%= href({view:v,page:null}) %>" <%= f.view===v?'aria-current=page':'' %>><%= views[v] %></a>
+        <% } %>
+      </div>
+    </div>
+    <p><%= tr('Monthly rent is the current lease rate. The other amounts use the selected charge type. Ended leases appear for remaining balances, payment activity or records needing review.') %></p>
+    <% for(const [index,r] of report.rows.entries()){
+      const onPage=index>=(page-1)*pageSize && index<page*pageSize;
+    %>
+      <article class="prr-lease<%= onPage?'':' prr-paper' %>" data-lease="<%= r.id %>">
+        <div class="prr-toolbar">
+          <div>
+            <h3><a href="/pm/lease?project=<%= project.id %>&amp;id=<%= r.id %>"><%= r.property %> · <%= r.unit %></a></h3>
+            <p><%= r.tenants || 'No tenant listed' %> · <%= leaseLabels[r.status] %> <%= tr('· Lease #') %><%= r.id %></p>
+            <p><%= r.start %> <%= tr('to') %> <%= r.end || 'month to month' %> <%= tr('· Deposit in lease') %> <%= money(r.depositCents) %></p>
+          </div>
+          <% if(r.overdue){ %><strong class="prr-late"><%= r.oldest %> <%= r.oldest===1?'day':'days' %> <%= tr('late') %></strong><% } %>
+        </div>
+        <dl class="prr-numbers">
+          <% for(const [label,amount] of [['Monthly rent',r.rentCents],['Open',r.balance],['Past due',r.overdue],['Net receipts',r.net]]) { %>
+            <div><dt><%= label %></dt><dd><%= money(amount) %></dd></div>
+          <% } %>
+        </dl>
+        <% if(r.excluded || r.drafts || r.undated){ %>
+          <p class="prr-note"><%= tr('Check this lease before following up ·') %> <%= r.drafts %> <%= tr('draft ·') %> <%= r.excluded %> <%= tr('excluded ·') %> <%= r.undated %> <%= tr('missing due date') %></p>
+        <% } %>
+        <% if(r.invoices.length){ %>
+          <details>
+            <summary><%= tr('Open invoices and receipt activity (') %><%= r.invoices.length %>)</summary>
+            <% for(const item of r.invoices){ %>
+              <div class="prr-invoice">
+                <strong><%= chargeLabels[item.kind] || 'Charge' %> · <%= item.number %></strong>
+                <span><%= tr('Due') %> <%= item.due || 'date missing' %><%= item.bucket?' · '+ages[item.bucket]:'' %></span>
+                <span><%= tr('Billed') %> <%= money(item.billed) %> <%= tr('· Paid to date') %> <%= money(item.paid) %> <%= tr('· Credits') %> <%= money(item.credited) %></span>
+                <span><%= tr('Open') %> <%= money(item.balance) %> <%= tr('· Net receipts for') %> <%= f.month %> <%= money(item.net) %></span>
+              </div>
+            <% } %>
+          </details>
+        <% } %>
+        <% if(r.overdue && f.kind==='rent') { %><a class="prr-follow" href="/pm/installments?project=<%= project.id %>&amp;lease=<%= r.id %>"><%= tr('Review installment options →') %></a><% } %>
+        <a class="prr-follow" href="/pm/lease?project=<%= project.id %>&amp;id=<%= r.id %>"><%= tr('Review lease and charges →') %></a>
+      </article>
+    <% } %>
+    <% if(pages>1){ %>
+      <nav aria-label="<%= tr('Lease results') %>" class="prr-actions">
+        <% if(page>1){ %><a href="<%= href({page:page-1}) %>"><%= tr('Previous') %></a><% } %>
+        <span><%= tr('Page') %> <%= page %> <%= tr('of') %> <%= pages %></span>
+        <% if(page<pages){ %><a href="<%= href({page:page+1}) %>"><%= tr('Next') %></a><% } %>
+      </nav>
+      <p><%= tr('Totals, print and CSV include all matching leases.') %></p>
+    <% } %>
+  <% } else { %>
+    <section class="prr-empty">
+      <% if(!properties.length){ %>
+        <h2><%= tr('No properties available') %></h2>
+        <p><%= tr('Add a property or ask your manager to give you access.') %></p>
+        <a data-allow-classic="true" href="/pm/properties?project=<%= project.id %>"><%= tr('View properties →') %></a>
+      <% } else if(f.view!=='all' || f.search || f.property || f.kind!=='rent'){ %>
+        <h2><%= tr('No leases match these filters') %></h2>
+        <a href="<%= home %>"><%= tr('Clear filters →') %></a>
+      <% } else { %>
+        <h2><%= tr('Ready for your first lease') %></h2>
+        <p><%= tr('Activate a lease to see its monthly rate. Post a rent charge to create an invoice you can track here.') %></p>
+        <a href="/pm/leases?project=<%= project.id %>"><%= tr('View leases →') %></a>
+      <% } %>
+    </section>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

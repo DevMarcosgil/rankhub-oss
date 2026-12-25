@@ -1,0 +1,108 @@
+<%# Roofr RX-w3-19: the change-order builder on the proposal page. One panel per DRAFT change order: details and sales tax, sections (add, rename, move, remove), lines typed or picked from the catalog (a credit is a negative line), the live totals. Every action posts to /field/proposal as edit-change-order; the server prices every line and total. A shared or signed change order is not shown here (it cannot be edited). All user text is escaped. %>
+<% const sm = c => (Number(c) < 0 ? '-' : '+') + money(Math.abs(Number(c))); const endpoint = x.co_standalone ? '/field/change-order' : '/field/proposal';
+   const pageId = x.co_standalone ? x.co_id : p.id;
+   const here = endpoint + '?project=' + encodeURIComponent(pid) + '&amp;id=' + encodeURIComponent(pageId);
+   const drafts = x.co_drafts || []; const presets = x.co_presets || ['Added work', 'Removed work'];
+   const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+   const op = (co, name, extra) => hidden('edit-change-order') + '<input type="hidden" name="co_id" value="' + Number(co.id) + '"><input type="hidden" name="op" value="' + name + '">' + (extra || ''); %>
+<% if (canEdit && drafts.length) { %>
+<% if (!x.co_standalone) { %><h4><%= tr('Build a change order') %></h4><% } %>
+<% drafts.forEach(co => { %>
+<details class="panel co-builder" id="co-<%= co.id %>" <%= (x.co_pick && Number(x.co_pick) === Number(co.id)) || drafts.length === 1 ? 'open' : '' %>>
+  <summary class="link"><%= tr('Change order #') %><%= co.number %> <%= tr('(draft):') %> <strong class="mono"><%= sm(co.delta_cents) %></strong><%= tr(', new contract total') %> <span class="mono"><%= money(co.new_total_cents) %></span></summary>
+
+  <form method="post" action="<%= endpoint %>" class="inputs"><%- op(co, 'settings') %>
+    <label><%= tr('Description') %><textarea name="description" rows="2" maxlength="5000" required><%= co.description %></textarea></label>
+    <label><%= tr('Sales tax % on the taxable lines (blank = none)') %><input name="tax_pct" value="<%= co.tax_rate_bp ? (co.tax_rate_bp / 100).toFixed(2) : '' %>" inputmode="decimal" placeholder="0" style="max-width:120px"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save details') %></button>
+  </form>
+
+  <% const groups = co.groups || []; %>
+  <% groups.forEach((g, gi) => { %>
+  <div class="co-section" id="co-<%= co.id %>-<%= g.id || 'all' %>">
+    <% if (co.grouped) { %>
+    <div class="row">
+      <form method="post" action="<%= endpoint %>" class="row"><%- op(co, 'section-rename', '<input type="hidden" name="section" value="' + esc(g.id) + '">') %>
+        <input name="name" value="<%= g.name %>" maxlength="60" aria-label="<%= tr('Section name') %>" required style="max-width:240px"><button class="btn-ghost" type="submit"><%= tr('Rename') %></button></form>
+      <% if (gi > 0) { %><form method="post" action="<%= endpoint %>"><%- op(co, 'section-move', '<input type="hidden" name="section" value="' + esc(g.id) + '"><input type="hidden" name="dir" value="up">') %><button class="btn-ghost" type="submit" aria-label="Move <%= g.name %> up"><%= tr('Up') %></button></form><% } %>
+      <% if (gi < groups.length - 1) { %><form method="post" action="<%= endpoint %>"><%- op(co, 'section-move', '<input type="hidden" name="section" value="' + esc(g.id) + '"><input type="hidden" name="dir" value="down">') %><button class="btn-ghost" type="submit" aria-label="Move <%= g.name %> down"><%= tr('Down') %></button></form><% } %>
+      <form method="post" action="<%= endpoint %>" data-rh-confirm="Remove this section and its lines?"><%- op(co, 'section-remove', '<input type="hidden" name="section" value="' + esc(g.id) + '">') %><button class="btn-ghost" type="submit"><%= tr('Remove section') %></button></form>
+    </div>
+    <form method="post" action="<%= endpoint %>" class="row"><%- op(co, 'section-tax') %>
+      <input type="hidden" name="section" value="<%= g.id %>">
+      <label><%= tr('Section tax %') %> <input name="tax_pct" type="number" step="0.01" min="0" max="25" value="<%= g.tax_rate_bp == null ? '' : (g.tax_rate_bp / 100).toFixed(2) %>" placeholder="<%= tr('Use default') %>"></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save section tax') %></button>
+    </form>
+    <% } %>
+    <% if (!g.lines.length) { %><p class="muted"><%= tr('No lines yet.') %></p><% } else { %>
+    <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Line') %></th><th><%= tr('Qty') %></th><th><%= tr('Unit') %></th><th><%= tr('Unit price ($)') %></th><th><%= tr('Tax') %></th><% if (co.grouped && groups.length > 1) { %><th><%= tr('Section') %></th><% } %><th class="num"><%= tr('Amount') %></th><th></th></tr></thead><tbody>
+    <% g.lines.forEach((l, li) => { const f = 'f-' + co.id + '-' + String(l.id).replace(/[^a-z0-9]/gi, ''); %>
+    <tr><td><input form="<%= f %>" name="description" value="<%= l.description %>" maxlength="255" aria-label="<%= tr('Line description') %>"><% if (l.catalog_id) { %> <small class="muted"><%= tr('catalog') %></small><% } %></td>
+      <td><input form="<%= f %>" name="qty" value="<%= l.qty %>" inputmode="decimal" size="5" aria-label="<%= tr('Quantity') %>"></td>
+      <td><input form="<%= f %>" name="unit" value="<%= l.unit %>" size="6" maxlength="20" aria-label="<%= tr('Unit') %>"></td>
+      <td><input form="<%= f %>" name="unit_price" value="<%= (l.unit_price_cents / 100).toFixed(2) %>" inputmode="decimal" size="9" aria-label="<%= tr('Unit price (negative = credit)') %>"></td>
+      <td><select form="<%= f %>" name="taxable" aria-label="<%= tr('Taxable') %>"><option value="0">No</option><option value="1"<%= l.taxable ? ' selected' : '' %>>Yes</option></select></td>
+      <% if (co.grouped && groups.length > 1) { %><td><select form="<%= f %>" name="section" aria-label="<%= tr('Section') %>"><% groups.forEach(g2 => { %><option value="<%= g2.id %>"<%= g2.id === g.id ? ' selected' : '' %>><%= g2.name %></option><% }) %></select></td><% } %>
+      <td class="num mono"><%= sm(l.line_total_cents) %></td>
+      <td><form id="<%= f %>" method="post" action="<%= endpoint %>" style="display:inline"><%- op(co, 'line-update', '<input type="hidden" name="line" value="' + esc(l.id) + '">') %><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form>
+        <% if (g.lines.length > 1) { %><form method="post" action="<%= endpoint %>" style="display:inline"><%- op(co, 'line-move') %><input type="hidden" name="line" value="<%= l.id %>">
+          <% if (li > 0) { %><button class="btn-ghost" type="submit" name="dir" value="up" aria-label="Move <%= l.description %> up"><%= tr('Up') %></button><% } %>
+          <% if (li + 1 < g.lines.length) { %><button class="btn-ghost" type="submit" name="dir" value="down" aria-label="Move <%= l.description %> down"><%= tr('Down') %></button><% } %>
+        </form><% } %>
+        <form method="post" action="<%= endpoint %>" style="display:inline"><%- op(co, 'line-remove', '<input type="hidden" name="line" value="' + esc(l.id) + '">') %><button class="btn-ghost" type="submit" aria-label="Remove <%= l.description %>"><%= tr('Remove') %></button></form></td></tr>
+    <% }) %>
+    </tbody></table></div>
+    <% } %>
+    <% if (co.grouped) { %><p class="row"><strong><%= tr('Subtotal,') %> <%= g.name %>:</strong> <span class="mono"><%= sm(g.subtotal_cents) %></span></p><% } %>
+
+    <form method="post" action="<%= endpoint %>" class="inputs row"><%- op(co, 'line-add', co.grouped ? '<input type="hidden" name="section" value="' + esc(g.id) + '">' : '') %>
+      <input name="description" placeholder="<%= tr('Typed line') %>" maxlength="255" aria-label="<%= tr('New line description') %>" required>
+      <input name="qty" value="1" inputmode="decimal" size="5" aria-label="<%= tr('Quantity') %>"><input name="unit" value="each" size="6" maxlength="20" aria-label="<%= tr('Unit') %>">
+      <input name="unit_price" inputmode="decimal" placeholder="0.00" size="9" aria-label="<%= tr('Unit price') %>" required>
+      <label><input type="checkbox" name="credit" value="1"> <%= tr('Credit (removed work)') %></label>
+      <select name="taxable" aria-label="<%= tr('Taxable') %>"><option value="0">No tax</option><option value="1">Taxable</option></select>
+      <button class="btn" type="submit"><%= tr('Add line') %></button>
+    </form>
+  </div>
+  <% }) %>
+
+  <form method="post" action="<%= endpoint %>" class="inputs row"><%- op(co, 'section-add') %>
+    <input name="name" list="co-presets-<%= co.id %>" placeholder="<%= tr('New section (Added work, Removed work, or your own)') %>" maxlength="60" aria-label="<%= tr('New section name') %>" required style="min-width:280px">
+    <datalist id="co-presets-<%= co.id %>"><% presets.forEach(n => { %><option value="<%= n %>"></option><% }) %></datalist>
+    <button class="btn-ghost" type="submit"><%= tr('Add section') %></button>
+  </form>
+
+  <dl class="kv" aria-label="<%= tr('Change order totals') %>">
+    <dt><%= tr('Lines') %><%= co.grouped ? ' (all sections)' : '' %></dt><dd class="mono"><%= sm(co.subtotal_cents) %></dd>
+    <% (co.tax_breakdown || [{ rate_bp: co.tax_rate_bp, tax_cents: co.tax_cents }]).filter(t => t.rate_bp || t.tax_cents).forEach(t => { %><dt><%= tr('Sales tax (') %><%= (t.rate_bp / 100).toFixed(2) %>%)</dt><dd class="mono"><%= sm(t.tax_cents) %></dd><% }) %>
+    <dt><%= tr('This change order') %></dt><dd class="mono"><strong><%= sm(co.delta_cents) %></strong></dd>
+    <dt><%= tr('Signed proposal total') %></dt><dd class="mono"><%= money(co.original_total_cents) %></dd>
+    <dt><%= tr('New contract total') %></dt><dd class="mono"><strong><%= money(co.new_total_cents) %></strong></dd>
+  </dl>
+
+  <%# The catalog picker: the same priced rows and search as the estimate item picker. A catalog line copies the picked row's name, unit and price; type over any of them. %>
+  <p><a class="link" href="<%- here %>&amp;co_pick=<%= co.id %>#co-<%= co.id %>-picker"><%= tr('Add from the catalog') %></a></p>
+  <% if (x.co_pick && Number(x.co_pick) === Number(co.id) && x.co_picker) { const pk = x.co_picker; %>
+  <div id="co-<%= co.id %>-picker">
+    <form method="get" action="<%= endpoint %>" class="row"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="id" value="<%= pageId %>"><input type="hidden" name="co_pick" value="<%= co.id %>">
+      <input name="pick_q" value="<%= pk.q || '' %>" placeholder="<%= tr('Search the catalog: name, code, category') %>" aria-label="<%= tr('Search the catalog') %>"><button class="btn-ghost" type="submit"><%= tr('Search') %></button></form>
+    <% if (!pk.rows.length) { %><p class="muted"><%= tr('No catalog items match.') %></p><% } else { %>
+    <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Item') %></th><th><%= tr('Unit') %></th><th class="num"><%= tr('Price') %></th><th><%= tr('Add') %></th></tr></thead><tbody>
+    <% pk.rows.forEach(r => { %><tr><td><%= r.name %><% if (r.grade || r.action) { %> <small class="muted"><%= [r.action, r.grade ? 'grade ' + r.grade : ''].filter(Boolean).join(' ') %></small><% } %></td><td><%= r.unit %></td>
+      <td class="num mono"><%= r.unit_price_cents == null ? 'no price yet' : money(r.unit_price_cents) %></td>
+      <td><form method="post" action="<%= endpoint %>" class="row"><%- op(co, 'line-add', '<input type="hidden" name="catalog_id" value="' + Number(r.catalog_id) + '">' + (r.price_id ? '<input type="hidden" name="price_id" value="' + Number(r.price_id) + '">' : '')) %>
+        <input name="qty" value="1" inputmode="decimal" size="4" aria-label="<%= tr('Quantity') %>">
+        <% if (co.grouped) { %><select name="section" aria-label="<%= tr('Section') %>"><% (co.groups || []).forEach(g2 => { %><option value="<%= g2.id %>"><%= g2.name %></option><% }) %></select><% } %>
+        <% if (r.unit_price_cents == null) { %><input name="unit_price" inputmode="decimal" placeholder="<%= tr('price') %>" size="7" aria-label="<%= tr('Unit price') %>" required><% } %>
+        <label><input type="checkbox" name="credit" value="1"> <%= tr('Credit') %></label>
+        <button class="btn-ghost" type="submit"><%= tr('Add') %></button></form></td></tr>
+    <% }) %>
+    </tbody></table></div>
+    <% if (pk.total > pk.rows.length) { %><p class="muted"><%= tr('Showing') %> <%= pk.rows.length %> <%= tr('of') %> <%= pk.total %><%= tr('. Narrow the search.') %></p><% } %>
+    <% } %>
+  </div>
+  <% } %>
+  <p class="muted"><%= tr('Editable while a draft. Once it is shared or signed it cannot be changed: make a new change order instead.') %></p>
+</details>
+<% }) %>
+<% } %>

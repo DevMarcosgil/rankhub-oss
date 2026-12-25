@@ -1,0 +1,41 @@
+<%# W6.3 taxes tab of Payments: tax categories, the project's own rate table (import a list), and the two tax options. Handler: src/tools/crm-payments-w63.js. No outside tax service. %>
+<% const st = x.settings || {}; const can = !!x.canEdit; const cats = x.taxCategories || []; const locs = x.taxLocations || []; %>
+<section class="panel"><h3><%= tr('How tax is figured') %></h3>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-tax-options">
+    <label><%= tr('Prices') %><select name="tax_inclusive"><option value="0" <%= Number(st.tax_inclusive) ? '' : 'selected' %>>Tax is added on top</option><option value="1" <%= Number(st.tax_inclusive) ? 'selected' : '' %>>Prices already include tax</option></select></label>
+    <label><%= tr('Automatic tax') %><select name="auto_tax"><option value="0" <%= Number(st.auto_tax) ? '' : 'selected' %>>Off: use the default rate</option><option value="1" <%= Number(st.auto_tax) ? 'selected' : '' %>>On: pick the rate from the customer's address (your rate table below)</option></select></label>
+    <button class="btn" type="submit" <%= can ? '' : 'disabled' %>><%= tr('Save') %></button></form>
+  <p class="note"><%= tr('With prices that include tax, the total never changes: the tax line shows how much of the total is tax. With tax added (the default) tax is figured on top of the lines. Both round half up to the cent. A document keeps the way it was priced when it was made.') %></p>
+  <p class="note"><strong><%= tr('Automatic tax uses only the rates you list here.') %></strong> <%= tr('RankHub never calls a tax service. An address with no matching row keeps the default rate from Settings, so list your own state at least.') %></p>
+</section>
+<section class="panel"><h3><%= tr('Tax categories') %></h3>
+  <p class="note"><%= tr('Give a product a category: taxable at the document rate, exempt, or taxable at its own rate (for example labor and materials taxed differently). Pick it on the product.') %></p>
+  <% if (!cats.length) { %><p class="note"><%= tr('No categories yet.') %></p><% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Rule') %></th><th class="num"><%= tr('Rate') %></th><th></th></tr></thead><tbody>
+  <% cats.forEach(c => { %><tr><td><%= c.name %><%= c.archived_at ? ' (archived)' : '' %></td><td><%= c.kind === 'exempt' ? 'Exempt' : c.kind === 'rate' ? 'Own rate' : 'Document rate' %></td><td class="num mono"><%= c.kind === 'rate' ? (Number(c.rate_bp) / 100).toFixed(2) + '%' : '' %></td>
+    <td><% if (can) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="save-tax-category"><input type="hidden" name="category_id" value="<%= c.id %>"><input type="hidden" name="name" value="<%= c.name %>"><input type="hidden" name="kind" value="<%= c.kind %>"><input type="hidden" name="rate" value="<%= c.rate_bp != null ? (Number(c.rate_bp) / 100).toFixed(2) : '' %>"><input type="hidden" name="archived" value="<%= c.archived_at ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= c.archived_at ? 'Restore' : 'Archive' %></button></form><% } %></td></tr><% }) %></tbody></table></div><% } %>
+  <% if (can) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-tax-category">
+    <label><%= tr('Name') %><input name="name" required maxlength="60" placeholder="<%= tr('Labor') %>"></label>
+    <label><%= tr('Rule') %><select name="kind"><option value="default">Taxable at the document rate</option><option value="exempt">Exempt</option><option value="rate">Taxable at its own rate</option></select></label>
+    <label><%= tr('Own rate (%)') %><input name="rate" inputmode="decimal" style="width:6em" placeholder="6"></label>
+    <button class="btn" type="submit"><%= tr('Add category') %></button></form><% } %>
+</section>
+<section class="panel"><h3><%= tr('Your rate table') %></h3>
+  <p class="note"><%= tr('One row per place. The most specific row that matches the customer\'s address wins: ZIP, then city, then state. Rows you import are checked first; a bad line refuses the whole file.') %></p>
+  <% if (!locs.length) { %><p class="note"><%= tr('No rates yet.') %></p><% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Country') %></th><th><%= tr('State') %></th><th><%= tr('County') %></th><th><%= tr('City') %></th><th><%= tr('ZIP') %></th><th><%= tr('Label') %></th><th class="num"><%= tr('Rate') %></th><th></th></tr></thead><tbody>
+  <% locs.forEach(l => { %><tr><td><%= l.country %></td><td><%= l.state %></td><td><%= l.county %></td><td><%= l.city %></td><td class="mono"><%= l.zip %></td><td><%= l.label %></td><td class="num mono"><%= (Number(l.rate_bp) / 100).toFixed(2) %>%</td>
+    <td><% if (can) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="remove-tax-location"><input type="hidden" name="location_id" value="<%= l.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } %></td></tr><% }) %></tbody></table></div><% } %>
+  <% if (can) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-tax-location">
+    <label><%= tr('State') %><input name="state" maxlength="10" style="width:5em" placeholder="<%= tr('KY') %>"></label>
+    <label><%= tr('City') %><input name="city" maxlength="80"></label>
+    <label><%= tr('ZIP') %><input name="zip" maxlength="10" style="width:7em" inputmode="numeric"></label>
+    <label><%= tr('Label') %><input name="label" maxlength="80"></label>
+    <label><%= tr('Rate (%)') %><input name="rate" required inputmode="decimal" style="width:6em" placeholder="6"></label>
+    <button class="btn" type="submit"><%= tr('Add rate') %></button></form>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="import-tax-locations">
+    <label><%= tr('Import a list (CSV with a header row: state, county, city, zip, label, rate)') %><textarea name="csv" rows="5" maxlength="400000" placeholder="<%= tr('state,city,zip,rate&#10;KY,,40475,6&#10;KY,Lexington,,6') %>"></textarea></label>
+    <button class="btn-ghost" type="submit"><%= tr('Import rates') %></button></form>
+  <% } else { %><p class="note"><%= tr('Only an owner, an admin or a role with pay.taxes can change the rate table.') %></p><% } %>
+</section>

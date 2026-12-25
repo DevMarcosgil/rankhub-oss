@@ -1,0 +1,175 @@
+<%# Edit screens — in-place editor (2026-12-19 redesign, ROS_HOME_CENTER flag).
+    Replaces the list-form editor (Earlier / Later / Remove rows): you edit the
+    actual screens. Tiles carry a remove badge, drag rearranges, the screens
+    strip switches pages and holds Add screen, the tray adds apps to this
+    screen. State posts through the same pages_json contract as before —
+    /library/shelf cleans and persists it per user (ui_library_prefs). %>
+<link rel="stylesheet" href="<%= asset('/static/ros-home-center.css') %>">
+<div class="rhc-edit-head">
+  <div>
+    <h1 class="rhc-edit-title"><%= tr('Edit screens') %></h1>
+    <p class="rhc-edit-sub"><%= tr('Your home screens are the pages of apps you swipe through, like a phone home screen. They follow you on every device — nobody else\'s screens change.') %></p>
+  </div>
+  <button type="submit" form="rhc-edit-form" class="rhc-done-btn"><%= tr('Done') %></button>
+</div>
+<% if (typeof saved !== 'undefined' && saved) { %><p class="lib-badge" role="status"><%= saved %></p><% } %>
+<noscript><p class="lib-empty"><%= tr('Turn on JavaScript to edit your screens.') %></p></noscript>
+
+<div id="rhc-editor" hidden>
+  <div class="rhc-edit-canvas-head">
+    <span class="rhc-edit-screen-title">
+      <span data-screen-label></span>
+      <button type="button" class="rhc-pencil" data-rename aria-label="<%= tr('Rename this screen') %>">✎</button>
+      <input type="text" class="rhc-rename" data-rename-input maxlength="40" hidden>
+    </span>
+    <span class="rhc-edit-count" data-screen-count></span>
+  </div>
+  <p class="rhc-edit-hint"><%= tr('Tap × to remove an app. Hold and drag to rearrange.') %></p>
+  <div class="rhc-edit-grid" data-grid></div>
+
+  <div class="rhc-sec-head"><span class="rhc-sec-label"><%= tr('Screens') %></span></div>
+  <div class="rhc-strip" data-strip></div>
+
+  <div class="rhc-sec-head"><span class="rhc-sec-label"><%= tr('Add to this screen') %></span></div>
+  <div class="rhc-tray" data-tray></div>
+
+  <form id="rhc-edit-form" method="post" action="/library/shelf">
+    <input type="hidden" name="pages_json" data-pages-json>
+    <div class="rhc-edit-actions">
+      <button type="button" class="rhc-ghost-btn" data-add-screen>+ <%= tr('Add screen') %></button>
+      <button type="submit" class="rhc-done-btn"><%= tr('Done') %></button>
+    </div>
+  </form>
+  <form method="post" action="/library/shelf/reset" style="margin-top:14px;">
+    <button type="submit" class="lib-btn secondary" style="min-height:48px;"><%= tr('Go back to the standard screens') %></button>
+  </form>
+</div>
+
+<script>
+  const SHELF = <%- shelfJson %>;
+  const MAX_PAGES = 6, MAX_APPS = 12;
+  const byId = new Map(SHELF.picker.map((a) => [a.id, a]));
+  let pages = SHELF.pages.map((p) => ({ name: p.name, apps: [...p.apps] }));
+  let current = 0;
+  const $ = (s) => document.querySelector(s);
+  const grid = $('[data-grid]'), strip = $('[data-strip]'), tray = $('[data-tray]');
+  const hidden = $('[data-pages-json]');
+  document.getElementById('rhc-editor').hidden = false;
+
+  function sync() { hidden.value = JSON.stringify(pages); }
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function tile(app, pi, ai) {
+    const t = el('div', 'rhc-tile rhc-edit-tile');
+    t.draggable = true;
+    t.dataset.app = app.id;
+    const badge = el('button', 'rhc-x', '×');
+    badge.type = 'button';
+    badge.setAttribute('aria-label', 'Remove ' + app.name);
+    badge.addEventListener('click', () => { pages[pi].apps.splice(ai, 1); render(); });
+    const ic = el('span', 'rhc-tile-ic');
+    ic.style.background = app.color || '#eaf2fb';
+    ic.innerHTML = app.iconHtml || '';
+    t.append(badge, ic, el('span', 'rhc-tile-label', app.name), el('span', 'rhc-grip', '⠿'));
+    t.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', JSON.stringify({ pi, ai, id: app.id })); });
+    t.addEventListener('dragover', (e) => e.preventDefault());
+    t.addEventListener('drop', (e) => {
+      e.preventDefault();
+      let d; try { d = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
+      if (d.pi === pi) {
+        const [moved] = pages[pi].apps.splice(d.ai, 1);
+        pages[pi].apps.splice(ai, 0, moved);
+      } else {
+        pages[d.pi].apps.splice(d.ai, 1);
+        if (!pages[pi].apps.includes(d.id) && pages[pi].apps.length < MAX_APPS) pages[pi].apps.splice(ai, 0, d.id);
+      }
+      render();
+    });
+    return t;
+  }
+  function render() {
+    if (current >= pages.length) current = Math.max(0, pages.length - 1);
+    const page = pages[current] || { name: '', apps: [] };
+    $('[data-screen-label]').textContent = `Screen ${current + 1} · ${page.name}`;
+    $('[data-screen-count]').textContent = `Screen ${current + 1} of ${pages.length}`;
+    const input = $('[data-rename-input]');
+    input.value = page.name; input.hidden = true;
+    $('[data-rename]').hidden = false;
+    grid.replaceChildren();
+    page.apps.forEach((id, ai) => { const app = byId.get(id); if (app) grid.append(tile(app, current, ai)); });
+    const add = el('button', 'rhc-tile rhc-add-tile', '+ Add app');
+    add.type = 'button';
+    add.addEventListener('click', () => tray.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    grid.append(add);
+    strip.replaceChildren();
+    pages.forEach((p, pi) => {
+      const th = el('button', 'rhc-thumb' + (pi === current ? ' on' : ''));
+      th.type = 'button';
+      th.setAttribute('aria-label', `Screen ${pi + 1}: ${p.name}`);
+      const mini = el('span', 'rhc-thumb-grid');
+      p.apps.slice(0, 8).forEach((id) => { const a = byId.get(id); const d = el('span', 'rhc-thumb-dot'); if (a) d.style.background = a.color || '#cbd5e1'; mini.append(d); });
+      th.append(mini, el('span', 'rhc-thumb-name', `${pi + 1} · ${p.name}`));
+      th.addEventListener('click', () => { current = pi; render(); });
+      th.addEventListener('dragover', (e) => e.preventDefault());
+      th.addEventListener('drop', (e) => {
+        e.preventDefault();
+        let d; try { d = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
+        if (d.pi !== pi) {
+          pages[d.pi].apps.splice(d.ai, 1);
+          if (!pages[pi].apps.includes(d.id) && pages[pi].apps.length < MAX_APPS) pages[pi].apps.push(d.id);
+        }
+        current = pi; render();
+      });
+      if (pages.length > 1) {
+        const x = el('span', 'rhc-thumb-x', '×');
+        x.setAttribute('role', 'button');
+        x.setAttribute('aria-label', 'Delete this screen');
+        x.addEventListener('click', (e) => { e.stopPropagation(); pages.splice(pi, 1); if (current >= pages.length) current = pages.length - 1; render(); });
+        th.append(x);
+      }
+      strip.append(th);
+    });
+    const addScreen = el('button', 'rhc-thumb rhc-thumb-add', '+ Add screen');
+    addScreen.type = 'button';
+    addScreen.addEventListener('click', addScreenFn);
+    strip.append(addScreen);
+    tray.replaceChildren();
+    for (const app of SHELF.picker) {
+      if (page.apps.includes(app.id)) continue;
+      const row = el('div', 'rhc-tray-row');
+      const ic = el('span', 'rhc-tile-ic');
+      ic.style.background = app.color || '#eaf2fb';
+      ic.innerHTML = app.iconHtml || '';
+      const plus = el('button', 'rhc-plus', '+');
+      plus.type = 'button';
+      plus.setAttribute('aria-label', 'Add ' + app.name);
+      plus.disabled = page.apps.length >= MAX_APPS;
+      plus.addEventListener('click', () => { if (page.apps.length < MAX_APPS) page.apps.push(app.id); render(); });
+      row.append(ic, el('span', 'rhc-tray-name', app.name), plus);
+      tray.append(row);
+    }
+    if (!tray.children.length) tray.append(el('p', 'lib-empty', 'Every app is already on this screen.'));
+    sync();
+  }
+  function addScreenFn() {
+    if (pages.length >= MAX_PAGES) return;
+    pages.push({ name: `Screen ${pages.length + 1}`, apps: [] });
+    current = pages.length - 1;
+    render();
+  }
+  $('[data-add-screen]').addEventListener('click', addScreenFn);
+  $('[data-rename]').addEventListener('click', () => {
+    const input = $('[data-rename-input]');
+    input.hidden = false; $('[data-rename]').hidden = true; input.focus(); input.select();
+  });
+  $('[data-rename-input]').addEventListener('change', (e) => {
+    const v = e.target.value.trim().slice(0, 40);
+    if (v) pages[current].name = v;
+    render();
+  });
+  render();
+</script>

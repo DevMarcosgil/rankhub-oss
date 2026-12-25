@@ -1,0 +1,46 @@
+<div class="sign" id="signform">
+  <h2>Sign to accept <%= what %></h2>
+  <p class="muted"><%= needsOption ? (typeof multi !== 'undefined' && multi ? 'Pick one or more options above (and the upgrades you want), then ' : 'Pick an option above, then ') : '' %>sign in the box, type your full name and tick the agreement. No payment is collected here.</p>
+  <canvas id="pad" width="600" height="200" aria-label="Signature pad"></canvas>
+  <div class="row"><button type="button" class="btn-ghost" id="clear">Clear</button><span class="muted">Draw your signature with a finger or the mouse.</span></div>
+  <div class="row"><input type="text" id="name" placeholder="Full name" autocomplete="name" maxlength="120" required></div>
+  <div class="row"><input type="email" id="email" placeholder="Email (optional)" autocomplete="email" maxlength="190"></div>
+  <% if (locals.withNote) { %><div class="row"><textarea id="note" rows="3" maxlength="2000" placeholder="Notes for the contractor (optional)" aria-label="Notes for the contractor"></textarea></div><% } %>
+  <div class="row"><label><input type="checkbox" id="agree"> I agree to the terms and accept <%= what %>.</label></div>
+  <div class="row"><button type="button" class="btn" id="sign">Sign <%= what %></button><span class="error" id="err" hidden></span></div>
+  <input type="hidden" id="hash" value="<%= hash %>">
+</div>
+<script src="<%= asset('/static/vendor/signature_pad.umd.min.js') %>"></script>
+<script src="<%= asset('/static/sign-pad.js') %>"></script>
+<script>
+(function () {
+  var c = document.getElementById('pad'), pad = null;
+  var ink = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || 'black';
+  var err = document.getElementById('err'); function show(m) { err.textContent = m; err.hidden = false; }
+  try { pad = window.rhSignPad(c, { color: ink }); } catch (e) { show(e.message); }
+  document.getElementById('clear').onclick = function () { if (pad) pad.clear(); };
+  var needsOption = <%= needsOption ? 'true' : 'false' %>;
+  // Lane B RF-05: several options when the proposal allows it (checkboxes named "options"); the ticked upgrades go with them.
+  // The upgrades list is sent whenever the page shows upgrade boxes, so unticking every one means "none" rather than the defaults.
+  function picked(sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (el) { return el.value; }); }
+  document.getElementById('sign').onclick = function () {
+    var btn = this; var opts = picked('input[name=option]:checked, input[name=options]:checked');
+    var hasUpgrades = !!document.querySelector('input[name=upgrades]');
+    var ups = hasUpgrades ? picked('input[name=upgrades]:checked').filter(function (v) { return opts.indexOf(v.split(':')[0]) >= 0; }) : undefined;
+    if (!pad) return show('The signature pad did not load. Reload the page.');
+    if (needsOption && !opts.length) return show('Pick an option first.');
+    var selections = picked('[data-product-choice]');
+    if (selections.some(function (choice) { return !choice; })) return show('Choose a value for every product specification.');
+    if (pad.isEmpty()) return show('Please sign in the box.');
+    var name = document.getElementById('name').value.trim(); if (name.length < 2) return show('Type your full name.');
+    if (!document.getElementById('agree').checked) return show('Tick "I agree" to sign.');
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    btn.disabled = true; err.hidden = true;
+    fetch('<%= signUrl %>', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': meta ? meta.content : '' },
+      body: JSON.stringify({ option: opts.length === 1 ? opts[0] : undefined, options: opts.length > 1 ? opts : undefined, upgrades: ups, product_choices: selections.length ? selections : undefined, name: name, email: document.getElementById('email').value.trim(), note: (document.getElementById('note') || {}).value || undefined, agree: '1', signature_png: pad.png(), signature_strokes: pad.strokes(), hash: document.getElementById('hash').value }) })
+      .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); })
+      .then(function (x) { if (x[0] === 200 || x[0] === 409) location.reload(); else { show(x[1].error || 'Could not sign.'); btn.disabled = false; } })
+      .catch(function () { show('Network error. Please try again.'); btn.disabled = false; });
+  };
+})();
+</script>

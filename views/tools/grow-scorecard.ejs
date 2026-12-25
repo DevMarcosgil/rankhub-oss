@@ -1,0 +1,98 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const data = x.data || { metrics: [], summary: {}, actions: [], review: {} }; const item = x.item || {}; const cell = x.cell || {}; const pid = project ? project.id : ''; const base = '/grow/scorecard'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Weekly Scorecard') %></h3>
+  <p class="muted"><%= data.project || '' %> · <%= tr('13-week owner scorecard. Assign goals, correct actuals and resolve missed targets — the same entries the ROS scorecard writes.') %></p>
+  <p>
+    <% (data.metrics || []).forEach(m => { %><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&metric=<%= m.key %>"><%= tr(m.label) %></a> <% }) %>
+  </p>
+</div>
+<% if (item.key) { %>
+<div class="panel">
+  <h3><%= tr(item.label) %> — <%= tr('week of') %> <%= cell.week || '' %></h3>
+  <p><%= tr('Goal') %>: <%= cell.goal ? (x.describe ? x.describe(item.key, cell.goal.threshold) : cell.goal.threshold) + ' · ' + cell.goal.owner : tr('No goal') %> ·
+     <%= tr('Actual') %>: <%= cell.actual == null ? '—' : (x.decimal ? x.decimal(item.key, cell.actual) : cell.actual) %> ·
+     <%= tr('Result') %>: <%= x.results ? (x.results[cell.result] || cell.result || '') : (cell.result || '') %></p>
+  <table>
+    <thead><tr><th><%= tr('Week') %></th><th><%= tr('Actual') %></th><th><%= tr('Goal') %></th><th><%= tr('Result') %></th></tr></thead>
+    <tbody>
+    <% [item.current, ...(item.cells || [])].filter(Boolean).forEach(c => { %><tr>
+      <td><a href="<%= base %>?project=<%= pid %>&metric=<%= item.key %>&week=<%= c.week %>"><%= c.week %></a></td>
+      <td><%= c.actual == null ? '—' : (x.decimal ? x.decimal(item.key, c.actual) : c.actual) %></td>
+      <td><%= c.goal ? (x.decimal ? x.decimal(item.key, c.goal.threshold) : c.goal.threshold) : '—' %></td>
+      <td><%= x.results ? (x.results[c.result] || c.result || '') : (c.result || '') %></td>
+    </tr><% }) %>
+    </tbody>
+  </table>
+</div>
+<div class="panel">
+  <h3><%= tr('Set the goal') %></h3>
+  <form method="post" action="<%= base %>" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="goal">
+    <input type="hidden" name="metric" value="<%= item.key %>"><input type="hidden" name="week" value="<%= cell.week || '' %>"><input type="hidden" name="version" value="<%= item.version ?? 0 %>">
+    <label><%= tr('Responsible person') %> <input name="owner" value="<%= cell.goal?.owner || '' %>" maxlength="80"></label>
+    <label><%= tr('Direction') %> <select name="direction"><% Object.entries(x.directions || {}).forEach(([k, v]) => { %><option value="<%= k %>"<%= cell.goal?.direction === k ? ' selected' : '' %>><%= tr(v) %></option><% }) %></select></label>
+    <label><%= tr('Target') %> <input name="target" value="<%= cell.goal ? (x.decimal ? x.decimal(item.key, cell.goal.threshold) : '') : '' %>"></label>
+    <button class="btn" type="submit"><%= tr('Save goal') %></button>
+  </form>
+  <form method="post" action="<%= base %>" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="pause">
+    <input type="hidden" name="metric" value="<%= item.key %>"><input type="hidden" name="week" value="<%= cell.week || '' %>"><input type="hidden" name="version" value="<%= item.version ?? 0 %>">
+    <label><%= tr('Explanation') %> <input name="why" maxlength="500"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Pause goal') %></button>
+  </form>
+</div>
+<div class="panel">
+  <h3><%= tr('Correct the actual') %></h3>
+  <form method="post" action="<%= base %>" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="actual">
+    <input type="hidden" name="metric" value="<%= item.key %>"><input type="hidden" name="week" value="<%= cell.week || '' %>"><input type="hidden" name="version" value="<%= item.version ?? 0 %>">
+    <label><%= tr('Actual value') %> <input name="value"></label>
+    <label><%= tr('Explanation') %> <input name="why" maxlength="500"></label>
+    <button class="btn" type="submit"><%= tr('Save actual') %></button>
+  </form>
+  <form method="post" action="<%= base %>" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="reset">
+    <input type="hidden" name="metric" value="<%= item.key %>"><input type="hidden" name="week" value="<%= cell.week || '' %>"><input type="hidden" name="version" value="<%= item.version ?? 0 %>">
+    <label><%= tr('Explanation') %> <input name="why" maxlength="500"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Use the source record') %></button>
+  </form>
+</div>
+<div class="panel">
+  <h3><%= tr('Missed target follow-up') %></h3>
+  <% if (cell.action) { %><p class="muted"><%= cell.action.owner %> · <%= tr('Due') %> <%= cell.action.due %> · <%= cell.action.note %> · <%= cell.action.done ? tr('Closed') : tr('Open') %></p><% } %>
+  <form method="post" action="<%= base %>" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="followup">
+    <input type="hidden" name="metric" value="<%= item.key %>"><input type="hidden" name="week" value="<%= cell.week || '' %>"><input type="hidden" name="version" value="<%= item.version ?? 0 %>">
+    <label><%= tr('Responsible person') %> <input name="owner" maxlength="80"></label>
+    <label><%= tr('Corrective action') %> <input name="note" maxlength="500"></label>
+    <label><%= tr('Due') %> <input type="date" name="due" value="<%= x.due || '' %>"></label>
+    <button class="btn" type="submit"><%= tr('Save follow-up') %></button>
+  </form>
+  <% if (cell.action) { %>
+  <form method="post" action="<%= base %>" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="<%= cell.action.done ? 'reopen' : 'resolve' %>">
+    <input type="hidden" name="metric" value="<%= item.key %>"><input type="hidden" name="week" value="<%= cell.week || '' %>"><input type="hidden" name="version" value="<%= item.version ?? 0 %>">
+    <label><%= tr('Progress note') %> <input name="note" maxlength="500"></label>
+    <button class="btn-ghost" type="submit"><%= cell.action.done ? tr('Reopen') : tr('Close follow-up') %></button>
+  </form>
+  <% } %>
+</div>
+<div class="panel">
+  <h3><%= tr('Weekly review') %></h3>
+  <% if (data.review?.saved) { %><p class="muted"><%= tr('Recorded for the week of') %> <%= data.review.week %>.</p><% } else { %>
+  <form method="post" action="<%= base %>" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="review">
+    <input type="hidden" name="week" value="<%= data.review?.week || '' %>"><input type="hidden" name="fingerprint" value="<%= data.review?.fingerprint || '' %>">
+    <label><%= tr('Meeting decision') %> <input name="note" maxlength="800"></label>
+    <button class="btn" type="submit"><%= tr('Record review') %></button>
+  </form>
+  <% } %>
+  <% if ((item.history || []).length) { %><ul><% item.history.forEach(h => { %><li><%= h.week %> · <%= x.eventText ? x.eventText(item.key, h) : h.kind %></li><% }) %></ul><% } %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

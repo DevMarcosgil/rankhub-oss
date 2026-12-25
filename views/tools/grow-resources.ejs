@@ -1,0 +1,155 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const view = x.view || {}; const coverage = x.coverage || new Map(); const pid = project ? project.id : ''; const here = '/grow/resources';
+const groups = [['people', 'People'], ['equipment', 'Tools & fleet'], ['inventory', 'Stock']];
+const live = (view.allocations || []).filter(a => a.status === 'active');
+const date = (v) => { const d = new Date(v); return isNaN(d) ? String(v || '') : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }); }; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && view.name !== undefined) { %>
+<div class="panel">
+  <h3><%= tr('Resource board') %> — <%= view.name %></h3>
+  <p class="muted"><%= tr('Plan who and what you can assign next. Choose a resource below to reserve it for a territory.') %></p>
+  <p><a href="/grow/stock?project=<%= pid %>"><%= tr('Stock room') %></a></p>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Territory coverage') %></h3>
+  <% if (!(view.territories || []).length) { %>
+  <p class="muted"><%= tr('Start with a ZIP code, city or service area. Holds stay here until you release or use them.') %></p>
+  <% } else { %>
+  <p class="muted"><%= tr('A filled segment means at least one resource in that category has a covered reservation.') %></p>
+  <table><thead><tr><th><%= tr('Service area') %></th><th><%= tr('People') %></th><th><%= tr('Tools & fleet') %></th><th><%= tr('Stock') %></th><th><%= tr('Open') %></th></tr></thead>
+  <tbody><% view.territories.forEach(t => { %><tr><td><strong><%= t.name %></strong></td><td><%= t.people %></td><td><%= t.equipment %></td><td><%= t.inventory %></td><td><%= t.shortages || '' %></td></tr><% }) %></tbody></table>
+  <% } %>
+  <details>
+    <summary><%= tr('Plan a field visit') %></summary>
+    <p class="muted"><%= tr('Choose any combination. All selections must be available for the visit to be saved.') %></p>
+    <form method="post" action="<%= here %>">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>">
+      <label><%= tr('Service area') %> <input name="territory" list="rs-areas" placeholder="<%= tr('City or ZIP') %>" maxlength="80" required></label>
+      <% groups.forEach(([key, label]) => { %>
+      <label><%= tr(label) %> <select name="<%= key %>"><option value=""><%= tr('Skip') %></option>
+        <% (view[key] || []).filter(i => i.available !== '0').forEach(i => { %><option value="<%= i.key %>"><%= i.name %><%= i.skills ? ' · ' + i.skills : '' %><%= key === 'inventory' ? ' · ' + i.available + ' ' + i.unit + ' ' + tr('free') : '' %></option><% }) %>
+      </select></label>
+      <% }) %>
+      <label><%= tr('Stock quantity') %> <input name="quantity" inputmode="decimal"></label>
+      <label><%= tr('Visit purpose') %> <input name="note" maxlength="240"></label>
+      <button class="btn" type="submit" name="action" value="visit"><%= tr('Reserve selections') %></button>
+    </form>
+  </details>
+  <p class="muted"><%= tr('These holds only affect this project’s board. Check work schedules and other projects before dispatching.') %></p>
+</div>
+
+<% if ((view.shortages || []).length) { %>
+<div class="panel">
+  <h3><%= tr('Needs attention') %></h3>
+  <% view.shortages.forEach(s => { %><p><strong><%= s.name %><%= s.territory ? ' · ' + s.territory : '' %></strong> — <%= s.reason %></p><% }) %>
+</div>
+<% } else { %><p class="muted"><%= tr('No open requests or stock alerts.') %></p><% } %>
+
+<div class="panel">
+  <h3><%= tr('Holds') %> &amp; <%= tr('requests') %> (<%= live.length %> <%= tr('active') %>)</h3>
+  <p class="muted"><%= tr('Requests mark a need without tying up resources. Reserve them when ready.') %></p>
+  <% (view.allocations || []).forEach(a => { %>
+  <article id="hold-<%= a.id %>">
+    <p><strong><%= a.territory %> · <%= a.name %></strong> — <%= a.issue || tr('Reserved') %></p>
+    <p class="muted"><%= a.quantity %> <%= a.unit %> · <%= date(a.createdAt) %><%= a.note ? ' · ' + a.note : '' %></p>
+    <% if (a.equipmentOnly) { %>
+      <% if (a.equipmentHref) { %><p><a href="<%= a.equipmentHref %>"><%= tr('Manage part #') %><%= a.id %> <%= tr('in Equipment and parts') %></a></p>
+      <% } else { %><p class="muted"><%= tr('Manage this hold in Equipment and parts. Check property status and access first.') %></p><% } %>
+    <% } else { %>
+    <form method="post" action="<%= here %>" class="inline">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="id" value="<%= a.id %>">
+      <% if (a.canFill) { %><button class="btn-ghost" type="submit" name="action" value="fill"><%= tr('Reserve now') %></button><% } %>
+      <% if (a.canUse) { %><button class="btn-ghost" type="submit" name="action" value="use"><%= tr('Use') %> <%= a.quantity %> <%= a.unit %> <%= tr('from stock') %></button><% } %>
+      <button class="btn-ghost" type="submit" name="action" value="release"><%= a.status === 'needed' ? tr('Cancel request') : tr('Release') %></button>
+    </form>
+    <% } %>
+  </article>
+  <% }) %>
+</div>
+
+<datalist id="rs-areas"><% (view.suggestions || []).forEach(n => { %><option value="<%= n %>"></option><% }) %></datalist>
+
+<% groups.forEach(([key, label]) => { %>
+<div class="panel">
+  <h3><%= tr(label) %></h3>
+  <% if (key === 'people') { %><p class="muted"><%= tr('Team accounts, active workers and crews. Linked logins count once. Running timers and current work orders block new holds.') %></p><% } %>
+  <% if (key === 'equipment') { %><p class="muted"><%= tr('Pause tools under repair. Check vehicle insurance and registration before use.') %></p><% } %>
+  <% if (key === 'inventory') { %>
+  <p class="muted"><%= tr('Track supplies outside Books here. Record financial stock receipts and usage in Books, then release the hold here.') %></p>
+  <details>
+    <summary><%= tr('Add a supply') %></summary>
+    <form method="post" action="<%= here %>">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>">
+      <label><%= tr('Supply name') %> <input name="name" maxlength="120" required></label>
+      <label><%= tr('SKU') %> <input name="sku" maxlength="64" required></label>
+      <label><%= tr('Unit') %> <input name="unit" placeholder="<%= tr('e.g. rolls') %>" maxlength="24" required></label>
+      <label><%= tr('On hand') %> <input name="quantity" inputmode="decimal" required></label>
+      <label><%= tr('Minimum stock') %> <input name="minimum" inputmode="decimal" value="0" required></label>
+      <button class="btn" type="submit" name="action" value="create"><%= tr('Save supply') %></button>
+    </form>
+  </details>
+  <% } %>
+  <% (view[key] || []).forEach(i => { %>
+  <article id="<%= i.key %>">
+    <h4><%= i.name %> — <%= i.blocked || (i.group === 'inventory' ? i.available + ' ' + i.unit + ' ' + tr('free') : (i.available === '0' ? tr('Reserved') : tr('Available'))) %></h4>
+    <% const assignment = coverage.get ? coverage.get(i.key) : null; if (assignment) { %><p><%= assignment.label %></p><% } %>
+    <% if (i.serviceStatus && !i.blocked) { %><p class="muted"><%= tr('Service ·') %> <%= i.serviceStatus === 'unconfigured' ? tr('No service plan') : i.serviceStatus %><%= i.serviceDue ? ' · ' + tr('Next date') + ' ' + i.serviceDue : '' %></p><% } %>
+    <p class="muted"><%= [i.source, i.sku, i.location, ...((i.crews) || []), i.skills].filter(Boolean).join(' · ') %></p>
+    <% if (i.group === 'inventory') { %>
+    <p><%= i.onHand %> <%= tr('on hand ·') %> <%= i.held %> <%= tr('held ·') %> <%= i.minimum %> <%= tr('minimum') %></p>
+    <% if ((i.locations || []).length) { %><p class="muted"><%= i.locations.map(l => l.name + ' ' + l.quantity).join(' · ') %></p><% } %>
+    <% } %>
+    <details>
+      <summary><%= i.available !== '0' ? tr('Reserve or request') : tr('Request') %></summary>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="key" value="<%= i.key %>">
+        <label><%= tr('Territory') %> <input name="territory" list="rs-areas" maxlength="80" placeholder="<%= tr('City or ZIP') %>" required></label>
+        <% if (i.group === 'inventory') { %><label><%= tr('Quantity') %> <input name="quantity" inputmode="decimal" required></label><% } %>
+        <label><%= tr('Purpose (optional)') %> <input name="note" maxlength="240"></label>
+        <% if (i.available !== '0') { %><button class="btn" type="submit" name="action" value="reserve"><%= tr('Reserve') %></button><% } %>
+        <button class="btn-ghost" type="submit" name="action" value="need"><%= tr('Request') %></button>
+      </form>
+    </details>
+    <% if (i.local) { %>
+    <details>
+      <summary><%= tr('Restock or recount') %></summary>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="key" value="<%= i.key %>">
+        <label><%= tr('Units received') %> <input name="quantity" inputmode="decimal" required></label>
+        <button class="btn" type="submit" name="action" value="restock"><%= tr('Add to stock') %></button>
+      </form>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="key" value="<%= i.key %>">
+        <label><%= tr('Actual total') %> <input name="quantity" inputmode="decimal" value="<%= i.onHand %>" required></label>
+        <label><%= tr('Minimum stock') %> <input name="minimum" inputmode="decimal" value="<%= i.minimum %>" required></label>
+        <button class="btn-ghost" type="submit" name="action" value="count"><%= tr('Replace count') %></button>
+      </form>
+    </details>
+    <% } %>
+    <details>
+      <summary><%= key === 'people' ? tr('Skills') : tr('Tags') %> &amp; <%= tr('availability') %></summary>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="key" value="<%= i.key %>">
+        <label><%= key === 'people' ? tr('Skills') : tr('Tags') %> <input name="skills" value="<%= i.skills || '' %>" maxlength="240"></label>
+        <label><input type="checkbox" name="paused" value="1" <%= i.paused ? 'checked' : '' %>> <%= tr('Pause reservations') %></label>
+        <button class="btn" type="submit" name="action" value="profile"><%= tr('Save availability') %></button>
+      </form>
+    </details>
+  </article>
+  <% }) %>
+</div>
+<% }) %>
+
+<div class="panel">
+  <h3><%= tr('Recent activity') %></h3>
+  <h4><%= tr('Closed holds and requests') %></h4>
+  <% if (!(view.history || []).length) { %><p class="muted"><%= tr('Nothing closed yet.') %></p><% } %>
+  <% (view.history || []).forEach(a => { %><p><%= date(a.closedAt) %> · <%= a.territory %> · <%= a.name %> · <%= a.quantity %> <%= a.unit %> · <%= a.status %></p><% }) %>
+  <h4><%= tr('Supply changes') %></h4>
+  <% if (!(view.changes || []).length) { %><p class="muted"><%= tr('No changes recorded.') %></p><% } %>
+  <% (view.changes || []).forEach(c => { %><p><%= date(c.createdAt) %> · <%= c.name %> · <%= c.action %> · <%= c.delta %> <%= c.unit %></p><% }) %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

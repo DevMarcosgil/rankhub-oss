@@ -1,0 +1,47 @@
+<%# Six apps, one login (program P1, 2026-10-07; Property Management 2026-10-12). Entitled + built = link; entitled, not built yet = soon; not entitled = lock to Settings › Apps.
+    An app that is neither entitled nor built yet is not shown at all, so a three-app workspace sees the same switcher as before. %>
+<%
+  const gamesHome = typeof trainingTools !== 'undefined' && trainingTools.find(item=>item.id==='play-learn')?.route;
+  const inGames = gamesHome && typeof classicTraining!=='undefined' && classicTraining;
+  const atHome = typeof currentPath!=='undefined' && currentPath==='/overview';
+  const onSettings = (typeof isSettings !== 'undefined' && isSettings) || (typeof currentPath === 'string' && /^\/(settings|agency|account|billing)(?:\/|$)/.test(currentPath));
+  const chosen = inGames ? 'games' : atHome ? 'home' : onSettings ? 'settings' : app;
+%>
+<nav class="app-switcher" aria-label="<%= tr('Apps') %>">
+  <div class="app-pills">
+  <% const booksN = typeof booksAlerts === 'function' && typeof project !== 'undefined' && project ? booksAlerts(project.id) : 0; /* Books Alerts badge (2026-10-08) */ %>
+  <a class="app-link<%= atHome ? ' active' : '' %>" href="/overview" <%= atHome ? 'aria-current=page' : '' %>><%= tr('Home') %></a>
+    <% APPS.forEach((key) => { const label = appLabels[key]; const on = apps && apps.has(key); const built = appAvailable(key); %>
+  <% if (on && built) { %><a class="app-link<%= chosen === key ? ' active' : '' %>" href="<%= appHome(key) %>" <%= chosen === key ? 'aria-current=page' : '' %>><%= label %><% if (key === 'books' && booksN > 0) { %> <span class="nav-badge" data-books-alerts="<%= booksN %>" title="<%= booksN %> open Books alert<%= booksN === 1 ? '' : 's' %>"><%= booksN %></span><% } %></a>
+  <% } else if (on) { %><span class="app-link soon" title="<%= label %> is coming soon" aria-disabled="true"><%= label %></span>
+  <% } else if (built) { %><a class="app-link locked" href="/settings/apps" title="<%= label %> is not enabled. Open Settings › Apps." aria-label="<%= label %>, not enabled"><%= label %><%- icon('lock', 12) %></a><% } %>
+  <% }) %>
+  <% const autoTab = typeof automationsTab === 'function'
+    ? automationsTab(typeof currentPath !== 'undefined' ? currentPath : '', (typeof classicProject !== 'undefined' && classicProject ? classicProject.id : (typeof project !== 'undefined' && project ? project.id : null)))
+    : { label: 'Automations', href: '/flows', current: typeof currentPath !== 'undefined' && (currentPath === '/flows' || currentPath === '/ros/flows') }; %>
+  <% if (typeof flowsEnabled === 'undefined' || flowsEnabled) { %>
+  <a class="app-link<%= autoTab.current ? ' active' : '' %>" href="<%= autoTab.href %>"<%- autoTab.current ? ' aria-current="page"' : '' %>><%= tr('Automations') %></a>
+  <% } %>
+  <% const showNotes = typeof canUseNotes === 'function' && typeof auth !== 'undefined' && canUseNotes(auth); %>
+  <% if (gamesHome) { %><a data-app-games class="app-link<%= inGames ? ' active' : '' %>" href="<%= gamesHome %>" <%= inGames ? 'aria-current=page' : '' %>><%= tr('Games') %></a><% } %>
+    <% if (showNotes) { %><a class="app-link<%= app === 'notes' ? ' active' : '' %>" href="/notes" <%= app === 'notes' ? 'aria-current=page' : '' %>><%= tr('Notes') %></a><% } %>
+  </div>
+  <%# Phone (<= 768 px): the pills collapse into one control showing the current app; same link/lock/soon rules, same data. %>
+  <details class="app-menu">
+    <% const currentLabel = inGames ? tr('Games') : atHome ? tr('Home') : app === 'notes' ? 'Notes' : appLabels[app] || app; %>
+    <summary class="app-menu-btn" aria-label="Switch app, current: <%= currentLabel %>"><span class="app-menu-name"><%= currentLabel %></span><span class="app-menu-chev" aria-hidden="true"></span></summary>
+    <div class="app-menu-list">
+    <a class="app-menu-item<%= atHome ? ' active' : '' %>" href="/overview" <%= atHome ? 'aria-current=page' : '' %>><%= tr('Home') %></a>
+    <% APPS.forEach((key) => { const label = appLabels[key]; const on = apps && apps.has(key); const built = appAvailable(key); %>
+    <% if (on && built) { %><a class="app-menu-item<%= chosen === key ? ' active' : '' %>" href="<%= appHome(key) %>" <%= chosen === key ? 'aria-current=page' : '' %>><%= label %></a>
+    <% } else if (on) { %><span class="app-menu-item soon" aria-disabled="true"><%= label %> <small><%= tr('soon') %></small></span>
+    <% } else if (built) { %><a class="app-menu-item locked" href="/settings/apps" aria-label="<%= label %>, not enabled"><%= label %><%- icon('lock', 12) %></a><% } %>
+    <% }) %>
+    <% if (typeof flowsEnabled === 'undefined' || flowsEnabled) { %>
+    <a class="app-menu-item<%= autoTab.current ? ' active' : '' %>" href="<%= autoTab.href %>"<%- autoTab.current ? ' aria-current="page"' : '' %>><%= tr('Automations') %></a>
+    <% } %>
+    <% if (gamesHome) { %><a data-app-games class="app-menu-item<%= inGames ? ' active' : '' %>" href="<%= gamesHome %>" <%= inGames ? 'aria-current=page' : '' %>><%= tr('Games') %></a><% } %>
+    <% if (showNotes) { %><a class="app-menu-item<%= app === 'notes' ? ' active' : '' %>" href="/notes" <%= app === 'notes' ? 'aria-current=page' : '' %>><%= tr('Notes') %></a><% } %>
+    </div>
+  </details>
+</nav>

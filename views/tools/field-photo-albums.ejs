@@ -1,0 +1,115 @@
+<%
+  const { albums, page, find, moreAlbums, recent, job, unfiled, media, filters, stages, canEdit, canCapture } = vm.extra;
+  const url = (route, fields = {}) => {
+    const params = new URLSearchParams({ project: String(project.id) });
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null && v !== '') params.set(k, String(v));
+    return '/field/' + route + '?' + params;
+  };
+  const jobId = job ? job.id : unfiled ? 'none' : '';
+  const scope = { job: jobId };
+  const albumTitle = job && (job.address || job.customer_name || job.job_code);
+  const filtering = !!(filters.stage || filters.tag || filters.q);
+  const recentFields = { section: 'recent', ...scope };
+  const quantity = (n, label) => Number(n) ? n + ' ' + label + (Number(n) === 1 ? '' : 's') : '';
+  const stageName = s => s === 'during' ? 'In progress' : s.charAt(0).toUpperCase() + s.slice(1);
+%>
+<link rel="stylesheet" href="<%= asset('/static/photo-albums.css') %>">
+<div class="photo-library">
+  <% if (job) { %><a class="pa-back" href="<%= url('job', scope) %>"><%= tr('‹ Back to this job') %></a>
+  <% } else if (unfiled) { %><a class="pa-back" href="<%= url('photos') %>"><%= tr('‹ Job albums') %></a><% } %>
+  <header class="pa-header">
+    <div>
+      <p class="pa-context"><%= job ? [job.job_code, job.customer_name].filter(Boolean).join(' · ') : project.name %></p>
+      <h1><%= albumTitle || (unfiled ? 'Unfiled photos' : 'Photos') %></h1>
+    </div>
+    <div class="pa-actions">
+      <% if (canCapture) { %><a class="pa-primary" href="<%= url('camera', { job_id: job?.id }) %>"><%- icon('camera', 22) %> <%= tr('Take photos') %></a><% } %>
+      <% if (job && !job.archived_at) { %>
+        <form data-photo-add data-project="<%= project.id %>" data-job="<%= job.id %>">
+          <label class="pa-secondary pa-upload"><%- icon('upload', 20) %> <%= filters.stage ? 'Add photos as ' + stageName(filters.stage) : 'Add photos' %><input type="file" multiple accept="image/*,.heic,.heif" aria-label="<%= filters.stage ? 'Add photos as ' + stageName(filters.stage) : 'Add photos to this job' %>"></label>
+          <% if (filters.stage) { %><select name="stage" hidden aria-label="<%= tr('Stage for added photos') %>"><option selected><%= filters.stage %></option></select><% } %>
+          <span class="pa-message" data-photo-add-status role="status"></span>
+        </form>
+        <script src="<%= asset('/static/camera-core.js') %>" defer></script>
+        <script src="<%= asset('/static/camera.js') %>" defer></script>
+      <% } else if (!job) { %><a class="pa-secondary" href="<%= url('photo-inbox') %>"><%- icon('inbox', 20) %> <%= tr('Add to inbox') %></a><% } %>
+    </div>
+  </header>
+  <% if (!job && !unfiled) { %>
+    <nav class="pa-switch" aria-label="<%= tr('Browse photos') %>">
+      <a href="<%= url('photos') %>" <%= !recent ? 'aria-current=page' : '' %>><%= tr('Job albums') %></a>
+      <a href="<%= url('photos', { section: 'recent' }) %>" <%= recent ? 'aria-current=page' : '' %>><%= tr('Recent photos') %></a>
+    </nav>
+  <% } %>
+
+  <% if (!recent) { %>
+    <section aria-labelledby="pa-albums-heading">
+      <h2 id="pa-albums-heading"><%= tr('Find a job') %></h2>
+      <form class="pa-search" role="search" method="get" action="/field/photos">
+        <input type="hidden" name="project" value="<%= project.id %>">
+        <label><%- icon('search', 20) %><input type="search" name="find" aria-label="<%= tr('Street, customer, or job number') %>" placeholder="<%= tr('Street, customer, or job number') %>" value="<%= find %>" maxlength="160"></label>
+        <button type="submit"><%= tr('Search') %></button>
+      </form>
+      <div class="pa-section-head"><h2><%= find ? 'Matching jobs' : 'Recently updated jobs' %></h2>
+      <% if (find) { %><a href="<%= url('photos') %>"><%= tr('Clear search') %></a><% } %></div>
+      <% if (albums.length) { %>
+      <ul class="pa-albums">
+        <% for (const a of albums) { %>
+          <li><a class="pa-album" href="<%= url('photos', { job: a.id }) %>">
+            <span class="pa-cover"><% if (a.cover_id) { %><img alt="" loading="lazy" src="/api/v1/field/photos/<%= a.cover_id %>/thumb?project=<%= project.id %>"><% } else { %><%- icon('image', 26) %><% } %></span>
+            <span class="pa-copy"><strong><%= a.address || a.customer_name || a.job_code %></strong>
+              <span><%= [a.address && a.customer_name, a.job_code].filter(Boolean).join(' · ') %></span>
+              <span><%= [quantity(a.photos, 'photo'), quantity(a.videos, 'video')].filter(Boolean).join(' · ') || 'No photos yet' %></span></span>
+            <span class="pa-chevron"><%- icon('chevron') %></span>
+          </a></li>
+        <% } %>
+      </ul>
+      <% } else { %><div class="pa-empty"><%- icon('jobs', 28) %><strong><%= find ? 'No jobs match this search.' : 'No job albums here yet.' %></strong>
+        <p><%= find ? 'Try part of the street, the customer’s last name, or the job number.' : 'An album appears here when a job is available to you.' %></p>
+      </div><% } %>
+      <% if (page > 1 || moreAlbums) { %><nav class="pa-pages" aria-label="<%= tr('Album pages') %>">
+        <% if (page > 1) { %><a href="<%= url('photos', { find, page: page - 1 }) %>"><%= tr('Previous jobs') %></a><% } %>
+        <% if (moreAlbums) { %><a href="<%= url('photos', { find, page: page + 1 }) %>"><%= tr('More jobs') %></a><% } %>
+      </nav><% } %>
+    </section>
+  <% } else { %>
+    <section aria-labelledby="pa-media-heading">
+      <div class="pa-section-head"><h2 id="pa-media-heading"><%= job ? 'Job photos' : unfiled ? 'Waiting for a job' : 'Recently added' %></h2>
+      <% if (job) { %><a href="<%= url('photos') %>"><%= tr('All job albums') %></a><% } %>
+      <% if (job && canEdit) { %><a href="<%= url('reports', scope) %>"><%= tr('Photo report') %></a><% } %></div>
+      <form class="pa-search" role="search" method="get" action="/field/photos">
+        <input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="section" value="recent">
+        <% if (jobId) { %><input type="hidden" name="job" value="<%= jobId %>"><% } %>
+        <% if (filters.tag) { %><input type="hidden" name="tag" value="<%= filters.tag %>"><% } %>
+        <label><%- icon('search', 20) %><input type="search" name="q" aria-label="<%= tr('Search photos by caption, tag, or address') %>" placeholder="<%= tr('Caption, tag, or address') %>" value="<%= filters.q %>" maxlength="160"></label>
+        <select name="stage" aria-label="<%= tr('Work stage') %>"><option value="">All stages</option>
+          <% stages.forEach(s => { %><option value="<%= s %>" <%= filters.stage === s ? 'selected' : '' %>><%= stageName(s) %></option><% }) %>
+        </select><button type="submit"><%= tr('Search') %></button>
+      </form>
+      <% if (filtering) { %><p class="pa-filter"><%= [filters.q, filters.stage && stageName(filters.stage), filters.tag].filter(Boolean).join(' · ') %> <a href="<%= url('photos', recentFields) %>"><%= tr('Clear filters') %></a></p><% } %>
+      <% if (!media.items.length) { %><div class="pa-empty"><%- icon('image', 28) %><strong><%= filtering ? 'No photos match these filters.' : 'No photos here yet.' %></strong>
+        <p><%= filtering ? 'Clear filters to see the other pictures.' : job ? 'Photos added to this job will appear here.' : 'Photos you can view will appear here as they are added.' %></p>
+      </div><% } else { %>
+        <ul class="pa-media">
+          <% for (const p of media.items) { %><li><a href="<%= url('photo', { id: p.id, from: 'album' }) %>">
+            <span class="pa-frame"><% if (p.has_thumb) { %><img alt="" loading="lazy" src="<%= p.thumb_url %>"><% } else { %><%- icon('image', 32) %><% } %>
+              <% if (p.kind === 'video' || p.stage !== 'other') { %><span class="pa-stage"><%= [p.kind === 'video' && 'Video', p.stage !== 'other' && stageName(p.stage)].filter(Boolean).join(' · ') %></span><% } %></span>
+            <strong><%= p.caption || p.original_name || (p.kind === 'video' ? 'Video' : 'Photo') %></strong>
+            <% if (!job) { %><span><%= p.job_address || p.job_code || 'Needs a job' %></span><% } %>
+            <span><%= fmtLocal(p.taken_at || p.created_at, auth.workspace.timezone || undefined, 'date') %></span>
+          </a></li><% } %>
+        </ul>
+        <% if (media.next) { %><nav class="pa-pages" aria-label="<%= tr('Photo pages') %>"><a href="<%= url('photos', { ...recentFields, ...filters, cursor: media.next }) %>"><%= tr('Older photos') %></a></nav><% } %>
+      <% } %>
+    </section>
+  <% } %>
+  <details class="pa-tools"><summary><%= tr('More photo tools') %></summary>
+    <ul>
+      <% if (canEdit) { %><li><a href="<%= url('share', job ? scope : {}) %>"><%= tr('Customer galleries') %></a></li><% } %>
+      <% if (!job || !canEdit) { %><li><a href="<%= url('reports', job ? scope : {}) %>"><%= tr('Photo reports') %></a></li><% } %>
+      <li><a href="<%= url('photo-inbox') %>"><%= canEdit ? 'File inbox photos to jobs' : 'Open photo inbox' %></a></li>
+      <li><a href="<%= url('photos', { ...scope, tools: 1, ...filters }) %>"><%= tr('Select, compare, or download photos') %></a></li>
+      <li><a href="<%= url('photos', { ...scope, trash: 1 }) %>"><%= tr('Recently deleted') %></a></li>
+    </ul>
+  </details>
+</div>

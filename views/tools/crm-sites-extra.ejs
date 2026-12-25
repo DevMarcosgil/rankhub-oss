@@ -1,0 +1,226 @@
+<%# Blogs, stores, webinars, partial survey capture and the AI drafter (lane 11, part 2). Included by crm-sites-hub.ejs with { x, base, pid, hidden, fmt }. %>
+<% const site = x.site; const money = (c) => '$' + (Number(c) / 100).toFixed(2); const sid = site ? '<input type="hidden" name="site_id" value="' + site.id + '">' : ''; %>
+
+<% if (x.mode === 'site' && site && (site.kind === 'blog' || site.kind === 'website')) { const ep = x.editPost; %>
+<section class="panel"><h2><%= tr('Posts') %> <a class="note" href="<%= x.liveUrl %>/rss.xml"><%= tr('RSS feed') %></a></h2>
+  <table class="table"><thead><tr><th><%= tr('Title') %></th><th><%= tr('Status') %></th><th><%= tr('Author') %></th><th><%= tr('Category') %></th><th><%= tr('When') %></th><th></th></tr></thead><tbody>
+  <% x.posts.forEach(p => { %><tr><td><a href="<%= base %>?project=<%= pid %>&site=<%= site.id %>&post=<%= p.id %>"><%= p.title %></a></td><td><%= Number(p.live) ? 'live' : p.status %></td><td><%= p.author_name %></td><td><%= p.category_name || '' %></td><td><%= fmt(p.publish_at) %></td>
+  <td><form method="post" action="<%= base %>" onsubmit="return window.confirm('Delete this post?')"><%- hidden('delete-post', sid + '<input type="hidden" name="post_id" value="' + p.id + '">') %><button class="link" type="submit"><%= tr('delete') %></button></form></td></tr><% }) %>
+  <% if (!x.posts.length) { %><tr><td colspan="6" class="note"><%= tr('No posts yet.') %></td></tr><% } %></tbody></table>
+  <details <%= ep ? 'open' : '' %>><summary><%= ep ? 'Edit post' : 'Write a post' %></summary>
+    <% if (ep && x.autosave) { %><p class="flash" id="w54-autosave-note"><%= tr('An auto-saved version from') %> <%= fmt(x.autosave.at) %> <%= tr('is newer than the saved post.') %> <button type="button" class="link" id="w54-autosave-load"><%= tr('Load it into the editor') %></button> · <a href="/crm/sites/post-preview/<%= ep.id %>?project=<%= pid %>&autosave=1" target="_blank" rel="noopener"><%= tr('Preview it') %></a></p><script type="application/json" id="w54-autosave-data"><%- x.autosaveJson %></script><% } %>
+    <% if (ep) { %><p><a href="/crm/sites/post-preview/<%= ep.id %>?project=<%= pid %>" target="_blank" rel="noopener"><%= tr('Preview this post') %></a> <span class="note"><%= tr('(only you can see it, even when it is a draft)') %></span></p><% } %>
+    <form method="post" action="<%= base %>" data-w54-autosave="1" data-w54-post="<%= ep ? ep.id : '' %>"><%- hidden('save-post', sid + (ep ? '<input type="hidden" name="post_id" value="' + ep.id + '">' : '')) %>
+      <p class="note" id="w54-autosave-status" aria-live="polite"><%= tr('Your work is saved automatically as you type.') %></p>
+      <div class="inputs">
+        <label><%= tr('Author profile') %><select name="author_id"><option value="">None (use the name below)</option><% (x.authors || []).forEach(a => { %><option value="<%= a.id %>" <%= ep && String(ep.author_id) === String(a.id) ? 'selected' : '' %>><%= a.name %></option><% }) %></select></label>
+        <% if (x.isAdmin) { %><label><%= tr('Featured post') %><select name="featured"><option value="0" <%= !ep || !Number(ep.featured) ? 'selected' : '' %>>No</option><option value="1" <%= ep && Number(ep.featured) ? 'selected' : '' %>>Yes: show it large at the top</option></select></label><% } %>
+        <label><%= tr('Title') %><input name="title" required maxlength="200" value="<%= ep ? ep.title : '' %>"></label>
+        <label><%= tr('Address (optional)') %><input name="slug" maxlength="80" value="<%= ep ? ep.slug : '' %>"></label>
+        <label><%= tr('Author') %><input name="author_name" maxlength="80" value="<%= ep ? ep.author_name : '' %>"></label>
+        <label><%= tr('Category') %><select name="category_id"><option value="">None</option><% x.categories.forEach(c => { %><option value="<%= c.id %>" <%= ep && String(ep.category_id) === String(c.id) ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+        <label><%= tr('Status') %><select name="status"><option value="draft" <%= !ep || ep.status === 'draft' ? 'selected' : '' %>>Draft</option><% if (x.isAdmin) { %><option value="published" <%= ep && ep.status === 'published' ? 'selected' : '' %>>Published</option><option value="scheduled" <%= ep && ep.status === 'scheduled' ? 'selected' : '' %>>Scheduled</option><% } %></select></label>
+        <label><%= tr('Publish time, UTC (for scheduled), like 2026-11-05T14:00') %><input name="publish_at" maxlength="30" value="<%= ep && ep.publish_at ? new Date(ep.publish_at).toISOString().slice(0, 16) : '' %>"></label>
+      </div>
+      <label><%= tr('Summary (shown in lists; leave empty to use the start of the post)') %><input name="excerpt" maxlength="400" style="width:100%" value="<%= ep ? ep.excerpt : '' %>"></label>
+      <label>Cover image (https://)<input name="image_url" maxlength="500" style="width:100%" value="<%= ep ? ep.image_url : '' %>"></label>
+      <label><%= tr('Post. A blank line starts a paragraph.') %> <code><%= tr('## Heading') %></code>, <code><%= tr('- list item') %></code>, <code>&gt; <%= tr('quote') %></code>, <code>![description](https://image)</code>, <code><%= tr('**bold**') %></code>, <code>[text](https://link)</code><textarea name="body" rows="14" style="width:100%" class="mono" maxlength="60000"><%= ep ? ep.body : '' %></textarea></label>
+      <details><summary><%= tr('Search settings') %></summary><div class="inputs">
+        <label>Canonical address (https://)<input name="canonical_url" maxlength="500" value="<%= ep ? ep.canonical_url : '' %>"></label>
+        <label><%= tr('Search title') %><input name="meta_title" maxlength="120" value="<%= ep ? ep.meta_title : '' %>"></label>
+        <label><%= tr('Search description') %><input name="meta_description" maxlength="320" value="<%= ep ? ep.meta_description : '' %>"></label>
+        <label><input type="checkbox" name="noindex" value="1" <%= ep && Number(ep.noindex) ? 'checked' : '' %>> <%= tr('Ask search engines not to list this post') %></label></div></details>
+      <button class="btn" type="submit"><%= tr('Save post') %></button> <span class="note"><%= tr('Only an owner or admin can publish or schedule. A post goes live only when its site is published too.') %></span></form>
+  </details>
+  <details><summary><%= tr('Categories') %></summary>
+    <ul><% x.categories.forEach(c => { %><li><%= c.name %> <code><%= tr('/blog/category/') %><%= c.slug %></code> (<%= c.posts %>) <form style="display:inline" method="post" action="<%= base %>"><%- hidden('delete-category', sid + '<input type="hidden" name="category_id" value="' + c.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form></li><% }) %></ul>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-category', sid) %><label><%= tr('Name') %><input name="name" required maxlength="80"></label><label><%= tr('Description') %><input name="description" maxlength="300"></label><button class="btn-ghost" type="submit"><%= tr('Add category') %></button></form>
+    <p class="note"><%= tr('Author pages are made from the author name on each post:') %> <code><%= tr('/blog/author/') %>&lt;<%= tr('name') %>&gt;</code>.</p></details>
+  <details><summary><%= tr('Import posts') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden('import-post-url', sid) %><label><%= tr('One article from a web address (your own post)') %><input name="url" type="url" required maxlength="1000" placeholder="https://example.com/my-post"></label><button class="btn-ghost" type="submit"><%= tr('Import as draft') %></button></form>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden('import-wp', sid) %><label><%= tr('A WordPress site (reads its public posts; nothing is changed there)') %><input name="url" type="url" required maxlength="1000" placeholder="https://example.com"></label><label><input type="checkbox" name="include_pages" value="1"> <%= tr('Also bring the pages in as site pages') %></label><button class="btn-ghost" type="submit"><%= tr('Migrate as drafts') %></button></form></details>
+  <%- include('crm-sites-blog-w54.ejs', { x, base, pid, hidden, fmt, sid }) %>
+  <script src="<%= asset('/static/blog-autosave.js') %>" defer></script>
+</section>
+<% } %>
+
+<% if (x.mode === 'site' && site && (site.kind === 'store' || site.kind === 'funnel')) { const ep = x.editProduct; %>
+<section class="panel"><h2><%= tr('Products') %></h2>
+  <p class="note"><%= tr('Card payment:') %> <%= x.cardProcessor ? x.cardProcessor + ' is connected.' : 'not switched on (no processor is connected). An order becomes an invoice and the business arranges payment.' %> <%= tr('Prices always come from here, never from the visitor\'s browser.') %></p>
+  <table class="table"><thead><tr><th><%= tr('Product') %></th><th><%= tr('Status') %></th><th><%= tr('Price') %></th><th><%= tr('Options') %></th><th><%= tr('Stock') %></th><th></th></tr></thead><tbody>
+  <% x.products.forEach(p => { %><tr><td><a href="<%= base %>?project=<%= pid %>&site=<%= site.id %>&product=<%= p.id %>"><%= p.name %></a> <span class="note">(#<%= p.id %>)</span></td><td><%= p.status %></td><td><%= money(p.price_cents) %></td><td><%= p.variants %></td><td><%= p.track_stock ? p.stock : '' %></td>
+  <td><form method="post" action="<%= base %>" onsubmit="return window.confirm('Remove this product?')"><%- hidden('archive-product', sid + '<input type="hidden" name="product_id" value="' + p.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form></td></tr><% }) %>
+  <% if (!x.products.length) { %><tr><td colspan="6" class="note"><%= tr('No products yet.') %></td></tr><% } %></tbody></table>
+  <details <%= ep ? 'open' : '' %>><summary><%= ep ? 'Edit product' : 'Add a product' %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-product', sid + (ep ? '<input type="hidden" name="product_id" value="' + ep.id + '">' : '')) %>
+      <label><%= tr('Name') %><input name="name" required maxlength="160" value="<%= ep ? ep.name : '' %>"></label>
+      <label><%= tr('Price, like 24.50') %><input name="price" required maxlength="14" value="<%= ep ? (Number(ep.price_cents) / 100).toFixed(2) : '' %>"></label>
+      <label><%= tr('Compare-at price (optional, higher than the price)') %><input name="compare_at" maxlength="14" value="<%= ep && ep.compare_at_cents ? (Number(ep.compare_at_cents) / 100).toFixed(2) : '' %>"></label>
+      <label><%= tr('Status') %><select name="status"><% ['draft','active'].forEach(st => { %><option value="<%= st %>" <%= ep && ep.status === st ? 'selected' : '' %>><%= st === 'active' ? 'Active (can be bought)' : 'Draft' %></option><% }) %></select></label>
+      <label><%= tr('SKU') %><input name="sku" maxlength="60" value="<%= ep ? ep.sku : '' %>"></label>
+      <label><%= tr('Weight in grams') %><input name="weight_g" type="number" min="0" value="<%= ep ? ep.weight_g : 0 %>"></label>
+      <% if (x.storeDims) { %><label><%= tr('Length in mm (optional)') %><input name="length_mm" type="number" min="1" max="100000" value="<%= ep && ep.length_mm ? ep.length_mm : '' %>"></label>
+      <label><%= tr('Width in mm (optional)') %><input name="width_mm" type="number" min="1" max="100000" value="<%= ep && ep.width_mm ? ep.width_mm : '' %>"></label>
+      <label><%= tr('Height in mm (optional)') %><input name="height_mm" type="number" min="1" max="100000" value="<%= ep && ep.height_mm ? ep.height_mm : '' %>"></label><% } %>
+      <label><input type="checkbox" name="track_stock" value="1" <%= ep && ep.track_stock ? 'checked' : '' %>> <%= tr('Count stock') %></label><label><%= tr('Stock') %><input name="stock" type="number" min="0" value="<%= ep && ep.stock != null ? ep.stock : '' %>"></label>
+      <label><input type="checkbox" name="taxable" value="1" <%= !ep || ep.taxable ? 'checked' : '' %>> <%= tr('Taxable') %></label>
+      <label><input type="checkbox" name="requires_shipping" value="1" <%= !ep || ep.requires_shipping ? 'checked' : '' %>> <%= tr('Needs shipping') %></label>
+      <label><%= tr('Shipping profile') %><select name="shipping_profile_id"><option value="">Default</option><% x.shipping.forEach(pr => { %><option value="<%= pr.id %>" <%= ep && String(ep.shipping_profile_id) === String(pr.id) ? 'selected' : '' %>><%= pr.name %></option><% }) %></select></label>
+      <label>Main picture (https://)<input name="image_url" maxlength="500" value="<%= ep ? ep.image_url : '' %>"></label>
+      <label><%= tr('Description') %><textarea name="description" rows="3" maxlength="2000"><%= ep ? ep.description : '' %></textarea></label>
+      <button class="btn" type="submit"><%= tr('Save product') %></button></form>
+    <% if (ep) { %>
+    <h3><%= tr('Options for') %> <%= ep.name %></h3>
+    <ul><% ep.variants.forEach(v => { %><li><%= v.name %> - <%= money(v.price_cents) %><%= v.stock != null ? ', stock ' + v.stock : '' %> <form style="display:inline" method="post" action="<%= base %>"><%- hidden('delete-variant', sid + '<input type="hidden" name="product_id" value="' + ep.id + '"><input type="hidden" name="variant_id" value="' + v.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form></li><% }) %></ul>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-variant', sid + '<input type="hidden" name="product_id" value="' + ep.id + '">') %><label><%= tr('Option (size, color ...)') %><input name="name" required maxlength="80"></label><label><%= tr('Price') %><input name="price" required maxlength="14"></label><label><%= tr('SKU') %><input name="sku" maxlength="60"></label><label><%= tr('Stock (blank = not counted)') %><input name="stock" type="number" min="0"></label><button class="btn-ghost" type="submit"><%= tr('Add option') %></button></form>
+    <h3><%= tr('Pictures') %></h3>
+    <ul><% ep.media.forEach(m => { %><li><code><%= m.url %></code> <form style="display:inline" method="post" action="<%= base %>"><%- hidden('delete-media', sid + '<input type="hidden" name="media_id" value="' + m.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form></li><% }) %></ul>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden('add-media', sid + '<input type="hidden" name="product_id" value="' + ep.id + '">') %><label>Picture address (https://)<input name="url" required maxlength="500"></label><label><%= tr('Describe it') %><input name="alt" maxlength="200"></label><button class="btn-ghost" type="submit"><%= tr('Add picture') %></button></form>
+    <% } %>
+  </details>
+  <details><summary><%= tr('Import from a Shopify store') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden('import-shopify', sid) %><label><%= tr('Store address (reads its public product list; nothing is changed there)') %><input name="url" type="url" required maxlength="1000" placeholder="https://yourstore.com"></label><button class="btn-ghost" type="submit"><%= tr('Import as drafts') %></button></form></details>
+</section>
+
+<% if (x.storeW65 && x.storeW65.bulkEdit) { %>
+<section class="panel" id="bulk-edit"><h2><%= tr('Edit many products') %></h2>
+  <p class="note"><%= tr('Owners and admins only. Change prices, stock and status in one grid, then press Preview. Nothing is saved until you confirm the list of changes. Prices are capped at the same limit as the single product editor. Variant (option) prices are not changed by this grid.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('bulk-edit-products', sid) %>
+  <div class="table-wrap"><table class="table"><thead><tr><th><%= tr('Product') %></th><th><%= tr('Price') %></th><th><%= tr('Stock') %></th><th><%= tr('Status') %></th></tr></thead><tbody>
+  <% x.storeW65.bulkRows.forEach(p => { %><tr><td><%= p.name %> <span class="note">(#<%= p.id %>)</span></td>
+    <td><input name="p_<%= p.id %>_price" value="<%= (Number(p.price_cents) / 100).toFixed(2) %>" inputmode="decimal" maxlength="14" aria-label="Price for <%= p.name %>"></td>
+    <td><% if (p.track_stock) { %><input name="p_<%= p.id %>_stock" type="number" min="0" value="<%= p.stock == null ? 0 : p.stock %>" aria-label="Stock for <%= p.name %>"><% } else { %><span class="note"><%= tr('not counted') %></span><% } %></td>
+    <td><select name="p_<%= p.id %>_status" aria-label="Status for <%= p.name %>"><option value="draft" <%= p.status === 'draft' ? 'selected' : '' %>>Draft</option><option value="active" <%= p.status === 'active' ? 'selected' : '' %>>Active</option></select></td></tr><% }) %>
+  <% if (!x.storeW65.bulkRows.length) { %><tr><td colspan="4" class="note"><%= tr('No products yet.') %></td></tr><% } %></tbody></table></div>
+  <button class="btn" type="submit" name="preview" value="1"><%= tr('Preview changes') %></button></form>
+  <% if (x.bulkPreview) { const bp = x.bulkPreview; %>
+  <h3><%= tr('Changes to save') %></h3>
+  <% if (bp.changes.length) { %>
+  <table class="table"><thead><tr><th><%= tr('Product') %></th><th><%= tr('Price') %></th><th><%= tr('Status') %></th><th><%= tr('Stock') %></th></tr></thead><tbody>
+  <% bp.changes.forEach(c => { %><tr><td><%= c.name %> <span class="note">(#<%= c.id %>)</span></td><td><%= c.price_old %> <%= tr('to') %> <strong><%= c.price_new %></strong></td><td><%= c.status_old %> <%= tr('to') %> <strong><%= c.status_new %></strong></td><td><%= c.stock_new == null ? 'not counted' : c.stock_old + ' to ' + c.stock_new %></td></tr><% }) %>
+  </tbody></table>
+  <p class="note"><%= bp.unchanged %> <%= tr('product') %><%= bp.unchanged === 1 ? '' : 's' %> <%= tr('stay as they are.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('bulk-edit-products', sid) %><input type="hidden" name="confirm" value="1">
+    <% bp.rows.forEach(r => { %><input type="hidden" name="p_<%= r.id %>_price" value="<%= r.price %>"><input type="hidden" name="p_<%= r.id %>_status" value="<%= r.status %>"><% if (r.stock != null) { %><input type="hidden" name="p_<%= r.id %>_stock" value="<%= r.stock %>"><% } %><% }) %>
+    <button class="btn" type="submit"><%= tr('Confirm and save these changes') %></button></form>
+  <% } else { %><p class="note"><%= tr('No product would change. Nothing to save.') %></p><% } %>
+  <% } %>
+</section>
+<% } %>
+<% if (x.storeW65 && x.storeW65.pickup) { const pk = x.storeW65.pickup; %>
+<section class="panel" id="pickup"><h2><%= tr('Pickup') %></h2>
+  <p class="note"><%= tr('When pickup is on, a buyer can choose it at checkout and no shipping is charged. Only an owner or admin can change it, because the charge is money.') %></p>
+  <% if (x.isAdmin) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden('save-pickup', sid) %>
+    <label><input type="checkbox" name="enabled" value="1" <%= pk.enabled ? 'checked' : '' %>> <%= tr('Offer pickup') %></label>
+    <label><%= tr('Pickup address') %><input name="address" maxlength="300" value="<%= pk.address %>"></label>
+    <label><%= tr('Pickup instructions (optional)') %><textarea name="instructions" rows="2" maxlength="500"><%= pk.instructions %></textarea></label>
+    <label><%= tr('Pickup charge, like 0 or 5.00') %><input name="charge" maxlength="14" value="<%= (Number(pk.charge_cents) / 100).toFixed(2) %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save pickup') %></button></form>
+  <% } else { %><p><%= tr('Pickup is') %> <%= pk.enabled ? 'on' : 'off' %>.</p><% } %>
+</section>
+<% } %>
+<% if (x.storeW65 && x.storeW65.reviews) { %>
+<section class="panel" id="store-reviews"><h2><%= tr('Product reviews') %></h2>
+  <p class="note"><%= tr('A review shows on the store only after an owner or admin publishes it. Buyers leave reviews at the store\'s /review page.') %></p>
+  <table class="table"><thead><tr><th><%= tr('Product') %></th><th><%= tr('Stars') %></th><th><%= tr('Review') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+  <% x.storeW65.reviews.forEach(r => { %><tr><td><%= r.product_name %></td><td><%= r.rating %></td><td><strong><%= r.title %></strong> <%= r.body %> <span class="note"><%= tr('by') %> <%= r.author || 'a customer' %><%= tr(', order') %> <%= r.order_id %></span></td><td><%= r.status %></td>
+  <td class="inputs"><% if (x.isAdmin) { ['published', 'hidden'].forEach(st => { if (r.status !== st) { %><form method="post" action="<%= base %>"><%- hidden('moderate-store-review', sid + '<input type="hidden" name="review_id" value="' + r.id + '"><input type="hidden" name="status" value="' + st + '">') %><button class="link" type="submit"><%= st === 'published' ? 'publish' : 'hide' %></button></form><% } }) } %></td></tr><% }) %>
+  <% if (!x.storeW65.reviews.length) { %><tr><td colspan="5" class="note"><%= tr('No reviews yet.') %></td></tr><% } %></tbody></table>
+</section>
+<% } %>
+
+<section class="panel"><h2><%= tr('Shipping') %></h2>
+  <p class="note"><%= tr('A profile groups products that ship the same way. Each profile has zones (where) and each zone has rates. An exact state (US-KY) beats a country (US) beats * (everywhere else). If no profile exists, shipping is shown as arranged with the seller.') %></p>
+  <% if (x.siteShippingZipZones) { %><p class="note"><%= tr('To limit a zone to exact US ZIP codes, enter') %> <code><%= tr('US-KY:40509, US-KY:40508') %></code> <%= tr('or') %> <code><%= tr('US:06460') %></code><%= tr('. ZIP rules are checked before broader regions. Put any state-wide or country-wide fallback in its own zone; leave it out if you do not ship elsewhere. ZIP+4 matches its first five digits. Changes apply at checkout when saved.') %></p><% } %>
+  <% x.shipping.forEach(pr => { %><div class="panel"><h3><%= pr.name %> <%= Number(pr.is_default) ? '(default)' : '' %> <form style="display:inline" method="post" action="<%= base %>" onsubmit="return window.confirm('Remove this profile?')"><%- hidden('delete-profile', sid + '<input type="hidden" name="profile_id" value="' + pr.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form></h3>
+    <% pr.zones.forEach(z => { %><p><strong><%= z.name %></strong> <code><%= z.regions %></code> <form style="display:inline" method="post" action="<%= base %>"><%- hidden('delete-zone', sid + '<input type="hidden" name="zone_id" value="' + z.id + '">') %><button class="link" type="submit"><%= tr('remove zone') %></button></form></p>
+      <% if (x.siteShippingZipZones) { %><details><summary><%= tr('Edit zone') %></summary>
+        <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-zone', sid + '<input type="hidden" name="profile_id" value="' + pr.id + '"><input type="hidden" name="zone_id" value="' + z.id + '">') %>
+          <label><%= tr('Zone name') %><input name="name" required maxlength="80" value="<%= z.name %>"></label><label><%= tr('Regions or ZIP rules') %><input name="regions" required maxlength="500" value="<%= z.regions %>"></label><button class="btn-ghost" type="submit"><%= tr('Save zone') %></button></form></details><% } %>
+      <ul><% z.rates.forEach(r => { %><li><%= r.name %>: <%= r.kind === 'free_over' ? 'free over ' + money(r.min_total_cents) : money(r.price_cents) %><%= r.kind === 'by_total' ? ' (order ' + money(r.min_total_cents) + (r.max_total_cents != null ? ' to ' + money(r.max_total_cents) : ' and up') + ')' : '' %><%= r.kind === 'by_weight' ? ' (' + r.min_weight_g + ' g' + (r.max_weight_g != null ? ' to ' + r.max_weight_g + ' g' : ' and up') + ')' : '' %> <form style="display:inline" method="post" action="<%= base %>"><%- hidden('delete-rate', sid + '<input type="hidden" name="rate_id" value="' + r.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form></li><% }) %></ul>
+      <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-rate', sid + '<input type="hidden" name="zone_id" value="' + z.id + '">') %><label><%= tr('Rate name') %><input name="name" required maxlength="80" placeholder="<%= tr('Standard') %>"></label><label><%= tr('Kind') %><select name="kind"><option value="flat">Flat price</option><option value="by_total">By order total</option><option value="by_weight">By weight</option><option value="free_over">Free over an amount</option></select></label><label><%= tr('Price') %><input name="price" maxlength="14" placeholder="7.50"></label><label><%= tr('Order from') %><input name="min_total" maxlength="14"></label><label><%= tr('Order up to') %><input name="max_total" maxlength="14"></label><label><%= tr('Weight from (g)') %><input name="min_weight_g" type="number" min="0"></label><label><%= tr('Weight up to (g)') %><input name="max_weight_g" type="number" min="0"></label><button class="btn-ghost" type="submit"><%= tr('Add rate') %></button></form>
+    <% }) %>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-zone', sid + '<input type="hidden" name="profile_id" value="' + pr.id + '">') %><label><%= tr('Zone name') %><input name="name" required maxlength="80" placeholder="<%= tr('Kentucky') %>"></label><label><%= x.siteShippingZipZones ? 'Regions or ZIP rules' : 'Regions (US-KY, US, or *)' %><input name="regions" required maxlength="500" value="US"></label><button class="btn-ghost" type="submit"><%= tr('Add zone') %></button></form></div><% }) %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-profile', sid) %><label><%= tr('New shipping profile') %><input name="name" required maxlength="80" placeholder="<%= tr('General') %>"></label><button class="btn-ghost" type="submit"><%= tr('Add profile') %></button></form>
+  <h3><%= tr('Carriers') %></h3>
+  <ul><% x.carriers.forEach(c => { %><li><strong><%= c.name %></strong> (<%= c.kind %>): <%= c.ready ? 'on' : (c.needs || 'off') %> <% if (x.isAdmin) { %><form style="display:inline" method="post" action="<%= base %>"><%- hidden('delete-carrier', sid + '<input type="hidden" name="carrier_id" value="' + c.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form><% } %></li><% }) %></ul>
+  <% if (x.isAdmin) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden('save-carrier', sid) %><label><%= tr('Carrier') %><select name="kind"><option value="custom">My own rate service (an https address that returns rates)</option><option value="shipstation">ShipStation (needs a key)</option><option value="shippo">Shippo (needs a key)</option><option value="printify">Printify print-on-demand (needs a key)</option></select></label><label><%= tr('Name') %><input name="name" required maxlength="80"></label><label>Rate address (own service only, https://)<input name="quote_url" maxlength="500"></label><label><input type="checkbox" name="enabled" value="1"> <%= tr('On') %></label><button class="btn-ghost" type="submit"><%= tr('Add carrier') %></button></form>
+  <p class="note"><%= tr('ShipStation, Shippo and Printify stay switched off until their key exists. Nothing is saved for them.') %></p><% } %>
+</section>
+
+<section class="panel"><h2><%= tr('Checkout upsells') %></h2>
+  <ul><% x.upsells.forEach(u => { %><li><%= u.headline || u.offer_name %><%= tr(': offer') %> <strong><%= u.offer_name %></strong> <%= tr('at') %> <%= (u.discount_bp / 100) %><%= tr('% off') %><%= u.trigger_name ? ' when the cart has ' + u.trigger_name : ' with any cart' %><%= u.active ? '' : ' (off)' %> <form style="display:inline" method="post" action="<%= base %>"><%- hidden('delete-upsell', sid + '<input type="hidden" name="upsell_id" value="' + u.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form></li><% }) %></ul>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-upsell', sid) %>
+    <label><%= tr('Offer this product') %><select name="offer_product_id" required><% x.products.forEach(p => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %></select></label>
+    <label><%= tr('When the cart has') %><select name="trigger_product_id"><option value="">Anything</option><% x.products.forEach(p => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %></select></label>
+    <label><%= tr('Discount percent') %><input name="discount_percent" type="number" min="0" max="100" step="0.5" value="0"></label><label><%= tr('Headline') %><input name="headline" maxlength="120" placeholder="<%= tr('Add this to your order') %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save upsell') %></button></form>
+</section>
+
+<section class="panel"><h2><%= tr('Orders') %></h2>
+  <table class="table"><thead><tr><th>#</th><th><%= tr('When') %></th><th><%= tr('Customer') %></th><th><%= tr('Items') %></th><th><%= tr('Total') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+  <% x.orders.forEach(o => { %><tr><td><%= o.id %></td><td><%= fmt(o.created_at) %></td><td><%= o.customer %></td><td><%= o.items %></td><td><%= money(o.total_cents) %></td><td><%= o.status.replace('_', ' ') %></td>
+  <td class="inputs"><% if (x.packingSlip) { %><a href="/crm/sites/packing-slip/<%= o.id %>?project=<%= pid %>" target="_blank" rel="noopener"><%= tr('Packing slip') %></a> <% } %><% ['fulfilled','cancelled'].forEach(st => { if (o.status !== st) { %><form method="post" action="<%= base %>"><%- hidden('order-status', sid + '<input type="hidden" name="order_id" value="' + o.id + '"><input type="hidden" name="status" value="' + st + '">') %><button class="link" type="submit"><%= st === 'fulfilled' ? 'mark fulfilled' : 'cancel' %></button></form><% } }) %></td></tr><% }) %>
+  <% if (!x.orders.length) { %><tr><td colspan="7" class="note"><%= tr('No orders yet.') %></td></tr><% } %></tbody></table>
+  <p class="note"><%= tr('Each order is also an invoice under Payments. Record a payment there when the customer pays.') %></p>
+</section>
+<% } %>
+
+<% if (x.mode === 'site' && site) { %>
+<section class="panel"><h2><%= tr('Draft pages with AI') %></h2>
+  <% if (!x.aiReady) { %><p class="note"><%= tr('Needs an Anthropic key, and none is connected, so this is switched off.') %></p><% } %>
+  <form method="post" action="<%= base %>"><%- hidden('ai-draft', sid) %>
+    <label><%= tr('Describe the business and what these pages are for (the AI uses only what you write here)') %><textarea name="brief" rows="4" style="width:100%" minlength="20" maxlength="3000" required <%= x.aiReady ? '' : 'disabled' %>></textarea></label>
+    <label><%= tr('How many pages (1 to 6)') %><input name="pages" type="number" min="1" max="6" value="2" <%= x.aiReady ? '' : 'disabled' %>></label>
+    <button class="btn-ghost" type="submit" <%= x.aiReady ? '' : 'disabled' %>><%= tr('Draft the pages') %></button> <span class="note"><%= tr('They arrive as drafts. Any line with a number that is not in your brief is dropped.') %></span></form>
+</section>
+<% } %>
+
+<% if (x.tab === 'webinars' && !x.mode.startsWith('site')) { const ew = x.editWebinar; const ws = ew ? ew.schedule : {}; %>
+<section class="panel"><h2><%= tr('Webinar sessions') %></h2>
+  <p class="note"><%= tr('A webinar here is the event: its video and when it runs. Put it on a page with the') %> <strong><%= tr('Webinar sign-up') %></strong> <%= tr('and') %> <strong><%= tr('Webinar player') %></strong> <%= tr('elements (the Webinar funnel layout does this for you). Only an owner or admin can make one public.') %></p>
+  <% if (x.webinarTabCounts) { const wc = x.webinarTabCounts; const qf = (t, st) => base + '?project=' + pid + '&tab=webinars&wtab=' + t + '&wstatus=' + st; %>
+  <link rel="stylesheet" href="<%= asset('/static/crm-webinars.css') %>">
+  <nav class="wb-tabs" aria-label="<%= tr('Webinar type') %>">
+    <% [['all', 'All'], ['live', 'Live'], ['on_demand', 'On-demand'], ['recurring', 'Recurring']].forEach(([k, l]) => { %><a class="wb-tab<%= x.wtab === k ? ' on' : '' %>" href="<%= qf(k, x.wstatus) %>" title="<%= wc[k] %> <%= wc[k] === 1 ? 'webinar' : 'webinars' %>: <%= l %>" aria-current="<%= x.wtab === k ? 'page' : 'false' %>"><%= l %> <span class="wb-count"><%= wc[k] %></span></a><% }) %>
+  </nav>
+  <nav class="wb-filters" aria-label="<%= tr('Quick filters') %>">
+    <% [['', 'Any status'], ['active', 'Public'], ['draft', 'Draft']].forEach(([st, l]) => { %><a class="wb-chip<%= x.wstatus === st ? ' on' : '' %>" href="<%= qf(x.wtab, st) %>"><%= l %></a><% }) %>
+  </nav>
+  <% } %>
+  <table class="table"><thead><tr><th><%= tr('Webinar') %></th><th><%= tr('Kind') %></th><th><%= tr('Status') %></th><th><%= tr('Signed up') %></th><th></th></tr></thead><tbody>
+  <% x.webinars.forEach(w => { %><tr><td><a href="<%= base %>?project=<%= pid %>&tab=webinars&webinar=<%= w.id %>"><%= w.title %></a> <span class="note">(#<%= w.id %>)</span></td><td><%= w.kind %></td><td><%= w.status %></td><td><a href="<%= base %>?project=<%= pid %>&tab=webinars&stats=<%= w.id %>"><%= w.registrations %></a></td>
+  <td><% if (x.isAdmin) { %><form method="post" action="<%= base %>" onsubmit="return window.confirm('Remove this webinar?')"><%- hidden('archive-webinar', '<input type="hidden" name="back" value="webinars"><input type="hidden" name="webinar_id" value="' + w.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form><% } %></td></tr><% }) %>
+  <% if (!x.webinars.length) { %><tr><td colspan="5" class="note"><%= tr('None yet.') %></td></tr><% } %></tbody></table>
+  <% if (x.webinarStats) { const st = x.webinarStats; %><div class="panel"><h3><%= tr('Watch results:') %> <%= st.webinar.title %></h3>
+    <p><%= tr('Signed up') %> <strong><%= st.registered %></strong> <%= tr('- watched') %> <strong><%= st.attended %></strong> <%= tr('- reached 25%:') %> <%= st.p25 %> - 50%: <%= st.p50 %> - 75%: <%= st.p75 %> <%= tr('- finished:') %> <%= st.finished %> <%= tr('- average watch:') %> <%= Math.round(st.avg_seconds / 60) %> <%= tr('min') %></p>
+    <p class="note"><%= tr('Counted from the player on your page while it is open and visible. A video hosted on YouTube or Vimeo reports time on the page, not exact playback.') %></p>
+    <table class="table"><tbody><% st.people.slice(0, 50).forEach(p => { %><tr><td><%= p.name %></td><td><%= p.email %></td><td><%= fmt(p.session_at) %></td><td><%= Math.round(p.seconds / 60) %> <%= tr('min') %></td></tr><% }) %></tbody></table></div><% } %>
+  <details <%= ew ? 'open' : '' %>><summary><%= ew ? 'Edit webinar' : 'Add a webinar' %></summary>
+    <form method="post" action="<%= base %>"><%- hidden('save-webinar', '<input type="hidden" name="back" value="webinars">' + (ew ? '<input type="hidden" name="webinar_id" value="' + ew.id + '">' : '')) %>
+      <div class="inputs">
+        <label><%= tr('Title') %><input name="title" required maxlength="160" value="<%= ew ? ew.title : '' %>"></label>
+        <label><%= tr('Kind') %><select name="kind"><option value="live" <%= !ew || ew.kind === 'live' ? 'selected' : '' %>>Live: dated sessions</option><option value="evergreen" <%= ew && ew.kind === 'evergreen' ? 'selected' : '' %>>On demand: starts for each person at the next slot</option></select></label>
+        <label><%= tr('Length in minutes') %><input name="duration_min" type="number" min="5" max="600" value="<%= ew ? ew.duration_min : 60 %>"></label>
+        <label><%= tr('Status') %><select name="status"><option value="draft" <%= !ew || ew.status === 'draft' ? 'selected' : '' %>>Draft</option><% if (x.canActivate) { %><option value="active" <%= ew && ew.status === 'active' ? 'selected' : '' %>>Open for sign-up</option><% } %></select></label>
+        <label><%= tr('Time zone, like America/New_York') %><input name="tz" maxlength="60" value="<%= ws.tz || (ws.weekly && ws.weekly.tz) || '' %>"></label>
+      </div>
+      <label>Video address (YouTube, Vimeo or .mp4/.webm, https://)<input name="video_url" maxlength="500" style="width:100%" value="<%= ew ? ew.video_url : '' %>"></label>
+      <label><%= tr('Replay address (shown after a session ends)') %><input name="replay_url" maxlength="500" style="width:100%" value="<%= ew ? ew.replay_url : '' %>"></label>
+      <label><%= tr('Description') %><textarea name="description" rows="2" maxlength="1000" style="width:100%"><%= ew ? ew.description : '' %></textarea></label>
+      <label><%= tr('Live: one session per line, with a time zone, like 2026-11-05T19:00:00-05:00') %><textarea name="sessions" rows="3" style="width:100%" class="mono"><%= ws.sessions ? ws.sessions.join('\n') : '' %></textarea></label>
+      <div class="inputs"><label><%= tr('Live: repeats weekly on') %><select name="weekly_weekday"><% ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].forEach((n, i) => { %><option value="<%= i %>" <%= ws.weekly && ws.weekly.weekday === i ? 'selected' : '' %>><%= n %></option><% }) %></select></label><label><%= tr('at (24-hour, like 19:00; blank = no weekly session)') %><input name="weekly_time" maxlength="5" value="<%= ws.weekly ? ws.weekly.time : '' %>"></label>
+      <label><%= tr('On demand: start times each day, like 09:00, 13:00, 19:00') %><input name="slots" maxlength="120" value="<%= ws.slots ? ws.slots.join(', ') : '' %>"></label></div>
+      <button class="btn" type="submit"><%= tr('Save webinar') %></button></form>
+  </details>
+</section>
+<% } %>
+
+<% if (x.tab === 'embeds' && x.surveys) { %>
+<section class="panel"><h2><%= tr('Partial survey capture') %></h2>
+  <p class="note"><%= tr('When on, a survey page sends the visitor\'s name and email as soon as they are typed, so someone who leaves halfway still leaves a contact (tagged') %> <code><%= tr('partial-survey') %></code><%= tr('). Nothing else is sent. No consent is assumed, so no message goes out unless your normal send rules allow it.') %></p>
+  <% x.surveys.forEach(sv => { %><form method="post" action="<%= base %>" class="inputs"><%- hidden('set-partial', '<input type="hidden" name="back" value="embeds"><input type="hidden" name="form_token" value="' + sv.token + '">') %><strong><%= sv.title %></strong>
+    <label><input type="checkbox" name="partial_capture" value="1" <%= Number(sv.partial_capture) ? 'checked' : '' %>> <%= tr('Capture contacts early') %></label><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form><% }) %>
+  <% if (!x.surveys.length) { %><p class="note"><%= tr('No surveys or quizzes yet.') %></p><% } %>
+</section>
+<% } %>

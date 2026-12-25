@@ -1,0 +1,105 @@
+<%# Page header for every tool page. Two shapes, one partial (spec 2026-10-03-three-app-skins §4):
+    vm.head set   → GHL-style row: title, underlined sub-tabs, actions at right. vm.head = { title, tabs: [{label, href, active}], actions: [{label, href, primary}] }
+    vm.headStyle = 'crm' with no vm.head → the same row with just the tool title.
+    neither       → Tool title and target, page options, and the registered inputs and filters. %>
+<% const ros = typeof libView !== 'undefined' && libView === 'app' && !(typeof embed !== 'undefined' && embed) && !(typeof printMode !== 'undefined' && printMode);
+   const isPrint = typeof printMode !== 'undefined' && printMode;
+   const T = typeof tr === 'function' ? tr : (s) => s; /* W1.7: views rendered outside the app (tests) have no translator */ %>
+<%# BUG-071: a public page (GET /status, logged out) shows only its title: no crumbs, export, API menu or app links. %>
+<% if (typeof publicPage !== 'undefined' && publicPage) { %><div class="page-head"><div class="head-main"><h1><%= T(tool.title) %></h1></div></div><% } else { %>
+<% if (typeof app!=='undefined' && app==='pm' && typeof project!=='undefined' && project?.id && !isPrint) { %>
+  <link rel="stylesheet" href="<%= asset('/static/pm-tool-access.css') %>">
+  <a class="back-home" data-pm-back href="/pm/home?project=<%= project.id %>"><%= tr('‹ Property management') %></a>
+<% } %>
+<%# Simple mode: every deep tool page gets a way back to its app's Simple home (spec 2026-10-04-simple-mode §1). %>
+<% if (!ros && typeof uiMode !== 'undefined' && uiMode === 'simple' && !isPrint) { const homeApp = typeof app !== 'undefined' && ['seo', 'crm', 'field', 'pm', 'books', 'concierge'].includes(app) ? app : 'seo'; %><a class="back-home" href="/<%= homeApp %>">‹ <%= T('Back to home') %></a><% } %>
+<% if (vm && (vm.head || vm.headStyle === 'crm')) { const h = vm.head || { title: tool.title, tabs: [], actions: [] }; %>
+<header class="crm-head">
+  <div class="crm-head-row">
+    <% if (ros) { %><div><% } %><h1><%= T(h.title) %></h1>
+    <% if (ros && typeof project !== 'undefined' && project?.name) { %><p class="ros-project"><%= T('Project') %> · <strong><%= project.name %></strong></p><% } %><% if (ros) { %></div><% } %>
+    <% if (h.tabs && h.tabs.length) { %>
+    <nav class="crm-tabs" aria-label="<%= T(h.title) %> sections">
+      <% h.tabs.forEach(t => { %><a class="<%= t.active ? 'active' : '' %>" href="<%= t.href %>" <%= t.active ? 'aria-current=page' : '' %>><%= T(t.label) %></a><% }) %>
+    </nav>
+    <% } %>
+    <% if (!isPrint && ((h.actions || []).length || !ros)) { %><div class="crm-actions">
+      <% (h.actions || []).forEach(a => { %><a class="<%= a.primary ? 'btn' : 'btn-ghost' %>" href="<%= a.href %>"><%= T(a.label) %></a><% }) %>
+      <% if (!ros) { %><%- include('api-call.ejs') %><% } %>
+    </div><% } %>
+  </div>
+</header>
+<%# No m-head here: a crm-head row is its own phone header (mobile.layout: /crm/contacts shows none; the Field board joined this shape in #334). %>
+<% } else { %>
+<% const inputs = tool.inputs || [];
+   const headFields = vm.headFields || [];
+   const needsForm = inputs.some(i => ['domain', 'keyword', 'url', 'location', 'device', 'date', 'competitors', 'prompt', 'range'].includes(i)) || headFields.some(f => f.type !== 'hidden');
+   const filterOnly = vm.headMethod === 'get' || auth?.user?.role === 'viewer';
+   const base = toolPath(toolkit.key, tool.slug);
+   const headTarget = (typeof vm.target === 'string' && vm.target) || (inputs.includes('domain') && input.domain) || (inputs.includes('keyword') && input.keyword) || (inputs.includes('url') && input.url) || (inputs.includes('project') && project && project.domain) || '';
+   const seoGuideHref = `/seo/dashboard${project?.id ? `?project=${project.id}` : ''}#seo-roadmap`;
+   const seoEnabled = typeof apps === 'undefined' || apps.has('seo');
+   const howTo = toolkit?.key === 'seo' ? seoGuideHref : seoEnabled && auth?.workspace?.plan === 'internal' ? '/apps/playbook' : '/onboarding'; %>
+<div class="page-head classic-tool-head">
+  <div class="head-main">
+    <% if (!ros) { %><nav class="crumbs" aria-label="<%= tr('Breadcrumb') %>"><a href="/overview"><%= T('Home') %></a><span class="sep" aria-hidden="true">›</span><a href="/<%= toolkit.key %>"><%= T(toolkit.title) %></a><span class="sep" aria-hidden="true">›</span><span aria-current="page"><%= T(tool.title) %></span></nav><% } %>
+    <h1><%= T(tool.title) %><% if (headTarget) { %>: <span class="h1-target"><%= headTarget %></span><% } %><% if (vm.verdict) { %> <span class="chip chip-<%= vm.verdict.tone || 'muted' %>" title="<%= vm.verdict.why || '' %>"><%= vm.verdict.label %></span><% } %></h1>
+    <% if (ros && project && project.name) { %><p class="ros-project"><%= T('Project') %> · <strong><%= project.name %></strong></p><% } %>
+    <p class="blurb"><%= T(tool.blurb) %></p>
+  </div>
+  <div class="head-right">
+    <% if (isPrint && project) { %><p class="project-tag"><%= tr('Project:') %> <strong><%= project.name %></strong> <span class="mono"><%= project.domain %></span></p><% } %>
+    <% if (!isPrint) { %>
+    <% if (ros) { const exportQs = new URLSearchParams(query || {}); exportQs.set('format', 'pdf'); %><details class="ros-options"><summary><%= T('Page options') %></summary>
+    <div class="head-links"><a href="<%= howTo %>"><%- icon('help', 14) %> <%= tr('How to use') %></a></div>
+    <div class="export">
+      <% if (vm.canExport !== false) { %>
+        <a class="btn-ghost" href="<%= base %>?<%= exportQs.toString() %>"><%- icon('download', 14) %> <%= tr('Export to PDF') %></a>
+        <% if (vm.tables?.length) { const xq = new URLSearchParams(exportQs); xq.set('format', 'xlsx'); %><a class="btn-ghost" href="<%= base %>?<%= xq.toString() %>"><%= tr('Excel') %></a><% } %>
+      <% } %>
+      <%- include('share-view-form.ejs', { shareBase: base }) %>
+    </div>
+    </details><% } else { %>
+    <details class="topmenu classic-page-options">
+      <summary class="btn-ghost"><%- icon('more', 16) %><%= T('Page options') %></summary>
+      <div class="menu"><%- include('tool-options.ejs', { optionsBase: base, optionsGuide: howTo }) %></div>
+    </details>
+    <% } %>
+    <% } %>
+  </div>
+</div>
+<% if (!isPrint) { %><%- include('m-head.ejs', { mBase: base, mHowTo: howTo }) %><% } %>
+<% if (needsForm && !isPrint) { %>
+<form class="inputs controls classic-tool-controls" method="<%= filterOnly ? 'get' : 'post' %>" action="<%= base %>">
+  <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+  <% if (input.tab) { %><input type="hidden" name="tab" value="<%= input.tab %>"><% } %>
+  <% if (inputs.includes('domain')) { %><label><%= tr('Domain') %><input type="text" name="domain" value="<%= input.domain %>" placeholder="<%= tr('example.com') %>" required></label><% } %>
+  <% if (inputs.includes('competitors')) { const comps = Array.from({ length: 4 }, (_, index) => input.competitors?.[index] || ''); %>
+  <%# Compare bar: one box per competitor (repeated ?competitors= values; app.js joins and splits on commas, so a pasted list still works). Only tools whose handler reads input.competitors declare this input in ia.js. %>
+  <fieldset class="compare-bar"><legend><%= tr('Compare with') %></legend><% comps.forEach((c, ci) => { %><input type="text" name="competitors" value="<%= c %>" placeholder="competitor<%= ci + 1 %>.com" aria-label="Competitor <%= ci + 1 %>" autocomplete="off"><% }) %></fieldset><% } %>
+  <% if (inputs.includes('keyword')) { %><label><%= tr('Keyword') %><input type="text" name="keyword" value="<%= input.keyword %>" placeholder="<%= tr('roof repair lexington ky') %>"></label><% } %>
+  <% if (inputs.includes('url')) { %><label><%= tr('URL') %><input type="url" name="url" value="<%= input.url %>" placeholder="https://example.com/page"></label><% } %>
+  <% if (inputs.includes('prompt')) { %><label><%= tr('Prompt') %><input type="text" name="prompt" value="<%= input.prompt %>" placeholder="<%= tr('best roofer in Richmond KY') %>"></label><% } %>
+  <% if (inputs.includes('location') && !headFields.some(f => f.name === 'location')) { %><label><%= tr('Location') %><select name="location"><% locations.forEach(l => { %><option value="<%= l.code %>" <%= input.location === l.code ? 'selected' : '' %>><%= l.short %></option><% }) %></select></label><% } %>
+  <% if (inputs.includes('device')) { %><label><%= tr('Device') %><select name="device"><option value="desktop" <%= input.device === 'desktop' ? 'selected' : '' %>>Desktop</option><option value="mobile" <%= input.device === 'mobile' ? 'selected' : '' %>>Mobile</option></select></label><% } %>
+  <% if (inputs.includes('date')) { %><label><%= tr('Range') %><select name="date"><% ['7d','30d','90d','12m'].forEach(d => { %><option value="<%= d %>" <%= input.date === d ? 'selected' : '' %>><%= d %></option><% }) %></select></label><% } %>
+  <% if (inputs.includes('range') && !headFields.some(f => f.name === 'range')) { const rangeAsked = !!(query && query.range); const ownWindow = inputs.includes('date') || tool.slug === 'sensor'; %>
+    <fieldset class="trend-control"><legend><%= T('Trend') %></legend><div class="seg">
+      <% if (ownWindow) { %><label class="seg-opt" title="<%= tr('The page\'s own window (the Range selector, or 30 days)') %>"><input type="radio" name="range" value="" <%= rangeAsked ? '' : 'checked' %>><span><%= tr('Auto') %></span></label><% } %>
+      <% [['1m', '1M'], ['6m', '6M'], ['1y', '1Y'], ['2y', '2Y'], ['all', 'All']].forEach(([value, label]) => { %><label class="seg-opt"><input type="radio" name="range" value="<%= value %>" <%= (rangeAsked || !ownWindow) && input.range === value ? 'checked' : '' %>><span><%= label %></span></label><% }) %>
+    </div></fieldset>
+  <% } %>
+  <%# Extra filters let business reports supply their own selectors and keep a selected record in scope. %>
+  <% headFields.forEach(f => { %>
+    <% if (f.type === 'select') { %><label><%= f.label %><select name="<%= f.name %>"><% f.options.forEach(o => { %><option value="<%= o.value %>" <%= String(f.value) === String(o.value) ? 'selected' : '' %>><%= o.label %></option><% }) %></select></label>
+    <% } else if (f.type === 'date') { %><label><%= f.label %><input type="date" name="<%= f.name %>" value="<%= f.value || '' %>"></label>
+    <% } else if (f.type === 'checkbox') { %><label class="tool-filter-check"><input type="checkbox" name="<%= f.name %>" value="1" <%= f.value ? 'checked' : '' %>><%= f.label %></label>
+    <% } else if (f.type === 'hidden') { %><input type="hidden" name="<%= f.name %>" value="<%= f.value %>"><% } %>
+  <% }); %>
+  <% if (!filterOnly) { %><input type="hidden" name="run" value="1"><% } %>
+  <button type="submit" class="btn"><%= filterOnly ? T('Apply filters') : ros ? T('Run') + ' ' + T(tool.title) : T('Run') %></button>
+</form>
+<% } %>
+<%- include('tabs.ejs') %>
+<% } %>
+<% } %>

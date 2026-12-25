@@ -1,0 +1,161 @@
+<%# ROS app home (consolidation, 2026-12-03): one destination composed as a
+    workflow surface, not a link list - featured lead cards first, then the
+    app's groups in workflow order with a plain line about what happens in
+    each. Tools open their existing pages in the app shell, unchanged. Today
+    additionally renders the person's role console. %>
+<% if (movedNote) { %><p class="lib-notice"><%= movedNote %></p><% } %>
+<% if (typeof strategyCards !== 'undefined') { %>
+<link rel="stylesheet" href="<%= asset('/static/ros-grow-strategy.css') %>">
+<% } %>
+<h1 class="lib-h1"><%= tr(page.destination.name) %></h1>
+<p class="lib-sub"><%= tr(page.destination.tagline) %></p>
+<% if (page.destination.id === 'grow') { %><%- include('../partials/ros-practice-links.ejs') %><% } %>
+
+<% if (typeof console !== 'undefined' && console) {
+     const attention = console.attention.filter(item => item.source.type === 'screen');
+     const scorecard = console.scorecard.filter(metric => metric.source.type === 'screen');
+     if (attention.length || scorecard.length || console.statements?.length) { %>
+<section class="lib-box" aria-label="<%= console.title %>">
+  <h2 class="lib-h2 lib-console-title"><%= console.title %></h2>
+  <% if (attention.length) { %>
+  <h3 class="lib-h3"><%= tr('Needs attention') %></h3>
+  <ul class="lib-console-list">
+    <% attention.forEach(item => { %>
+    <li><a class="lib-console-action" href="<%= item.source.route %>">
+      <strong class="nm"><%= item.label %></strong><span class="own"><%= item.source.label %></span>
+    </a></li>
+    <% }) %>
+  </ul>
+  <% } %>
+  <% if (scorecard.length) { %>
+  <h3 class="lib-h3"><%= tr('Scorecard') %></h3>
+  <div class="lib-idx">
+    <% scorecard.forEach(m => { %>
+    <a class="lib-idxrow" href="<%= m.source.route %>">
+      <span class="tx"><strong class="nm"><%= m.label %></strong>
+      <span class="home"><%= m.source.label %> · <%= m.owner %><% if (m.goal != null) { %> <%= tr('· Weekly goal') %> <%= m.goal %><% } %></span></span>
+    </a>
+    <% }) %>
+  </div>
+  <% } %>
+  <% if (console.statements?.length) { %>
+  <p class="lib-console-links"><% console.statements.forEach(s => { %><a class="lib-btn small secondary" href="<%= s.route %>"><%= s.label %></a> <% }) %></p>
+  <% } %>
+</section>
+<% } } %>
+
+<%
+  const hasRosPrimary = typeof rosActions !== 'undefined' && Array.isArray(rosActions) && rosActions.length > 0;
+  const basePathOf = (href) => String(href || '').split('#')[0].split('?')[0];
+  const primaryPathSet = new Set(hasRosPrimary ? rosActions.map((t) => basePathOf(t.href)) : []);
+
+  const extraGrowCards = [];
+  const pushGrowExtra = (href, title, description) => {
+    const bp = basePathOf(href);
+    if (!href || primaryPathSet.has(bp)) return;
+    primaryPathSet.add(bp);
+    extraGrowCards.push({ href, title, description });
+  };
+  if (typeof launchId !== 'undefined' && launchId) {
+    pushGrowExtra('/ros/grow/launch?project=' + launchId, 'Be your own SEO agency', 'Research your market and build a website with your own AI.');
+    pushGrowExtra('/ros/grow/report?project=' + launchId, 'Search performance report', 'Check rankings, competitors and site fixes.');
+    pushGrowExtra('/ros/grow/licenses?project=' + launchId, 'Licenses and permits', 'Find your state office and track renewals.');
+  }
+  for (const card of (typeof strategyCards !== 'undefined' ? strategyCards : [])) {
+    pushGrowExtra(card.href, card.title, card.description);
+  }
+  if (typeof journeyId !== 'undefined' && journeyId) {
+    pushGrowExtra('/ros/grow/journey?project=' + journeyId, 'Business journey', 'Plan your next hire, grow your team and prepare for a sale.');
+  }
+  if (typeof twinId !== 'undefined' && twinId) {
+    pushGrowExtra('/ros/grow/twin?project=' + twinId, 'AI Twin studio', 'Prepare a narrated video and review it privately before sharing.');
+  }
+
+  const featuredIds = new Set(page.featured.map((app) => app.id));
+  const extraCatalogCount =
+    page.featured.length +
+    page.primaryGroups.reduce((n, g) => n + g.apps.filter((a) => !featuredIds.has(a.id)).length, 0) +
+    page.moreGroups.reduce((n, g) => n + g.apps.filter((a) => !featuredIds.has(a.id)).length, 0);
+%>
+
+<% if (hasRosPrimary) { %>
+<section aria-label="<%= tr('Main workflows') %>">
+  <div class="lib-grid ros-primary-grid">
+    <% rosActions.forEach(t => { %>
+    <a class="lib-tile ros-primary-tile" href="<%= t.href %>">
+      <strong class="nm"><%= t.label %></strong>
+      <% if (t.description) { %><span class="ds"><%= t.description %></span><% } %>
+    </a>
+    <% }) %>
+  </div>
+</section>
+<% } %>
+
+<% if (extraGrowCards.length) { %>
+<% if (hasRosPrimary) { %>
+<details class="ros-more-drawer" data-ros-drawer="strategy">
+  <summary>
+    <strong><%= tr('Owner planning, fleet') %> &amp; <%= tr('market strategy') %></strong>
+    <span class="lib-badge"><%= extraGrowCards.length %> <%= tr('tools') %></span>
+  </summary>
+  <div class="ros-more-drawer-body">
+    <% for (const card of extraGrowCards) { %>
+    <a class="lib-lead lib-lead--card" href="<%= card.href %>"><span><strong class="nm"><%= card.title %></strong><br><span class="ds"><%= card.description %></span></span></a>
+    <% } %>
+  </div>
+</details>
+<% } else { %>
+  <% for (const card of extraGrowCards) { %>
+  <a class="lib-lead lib-lead--card" href="<%= card.href %>"><span><strong class="nm"><%= card.title %></strong><br><span class="ds"><%= card.description %></span></span></a>
+  <% } %>
+<% } %>
+<% } %>
+
+<% const renderCatalogBody = () => { %>
+  <% if (page.featured.length) { %>
+  <% page.featured.forEach(a => { const echo = (page.featuredEchoIds || []).includes(a.id); %>
+  <a class="lib-lead lib-lead--card" href="<%= a.route %>">
+    <span class="lib-chip lg" style="background:<%= a.color %>"><%- icon(a.icon || 'apps', 30) %></span>
+    <span><strong class="nm"><%= echo && a.description ? a.description : a.name %></strong><% if (a.description && !echo) { %><br><span class="ds"><%= a.description %></span><% } %></span>
+  </a>
+  <% }) %>
+  <% } %>
+  <% const renderGroup = (g) => {
+       const tools = g.apps.filter(app => !featuredIds.has(app.id));
+       if (!tools.length) return; %>
+  <section aria-label="<%= g.title %>">
+    <h2 class="lib-h2"><%= g.title %></h2>
+    <p class="lib-group-blurb"><%= g.blurb %></p>
+    <div class="lib-grid">
+      <% tools.forEach(a => { %>
+      <a class="lib-tile" href="<%= a.route %>">
+        <span class="lib-chip" style="background:<%= a.color %>"><%- icon(a.icon || 'apps', 24) %></span>
+        <span class="nm"><%= a.name %></span>
+        <% if (a.note) { %><span class="nt"><%= a.note %></span><% } %>
+      </a>
+      <% }) %>
+    </div>
+  </section>
+  <% }; %>
+  <% page.primaryGroups.forEach(g => renderGroup(g)) %>
+  <% if (page.moreGroups.length) { %>
+  <h2 class="lib-h2"><%= tr('More in') %> <%= tr(page.destination.name) %></h2>
+  <% page.moreGroups.forEach(g => renderGroup(g)) %>
+  <% } %>
+<% }; %>
+
+<% if (hasRosPrimary && extraCatalogCount > 0) { %>
+<details class="ros-more-drawer" data-ros-drawer="specialist">
+  <summary>
+    <strong><%= tr('More specialist tools') %> &amp; <%= tr('reports in') %> <%= tr(page.destination.name) %></strong>
+    <span class="lib-badge"><%= extraCatalogCount %> <%= tr('tools') %></span>
+  </summary>
+  <div class="ros-more-drawer-body">
+    <% renderCatalogBody() %>
+  </div>
+</details>
+<% } else if (!hasRosPrimary) { %>
+  <% renderCatalogBody() %>
+<% } %>
+
+<% if (!page.count && !hasRosPrimary) { %><p class="lib-empty"><%= tr('No tools here yet for this workspace.') %></p><% } %>

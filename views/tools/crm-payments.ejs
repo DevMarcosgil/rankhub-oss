@@ -1,0 +1,526 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/classic-ros-escape-bar.ejs') %>
+<style>
+[data-tool="payments"] .payment-draft { scroll-margin-top: 84px; }
+[data-tool="payments"] .payment-record-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+[data-tool="payments"] .payment-record-meta input { max-width: 100%; }
+@media (max-width: 767px) {
+  [data-tool="payments"] .crm-tabs { overflow-x: auto; }
+  [data-tool="payments"] .crm-tabs a { min-height: 44px; flex-shrink: 0; }
+  [data-tool="payments"] fieldset.chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+}
+</style>
+<% const x = vm.extra || {}; const base = x.base || '/crm/payments'; const pid = project ? project.id : ''; const projectField = '<input type="hidden" name="project" value="' + pid + '">'; const hidden = projectField + '<input type="hidden" name="tab" value="' + x.tab + '">';
+   const money = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const qty = m => (Number(m) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });
+   const dollars = c => (Number(c) / 100).toFixed(2); const kindLabel = k => ({ invoice: 'Invoice', estimate: 'Estimate', credit: 'Credit' })[k] || k; const day = v => String(v instanceof Date ? v.toISOString() : v).slice(0, 10); %>
+<% if (vm.flash) { %><p class="flash<%= vm.error ? ' flash-error' : '' %>" role="<%= vm.error ? 'alert' : 'status' %>"><%= vm.flash %></p><% } else if (x.saved) { %><p class="flash" role="status"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (!x.doc && x.openAr && x.openAr.length) { /* Outstanding provenance: Job / Books A/R rows that have no invoice, so the KPI can be tied out from this page */ %>
+<p class="row"><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&amp;tab=<%= x.tab %>&amp;ar=1#ar-breakdown"><%= tr('Outstanding breakdown') %></a></p>
+<details class="panel" id="ar-breakdown" <%= query && query.ar === '1' ? 'open' : '' %>><summary><%= tr('What makes up Outstanding: Job / Books A/R with no invoice') %> (<%= x.openAr.length %>)</summary>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Customer') %></th><th><%= tr('Job') %></th><th><%= tr('Invoice #') %></th><th><%= tr('Age') %></th><th class="num"><%= tr('Balance') %></th></tr></thead>
+  <tbody><% x.openAr.forEach(r => { %><tr><td><%= r.party %></td><td><% if (r.job_id) { %><a href="/field/job?project=<%= pid %>&amp;job=<%= r.job_id %>"><%= r.job_code || r.job_id %></a><% } %></td><td><%= r.number || '' %></td><td><%= r.bucket_label %></td><td class="num mono"><%= money(r.balance_cents) %></td></tr><% }) %></tbody>
+  <tfoot><tr><td colspan="4"><strong><%= tr('Job / Books A/R total') %></strong></td><td class="num"><strong><%= money(x.openArTotal) %></strong></td></tr></tfoot></table></div>
+  <p class="note"><%= tr('Outstanding is this total plus the balances of issued invoices in the list. Source: Books open items (Job A/R and issued invoices).') %></p>
+</details>
+<% } %>
+
+<% if (x.doc) { const d = x.doc; const draft = d.status === 'draft'; const editableDraft = draft && x.canEdit; %>
+<p><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&amp;tab=<%= d.kind === 'credit' ? 'credits' : d.kind + 's' %>"><%= tr('Back to') %> <%= d.kind === 'credit' ? 'credits' : d.kind + 's' %></a></p>
+<section class="panel">
+  <h3><%= kindLabel(d.kind) %> <%= d.number || '(draft #' + d.id + ')' %> <span class="chip chip-muted"><%= d.status %></span></h3>
+  <div class="note payment-record-meta">
+    <span><%= tr('For') %> <a href="/crm/contacts?project=<%= pid %>&amp;contact=<%= d.contact_id %>"><%= d.contact?.name || 'Customer' %></a></span>
+    <% if (!draft && x.canEdit) { %>
+      <% if (x.newDocLink) { %><label><%= tr('Customer link') %> <input readonly class="mono" value="<%= appUrl %><%= x.newDocLink %>" size="52"></label><span><%= tr('Copy it now. The link is shown once.') %></span>
+      <% } else { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="doc-link"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="btn-ghost" type="submit"><%= tr('Make a customer link') %></button></form><% } %>
+    <% } %>
+    <% if (d.source_doc) { %><span><%= tr('Made from') %> <%= d.source_doc.kind %> <a href="<%= d.source_doc.path %>"><%= d.source_doc.number || ('#' + d.source_doc.id) %></a></span><% } %>
+  </div>
+  <%# L4 (RX-w4-15): write the invoice email. Fields: @customer_name @business @number @amount_due @due_date @link. Nothing is sent while Outbound email is off. %>
+  <% if (x.canEdit && d.kind === 'invoice' && !['draft', 'void'].includes(d.status)) { const form = x.emailForm || {}; %><details class="panel" <%= x.emailForm ? 'open' : '' %>><summary><%= tr('Email this invoice') %></summary>
+    <form method="post" action="<%= base %>" class="inputs" enctype="multipart/form-data"><%- hidden %><input type="hidden" name="action" value="email-invoice"><input type="hidden" name="document_id" value="<%= d.id %>">
+      <%# Roofr L5 RX-w4-15: To the customer, real Cc and Bcc, a template (saved Invoices templates and snippets), fields, a button label, job files and Preview. %>
+      <label><%= tr('To') %><input value="<%= d.contact ? d.contact.email || '' : '' %>" readonly aria-readonly="true"></label>
+      <% const dlg = x.emailDialog || { templates: [], files: [] }; if (dlg.templates.length) { %><label><%= tr('Template') %><select name="template"><option value="">None, use the text below</option><% let grp = ''; dlg.templates.forEach(function (t) { if (t.group !== grp) { if (grp) { %></optgroup><% } grp = t.group; %><optgroup label="<%= grp %>"><% } %><option value="<%= t.value %>" <%= form.template === t.value ? 'selected' : '' %>><%= t.label %></option><% }) %><% if (grp) { %></optgroup><% } %></select></label><% } %>
+      <label><%= tr('Subject') %><input name="subject" maxlength="200" value="<%= form.subject ?? 'Invoice @number from @business' %>"></label>
+      <label><%= tr('Email style') %><select name="email_style"><option value="marketing">Marketing</option><option value="plain" <%= form.email_style === 'plain' ? 'selected' : '' %>>Plain text</option></select></label>
+      <label class="wide"><%= tr('Message') %><textarea class="lh-content" name="body" rows="5" maxlength="8000"><%= form.body ?? 'Hello @customer_name,\n\nInvoice @number has a balance of @amount_due, due @due_date.' %></textarea></label>
+      <div data-invoice-format <%= form.email_style === 'plain' ? 'hidden' : '' %>><%- include('../partials/field-rich-toolbar.ejs', { emailToolbar: true }) %></div>
+      <script>document.currentScript.closest('form').elements.email_style.addEventListener('change', function () { this.form.querySelector('[data-invoice-format]').hidden = this.value === 'plain'; });</script>
+      <label><%= tr('Button label') %><input name="button_label" maxlength="60" value="<%= form.button_label ?? 'View and pay your invoice' %>"></label>
+      <label><%= tr('Cc (up to 10 addresses, separated by commas)') %><input name="cc" value="<%= form.cc || '' %>" maxlength="600" autocomplete="off"></label>
+      <label><%= tr('Bcc (up to 10 addresses)') %><input name="bcc" value="<%= form.bcc || '' %>" maxlength="600" autocomplete="off"></label>
+      <% if (dlg.files.length) { %><fieldset><legend><%= tr('Files from this invoice\'s job (up to 10, 20 MB together)') %></legend><% dlg.files.forEach(function (f) { %><label class="row"><input type="checkbox" name="attach" value="<%= f.id %>" <%= form.attach?.includes(String(f.id)) ? 'checked' : '' %>> <%= f.name %> <span class="muted">(<%= Math.max(1, Math.round(f.size_bytes / 1024)) %> <%= tr('KB)') %></span></label><% }) %></fieldset><% } %>
+      <label><%= tr('Upload files') %><input type="file" name="upload" multiple></label><% if (x.emailPreview?.attachments?.length) { %><small><%= tr('Reselect local uploads before sending. Selected job files are retained.') %></small><% } %>
+      <p class="note">Fields you can type: @customer_name, @business, @number, @amount_due, @due_date, @link. The link goes at the end under the button label. A saved template or snippet replaces the subject and message. While Outbound email is off in Settings this saves a draft and sends nothing.</p>
+      <button class="btn" type="submit"><%= tr('Write the email') %></button> <button class="btn-ghost" type="submit" name="preview" value="1"><%= tr('Preview') %></button></form>
+    <% if (x.emailPreview) { const pv = x.emailPreview; %><div class="panel"><h4><%= tr('Preview (nothing was written or sent)') %></h4>
+      <p><strong><%= tr('To:') %></strong> <%= pv.to %><br><% if (pv.cc.length) { %><strong><%= tr('Cc:') %></strong> <%= pv.cc.join(', ') %><br><% } %><% if (pv.bcc.length) { %><strong><%= tr('Bcc:') %></strong> <%= pv.bcc.join(', ') %><br><% } %><strong><%= tr('Subject:') %></strong> <%= pv.subject %></p>
+      <% if (pv.html) { %><iframe sandbox="" referrerpolicy="no-referrer" title="<%= tr('Invoice email preview') %>" srcdoc="<%= pv.html %>" style="width:100%;height:20rem;border:0"></iframe><% } else { %><pre class="mono" style="white-space:pre-wrap"><%= pv.text %></pre><% } %><% if (pv.attachments.length) { %><p><strong><%= tr('Attached:') %></strong> <%= pv.attachments.map(function (a) { return a.name; }).join(', ') %></p><% } %>
+      <% if (!pv.outbound_on) { %><p class="note"><%= tr('Outbound email is off in Settings: this would be saved as a draft only.') %></p><% } %></div><% } %>
+  </details>
+  <%# RX-w4-16: text the invoice. The text is drafted in the customer's SMS thread and the phone send gate decides; while texting is not configured the send is refused with what is missing. Fields: @customer_name @business @number @amount_due @due_date @link. %>
+  <details class="panel" <%= x.textForm ? 'open' : '' %>><summary><%= tr('Text this invoice') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="text-invoice"><input type="hidden" name="document_id" value="<%= d.id %>">
+      <% const tform = x.textForm || {}; const tdlg = x.textDialog || { templates: [] }; %>
+      <label><%= tr('To') %><input value="<%= d.contact ? d.contact.phone || '' : '' %>" readonly aria-readonly="true"></label>
+      <% if (tdlg.templates.length) { %><label><%= tr('Text template') %><select name="template"><option value="">None, use the text below</option><% tdlg.templates.forEach(function (t) { %><option value="<%= t.value %>" <%= tform.template === t.value ? 'selected' : '' %>><%= t.label %></option><% }) %></select></label><% } %>
+      <label class="wide"><%= tr('Message') %><textarea class="lh-content" name="body" rows="4" maxlength="8000"><%= tform.body ?? 'Hello @customer_name,\n\nInvoice @number has a balance of @amount_due, due @due_date.' %></textarea></label>
+      <p class="note">Fields you can type: @customer_name, @business, @number, @amount_due, @due_date, @link. The link goes at the end. Leave the message empty for the standard one-line text. The text is drafted in the customer's conversation and the phone send gate decides whether it goes out; a blocked text was not sent.</p>
+      <button class="btn" type="submit"><%= tr('Text the invoice') %></button> <button class="btn-ghost" type="submit" name="preview" value="1"><%= tr('Preview') %></button></form>
+    <% if (x.textPreview) { const tpv = x.textPreview; %><div class="panel"><h4><%= tr('Preview (nothing was written or sent)') %></h4>
+      <p><strong><%= tr('To:') %></strong> <%= tpv.to %></p><pre class="mono" style="white-space:pre-wrap"><%= tpv.text %></pre></div><% } %>
+  </details><% } %>
+  <%# r11-crm BQ-04: server-built PDF (drafts included for staff) and the proposal this invoice came from. %>
+  <%# 145 (Marcos 10/07): rename on any status; the title is the Project line and the PDF file name. %>
+  <% if (x.canEdit && d.status !== 'void') { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="rename-document"><input type="hidden" name="document_id" value="<%= d.id %>">
+    <label><%= tr('Number (the job ID as a rule, e.g. 26-90-Rosemary)') %><input name="number" value="<%= d.number || '' %>" maxlength="24" placeholder="<%= d.number ? '' : 'set on send, or type it' %>" style="width:12em"></label>
+    <label class="wide"><%= tr('Title (prints as Project and names the PDF)') %><input name="title" value="<%= d.title %>" maxlength="160" required></label><button class="btn-ghost" type="submit"><%= tr('Rename') %></button></form>
+  <%# Marcos 10/27: the customer name is editable after the document is made; it renames the contact and this paper's snapshot. %>
+  <form method="post" action="<%= base %>" class="inputs" id="doc-customer-<%= d.id %>"><%- hidden %><input type="hidden" name="action" value="rename-customer"><input type="hidden" name="document_id" value="<%= d.id %>">
+    <label class="wide"><%= tr('Customer name (prints on the PDF; also renames the contact in CRM and on the job)') %><input name="customer_name" value="<%= d.snapshot && d.snapshot.customer ? d.snapshot.customer.name : (d.contact ? d.contact.name : '') %>" maxlength="160" required autocomplete="off"></label><button class="btn-ghost" type="submit"><%= tr('Save name') %></button></form><% } %>
+  <p class="note row"><% if (d.pdf_path) { %><a class="btn-ghost" href="<%= d.pdf_path %>"><%= tr('Download PDF') %></a><% } %><% if (d.source_proposal) { %> <span><%= tr('Made from signed proposal') %> <a href="<%= d.source_proposal.path %>"><%= d.source_proposal.number || ('#' + d.source_proposal.id) %></a></span><% } %></p>
+  <table class="data"><thead><tr><th><%= tr('Description') %></th><th class="num"><%= tr('Qty') %></th><th><%= tr('Unit') %></th><th class="num"><%= tr('Price') %></th><th><%= tr('Tax') %></th><th class="num"><%= tr('Amount') %></th><% if (editableDraft) { %><th></th><% } %></tr></thead>
+    <tbody><% if (!d.lines.length) { %><tr><td colspan="<%= editableDraft ? 7 : 6 %>" class="empty-row"><%= tr('No lines yet.') %></td></tr><% } %><% d.lines.forEach(l => { %><tr><td><%= l.description %></td><td class="num"><%= qty(l.quantity_milli) %></td><td><%= l.unit %></td><td class="num"><%= money(l.unit_price_cents) %></td><td><%= l.taxable ? 'yes' : 'no' %></td><td class="num"><%= money(l.line_total_cents) %></td>
+      <% if (editableDraft) { %><td><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="remove-line"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="line_id" value="<%= l.id %>"><button class="link" type="submit"><%= tr('remove') %></button></form></td><% } %></tr><% }) %></tbody>
+    <tfoot><tr><td colspan="5"><%= tr('Subtotal') %></td><td class="num"><%= money(d.subtotal_cents) %></td></tr><% if (Number(d.discount_cents)) { %><tr><td colspan="5"><%= tr('Discount') %></td><td class="num">-<%= money(d.discount_cents) %></td></tr><% } %><tr><td colspan="5"><%= Number(d.tax_inclusive) ? 'Includes tax' : 'Tax' %> (<%= (d.tax_rate_bp / 100).toFixed(2) %>%)</td><td class="num"><%= money(d.tax_cents) %></td></tr><% if (Number(d.roofr_fee_cents)) { %><tr><td colspan="5"><%= d.roofr_fee_label %></td><td class="num"><%= money(d.roofr_fee_cents) %></td></tr><% } %><tr><td colspan="5"><strong><%= tr('Total') %></strong></td><td class="num"><strong><%= money(d.total_cents) %></strong></td></tr>
+      <% if (d.kind === 'invoice') { %><tr><td colspan="5"><%= tr('Paid') %></td><td class="num"><%= money(d.paid_cents) %></td></tr><% if (Number(d.credited_cents)) { %><tr><td colspan="5"><%= tr('Credits applied') %></td><td class="num">-<%= money(d.credited_cents) %></td></tr><% } %><tr><td colspan="5"><strong><%= tr('Balance') %></strong></td><td class="num"><strong><%= money(d.balance_cents) %></strong></td></tr><% } %>
+      <% if (d.kind === 'credit') { %><tr><td colspan="5"><%= tr('Applied') %></td><td class="num"><%= money(d.paid_cents) %></td></tr><tr><td colspan="5"><strong><%= tr('Left to apply') %></strong></td><td class="num"><strong><%= money(Number(d.total_cents) - Number(d.paid_cents)) %></strong></td></tr><% } %></tfoot></table>
+  <% if (query?.jn_error) { %><p class="error" role="alert"><%= query.jn_error %></p><% } %>
+  <% if (editableDraft && x.canRebalance && ['estimate', 'invoice'].includes(d.kind) && d.lines.length && d.currency === 'USD' &&
+      !Number(d.paid_cents) && !Number(d.credited_cents) && !Number(d.tax_cents) && !Number(d.discount_cents) &&
+      !Number(d.roofr_fee_cents) && d.adjusted_subtotal_cents == null) { %>
+    <details class="panel" data-jn-document-total>
+      <summary><%= tr('Rebalance line prices') %></summary>
+      <form class="inputs" method="post" action="/field/proposal/override-total?project=<%= pid %>">
+        <input type="hidden" name="document_kind" value="<%= d.kind %>">
+        <input type="hidden" name="document_id" value="<%= d.id %>">
+        <input type="hidden" name="revision" value="<%= d.revision %>">
+        <label><%= tr('Target total ($)') %><input type="number" name="target_total_dollars" min="0" max="1000000000" step="0.01" required></label>
+        <button class="btn" type="submit"><%= tr('Rebalance draft') %></button>
+      </form>
+      <p class="note"><%= tr('This changes eligible unit prices together. Costs, fees, tips and linked time entries keep their prices. If rounding prevents an exact total, the draft stays unchanged.') %></p>
+    </details>
+  <% } %>
+  <%# P14b: an issued invoice keeps its due date editable, so one issued without a date can be fixed and then paid. %>
+  <% if (d.kind === 'invoice' && ['issued', 'partial'].includes(d.status) && x.canEdit) { %><form method="post" action="<%= base %>" class="inputs" id="due-date-<%= d.id %>"><%- hidden %><input type="hidden" name="action" value="set-due-date"><input type="hidden" name="document_id" value="<%= d.id %>">
+    <label><%= tr('Invoice due date') %><input type="date" name="due_date" value="<%= d.due_date ? day(d.due_date) : '' %>" required></label><button class="btn-ghost" type="submit"><%= tr('Save due date') %></button><% if (!d.due_date) { %> <span class="note"><%= tr('No due date yet: payments cannot be recorded until you set one.') %></span><% } %></form><% } %>
+  <%# roofr-d (325): invoice items with cost and margin, customer totals, discount, payment requests, memo/footer, QuickBooks. %>
+  <% if (d.kind === 'invoice' && x.invView) { %><%- include('crm-payments-k.ejs', { part: 'view', x, d, base, pid, hidden, money, dollars }) %><% } %>
+  <% if (d.kind === 'invoice' && x.invoice) { %><%- include('crm-payments-roofr-d.ejs', { part: 'invoice', x, d, base, pid, hidden, money, dollars, day, draft: editableDraft }) %><% } %>
+  <% if (editableDraft) { %>
+  <%# Field quick wins (A): search products, the roofing price list, template lines, the Field catalog and spec sheets;
+      a pick fills the add-line form below (public/line-picker.js). Unpriced items leave the price for you to type. %>
+  <div class="line-picker" data-search="<%= base %>?project=<%= pid %>&format=json&action=item-search&document_id=<%= d.id %>" data-form="add-line-<%= d.id %>">
+    <label class="wide"><%= tr('Find a line item') %><input type="search" class="lp-q" maxlength="60" autocomplete="off" placeholder="<%= tr('Search your products, the price list, templates, the catalog and spec sheets') %>"></label>
+    <div class="row lp-chips" role="group" aria-label="<%= tr('Category') %>"><button type="button" class="chip lp-chip" data-cat="" aria-pressed="true"><%= tr('All') %></button><% (x.pickCategories || []).forEach(([k, l]) => { %> <button type="button" class="chip lp-chip" data-cat="<%= k %>" aria-pressed="false"><%= l %></button><% }) %></div>
+    <ul class="inline-list lp-results" aria-live="polite"></ul>
+    <% if (x.priceList && x.priceList.loaded < x.priceList.total) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="load-price-list"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="btn-ghost" type="submit" title="Adds <%= x.priceList.total - x.priceList.loaded %> roofing products from the starter price list. Names you already have are left alone."><%= tr('Load roofing price list') %></button></form><% } %>
+  </div>
+  <form method="post" action="<%= base %>" class="inputs" id="add-line-<%= d.id %>">
+    <input type="hidden" name="field_catalog_id" value="">
+    <%- hidden %><input type="hidden" name="action" value="add-line"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="revision" value="<%= d.revision %>">
+    <label><%= tr('Product') %><select name="product_id"><option value="">Custom line</option><% x.products.forEach(p => { %><option value="<%= p.id %>"><%= p.name %> (<%= money(p.price_cents) %>/<%= p.unit %>)</option><% }) %></select></label>
+    <% if ((x.prices || []).length) { /* 272: catalog prices (one-time or recurring) copy their amount into the line */ %><label><%= tr('Catalog price') %><select name="price_id"><option value="">Product price</option><% x.prices.forEach(pr => { const prod = x.products.find(p => Number(p.id) === Number(pr.product_id)); if (prod) { %><option value="<%= pr.id %>"><%= prod.name %><%= pr.label ? ' - ' + pr.label : '' %> (<%= money(pr.amount_cents) %><%= pr.kind === 'recurring' ? ', every ' + (Number(pr.interval_count) > 1 ? pr.interval_count + ' ' + pr.interval_unit + 's' : pr.interval_unit) : '' %>)</option><% } }) %></select></label><% } %>
+    <label><%= tr('Description') %><input name="description" maxlength="500" placeholder="<%= tr('uses the product name if empty') %>"></label>
+    <label><%= tr('Qty') %><input name="quantity" value="1" inputmode="decimal" style="width:6em"></label>
+    <label><%= tr('Unit') %><select name="unit"><% x.units.forEach(u => { %><option><%= u %></option><% }) %></select></label>
+    <label><%= tr('Unit price ($)') %><input name="unit_price" inputmode="decimal" placeholder="<%= tr('product price if empty') %>" style="width:9em"></label>
+    <input type="hidden" name="use_tax_category" value="1"><label><input type="checkbox" name="taxable" value="1" checked> <%= tr('Taxable') %></label>
+    <label><input type="checkbox" name="save_product" value="1"> <%= tr('Save to my products') %></label>
+    <button class="btn-ghost" type="submit"><%= tr('Add line') %></button>
+  </form>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="update-document"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="revision" value="<%= d.revision %>">
+    <label><%= tr('Title') %><input name="title" value="<%= d.title %>" maxlength="160"></label>
+    <label><%= tr('Date') %><input type="date" name="issue_date" value="<%= d.issue_date ? String(d.issue_date instanceof Date ? d.issue_date.toISOString() : d.issue_date).slice(0, 10) : '' %>"></label>
+    <% if (d.kind === 'invoice') { %><label><%= tr('Payment method for invoice fees') %><select name="roofr_fee_method"><% for (const m of ['card','ach','check','cash','other']) { %><option value="<%= m %>" <%= (d.roofr_fee_method || 'card') === m ? 'selected' : '' %>><%= m.toUpperCase() %></option><% } %></select></label><% } %>
+    <label><%= tr('Due') %><input type="date" name="due_date" value="<%= d.due_date ? String(d.due_date instanceof Date ? d.due_date.toISOString() : d.due_date).slice(0, 10) : '' %>"></label>
+    <label><%= tr('Discount ($)') %><input name="discount" value="<%= dollars(Number(d.discount_cents) - Number(d.coupon_discount_cents || 0)) %>" inputmode="decimal" style="width:8em"></label>
+    <label><%= tr('Tax rate (%)') %><input name="tax_rate" value="<%= (d.tax_rate_bp / 100).toFixed(2) %>" inputmode="decimal" style="width:6em"></label>
+    <%# 145: the sections our bids carry. Scope is one bullet per line, "Heading: sentence". %>
+    <label class="wide"><%= tr('Project overview') %><textarea name="notes" rows="3" maxlength="2000" placeholder="<%= tr('Two or three sentences: what the job is, what is included, what the customer gets.') %>"><%= d.notes %></textarea></label>
+    <label class="wide"><%= tr('Scope of work (one bullet per line, "Heading: what we do")') %><textarea name="scope_text" rows="<%= Math.min(14, Math.max(4, (d.scope || []).length + 1)) %>" placeholder="<%= tr('Tear-Off: Remove the existing shingles, underlayment and drip edge down to the deck and haul it away.&#10;Deck Repair: Replace rotten sheathing with new 4x8 panels matching the existing thickness.') %>"><%= d.scope_text || '' %></textarea></label>
+    <label class="wide"><%= tr('Exclusions') %><textarea name="exclusions" rows="2" maxlength="4000" placeholder="<%= tr('Electrical, plumbing, HVAC, permits, concealed conditions. Excluded work can be quoted as a separate change order.') %>"><%= d.exclusions || '' %></textarea></label>
+    <label class="wide"><%= tr('Payment schedule') %><textarea name="payment_schedule" rows="2" maxlength="2000" placeholder="<%= tr('40% at mobilization, 30% once work begins, 30% when finished and inspected.') %>"><%= d.payment_schedule || '' %></textarea></label>
+    <label class="wide"><%= tr('Terms') %><textarea name="terms" rows="2" maxlength="2000"><%= d.terms %></textarea></label>
+    <% if (x.specCount) { %><label class="wide"><%= tr('Product information (spec sheets cited on the document; hold Ctrl to pick several). Only the chosen sheets and your search matches are listed; search below to add more.') %><select name="spec_keys" multiple size="6">
+      <% (x.specPick || []).forEach(sp => { %><option value="<%= sp.sku_key %>" <%= (d.spec_refs || []).includes(sp.sku_key) ? 'selected' : '' %>><%= sp.manufacturer %> · <%= sp.name %><%= sp.size ? ' (' + sp.size + ')' : '' %></option><% }) %></select></label>
+    <input type="hidden" name="spec_form" value="1"><% } %>
+    <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+  </form>
+  <% if (x.specCount) { %><form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="doc" value="<%= d.id %>">
+    <label><%= tr('Find a spec sheet to add') %><input type="search" name="spec_q" maxlength="60" value="<%= x.specQ || '' %>" placeholder="<%= tr('Manufacturer or product') %>"></label><button class="btn-ghost" type="submit"><%= tr('Search') %></button>
+    <span class="note"><%= tr('Save your changes first; searching reloads the page.') %></span></form><% } %>
+  <% if (d.kind !== 'credit') { %><%- include('crm-payments-lane6.ejs', { part: 'doc-coupon', x, d, base, pid, hidden, money, dollars }) %><% } %>
+  <%# 145: template bar. Replace = this draft takes the template's texts, scope, spec refs and lines. Add lines = only its lines
+      are appended. Previous / Next cycle through the templates in the chosen category. Lines stay the document's own. %>
+  <details class="panel" open><summary><%= tr('Template') %><% if (d.template) { %>: <strong><%= d.template.name %></strong> <span class="chip chip-muted"><%= d.template.category_label %></span><% } else { %> <%= tr('(none applied)') %><% } %></summary>
+    <% if (!(x.templates || []).length) { %><p class="note"><%= tr('No templates yet.') %> <a href="<%= base %>?project=<%= pid %>&tab=templates"><%= tr('Open the Templates tab') %></a> <%= tr('to load the starters or make one, or save this estimate as a template below.') %></p><% } else { %>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="document_id" value="<%= d.id %>">
+      <label><%= tr('Template') %><select name="template_id"><% x.templates.forEach(t => { %><option value="<%= t.id %>" <%= Number(t.id) === Number(d.template_id) ? 'selected' : '' %>><%= t.category_label %> · <%= t.name %><%= t.use_count ? ' (' + t.use_count + 'x)' : '' %></option><% }) %></select></label>
+      <label><%= tr('Category for Prev/Next') %><select name="category"><option value="">All</option><% x.categories.forEach(([k, l]) => { %><option value="<%= k %>" <%= d.template && d.template.category === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+      <button class="btn-ghost" type="submit" name="action" value="prev-template" title="<%= tr('Previous template in this category') %>">&#9664; <%= tr('Prev') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="next-template" title="<%= tr('Next template in this category') %>"><%= tr('Next') %> &#9654;</button>
+      <button class="btn" type="submit" name="action" value="apply-template" data-rh-confirm="Replace this draft's overview, scope, terms and lines with the template?"><%= tr('Replace with template') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="add-template-lines"><%= tr('Add its lines only') %></button>
+    </form>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="document_id" value="<%= d.id %>">
+      <label><%= tr('Start from a previous estimate or invoice') %><select name="from_document_id"><% (x.previousDocs || []).forEach(pd => { %><option value="<%= pd.id %>"><%= pd.number %> · <%= pd.contact_name %> · <%= pd.title %> · <%= money(pd.total_cents) %></option><% }) %></select></label>
+      <button class="btn-ghost" type="submit" name="action" value="apply-template" data-rh-confirm="Replace this draft with a copy of that document?"><%= tr('Replace with it') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="add-template-lines"><%= tr('Add its lines only') %></button>
+    </form><% } %>
+    <div class="row">
+      <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="build-scope"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="btn-ghost" type="submit" title="<%= tr('One bullet per line item: the template\'s wording, the product\'s scope text, a matching spec sheet, or the line itself. Bullets you typed yourself are kept.') %>"><%= tr('Build scope from lines') %></button></form>
+      <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-as-template"><input type="hidden" name="document_id" value="<%= d.id %>">
+        <label><%= tr('Save as template') %><input name="name" maxlength="120" placeholder="<%= (d.title || 'Estimate') + ' template' %>"></label>
+        <label><%= tr('Category') %><select name="category"><% x.categories.forEach(([k, l]) => { %><option value="<%= k %>" <%= d.template && d.template.category === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+        <% if (d.template) { %><label><input type="checkbox" name="replace_template" value="1"> <%= tr('Update "') %><%= d.template.name %><%= tr('" instead of making a new one') %></label><% } %>
+        <button class="btn-ghost" type="submit"><%= tr('Save as template') %></button></form>
+    </div>
+  </details>
+  <% if (x.taxRates && x.taxRates.length) { /* 109: named tax rates */ %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="set-tax-rate"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="revision" value="<%= d.revision %>">
+    <label><%= tr('Named tax rate') %><select name="tax_rate_id"><option value="">Typed rate (<%= (d.tax_rate_bp / 100).toFixed(2) %>%)</option><% x.taxRates.forEach(t => { %><option value="<%= t.id %>" <%= String(t.id) === String(d.tax_rate_id) ? 'selected' : '' %>><%= t.name %> (<%= (t.rate_bp / 100).toFixed(2) %>%)</option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Use rate') %></button></form>
+  <% } %>
+  <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="finalize"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="btn" type="submit"><%= d.kind === 'invoice' ? 'Issue invoice' : d.kind === 'credit' ? 'Issue credit' : 'Mark estimate sent' %></button></form>
+  <% } %>
+  <%# 145: Notepad (Marcos 10/07): a click-to-open empty text box for whatever he wants to type while working the document.
+      Saved with the document as internal notes; never printed on the estimate, the public page or the PDF. %>
+  <details class="panel notepad"><summary><%= tr('Notepad') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-notepad"><input type="hidden" name="document_id" value="<%= d.id %>">
+      <textarea name="notepad" rows="10" maxlength="20000" class="wide notepad-box" placeholder="<%= tr('Type anything here. Private to the team; it never prints on the document.') %>" spellcheck="true"><%= d.notepad || '' %></textarea>
+      <button class="btn-ghost" type="submit"><%= tr('Save notepad') %></button></form>
+  </details>
+  <% if (d.kind !== 'credit') { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="duplicate"><input type="hidden" name="document_id" value="<%= d.id %>">
+    <label><%= tr('Copy into a new draft for') %><select name="contact_id"><% x.contacts.forEach(c => { %><option value="<%= c.id %>" <%= Number(c.id) === Number(d.contact_id) ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Duplicate') %> <%= d.kind %></button></form><% } %>
+  <% if (d.kind === 'estimate' && d.status === 'sent') { %>
+  <div class="row"><% [['accepted', 'Mark accepted'], ['declined', 'Mark declined']].forEach(([a, l]) => { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="respond"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="answer" value="<%= a %>"><button class="btn-ghost" type="submit"><%= l %></button></form><% }) %></div>
+  <% } %>
+  <% if (d.kind === 'estimate' && ['draft', 'sent', 'accepted'].includes(d.status)) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="convert"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="btn" type="submit"><%= tr('Convert to invoice') %></button><span class="note"> <%= tr('Makes a draft invoice with the same lines.') %><%= d.status === 'draft' ? ' Send the estimate first.' : '' %></span></form><% } %>
+  <% if (d.kind === 'invoice' && d.status !== 'void') { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="convert-to-estimate"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="btn" type="submit"><%= tr('Copy to estimate') %></button><span class="note"> <%= tr('Makes a new draft estimate with the same lines. This invoice stays as it is.') %></span></form><% } %>
+  <% if (d.kind === 'invoice' && ['issued', 'partial'].includes(d.status)) { %>
+  <h4><%= tr('Record a payment') %></h4>
+  <% /* Roofr RX-w4-13: the server refuses it too */ %>
+  <% if (x.paymentGateMessage) { %><p class="flash" role="status"><%= x.paymentGateMessage %>.</p><% } else { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="record-payment"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="request_key" value="<%= x.requestKey %>">
+    <label><%= tr('Amount ($)') %><input name="amount" value="<%= dollars(d.balance_cents) %>" inputmode="decimal" required style="width:9em"></label>
+    <label><%= tr('Method') %><select name="method"><% x.methods.forEach(m => { %><option><%= m %></option><% }) %></select></label>
+    <label><%= tr('Reference') %><input name="reference" maxlength="120" placeholder="<%= tr('check #1042') %>"></label>
+    <label><%= tr('Received on') %><input type="date" name="received_on"></label>
+    <button class="btn" type="submit"><%= tr('Record payment') %></button></form><% } %>
+  <% if (x.canEdit) { %><%- include('crm-payments-lane6.ejs', { part: 'doc-gift', x, d, base, pid, hidden, money, dollars }) %><% } %>
+  <% } %>
+  <% if (d.payments.length) { %><h4><%= tr('Payments') %></h4><ul class="inline-list"><% d.payments.forEach(p => { const live = Number(p.amount_cents) > 0 && !p.reversed_at && p.reversal_of == null; %><li><%= money(p.amount_cents) %> · <%= p.method %> · <%= p.reference %> · <span class="mono"><%= day(p.received_on) %></span><% if (p.reversed_at) { %> <span class="chip chip-muted"><%= tr('reversed') %></span><% } %>
+    <% if (live && x.canManage) { /* 109: reverse (refund by check or cash, bounced check) or move to another invoice of this customer */ %>
+    <details class="jn109-inline"><summary class="link"><%= tr('Reverse or move') %></summary>
+      <form method="post" action="<%= base %>" class="inputs" data-rh-confirm="Reverse this payment? A negative row records it; nothing is refunded by card."><%- hidden %><input type="hidden" name="action" value="reverse-payment"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="payment_id" value="<%= p.id %>">
+        <label><%= tr('Reason') %><input name="reason" maxlength="80" placeholder="<%= tr('refund by check #2031') %>"></label><button class="btn-ghost" type="submit"><%= tr('Reverse payment') %></button></form>
+      <% if (x.openInvoices && x.openInvoices.length) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="move-payment"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="payment_id" value="<%= p.id %>">
+        <label><%= tr('Move to') %><select name="to_document_id"><% x.openInvoices.forEach(i => { %><option value="<%= i.id %>"><%= i.number %> (balance <%= money(Number(i.total_cents) - Number(i.paid_cents) - Number(i.credited_cents)) %>)</option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Move payment') %></button></form><% } %>
+    </details><% } %></li><% }) %></ul><% } %>
+  <% if (d.credits && d.credits.length) { %><h4><%= d.kind === 'credit' ? 'Applied to' : 'Credits applied' %></h4><ul class="inline-list"><% d.credits.forEach(a => { %><li><%= money(a.amount_cents) %> · <a href="<%= base %>?project=<%= pid %>&tab=<%= d.kind === 'credit' ? 'invoices' : 'credits' %>&doc=<%= d.kind === 'credit' ? a.invoice_id : a.credit_id %>"><%= d.kind === 'credit' ? a.invoice_number : a.credit_number %></a> · <span class="mono"><%= day(a.created_at) %></span></li><% }) %></ul><% } %>
+  <% if (d.kind === 'credit' && ['issued', 'partial'].includes(d.status)) { %>
+  <h4><%= tr('Apply to an invoice') %></h4>
+  <% if (!x.openInvoices || !x.openInvoices.length) { %><p class="note"><%= tr('This customer has no issued invoice with a balance.') %></p><% } else { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="apply-credit"><input type="hidden" name="credit_id" value="<%= d.id %>">
+    <label><%= tr('Invoice') %><select name="invoice_id"><% x.openInvoices.forEach(i => { %><option value="<%= i.id %>"><%= i.number %> (balance <%= money(Number(i.total_cents) - Number(i.paid_cents) - Number(i.credited_cents)) %>)</option><% }) %></select></label>
+    <label><%= tr('Amount ($)') %><input name="amount" value="<%= dollars(Number(d.total_cents) - Number(d.paid_cents)) %>" inputmode="decimal" required style="width:9em"></label>
+    <button class="btn" type="submit"><%= tr('Apply credit') %></button></form><% } %>
+  <% } %>
+  <% if (d.kind === 'estimate' && x.financingLines && x.financingLines.length) { %><p class="note"><%= tr('Financing shown on the shared estimate when the toggle is on (display only):') %> <% x.financingLines.forEach((f, i) => { %><%= i ? ' · ' : '' %><%= f.label %> <%= tr('as low as') %> <%= money(f.monthly_cents) %><%= tr('/mo') %><% }) %></p><% } %>
+  <% const voidable = d.status !== 'void' && (d.kind === 'invoice' ? Number(d.paid_cents) === 0 && Number(d.credited_cents || 0) === 0 : d.kind === 'credit' ? Number(d.paid_cents) === 0 : d.status !== 'invoiced');
+     if (x.canManage && voidable) { %><form method="post" action="<%= base %>" data-rh-confirm="Void this <%= d.kind %>? It stays on file at zero."><%- hidden %><input type="hidden" name="action" value="void"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="link" type="submit"><%= tr('Void') %> <%= d.kind %></button></form><% } %>
+  <% if (x.canManage && d.kind === 'estimate' && ['draft', 'declined'].includes(d.status)) { %><form method="post" action="<%= base %>" data-rh-confirm="Delete this estimate? This cannot be undone."><%- projectField %><input type="hidden" name="tab" value="estimates"><input type="hidden" name="action" value="delete-estimate"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit"><%= tr('Delete estimate') %></button></form><% } %><%# r12-crm BUG-057 %>
+  <% if (x.canManage && d.kind !== 'estimate' && Number(d.paid_cents) === 0 && Number(d.credited_cents || 0) === 0 && !d.payments.length) { %><form method="post" action="<%= base %>" data-rh-confirm="Delete this <%= d.kind %>? This cannot be undone."><%- hidden %><input type="hidden" name="action" value="delete-invoice"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit"><%= tr('Delete') %> <%= d.kind %></button></form><% } %><%# 145 (Marcos 10/07) %>
+</section>
+<%- include('crm-payments-w61.ejs', { part: 'doc', d, x, base, pid, hidden, money, dollars }) %><%# W6.1: files, deal, tip, merge fields, recipients, send, phone charge, revise, tax ID %>
+<% if (x.w64d) { %><%- include('crm-payments-w64d.ejs', { part: 'doc', d, x, base, pid, hidden, money, dollars }) %><% } %><%# lane A: optional items, service fee %>
+<% } %>
+
+<% if (!x.doc && ['invoices', 'templates', 'recurring', 'products'].includes(x.tab)) { %><%- include('crm-payments-lane1.ejs', { part: 'gateway-banner', x, base, pid, hidden, money, dollars }) %><% } %>
+<% if (!x.doc && x.tab === 'invoices') { %><%- include('crm-payments-lane1.ejs', { part: 'import-panel', kind: 'invoices', tab: 'invoices', x, base, pid, hidden, money, dollars }) %><% } %>
+<% if (!x.doc && ['invoices', 'estimates', 'credits'].includes(x.tab)) { const kind = ({ invoices: 'invoice', estimates: 'estimate', credits: 'credit' })[x.tab]; %>
+<% const ready = (x.signedProposals || []).filter(sp => !sp.invoice); if (x.tab === 'invoices' && ready.length) { /* r11-crm BQ-04 */ %>
+<section class="table-block"><div class="table-head"><h3><%= tr('Signed proposals ready to invoice:') %> <span class="count mono"><%= ready.length %></span></h3></div>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Proposal') %></th><th><%= tr('Job') %></th><th><%= tr('Customer') %></th><th><%= tr('Option') %></th><th class="num"><%= tr('Signed total') %></th><th></th></tr></thead>
+  <tbody><% ready.forEach(sp => { %><tr><td><a href="/field/proposal?project=<%= pid %>&id=<%= sp.id %>"><%= sp.number || ('#' + sp.id) %></a></td><td><%= sp.job_code %></td><td><%= sp.customer %></td><td><%= sp.option %></td><td class="num mono"><%= sp.total_cents == null ? '' : money(sp.total_cents) %></td>
+    <td><% if (x.canEdit) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="invoice-from-proposal"><input type="hidden" name="proposal_id" value="<%= sp.id %>"><button class="btn" type="submit"><%= tr('Create invoice') %></button></form><% } %></td></tr><% }) %></tbody></table></div></section>
+<% } %>
+<% if (!x.doc && !x.invList) { const df = x.docFilter || {}; %><%- include('crm-payments-lane1.ejs', { part: 'filter-bar', tab: x.tab, x, base, pid, hidden, money, dollars, active: !!(df.q || df.status), fields: [{ type: 'search', name: 'q', label: 'Search', value: df.q, placeholder: 'number, customer or title' }, { type: 'select', name: 'status', label: 'Status', value: df.status, options: x.docStatuses || [] }] }) %><% } %>
+<% if (x.canEdit) { %><details class="panel payment-draft" id="document-draft-form" <%= x.adding ? 'open' : '' %>><summary><%= tr('Draft') %> <%= kind %> <%= tr('details') %></summary>
+  <% if (x.jobDraftUnavailable) { %><p role="status"><%= tr('This job is no longer available for a linked draft. Return to the job board and check the job and its customer.') %></p>
+  <% } else if (!x.contacts.length) { %><p><a href="/crm/contacts?project=<%= pid %>&amp;add=1"><%= tr('Add a contact') %></a> <%= tr('first.') %></p><% } else { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="create-document"><input type="hidden" name="kind" value="<%= kind %>"><input type="hidden" name="tax_options" value="1">
+    <label><%= tr('Customer') %><select name="contact_id"><% x.contacts.forEach(c => { %><option value="<%= c.id %>" <%= (x.job && Number(x.job.contact_id) === Number(c.id)) || (!x.job && Number(x.preContact) === Number(c.id)) ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+    <%# jn104: optional field job (crm_documents.field_job_id); the job's customer must match. %>
+    <% if (x.jobs && x.jobs.length) { %><label><%= tr('Job') %><select name="field_job_id"><option value="">—</option><% x.jobs.forEach(jb => { %><option value="<%= jb.id %>" <%= x.job && Number(x.job.id) === Number(jb.id) ? 'selected' : '' %>><%= jb.job_code %> · <%= jb.customer_name || '' %></option><% }) %></select></label><% } %>
+    <% if (kind !== 'credit' && (x.opportunities || []).length) { /* W6.1 GHL-145: link the document to the customer's deal */ %><label><%= tr('Deal (one of this customer\'s)') %><select name="opportunity_id"><option value="">No deal</option><% x.opportunities.forEach(o => { %><option value="<%= o.id %>" <%= Number(x.preOpp) === Number(o.id) ? 'selected' : '' %>><%= o.title %></option><% }) %></select></label><% } %>
+    <label><%= tr('Title') %><input name="title" maxlength="160" placeholder="<%= kind === 'credit' ? 'Credit for unused materials' : 'Roof replacement, 24 squares' %>"></label>
+    <% if (kind !== 'credit') { /* 145: Start from a template or a previous document */ %>
+    <label><%= tr('Start from') %><select name="template_id"><option value="">Blank</option><% (x.templates || []).forEach(t => { %><option value="<%= t.id %>"><%= t.category_label %> · <%= t.name %><%= t.use_count ? ' (' + t.use_count + 'x)' : '' %></option><% }) %></select></label>
+    <% if ((x.previousDocs || []).length) { %><label><%= tr('or copy a previous one') %><select name="from_document_id"><option value="">—</option><% x.previousDocs.forEach(pd => { %><option value="<%= pd.id %>"><%= pd.number %> · <%= pd.contact_name %> · <%= pd.title %> · <%= money(pd.total_cents) %></option><% }) %></select></label><% } %>
+    <% } %>
+    <button class="btn" type="submit"><%= tr('Create draft') %></button></form>
+  <% } %>
+</details><% } %>
+<% if (x.invList) { %><%- include('crm-payments-k.ejs', { part: 'invoice-list', x, base, pid, hidden, money, dollars }) %>
+<% } else if (x.docTotal && !x.documents.length) { %><p class="note"><%= tr('Nothing matches these filters.') %></p>
+<% } else if (!x.documents.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No ' + x.tab + ' yet', hint: kind === 'credit' ? 'A credit memo gives a customer money back on paper: add its lines, issue it, then apply it to one of their invoices.' : kind === 'estimate' ? 'Build an estimate from your products, share its link, and turn it into an invoice when the customer accepts.' : 'Create an invoice or convert an accepted estimate. Record payments as they come in.', primary: x.canEdit ? { label: '+ New ' + kind, href: base + '?project=' + pid + '&tab=' + x.tab + '&add=1#payment-draft' } : null } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-wrap table-scroll"><table class="data stack-m">
+  <thead><tr><th><%= tr('Number') %></th><th><%= tr('Customer') %></th><% if (kind === 'estimate') { %><th><%= tr('Job') %></th><% } %><th><%= tr('Title') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Total') %></th><% if (kind === 'invoice') { %><th class="num"><%= tr('Balance') %></th><th><%= tr('Due') %></th><% } else if (kind === 'credit') { %><th class="num"><%= tr('Left') %></th><% } %><% if (x.canManage || (kind === 'estimate' && x.canEdit)) { %><th></th><% } %></tr></thead>
+  <tbody><% x.documents.forEach(d => { const deletable = kind === 'estimate' ? ['draft', 'declined'].includes(d.status) : Number(d.paid_cents || 0) === 0 && Number(d.credited_cents || 0) === 0; const docHref = base + '?project=' + pid + '&tab=' + x.tab + '&doc=' + d.id; %><tr><td data-label="<%= tr('Number') %>"><a href="<%= docHref %>"><%= d.number || 'Draft #' + d.id %></a></td><td data-label="<%= tr('Customer') %>"><%= d.contact_name %></td><% if (kind === 'estimate') { %><td data-label="<%= tr('Job') %>"><% if (d.field_job_id) { %><a href="/field/job?project=<%= pid %>&amp;job=<%= d.field_job_id %>"><%= d.job_code || '' %></a><% } %></td><% } %><td data-label="<%= tr('Title') %>"><%= d.title %></td><td data-label="<%= tr('Status') %>"><span class="pill status-<%= d.status %>"><%= d.status %></span></td><td class="num mono" data-label="<%= tr('Total') %>"><%= money(d.total_cents) %></td>
+    <% if (kind === 'credit') { %><td class="num mono" data-label="<%= tr('Left') %>"><%= money(Number(d.total_cents) - Number(d.paid_cents)) %></td><% } %>
+    <% if (kind === 'invoice') { %><td class="num mono" data-label="<%= tr('Balance') %>"><%= money(Number(d.total_cents) - Number(d.paid_cents) - Number(d.credited_cents || 0)) %></td><td class="mono" data-label="<%= tr('Due') %>"><%= d.due_date ? String(d.due_date instanceof Date ? d.due_date.toISOString() : d.due_date).slice(0, 10) : '' %></td><% } %>
+    <% if (kind === 'estimate' && d.actions) { %><td data-label="<%= tr('Actions') %>"><details class="menu"><summary><%= tr('Actions') %></summary>
+      <% d.actions.forEach(a => { if (a.type === 'link') { const href = a.href === 'pdf' ? '/crm/export/document.pdf?project=' + pid + '&doc=' + d.id : a.href === 'job' ? '/field/job?project=' + pid + '&job=' + d.field_job_id : docHref; %><a href="<%= href %>"><%= tr(a.label) %></a> <% } else { %><button type="submit" form="ea-<%= a.key %>-<%= d.id %>" class="btn-ghost<%= a.danger ? ' danger' : '' %><%= a.primary ? ' btn' : '' %>"><%= tr(a.label) %></button> <% } }) %>
+      </details></td>
+    <% } else if (x.canManage) { /* 145 (Marcos 10/07): delete from the list; a paid invoice offers void on its page instead */ %><td data-label="<%= tr('Actions') %>"><% if (deletable) { %><form method="post" action="<%= base %>" data-rh-confirm="Delete <%= d.number || 'draft #' + d.id %>? This cannot be undone."><%- hidden %><input type="hidden" name="action" value="<%= kind === 'estimate' ? 'delete-estimate' : 'delete-invoice' %>"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit"><%= tr('delete') %></button></form><% } %></td><% } %></tr><% }) %></tbody>
+</table></div>
+<% x.documents.forEach(d => { (d.actions || []).filter(a => a.type === 'post').forEach(a => { %><form method="post" action="<%= base %>" id="ea-<%= a.key %>-<%= d.id %>"<% if (a.confirm) { %> data-rh-confirm="<%= a.confirm %>"<% } %>><%- hidden %><input type="hidden" name="action" value="<%= a.action %>"><input type="hidden" name="document_id" value="<%= d.id %>"><% Object.entries(a.fields || {}).forEach(([fk, fv]) => { %><input type="hidden" name="<%= fk %>" value="<%= fv %>"><% }) %></form><% }) }) %>
+</section>
+<% } %>
+
+<% } else if (x.tab === 'templates') { const tf = x.templateFilter || {}; const t = x.template || null; const edit = t || x.adding; %>
+<%# 145: the estimate template library. One row per reusable estimate: texts + scope bullets + line items + spec refs. %>
+<form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="templates">
+  <label><%= tr('Category') %><select name="category"><option value="">All</option><% x.categories.forEach(([k, l]) => { %><option value="<%= k %>" <%= tf.category === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+  <label><%= tr('Search') %><input name="q" value="<%= tf.search || '' %>" maxlength="60" placeholder="<%= tr('name, tag, title') %>"></label>
+  <label><input type="checkbox" name="archived" value="1" <%= tf.archived ? 'checked' : '' %>> <%= tr('Archived') %></label>
+  <button class="btn-ghost" type="submit"><%= tr('Filter') %></button></form>
+<div class="row">
+  <% if (x.canEdit && x.starterCount) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="load-starters"><button class="btn-ghost" type="submit" title="<%= tr('Templates built from our past bids. Ones you already have are left alone.') %>"><%= tr('Load starter templates (') %><%= x.starterCount %>)</button></form><% } %>
+</div>
+<% if (edit && x.canEdit) { %>
+<details class="panel" open><summary><%= t ? 'Edit template: ' + t.name : 'New template' %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-template"><% if (t) { %><input type="hidden" name="template_id" value="<%= t.id %>"><input type="hidden" name="revision" value="<%= t.revision %>"><% } %>
+    <label><%= tr('Name') %><input name="name" value="<%= t ? t.name : '' %>" maxlength="120" required></label>
+    <label><%= tr('Category') %><select name="category"><% x.categories.forEach(([k, l]) => { %><option value="<%= k %>" <%= t && t.category === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label><%= tr('For') %><select name="kind"><% [['both', 'Estimates and invoices'], ['estimate', 'Estimates'], ['invoice', 'Invoices']].forEach(([k, l]) => { %><option value="<%= k %>" <%= t && t.kind === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label><%= tr('Title pattern') %><input name="title_pattern" value="<%= t ? t.title_pattern : '' %>" maxlength="160" placeholder="Full Roof Replacement, {address}"></label>
+    <label><%= tr('Tags') %><input name="tags" value="<%= t ? t.tags : '' %>" maxlength="255" placeholder="<%= tr('gaf, hdz, residential') %>"></label>
+    <label><input type="checkbox" name="pinned" value="1" <%= t && t.pinned ? 'checked' : '' %>> <%= tr('Pinned (first in the list)') %></label>
+    <label class="wide"><%= tr('Project overview') %><textarea name="overview" rows="3" maxlength="4000"><%= t ? t.overview : '' %></textarea></label>
+    <label class="wide"><%= tr('Scope of work (one bullet per line, "Heading: what we do")') %><textarea name="scope_text" rows="8"><%= t ? t.scope_text : '' %></textarea></label>
+    <label class="wide"><%= tr('Exclusions') %><textarea name="exclusions" rows="2" maxlength="4000"><%= t ? t.exclusions : '' %></textarea></label>
+    <label class="wide"><%= tr('Payment schedule') %><textarea name="payment_schedule" rows="2" maxlength="2000"><%= t ? t.payment_schedule : '' %></textarea></label>
+    <label class="wide"><%= tr('Terms') %><textarea name="terms" rows="2" maxlength="4000"><%= t ? t.terms : '' %></textarea></label>
+    <% if (x.specCount) { %><label class="wide"><%= tr('Product information (spec sheets)') %><select name="spec_keys" multiple size="5"><% (x.specPick || []).forEach(sp => { %><option value="<%= sp.sku_key %>" <%= t && (t.spec_refs || []).includes(sp.sku_key) ? 'selected' : '' %>><%= sp.manufacturer %> · <%= sp.name %></option><% }) %></select></label><input type="hidden" name="spec_form" value="1"><% } %>
+    <h4><%= tr('Line items') %></h4>
+    <p class="note"><%= tr('Prices are the last ones used; the estimate line is what the customer sees. The scope column is the bullet "Build scope" writes for that line. Blank rows are skipped.') %></p>
+    <div class="table-wrap"><table class="data tpl-lines"><thead><tr><th><%= tr('Description') %></th><th><%= tr('Qty') %></th><th><%= tr('Unit') %></th><th><%= tr('Unit price ($)') %></th><th><%= tr('Tax') %></th><th><%= tr('Scope heading') %></th><th><%= tr('Scope sentence') %></th></tr></thead><tbody>
+    <% const rows = (t ? t.lines : []).concat(Array.from({ length: 6 }, () => ({}))); rows.forEach(l => { %><tr>
+      <td><input name="line_description" value="<%= l.description || '' %>" maxlength="500"></td>
+      <td><input name="line_quantity" value="<%= l.quantity != null ? l.quantity : 1 %>" inputmode="decimal" style="width:5em"></td>
+      <td><select name="line_unit"><% x.units.forEach(u => { %><option <%= (l.unit || 'each') === u ? 'selected' : '' %>><%= u %></option><% }) %></select></td>
+      <td><input name="line_unit_price" value="<%= l.unit_price_cents != null ? (Number(l.unit_price_cents) / 100).toFixed(2) : '' %>" inputmode="decimal" style="width:7em"></td>
+      <td><select name="line_taxable"><option value="1" <%= l.taxable === 0 ? '' : 'selected' %>>yes</option><option value="0" <%= l.taxable === 0 ? 'selected' : '' %>>no</option></select></td>
+      <td><input name="line_scope_heading" value="<%= l.scope_heading || '' %>" maxlength="60" style="width:9em"></td>
+      <td><input name="line_scope_text" value="<%= l.scope_text || '' %>" maxlength="1000"></td></tr><% }) %></tbody></table></div>
+    <button class="btn" type="submit"><%= t ? 'Save template' : 'Create template' %></button></form>
+  <% if (t) { %><div class="row">
+    <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="duplicate-template"><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Duplicate') %></button></form>
+    <% if (t.archived_at) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="restore-template"><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form>
+    <% } else { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="archive-template"><input type="hidden" name="template_id" value="<%= t.id %>"><button class="link danger" type="submit"><%= tr('Archive') %></button></form><% } %>
+  </div><% } %>
+</details>
+<% } %>
+<% if (!(x.templateList || []).length) { %><p class="note"><%= tr('No templates') %><%= tf.category || tf.search ? ' match' : ' yet' %><%= tr('. Load the starters (built from our past bids), make one above, or open any estimate and press "Save as template".') %></p><% } else { %>
+<section class="table-block"><div class="table-head"><h3><%= tr('Templates:') %> <span class="count mono"><%= x.templateList.length %></span></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Name') %></th><th><%= tr('Category') %></th><th><%= tr('For') %></th><th class="num"><%= tr('Lines') %></th><th class="num"><%= tr('Bullets') %></th><th class="num"><%= tr('Used') %></th><th><%= tr('Last used') %></th><th><%= tr('Tags') %></th></tr></thead>
+  <tbody><% x.templateList.forEach(r => { %><tr><td><% if (r.pinned) { %>&#9733; <% } %><a href="<%= base %>?project=<%= pid %>&tab=templates&template=<%= r.id %><%= tf.archived ? '&archived=1' : '' %>"><%= r.name %></a></td><td><%= r.category_label %></td><td><%= r.kind %></td><td class="num"><%= r.lines.length %></td><td class="num"><%= r.scope.length %></td><td class="num"><%= r.use_count %></td><td class="mono"><%= r.last_used_at ? day(r.last_used_at) : '' %></td><td><%= r.tags %></td></tr><% }) %></tbody></table></div></section>
+<% } %>
+<% } else if (x.tab === 'specs') { const sf = x.specFilter || {}; %>
+<%# 145: the manufacturer spec library (shared seed from data/spec-sheets.json + sheets typed here). Cited under PRODUCT INFORMATION. %>
+<form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="specs">
+  <label><%= tr('Search') %><input name="q" value="<%= sf.search || '' %>" maxlength="60" placeholder="<%= tr('membrane, DensDeck, drip edge') %>"></label>
+  <label><%= tr('Manufacturer') %><select name="manufacturer"><option value="">All</option><% (x.specManufacturers || []).forEach(m => { %><option value="<%= m.manufacturer %>" <%= sf.manufacturer === m.manufacturer ? 'selected' : '' %>><%= m.manufacturer %> (<%= m.n %>)</option><% }) %></select></label>
+  <label><%= tr('Category') %><select name="category"><option value="">All</option><% (x.specCategories || []).forEach(c => { %><option value="<%= c %>" <%= sf.category === c ? 'selected' : '' %>><%= c %></option><% }) %></select></label>
+  <button class="btn-ghost" type="submit"><%= tr('Filter') %></button></form>
+<div class="row"><% if (x.canEdit && x.specSeedCount) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="load-specs"><button class="btn-ghost" type="submit" title="<%= tr('Loads or refreshes the shared library built from the manufacturer data sheets in the Second Brain.') %>"><%= tr('Load spec library (') %><%= x.specSeedCount %> <%= tr('sheets)') %></button></form><% } %><span class="note"><%= x.specCount %> <%= tr('in the library') %></span></div>
+<% if (x.canEdit) { %><details class="panel" <%= x.adding ? 'open' : '' %>><summary><%= tr('Add a spec sheet') %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-spec">
+    <label><%= tr('Name') %><input name="name" maxlength="160" required placeholder="<%= tr('GAF Timberline HDZ shingle') %>"></label>
+    <label><%= tr('Manufacturer') %><input name="manufacturer" maxlength="80"></label>
+    <label><%= tr('Category') %><select name="category"><% (x.specCategories || []).forEach(c => { %><option><%= c %></option><% }) %></select></label>
+    <label><%= tr('Unit') %><input name="unit" value="ea" maxlength="12" style="width:5em"></label>
+    <label><%= tr('Size') %><input name="size" maxlength="80" placeholder="<%= tr('60 mil') %>"></label>
+    <label class="wide"><%= tr('Spec line (one sentence for the scope)') %><input name="spec_line" maxlength="500"></label>
+    <label class="wide"><%= tr('Install notes') %><input name="install_notes" maxlength="1000"></label>
+    <label><%= tr('Warranty') %><input name="warranty_hint" maxlength="300"></label>
+    <label class="wide"><%= tr('URL') %><input name="url" maxlength="500" placeholder="https://"></label>
+    <button class="btn" type="submit"><%= tr('Save spec sheet') %></button></form></details><% } %>
+<% if (!(x.specs || []).length) { %><p class="note"><%= x.specCount ? 'No sheets match.' : 'The library is empty. Press "Load spec library" to bring in the manufacturer data sheets.' %></p><% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Manufacturer') %></th><th><%= tr('Name') %></th><th><%= tr('Category') %></th><th><%= tr('Size') %></th><th><%= tr('Spec line') %></th><th><%= tr('Link') %></th></tr></thead>
+  <tbody><% x.specs.forEach(sp => { %><tr><td><%= sp.manufacturer %></td><td><%= sp.name %><br><span class="mono note"><%= sp.sku_key %></span></td><td><%= sp.category %></td><td><%= sp.size %></td><td><%= sp.spec_line %></td><td><% if (sp.url) { %><a href="<%= sp.url %>" target="_blank" rel="noopener"><%= tr('open') %></a><% } %></td></tr><% }) %></tbody></table></div></section>
+<% } %>
+<% } else if (x.tab === 'products') { %>
+<% if (x.priceList && x.priceList.loaded < x.priceList.total) { /* field quick wins (A) */ %>
+<section class="panel"><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="load-price-list"><button class="btn-ghost" type="submit"><%= tr('Load roofing price list') %></button></form>
+  <p class="note"><%= tr('Adds') %> <%= x.priceList.total - x.priceList.loaded %> <%= tr('roofing products from the starter price list (TPO, PVC, shingle, metal). The list ships unpriced - set your own prices. A name you already have is left alone.') %></p></section>
+<% } %>
+<% const ep = x.editProduct || null; %>
+<details class="panel" <%= x.adding || ep || !x.products.length ? 'open' : '' %>><summary><%= x.duplicateProduct ? 'Duplicate product' : ep ? 'Edit product' : 'Add a product or service' %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-product"><% if (ep && !x.duplicateProduct) { %><input type="hidden" name="product_id" value="<%= ep.id %>"><% } %>
+    <label class="wide"><%= tr('Scope sentence (what "Build scope" writes for this product)') %><input name="scope_text" maxlength="1000" value="<%= ep ? (ep.scope_text || '') : '' %>" placeholder="<%= tr('Install GAF Timberline HDZ architectural shingles over synthetic underlayment as one matched system.') %>"></label>
+    <label><%= tr('Name') %><input name="name" required maxlength="160" value="<%= ep ? ep.name : '' %>" placeholder="<%= tr('Architectural shingle install') %>"></label>
+    <label><%= tr('Price ($)') %><input name="price" required inputmode="decimal" style="width:9em" value="<%= ep && ep.price_cents != null ? dollars(ep.price_cents) : '' %>"></label>
+    <% if (x.offices && x.offices.length) { %><label><%= tr('Company office') %><select name="location_id"><option value="">All offices</option><% x.offices.filter(o => o.active || String(o.id) === String(ep?.location_id)).forEach(o => { %><option value="<%= o.id %>" <%= String(ep?.location_id) === String(o.id) ? 'selected' : '' %>><%= o.name %><%= o.active ? '' : ' (inactive)' %></option><% }) %></select></label><% } %>
+    <label><%= tr('Your cost ($, optional)') %><input name="cost" inputmode="decimal" style="width:9em" value="<%= ep && ep.cost_cents != null ? dollars(ep.cost_cents) : '' %>"></label>
+    <label><%= tr('Unit') %><select name="unit"><% x.units.forEach(u => { %><option <%= ep && ep.unit === u ? 'selected' : '' %>><%= u %></option><% }) %></select></label>
+    <label><input type="checkbox" name="taxable" value="1" <%= !ep || Number(ep.taxable) ? 'checked' : '' %>> <%= tr('Taxable') %></label>
+    <% const tcs = x.taxCategoryChoices || []; %><% if (tcs.length) { %><label><%= tr('Tax category') %><select name="tax_category_id"><option value="">None (use Taxable)</option><% tcs.forEach(c => { %><option value="<%= c.id %>" <%= ep && String(ep.tax_category_id || '') === String(c.id) ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label><% } %>
+    <label><%= tr('Description') %><input name="description" maxlength="1000" value="<%= ep ? (ep.description || '') : '' %>"></label>
+    <button class="btn" type="submit"><%= ep ? 'Save changes' : 'Save product' %></button><% if (ep) { %> <a href="<%= base %>?project=<%= pid %>&tab=products"><%= tr('Cancel') %></a><% } %></form>
+  <% if (ep) { %><p class="note"><%= tr('Saving changes this product for the next line you add. A document already sent keeps the price it was given.') %></p><% } %>
+</details>
+<% const pf = x.productFilter || {}; %><%- include('crm-payments-lane1.ejs', { part: 'filter-bar', tab: 'products', x, base, pid, hidden, money, dollars, active: !!(pf.q || pf.taxable), fields: [{ type: 'search', name: 'q', label: 'Search', value: pf.q, placeholder: 'name or description' }, { type: 'select', name: 'taxable', label: 'Taxable', value: pf.taxable, options: [['yes', 'Taxable'], ['no', 'Not taxable']] }] }) %>
+<%- include('crm-payments-lane1.ejs', { part: 'import-panel', kind: 'products', tab: 'products', x, base, pid, hidden, money, dollars }) %>
+<% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="import-processor-catalog"><button class="btn-ghost" type="submit"><%= tr('Import from Stripe') %></button></form><p class="note"><%= tr('Adds products and prices from your Stripe account that are not here yet. Nothing is changed in Stripe. Needs saved keys on the Online payments tab.') %></p><% } %>
+<% if (!x.productTotal) { %><p class="note"><%= tr('No products yet. Products fill estimate and invoice lines; editing a product never changes a document already sent.') %></p><% } else if (!x.products.length) { %><p class="note"><%= tr('No product matches these filters.') %></p><% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><% if (x.canEdit) { %><th><span class="note"><%= tr('Pick') %></span></th><% } %><th><%= tr('Product') %></th><th class="num"><%= tr('Price') %></th><th class="num"><%= tr('Cost') %></th><th class="num"><%= tr('Margin') %></th><th><%= tr('Unit') %></th><th><%= tr('Taxable') %></th><% if (x.canEdit) { %><th></th><% } %></tr></thead>
+  <tbody><% x.products.forEach(p => { %><tr><% if (x.canEdit) { %><td><input type="checkbox" form="bulk-products" name="product_ids" value="<%= p.id %>" aria-label="Select <%= p.name %>"></td><% } %><td><%= p.name %></td><td class="num mono"><%= money(p.price_cents) %></td><td class="num mono"><%= p.cost_cents != null ? money(p.cost_cents) : '' %></td><td class="num mono"><%= p.margin_text || '' %></td><td><%= p.unit %></td><td><%= p.taxable ? 'yes' : 'no' %></td><% if (x.canEdit) { %><td><a href="<%= base %>?project=<%= pid %>&tab=products&product=<%= p.id %>"><%= tr('Edit') %></a> &middot; <a href="<%= base %>?project=<%= pid %>&tab=products&duplicate_product=<%= p.id %>"><%= tr('Duplicate') %></a></td><% } %></tr><% }) %></tbody></table></div></section>
+<% if (x.canEdit) { %><form id="bulk-products" method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="products"><input type="hidden" name="action" value="bulk-products">
+  <label><%= tr('With the products ticked') %><select name="bulk"><option value="archive">Archive</option><option value="restore">Restore from archive</option><option value="taxable">Mark taxable</option><option value="not_taxable">Mark not taxable</option><option value="collection">Add to a collection</option><option value="delete">Delete (only those never used)</option></select></label>
+  <label><%= tr('Collection') %><select name="collection_id"><option value="">Choose</option><% (x.bulkCollections || []).forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <label><input type="checkbox" name="confirm" value="1"> <%= tr('I confirm a delete') %></label>
+  <button class="btn-ghost" type="submit"><%= tr('Apply to ticked products') %></button></form>
+  <p class="note"><%= tr('Up to 200 at a time. A delete removes only products never used on a document, order or payment link; the rest are kept.') %></p><% } %>
+<% } %>
+
+<%- include('crm-payments-lane6.ejs', { part: 'product-prices', x, d: null, base, pid, hidden, money, dollars }) %>
+
+<%- include('crm-payments-w61.ejs', { part: 'product-images', d: null, x, base, pid, hidden, money, dollars }) %>
+<% } else if (x.tab === 'coupons' || x.tab === 'giftcards' || x.tab === 'recurring') { %>
+<%- include('crm-payments-lane6.ejs', { part: 'tab-' + x.tab, x, d: null, base, pid, hidden, money, dollars }) %>
+
+<% } else if (x.tab === 'abandoned') { %>
+<%- include('crm-payments-lane1.ejs', { part: 'tab-abandoned', x, base, pid, hidden, money, dollars }) %>
+
+<% } else if (['online', 'links', 'orders', 'subscriptions', 'store'].includes(x.tab)) { %>
+<%- include('crm-payments-w2.ejs', { part: 'tab-' + x.tab, x, base, pid, hidden, money, dollars }) %>
+
+<% } else if (x.tab === 'taxes') { %>
+<%- include('crm-payments-w63.ejs', { x, base, pid, hidden, money, dollars }) %>
+
+<% } else if (x.tab === 'docs') { %>
+<%- include('crm-payments-w61.ejs', { part: 'tab-docs', d: null, x, base, pid, hidden, money, dollars }) %>
+
+<% } else if (x.tab === 'requests') { const pr = x.pendingRequests || { rows: [], total: 0, page: 1, pages: 1 }; %>
+<%# L4 (RX-w4-21): every payment request still waiting on a customer, 25 a page. %>
+<section class="table-block">
+  <p class="note"><%= pr.total %> <%= tr('request') %><%= pr.total === 1 ? '' : 's' %> <%= tr('waiting,') %> <%= money(pr.open_cents || 0) %> <%= tr('in all. Add or settle a request on the invoice itself.') %></p>
+  <% if (!pr.rows.length) { %><p class="muted"><%= tr('No payment requests are waiting.') %></p><% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Invoice') %></th><th><%= tr('Customer') %></th><th><%= tr('Request') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Due') %></th></tr></thead><tbody>
+    <% pr.rows.forEach(r => { %><tr><td><a href="<%= base %>?project=<%= pid %>&amp;doc=<%= r.document_id %>"><%= r.number %></a></td><td><%= r.customer %></td><td><%= r.label %></td><td class="num mono"><%= money(r.amount_cents) %></td><td class="mono"><%= r.due_date || 'no due date' %></td></tr><% }) %>
+  </tbody></table></div>
+  <nav class="pager" aria-label="<%= tr('Request pages') %>">
+    <% if (pr.page > 1) { %><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&amp;tab=requests&amp;page=<%= pr.page - 1 %>"><%= tr('Previous') %></a><% } %>
+    <span class="note"><%= tr('Page') %> <%= pr.page %> <%= tr('of') %> <%= pr.pages %> <%= tr('(25 per page)') %></span>
+    <% if (pr.page < pr.pages) { %><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&amp;tab=requests&amp;page=<%= pr.page + 1 %>"><%= tr('Next') %></a><% } %>
+  </nav><% } %>
+</section>
+
+<% } else if (x.tab === 'transactions') { %>
+<% if (!x.transactions.length) { %><%- include('../partials/crm-empty.ejs', { empty: { message: 'No payments recorded yet', hint: 'Payments you record on invoices show here. Online payment is off.', primary: { label: 'Open invoices', href: base + '?project=' + pid }, secondary: null } }) %><% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Received') %></th><th><%= tr('Invoice') %></th><th><%= tr('Customer') %></th><th><%= tr('Method') %></th><th><%= tr('Reference') %></th><th class="num"><%= tr('Amount') %></th></tr></thead>
+  <tbody><% x.transactions.forEach(p => { %><tr><td class="mono"><%= String(p.received_on instanceof Date ? p.received_on.toISOString() : p.received_on).slice(0, 10) %></td><td><a href="<%= base %>?project=<%= pid %>&doc=<%= p.document_id %>"><%= p.number %></a></td><td><%= p.contact_name %></td><td><%= p.method %></td><td><%= p.reference %></td><td class="num mono"><%= money(p.amount_cents) %></td></tr><% }) %></tbody></table></div></section>
+<% } %>
+
+<%- include('crm-payments-w2.ejs', { part: 'transactions-online', x, base, pid, hidden, money, dollars }) %>
+
+<% } else if (x.tab === 'settings') { const st = x.settings; %>
+<%- include('crm-payments-k.ejs', { part: 'defaults', x, base, pid, hidden, money, dollars }) %>
+<section class="panel"><h3><%= tr('Payment settings') %></h3>
+  <% if (!x.canManage) { %><p class="note"><%= tr('Only an owner or admin can change these.') %></p><% } %>
+  <form method="post" action="<%= base %>" class="inputs" data-document-brand-form><%- hidden %><input type="hidden" name="action" value="save-settings">
+    <label><%= tr('Business name') %><input name="business_name" value="<%= st.business_name %>" maxlength="160"></label>
+    <label><%= tr('Address') %><input name="business_address" value="<%= st.business_address %>" maxlength="300"></label>
+    <label><%= tr('Phone') %><input name="business_phone" value="<%= st.business_phone %>" maxlength="40"></label>
+    <label><%= tr('Email') %><input name="business_email" value="<%= st.business_email %>" maxlength="254"></label>
+    <label><%= tr('Default tax rate (%)') %><input name="tax_rate" value="<%= (st.tax_rate_bp / 100).toFixed(2) %>" inputmode="decimal" style="width:6em"></label>
+    <p class="note"><%= tr('Prices that include tax, and picking the rate from the customer\'s address, are on the') %> <a href="<%= base %>?project=<%= pid %>&tab=taxes"><%= tr('Taxes') %></a> <%= tr('tab.') %></p>
+    <label><%= tr('Invoice prefix') %><input name="invoice_prefix" value="<%= st.invoice_prefix %>" maxlength="10" style="width:6em"></label>
+    <label><%= tr('Estimate prefix') %><input name="estimate_prefix" value="<%= st.estimate_prefix %>" maxlength="10" style="width:6em"></label>
+    <label><%= tr('Default terms') %><input name="default_terms" value="<%= st.default_terms %>" maxlength="2000"></label>
+    <% const ds = x.docSettings || {}; %><label><%= tr('Contact name on documents') %><input name="doc_contact_name" value="<%= ds.contact_name || '' %>" maxlength="80" placeholder="<%= tr('Workspace Owner') %>"></label>
+    <label><%= tr('Public email for document replies') %><input name="doc_contact_email" type="email" value="<%= ds.contact_email || '' %>" maxlength="160"><small><%= tr('Printed on this project’s PDFs. Does not change payment, billing or sender settings.') %></small></label>
+    <label><%= tr('Public phone for this contact') %><input name="doc_contact_phone" type="tel" value="<%= ds.contact_phone || '' %>" maxlength="40"></label>
+    <label><%= tr('Project document logo (PNG or JPEG, up to 200 KB)') %><input type="file" accept="image/png,image/jpeg" data-document-logo <%= x.canManage ? '' : 'disabled' %>></label>
+    <input type="hidden" name="doc_logo_data" value="">
+    <p class="note" data-document-logo-status role="status"></p>
+    <% if (ds.logo) { %>
+    <label><input type="checkbox" name="remove_doc_logo" value="1" <%= x.canManage ? '' : 'disabled' %>> <%= tr('Remove this project\'s logo override') %></label>
+    <% } %>
+    <label><%= tr('Payment terms / checks payable to') %><input name="doc_payable_to" value="<%= ds.payable_to || '' %>" maxlength="300" placeholder="All checks should be made out to <%= st.business_name || (project ? project.name : 'us') %>."></label>
+    <label><%= tr('Business tax ID (prints on invoices and estimates)') %><input name="doc_tax_id" value="<%= ds.tax_id || '' %>" maxlength="40" placeholder="<%= tr('EIN or other number') %>"></label>
+    <button class="btn" type="submit" <%= x.canManage ? '' : 'disabled' %>><%= tr('Save') %></button></form>
+  <p class="note"><%= tr('Invoices and estimates use this project\'s business information and document logo. The workspace logo and profile are used only when the workspace represents this project\'s brand. The public contact number is printed only for that contact; the business phone is separate.') %></p>
+  <script>
+  (function () {
+    const form = document.querySelector('[data-document-brand-form]');
+    const file = form.querySelector('[data-document-logo]');
+    const data = form.elements.doc_logo_data;
+    const status = form.querySelector('[data-document-logo-status]');
+    let pending = null;
+    file.addEventListener('change', () => {
+      if (pending) pending.abort();
+      pending = null; data.value = '';
+      const picked = file.files[0];
+      if (!picked) { status.textContent = ''; return; }
+      if (picked.size > 200 * 1024 || !['image/png', 'image/jpeg'].includes(picked.type)) {
+        status.textContent = 'Choose a PNG or JPEG logo up to 200 KB.'; file.value = ''; return;
+      }
+      const reader = new FileReader();
+      pending = reader; status.textContent = 'Reading the logo...';
+      reader.onload = () => {
+        if (pending !== reader) return;
+        data.value = String(reader.result || ''); pending = null;
+        status.textContent = 'Logo ready. Save to use it on documents.';
+      };
+      reader.onerror = () => {
+        if (pending !== reader) return;
+        pending = null; file.value = ''; status.textContent = 'Could not read the logo.';
+      };
+      reader.readAsDataURL(picked);
+    });
+    form.addEventListener('submit', e => { if (pending) e.preventDefault(); });
+  })();
+  </script>
+  <p class="note"><%= tr('Online payment (cards, text-to-pay, payment links) runs on Stripe. Add the keys on the') %> <a href="<%= base %>?project=<%= pid %>&tab=online"><%= tr('Online payments') %></a> <%= tr('tab; it stays off until you switch it on there.') %></p>
+</section>
+<%# 109: named tax rates (JN-277) and display-only financing terms (JN-090, JN-122). %>
+<section class="panel"><h3><%= tr('Tax rates') %></h3>
+  <% const rates = x.allTaxRates || x.taxRates || []; const rateForm = (t, extraFields, label, disabled) => `<form method="post" action="${base}" class="row">${hidden}<input type="hidden" name="action" value="save-tax-rate"><input type="hidden" name="tax_rate_id" value="${t.id}"><input type="hidden" name="name" value="${String(t.name).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"><input type="hidden" name="rate" value="${(t.rate_bp / 100).toFixed(2)}">${extraFields}<button class="link" type="submit" ${disabled ? 'disabled' : ''}>${label}</button></form>`; %>
+  <% if (!rates.length) { %><p class="note"><%= tr('No named rates yet. Add one (for example "KY sales tax 6%" and "Exempt 0%") and pick it on a draft.') %></p><% } else { %>
+  <table class="data"><thead><tr><th><%= tr('Name') %></th><th class="num"><%= tr('Rate') %></th><th><%= tr('Default') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody><% rates.forEach(t => { %><tr class="<%= t.archived_at ? 'muted' : '' %>"><td><%= t.name %></td><td class="num mono"><%= (t.rate_bp / 100).toFixed(2) %>%</td><td><%= t.is_default ? 'yes' : '' %></td><td><%= t.archived_at ? 'archived' : 'live' %></td>
+    <td><% if (x.canManage && x.canEdit) { %><% if (t.archived_at) { %><%- rateForm(t, '', 'Unarchive', false) %><% } else { %><%- rateForm(t, '<input type="hidden" name="is_default" value="1">', 'Make default', t.is_default) %><%- rateForm(t, '<input type="hidden" name="archived" value="1">', t.is_default ? 'Archive (new documents go back to 0%)' : 'Archive', false) %><% } %><% } %></td></tr><% }) %></tbody></table>
+  <% } %>
+  <% if (x.canManage && x.canEdit) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-tax-rate">
+    <label><%= tr('Name') %><input name="name" required maxlength="80" placeholder="<%= tr('KY sales tax') %>"></label><label><%= tr('Rate (%)') %><input name="rate" required inputmode="decimal" pattern="\d{1,2}(\.\d{1,2})?" title="<%= tr('A percent with at most 2 decimals, like 6 or 6.25') %>" style="width:6em"></label>
+    <label><input type="checkbox" name="is_default" value="1"> <%= tr('Default for new documents') %></label><button class="btn-ghost" type="submit"><%= tr('Add tax rate') %></button></form>
+  <p class="note"><%= tr('Rates take at most 2 decimals (6.25%). Names are unique, archived ones included: unarchive an old rate instead of adding it again.') %></p><% } %>
+</section>
+<section class="panel"><h3><%= tr('Financing options (display only)') %></h3>
+  <p class="note"><%= tr('Your own terms, typed here, shown on a shared estimate as "as low as $X/mo" when the "Financing line on shared estimates" toggle is on (Jobs, Company settings, Features). It is an estimate only: no lender, no credit check, no application.') %></p>
+  <% if ((x.financing || []).length) { %><table class="data"><thead><tr><th><%= tr('Label') %></th><th class="num"><%= tr('APR') %></th><th class="num"><%= tr('Months') %></th><th><%= tr('Shown') %></th><th></th></tr></thead><tbody><% x.financing.forEach(f => { %><tr><td><%= f.label %></td><td class="num mono"><%= (f.apr_bp / 100).toFixed(2) %>%</td><td class="num"><%= f.months %></td><td><%= f.active ? 'yes' : 'no' %></td>
+    <td><% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="save-financing"><input type="hidden" name="financing_id" value="<%= f.id %>"><input type="hidden" name="label" value="<%= f.label %>"><input type="hidden" name="apr" value="<%= (f.apr_bp / 100).toFixed(2) %>"><input type="hidden" name="months" value="<%= f.months %>"><input type="hidden" name="active" value="<%= f.active ? 0 : 1 %>"><button class="link" type="submit"><%= f.active ? 'Hide' : 'Show' %></button></form><% } %></td></tr><% }) %></tbody></table><% } %>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-financing">
+    <label><%= tr('Label') %><input name="label" required maxlength="80" placeholder="<%= tr('12 months same as cash') %>"></label><label><%= tr('APR (%)') %><input name="apr" required inputmode="decimal" style="width:6em" placeholder="0"></label><label><%= tr('Months') %><input name="months" required inputmode="numeric" style="width:6em" placeholder="12"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Add option') %></button></form><% } %>
+</section>
+<%- include('crm-payments-lane1.ejs', { part: 'settings-extra', x, base, pid, hidden, money, dollars }) %>
+<% if (x.w64d) { %><%- include('crm-payments-w64d.ejs', { part: 'settings', d: null, x, base, pid, hidden, money, dollars }) %><% } %><%# lane A: service fee rule, redirect after paying %>
+<% } %>
+<% } %>
+<% if (x.doc && x.doc.status === 'draft') { %><script src="<%= asset('/static/line-picker.js') %>" defer></script><% } %>
+<% if (x.doc && x.doc.kind === 'invoice' && x.invoice) { %><script src="<%= asset('/static/invoice-lines.js') %>" defer></script><% } %>
+<%- include('../partials/tool-foot.ejs') %>

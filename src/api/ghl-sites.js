@@ -1,0 +1,35 @@
+// Funnels, websites and blogs over the REST API (GHL parity wave 2, lane 11: GHL-659 Funnels API, GHL-697 Blogs API). The paths and
+// JSON shapes follow GoHighLevel's /funnels and /blogs endpoints under /api/v1/ghl; locationId is a RankHub project id.
+// Reads need scope read; writes need write. Publishing is never possible through the API: a post is saved as a draft, and a
+// site or a post goes live only when an owner or admin presses Publish in the app. No personal data is returned.
+import { q } from '../db.js';
+import * as S from '../sites/store.js';
+import * as BL from '../sites/blog.js';
+import * as BX from '../sites/blog-w54.js';
+import * as A from '../sites/analytics.js';
+import * as W from '../sites/w53.js';
+
+const iso = (d) => (d ? new Date(d).toISOString() : null);
+export function makeSitesRoutes({ scopeFor, fail, body, loc }) {
+  const scoped = async (req) => { const { scope } = await scopeFor(req, loc(req)); return { ...scope, admin: false }; };
+  const wrap = async (fn) => { try { return await fn(); } catch (e) { if (e.crm) fail(e.statusCode || 400, e.statusCode === 404 ? 'not_found' : 'bad_request', e.message); throw e; } };
+  const siteOut = (s) => ({ _id: String(s.id), name: s.name, type: s.kind, slug: s.slug, status: s.status === 'published' ? 'published' : 'draft', locationId: undefined, updatedAt: iso(s.updated_at), createdAt: iso(s.created_at), pagesCount: s.pages });
+  const pageOut = (p) => ({ id: String(p.id), name: p.title, path: p.slug, step: p.position + 1, type: p.step_kind, funnelId: undefined, live: !!p.live });
+  const postOut = (p) => ({ _id: String(p.id), title: p.title, urlSlug: p.slug, status: p.status === 'draft' ? 'DRAFT' : p.status === 'scheduled' ? 'SCHEDULED' : 'PUBLISHED', author: p.author_name || null, categories: p.category_id ? [String(p.category_id)] : [], publishedAt: iso(p.publish_at), updatedAt: iso(p.updated_at) });
+  return [
+    ['GET', '/api/v1/ghl/funnels/funnel/list', (req) => wrap(async () => { const sc = await scoped(req); const kind = req.query.type === 'website' ? 'website' : 'funnel'; const rows = await S.listSites(sc, { kind }); return { funnels: rows.map(siteOut), count: rows.length }; }), 'read'],
+    ['GET', '/api/v1/ghl/funnels/page', (req) => wrap(async () => { const sc = await scoped(req); const site = await S.getSite(sc, req.query.funnelId); return { pages: site.pages.map((p) => ({ ...pageOut(p), funnelId: String(site.id) })), count: site.pages.length }; }), 'read'],
+    // W5.3 D-A4-001: the version history of one page draft (read only; restoring is done in the builder). Not a GoHighLevel path: RankHub's own.
+    ['GET', '/api/v1/ghl/funnels/page/versions', (req) => wrap(async () => { const sc = await scoped(req); const rows = await W.listVersions(sc, req.query.pageId); return { versions: rows.map((v) => ({ id: String(v.id), kind: v.kind, revision: Number(v.revision), createdAt: iso(v.created_at), bytes: Number(v.bytes) })), count: rows.length }; }), 'read'],
+    ['GET', '/api/v1/ghl/blogs/site/all', (req) => wrap(async () => { const sc = await scoped(req); const rows = await S.listSites(sc, { kind: 'blog' }); return { data: rows.map(siteOut) }; }), 'read'],
+    ['GET', '/api/v1/ghl/blogs/posts/all', (req) => wrap(async () => { const sc = await scoped(req); const rows = await BL.listPosts(sc, req.query.blogId); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20)); const skip = Math.max(0, Number(req.query.offset) || 0); return { blogs: rows.slice(skip, skip + limit).map(postOut), total: rows.length }; }), 'read'],
+    ['GET', '/api/v1/ghl/blogs/categories', (req) => wrap(async () => { const sc = await scoped(req); const rows = await BL.listCategories(sc, req.query.blogId); return { categories: rows.map((c) => ({ _id: String(c.id), label: c.name, urlSlug: c.slug, posts: Number(c.posts) })) }; }), 'read'],
+    ['GET', '/api/v1/ghl/blogs/authors', (req) => wrap(async () => { const sc = await scoped(req); const rows = await q("SELECT author_name, author_slug, COUNT(*) AS posts FROM site_blog_posts WHERE workspace_id=? AND project_id=? AND site_id=? AND author_name<>'' GROUP BY author_name, author_slug ORDER BY author_name", [sc.workspaceId, sc.projectId, Number(req.query.blogId) || 0]); return { authors: rows.map((a) => ({ name: a.author_name, urlSlug: a.author_slug, posts: Number(a.posts) })) }; }), 'read'],
+    ['POST', '/api/v1/ghl/blogs/posts', (req) => wrap(async () => { const sc = await scoped(req); const b = body(req); const r = await BL.savePost(sc, { site_id: b.blogId, title: b.title, slug: b.urlSlug, body: b.rawHTML ?? b.body, excerpt: b.description, image_url: b.imageUrl, author_name: b.author, category_id: Array.isArray(b.categories) ? b.categories[0] : b.categories, status: 'draft' }); return { data: { _id: String(r.id), urlSlug: r.slug, status: 'DRAFT' } }; }), 'write'],
+    ['PUT', '/api/v1/ghl/blogs/posts/:postId', (req) => wrap(async () => { const sc = await scoped(req); const b = body(req); const old = await BL.getPost(sc, req.params.postId); if (old.status !== 'draft') fail(409, 'conflict', 'Only a draft can be edited through the API. Change a live post in the app.'); const r = await BL.savePost(sc, { site_id: old.site_id, post_id: old.id, title: b.title ?? old.title, slug: b.urlSlug ?? old.slug, body: b.rawHTML ?? b.body ?? old.body, excerpt: b.description ?? old.excerpt, image_url: b.imageUrl ?? old.image_url, author_name: b.author ?? old.author_name, category_id: Array.isArray(b.categories) ? b.categories[0] : (b.categories ?? old.category_id), status: 'draft' }); return { data: { _id: String(r.id), urlSlug: r.slug, status: 'DRAFT' } }; }), 'write'],
+    // W5.4: reader comments (read only: moderating is done in the app by an owner or admin) and the site and blog analytics the Sites tab shows.
+    ['GET', '/api/v1/ghl/blogs/comments', (req) => wrap(async () => { const sc = await scoped(req); const rows = await BX.listComments(sc, { site_id: req.query.blogId, status: req.query.status }); return { comments: rows.map((c) => ({ _id: String(c.id), postId: String(c.post_id), parentId: c.parent_id ? String(c.parent_id) : null, author: c.author_name, text: c.body, status: c.status, fromSiteTeam: !!Number(c.is_staff), createdAt: iso(c.created_at) })), count: rows.length }; }), 'read'],
+    ['GET', '/api/v1/ghl/blogs/analytics', (req) => wrap(async () => { const sc = await scoped(req); return A.blogAnalytics(sc, { site_id: req.query.blogId, range: req.query.range }); }), 'read'],
+    ['GET', '/api/v1/ghl/funnels/analytics', (req) => wrap(async () => { const sc = await scoped(req); const d = await A.siteAnalytics(sc, { site_id: req.query.funnelId, range: req.query.range, asset: req.query.type, channel: req.query.channel, device: req.query.device, country: req.query.country }); return { range_days: d.days, totals: d.totals, revenue: d.revenue, channels: d.channels, browsers: d.browsers, countries: d.geo.countries, time_on_page: d.dwell, steps: d.steps, pages: d.pages }; }), 'read'],
+  ];
+}

@@ -1,0 +1,343 @@
+<%- include('../partials/ros-native-head.ejs',{pageTitle: tr('GTM Harness')}) %>
+<link rel="stylesheet" href="<%= asset('/static/territory-board.css') %>">
+<%
+const qs='?project='+projectId, root='/ros/grow/gtm-harness'+qs;
+const d=current, c=d?d.campaign:null;
+const total=d?d.layers.reduce((n,l)=>n+l.total,0):0, done=d?d.layers.reduce((n,l)=>n+l.done,0):0;
+%>
+<div class="territory growth-cp">
+  <header class="tr-top">
+    <div><small><%= project.name %> <%= tr('· Go to market') %></small><h1><%= tr('GTM Harness') %></h1></div>
+    <nav aria-label="<%= tr('GTM tools') %>">
+      <% if(canJournal){ %><a href="/ros/grow/campaigns<%= qs %>"><%= tr('Campaign journal') %></a><% } %>
+      <% if(canBoard){ %><a href="/ros/grow/board<%= qs %>"><%= tr('Business health') %></a><% } %>
+      <a href="<%= root %>&amp;format=json" download="gtm-harness.json"><%= tr('Download private record') %></a>
+    </nav>
+  </header>
+  <% if(error||saved){ %><p class="tr-note" role="status"><%= error||tr('Saved. No messages sent or money spent.') %></p><% } %>
+
+  <% if(c){ %>
+  <div class="cp-card">
+    <small><%= tr('Active campaign') %> · <%= c.status %> · <% if(c.clock.started){ %><%= tr('Day') %> <%= c.clock.day %> <%= tr('of') %> <%= c.clock.of %><% } else { %><%= tr('90-day clock: not started') %><% } %></small>
+    <h2><%= c.name %></h2>
+    <% if(c.factoryIdeaId){ %><p><small>Launch stage of Idea #<%= c.factoryIdeaId %> — App Factory · Idea to Launch<% if(c.factorySpecId){ %> · from Spec #<%= c.factorySpecId %><% } %></small></p><% } %>
+    <p><%= done %> <%= tr('of') %> <%= total %> <%= tr('steps done') %><% if(c.offerLine){ %> · <%= c.offerLine %><% } %></p>
+    <% if(c.status!=='active'){ %>
+    <form method="post" action="<%= root %>">
+      <input type="hidden" name="action" value="set-status"><input type="hidden" name="campaign" value="<%= c.id %>"><input type="hidden" name="status" value="active">
+      <button type="submit"><%= tr('Start the 90-day clock') %></button>
+    </form>
+    <% } %>
+  </div>
+
+  <% if(d.needsYou.length){ %>
+  <div class="cp-card">
+    <small><%= tr('Approvals') %></small>
+    <h2><%= tr('Needs You') %></h2>
+    <% for(const i of d.needsYou){ %><p><b><%= tr('Layer') %> <%= i.layerNo %> · <%= i.layerName %></b> — <%= i.label %> <span class="pill"><%= i.tag %></span></p><% } %>
+  </div>
+  <% } %>
+
+  <p class="tr-note"><%= tr('Dobson\'s rule: the five layers, in that exact order. A layer doesn\'t open until the one above it passes — the system answers: who do we sell to, where does the data come from, what happens on a reply, and which campaign made the sale.') %></p>
+
+  <% for(const l of d.layers){ %>
+  <details class="cp-path" <%= l.state!=='locked'?'open':'' %>>
+    <summary><b><%= l.no %>. <%= l.name %></b> · <%= l.done %>/<%= l.total %> · <%= l.state %><% if(l.overridden){ %> <%= tr('(gate overridden)') %><% } %></summary>
+    <p><small><%= tr('Gate:') %> <%= l.gateCriteria %></small></p>
+    <% if(l.override){ %><p><small><%= tr('Override:') %> “<%= l.override.reason %>”</small></p><% } %>
+    <% for(const i of l.items){ %>
+    <p>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="toggle"><input type="hidden" name="item" value="<%= i.id %>"><input type="hidden" name="done" value="<%= i.done?'0':'1' %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+        <button type="submit" <%= (l.state==='locked'&&!i.done)?'disabled':'' %>><%= i.done?'☑':'☐' %></button>
+      </form>
+      <span <%= i.done?'style="text-decoration:line-through"':'' %>><%= i.label %></span>
+      <% if(i.tag){ %><span class="pill"><%= i.tag %></span><% } %>
+      <% if(d.stageBoard){ const st = (d.stageBoard.items || []).find(x => x.itemId === i.id); %>
+      <% if(st){ %>
+      <span class="pill"><%= tr('Stage') %>: <%= st.stage %></span>
+      <% if(st.stage === 'blocked-on-dependency' && st.unmetDeps && st.unmetDeps.length){ %><small>· <%= tr('Waiting on step') %><%= st.unmetDeps.length > 1 ? 's' : '' %> <%= st.unmetDeps.map(x => '#' + x).join(', ') %></small><% } %>
+      <% if(st.stage === 'waiting-on-approval'){ %><small>· <%= tr('Parked for') %> <%= st.ageLabel %> — <%= st.pendingApprovals %> <%= st.pendingApprovals === 1 ? tr('approval pending') : tr('approvals pending') %></small><% } %>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="set-item-deps"><input type="hidden" name="item" value="<%= i.id %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+        <label><%= tr('Depends on (step ids)') %> <input name="depends_on" value="<%= st.dependsOn.join(',') %>" size="12"></label>
+        <button type="submit"><%= tr('Save dependencies') %></button>
+      </form>
+      <% } %>
+      <% } %>
+      <% if(i.jobId){ %><small>· <%= tr('Job') %> #<%= i.jobId %></small><% } else { %>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="create-job"><input type="hidden" name="item" value="<%= i.id %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+        <button type="submit"><%= tr('Make it a job') %></button>
+      </form>
+      <% } %>
+    </p>
+    <% if(d.runners){ const rn = d.runners[i.id]; %>
+    <div class="runner-box">
+      <% if(!rn){ %>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="attach-runner"><input type="hidden" name="item" value="<%= i.id %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+        <label><%= tr('Runner mode') %>
+          <select name="mode"><option value="manual">manual</option><option value="assisted">assisted</option><option value="auto">auto</option></select>
+        </label>
+        <button type="submit"><%= tr('Attach enrichment runner') %></button>
+      </form>
+      <% } else { %>
+      <p><span class="pill"><%= tr('Runner: enrichment waterfall') %> · <%= rn.runner.mode %></span>
+      <% if(rn.runner.lastRun){ %><small>· <%= tr('Last run') %> #<%= rn.runner.lastRun.id %>: <%= rn.runner.lastRun.status %> — <%= rn.runner.lastRun.processed %> <%= tr('processed') %>, <%= rn.runner.lastRun.skippedDone %> <%= tr('already done') %>, $<%= (rn.runner.lastRun.costMicro / 1000000).toFixed(4) %><%= rn.runner.lastRun.dryRun ? ' (' + tr('dry run') + ')' : '' %></small><% } %></p>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="set-runner-mode"><input type="hidden" name="runner" value="<%= rn.runner.id %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+        <label><%= tr('Mode') %>
+          <select name="mode"><% for(const m of ['manual', 'assisted', 'auto']){ %><option value="<%= m %>" <%= rn.runner.mode === m ? 'selected' : '' %>><%= m %></option><% } %></select>
+        </label>
+        <button type="submit"><%= tr('Set mode') %></button>
+      </form>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="run-waterfall"><input type="hidden" name="item" value="<%= i.id %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+        <label><%= tr('Cap ¢/contact') %> <input type="number" name="cap_cents" value="25" min="0" max="500" style="width:5em"></label>
+        <label><input type="checkbox" name="dry_run" value="1"> <%= tr('Dry run') %></label>
+        <label><input type="checkbox" name="confirm" value="1"> <%= tr('Owner tap (assisted)') %></label>
+        <button type="submit"><%= tr('Run waterfall') %></button>
+      </form>
+      <% if(rn.history && rn.history.length){ %>
+      <ul><% for(const h of rn.history){ %><li><%= tr('Run') %> #<%= h.id %> — <%= h.status %> · <%= h.processed %> <%= tr('processed') %> · <%= h.skippedDone %> <%= tr('skipped') %> · $<%= (h.costMicro / 1000000).toFixed(4) %><%= h.dryRun ? ' · ' + tr('dry run') : '' %></li><% } %></ul>
+      <% } %>
+      <% } %>
+    </div>
+    <% } %>
+    <% if(d.runnersByKey){ const byKey = d.runnersByKey[i.id] || {}; for(const [key, label, runAction] of [['foundation-probes','Foundation probes','run-probe'],['measurement-verdicts','Measurement verdicts','run-measurement']]){ const pk = byKey[key]; %>
+    <div class="runner-box">
+      <% if(!pk){ %>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="attach-runner"><input type="hidden" name="item" value="<%= i.id %>"><input type="hidden" name="campaign" value="<%= c.id %>"><input type="hidden" name="runner_key" value="<%= key %>">
+        <label><%= tr('Runner mode') %>
+          <select name="mode"><option value="manual">manual</option><option value="assisted" selected>assisted</option><option value="auto">auto</option></select>
+        </label>
+        <label><%= tr('Config (JSON)') %> <input type="text" name="config" placeholder="{}" style="width:14em"></label>
+        <button type="submit"><%= tr('Attach ' + label.toLowerCase() + ' runner') %></button>
+      </form>
+      <% } else { %>
+      <p><span class="pill"><%= tr('Runner: ' + label.toLowerCase()) %> · <%= pk.runner.mode %></span>
+      <% if(pk.runner.lastRun){ %><small>· <%= tr('Last run') %> #<%= pk.runner.lastRun.id %>: <%= pk.runner.lastRun.status %></small><% } %></p>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="set-runner-mode"><input type="hidden" name="runner" value="<%= pk.runner.id %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+        <label><%= tr('Mode') %>
+          <select name="mode"><% for(const m of ['manual', 'assisted', 'auto']){ %><option value="<%= m %>" <%= pk.runner.mode === m ? 'selected' : '' %>><%= m %></option><% } %></select>
+        </label>
+        <button type="submit"><%= tr('Set mode') %></button>
+      </form>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="<%= runAction %>"><input type="hidden" name="item" value="<%= i.id %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+        <label><input type="checkbox" name="confirm" value="1"> <%= tr('Owner tap (assisted)') %></label>
+        <button type="submit"><%= tr(key === 'foundation-probes' ? 'Run probe' : 'Run measurement') %></button>
+      </form>
+      <% if(pk.history && pk.history.length){ %>
+      <ul><% for(const h of pk.history){ const dt = h.detail || {}; const ev = key === 'foundation-probes' ? (dt.result ? dt.result.summary : '') : (dt.proposal ? `Proposed verdict: ${dt.proposal.verdict} — positive rate ${((dt.positiveReplyRate || 0) * 100).toFixed(1)}% of ${dt.totalReplies || 0} replies${dt.target != null ? ` (target ${(dt.target * 100).toFixed(1)}%)` : ''}. A proposal only — campaign status unchanged.` : ''); %><li><%= tr('Run') %> #<%= h.id %> — <%= h.status %><%= ev ? ` · ${ev}` : '' %></li><% } %></ul>
+      <% } %>
+      <% } %>
+    </div>
+    <% } } %>
+    <% if(l.no===4 && (d.runnersByKey || d.runners)){ const dk = (d.runnersByKey && d.runnersByKey[i.id] && d.runnersByKey[i.id]['activation-drafter']) || (d.runners && d.runners[i.id] && d.runners[i.id].runner && d.runners[i.id].runner.runnerKey === 'activation-drafter' ? d.runners[i.id] : null); %>
+    <div class="runner-box">
+      <% if(!dk){ %>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="attach-runner"><input type="hidden" name="item" value="<%= i.id %>"><input type="hidden" name="campaign" value="<%= c.id %>"><input type="hidden" name="runner_key" value="activation-drafter">
+        <label><%= tr('Runner mode') %>
+          <select name="mode"><option value="assisted">assisted</option></select>
+        </label>
+        <button type="submit"><%= tr('Attach activation drafter') %></button>
+      </form>
+      <% } else { %>
+      <p><span class="pill"><%= tr('Runner: activation drafter') %> · <%= dk.runner.mode %></span>
+      <% if(dk.runner.lastRun){ %><small>· <%= tr('Last run') %> #<%= dk.runner.lastRun.id %>: <%= dk.runner.lastRun.status %> — <%= dk.runner.lastRun.processed %> <%= tr('drafts created') %>, <%= dk.runner.lastRun.skippedDone %> <%= tr('already drafted') %></small><% } %></p>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="set-runner-mode"><input type="hidden" name="runner" value="<%= dk.runner.id %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+        <label><%= tr('Mode') %>
+          <select name="mode"><option value="assisted" <%= dk.runner.mode === 'assisted' ? 'selected' : '' %>>assisted</option></select>
+        </label>
+        <button type="submit"><%= tr('Set mode') %></button>
+      </form>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="run-drafter"><input type="hidden" name="item" value="<%= i.id %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+        <label><input type="checkbox" name="confirm" value="1"> <%= tr('Owner tap (assisted)') %></label>
+        <button type="submit"><%= tr('Run drafter') %></button>
+      </form>
+      <% } %>
+    </div>
+    <% } %>
+    <% if(l.no===3 && (d.runnersByKey || d.runners)){ const wk = (d.runnersByKey && d.runnersByKey[i.id] && d.runnersByKey[i.id]['signal-watcher']) || (d.runners && d.runners[i.id] && d.runners[i.id].runner && d.runners[i.id].runner.runnerKey === 'signal-watcher' ? d.runners[i.id] : null); %>
+    <div class="runner-box">
+      <% if(!wk){ %>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="attach-runner"><input type="hidden" name="item" value="<%= i.id %>"><input type="hidden" name="campaign" value="<%= c.id %>"><input type="hidden" name="runner_key" value="signal-watcher">
+        <label><%= tr('Runner mode') %>
+          <select name="mode"><option value="manual">manual</option><option value="assisted">assisted</option><option value="auto">auto</option></select>
+        </label>
+        <button type="submit"><%= tr('Attach signal watcher') %></button>
+      </form>
+      <% } else { %>
+      <p><span class="pill"><%= tr('Runner: signal watcher') %> · <%= wk.runner.mode %></span>
+      <% if(wk.runner.lastRun){ %><small>· <%= tr('Last run') %> #<%= wk.runner.lastRun.id %>: <%= wk.runner.lastRun.status %> — <%= wk.runner.lastRun.processed %> <%= tr('signals recorded') %>, <%= wk.runner.lastRun.skippedDone %> <%= tr('already recorded') %></small><% } %></p>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="set-runner-mode"><input type="hidden" name="runner" value="<%= wk.runner.id %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+        <label><%= tr('Mode') %>
+          <select name="mode"><% for(const m of ['manual', 'assisted', 'auto']){ %><option value="<%= m %>" <%= wk.runner.mode === m ? 'selected' : '' %>><%= m %></option><% } %></select>
+        </label>
+        <button type="submit"><%= tr('Set mode') %></button>
+      </form>
+      <form method="post" action="<%= root %>" style="display:inline">
+        <input type="hidden" name="action" value="run-watcher"><input type="hidden" name="item" value="<%= i.id %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+        <label><%= tr('Recorded events (JSON array)') %><textarea name="events_json" rows="3" cols="40" placeholder='[{"type":"funding","title":"…","source":"…","observed_at":"2026-12-23"}]'></textarea></label>
+        <label><input type="checkbox" name="confirm" value="1"> <%= tr('Owner tap (assisted)') %></label>
+        <button type="submit"><%= tr('Run watcher') %></button>
+      </form>
+      <% } %>
+    </div>
+    <% } %>
+    <% } %>
+    <% if(l.state==='locked'){ %>
+    <form method="post" action="<%= root %>" class="stack">
+      <input type="hidden" name="action" value="override"><input type="hidden" name="layer" value="<%= l.id %>"><input type="hidden" name="campaign" value="<%= c.id %>">
+      <label><%= tr('Override this gate — reason (logged)') %><input type="text" name="reason" required placeholder="<%= tr('Why this layer opens early') %>"></label>
+      <button type="submit"><%= tr('Override gate') %></button>
+    </form>
+    <% } %>
+  </details>
+  <% } %>
+
+  <% if(d.ownerQueue){ %>
+  <div class="cp-card">
+    <small><%= tr('Stage engine') %></small>
+    <h2><%= tr('Owner queue — stage engine') %></h2>
+    <p><b><%= d.ownerQueue.line %></b></p>
+    <form method="post" action="<%= root %>" style="display:inline">
+      <input type="hidden" name="action" value="work-next"><input type="hidden" name="campaign" value="<%= c.id %>">
+      <button type="submit"><%= tr('Work next ready step') %></button>
+    </form>
+    <% if(d.ownerQueue.parked.length){ %>
+    <table class="mx">
+      <thead><tr><th><%= tr('Campaign') %></th><th><%= tr('Layer') %></th><th><%= tr('Step') %></th><th><%= tr('Parked for') %></th><th><%= tr('Approvals pending') %></th></tr></thead>
+      <tbody>
+      <% for(const pk of d.ownerQueue.parked){ %>
+        <tr><td><%= pk.campaignName %></td><td><%= pk.layerNo %>. <%= pk.layerName %></td><td><%= pk.label %></td><td><%= pk.ageLabel %></td><td><%= pk.pendingApprovals %></td></tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } else { %><p><%= tr('Nothing is parked on you.') %></p><% } %>
+  </div>
+  <% } %>
+
+  <% if(d.drafts && d.drafts.length){ %>
+  <div class="cp-card">
+    <small><%= tr('Approvals') %></small>
+    <h2><%= tr('Drafts awaiting approval') %></h2>
+    <p><%= tr('Drafted by the activation drafter — every draft is a Tier-2 approval. Nothing sends from here.') %></p>
+    <table class="mx">
+      <thead><tr><th><%= tr('Contact') %></th><th><%= tr('Touch') %></th><th><%= tr('Subject') %></th><th><%= tr('Pattern') %></th><th><%= tr('Approval') %></th></tr></thead>
+      <tbody>
+      <% for(const dr of d.drafts){ const p = dr.payload || {}; const pattern = (p.citations && p.citations.pattern) || p.pattern || ''; %>
+        <tr><td><%= dr.contactName || p.contact_name || (p.contact_id != null ? 'Contact #' + p.contact_id : (p.contactId != null ? 'Contact #' + p.contactId : '—')) %></td><td><%= p.touch != null ? p.touch : '' %></td><td><%= p.subject || p.title || '' %></td><td><%= pattern %></td><td><%= tr('Approval') %> #<%= dr.id %></td></tr>
+      <% } %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+
+  <div class="cp-card">
+    <small><%= tr('Tool 1 of 5') %></small>
+    <h2><%= tr('90-Day Coverage Calculator') %></h2>
+    <p><%= tr('Dobson\'s Pillar 2: cover the whole market every 90 days. Work backwards from the market, not from hope.') %></p>
+    <form method="get" action="/ros/grow/gtm-harness" class="stack">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label><%= tr('Total addressable accounts (TAM)') %><input type="number" name="tam" min="0" value="<%= calcInput.tam %>"></label>
+      <label><%= tr('Verified contacts per account') %><input type="number" name="contacts" min="0" value="<%= calcInput.contactsPerAccount %>"></label>
+      <label><%= tr('Sending inboxes') %><input type="number" name="inboxes" min="0" value="<%= calcInput.inboxes %>"></label>
+      <label><%= tr('Sending provider') %><select name="provider">
+        <% (rateTable || []).forEach((r) => { %>
+        <option value="<%= r.key %>" <%= calcInput.provider === r.key ? 'selected' : '' %>><%= r.label %><% if (r.use) { %> — <%= r.low %>–<%= r.high %>/day (<%= r.asOfLabel %>)<% } else { %> — <%= tr('UNVERIFIED — enter a rate') %><% } %></option>
+        <% }) %>
+      </select></label>
+      <label><%= tr('Sends / inbox / day (blank = provider parameter)') %><input type="number" name="sends" min="0" value="<%= calcInput.sendsPerInboxPerDay %>"></label>
+      <label><%= tr('Touches per contact') %><input type="number" name="touches" min="1" value="<%= calcInput.touchesPerContact %>"></label>
+      <button type="submit"><%= tr('Calculate') %></button>
+    </form>
+    <% if(calc.daysToCover!==null){ %><p><b><%= tr('Full-market coverage takes') %> <%= calc.daysToCover %> <%= tr('days') %></b> — <%= calc.totalContacts.toLocaleString() %> <%= tr('contacts') %>, <%= calc.dailySends.toLocaleString() %> <%= tr('sends/day') %>.</p><% } %>
+    <p><%= calc.verdict %></p>
+    <p><small><%= calc.rateNote %></small></p>
+  </div>
+
+  <div class="cp-card">
+    <small><%= tr('Tool 2 of 5') %></small>
+    <h2><%= tr('ICP Builder') %></h2>
+    <p><%= tr('ICP first — it defines messaging, approach and lead mechanics. Everything else is built after.') %></p>
+    <form method="post" action="<%= root %>" class="stack">
+      <input type="hidden" name="action" value="save-icp"><input type="hidden" name="campaign" value="<%= c.id %>">
+      <label><%= tr('Who — company type & size') %><input type="text" name="who" value="<%= c.icp.who||'' %>"></label>
+      <label><%= tr('The pain (their words)') %><input type="text" name="pain" value="<%= c.icp.pain||'' %>"></label>
+      <label><%= tr('Dream outcome') %><input type="text" name="outcome" value="<%= c.icp.outcome||'' %>"></label>
+      <label><%= tr('Timeframe') %><input type="text" name="timeframe" value="<%= c.icp.timeframe||'' %>"></label>
+      <label><%= tr('Excluded — define by what it\'s NOT') %><input type="text" name="excluded" value="<%= c.icp.excluded||'' %>"></label>
+      <button type="submit"><%= tr('Save ICP + rebuild the offer line') %></button>
+    </form>
+    <% if(c.offerLine){ %><p><b><%= tr('Offer line, built from this ICP:') %></b> <%= c.offerLine %></p><% } %>
+  </div>
+
+  <div class="cp-card">
+    <small><%= tr('Tool 3 of 5') %></small>
+    <h2><%= tr('Signal × Role Matrix') %></h2>
+    <p><%= tr('Signals decide who goes first — never who goes at all. Ranked hot → cold against this campaign\'s offer.') %> <%= stackRule %></p>
+    <% const sigExtra = d.signals.some(s => s.score != null || s.source || s.contactId != null); %>
+    <table class="mx">
+      <thead><tr><th><%= tr('Signal') %></th><th><%= tr('Heat') %></th><th><%= tr('First move') %></th><% if(sigExtra){ %><th><%= tr('Score') %></th><th><%= tr('Source') %></th><th><%= tr('Contact') %></th><% } %><th></th></tr></thead>
+      <tbody>
+      <% for(const s of d.signals){ %>
+        <tr><td><%= s.name %></td><td><%= s.heat.toUpperCase() %></td><td><%= s.firstMove %></td><% if(sigExtra){ %><td><%= s.score != null ? s.score : '—' %></td><td><%= s.source || '—' %></td><td><%= s.contactName || (s.contactId != null ? 'Contact #' + s.contactId : '—') %></td><% } %>
+        <td><form method="post" action="<%= root %>"><input type="hidden" name="action" value="delete-signal"><input type="hidden" name="signal" value="<%= s.id %>"><input type="hidden" name="campaign" value="<%= c.id %>"><button type="submit"><%= tr('Remove') %></button></form></td></tr>
+      <% } %>
+      </tbody>
+    </table>
+    <form method="post" action="<%= root %>" class="stack">
+      <input type="hidden" name="action" value="save-signal"><input type="hidden" name="campaign" value="<%= c.id %>">
+      <label><%= tr('Signal') %><input type="text" name="name" required></label>
+      <label><%= tr('Heat') %><select name="heat"><option value="hot">HOT</option><option value="warm">WARM</option><option value="cold">COLD</option></select></label>
+      <label><%= tr('First move') %><input type="text" name="first_move" required></label>
+      <button type="submit"><%= tr('Add signal') %></button>
+    </form>
+  </div>
+
+  <div class="cp-card">
+    <small><%= tr('Playbooks') %></small>
+    <h2><%= tr('The ten playbooks') %></h2>
+    <% for(const p of playbooks){ %><p><b><%= p.name %></b> · <%= tr('Layer') %> <%= p.layer %></p><% } %>
+    <p><small><%= tr('Spec Writer ships as the Spec-Driven Build playbook (Layer 1) in v1; each layer\'s checklist above is its playbook, checkable.') %></small></p>
+  </div>
+  <% } else { %>
+  <div class="cp-card">
+    <h2><%= tr('No campaigns yet') %></h2>
+    <p><%= tr('Create one, or pre-load campaign #1: the launch itself.') %></p>
+    <form method="post" action="<%= root %>" class="stack">
+      <input type="hidden" name="action" value="seed-launch">
+      <button type="submit"><%= tr('Pre-load “Finish RankHub — HarnessBiz Launch”') %></button>
+    </form>
+  </div>
+  <% } %>
+
+  <div class="cp-card">
+    <small><%= tr('Campaigns') %></small>
+    <% for(const row of book.campaigns){ %>
+    <p><a href="<%= root %>&amp;campaign=<%= row.id %>"><b><%= row.name %></b></a> · <%= row.done %>/<%= row.total %> · <%= row.status %> · <%= row.clock.started?tr('Day')+' '+row.clock.day+' '+tr('of')+' '+row.clock.of:tr('not started') %></p>
+    <% } %>
+    <form method="post" action="<%= root %>" class="stack">
+      <input type="hidden" name="action" value="create-campaign">
+      <label><%= tr('Campaign name') %><input type="text" name="name" required placeholder="<%= tr('e.g. CRR Richmond Corridor') %>"></label>
+      <label><%= tr('Product') %><input type="text" name="product_name"></label>
+      <button type="submit"><%= tr('Create campaign') %></button>
+    </form>
+    <% if(c){ %>
+    <form method="post" action="<%= root %>" class="stack">
+      <input type="hidden" name="action" value="seed-launch">
+      <button type="submit"><%= tr('Pre-load the launch campaign') %></button>
+    </form>
+    <% } %>
+  </div>
+</div>

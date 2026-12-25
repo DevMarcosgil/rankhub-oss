@@ -1,0 +1,70 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const tv = x.turnover; const fl = x.filter || {};
+   const dollars = (c) => (c == null ? '' : (Number(c) / 100).toFixed(2)); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<p class="muted"><%= tr('Open a turnover from a unit page. Each turnover is a card on the Turn board; moving it here or on the board moves the unit status too. Deductions are the evidence for the deposit; nothing is posted or sent.') %></p>
+<form method="get" action="/pm/turns" class="inputs" data-form="filter">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Show') %> <select name="status"><option value="open" <%= fl.status === 'open' ? 'selected' : '' %>>Open</option><option value="all" <%= fl.status === 'all' ? 'selected' : '' %>>All</option></select></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+</form>
+<div class="turn-board" style="display:flex;gap:12px;overflow-x:auto;padding-bottom:8px">
+<% x.columns.forEach(col => { %>
+  <section style="min-width:180px;flex:1 1 0">
+    <h3><%= col.label %> <span class="chip"><%= col.cards.length %></span></h3>
+    <% col.cards.forEach(c => { %>
+    <div class="card" style="margin-bottom:8px">
+      <a href="/pm/turns?project=<%= pid %>&id=<%= c.id %>"><%= c.property_name %><%= c.unit_label === 'Main' ? '' : ' · ' + c.unit_label %></a><br>
+      <small class="muted"><%= tr('Move-out') %> <%= c.move_out_on %><%= c.target_ready_on ? ' · ready by ' + c.target_ready_on : '' %><%= c.days_in_status == null ? '' : ' · ' + c.days_in_status + ' d in status' %></small><% if (c.late) { %> <span class="chip"><%= tr('late') %></span><% } %>
+    </div>
+    <% }) %>
+  </section>
+<% }) %>
+</div>
+<%- include('../partials/tables.ejs') %>
+<% if (tv) { const canMove = p.properties_edit && p.jobs_edit; const canMoney = p.properties_edit && p.money_edit && !x.money_hidden; %>
+<h2><%= tr('Turnover #') %><%= tv.id %>: <%= tv.property_name %><%= tv.unit_label === 'Main' ? '' : ', unit ' + tv.unit_label %></h2>
+<p class="muted"><%= tv.status_label %> <%= tr('· move-out') %> <%= tv.move_out_on %><%= tv.target_ready_on ? ' · ready by ' + tv.target_ready_on : '' %> <%= tr('· Turn job') %> <a href="/field/job?project=<%= pid %>&job=<%= tv.job_id %>"><%= tv.job_code %></a><% if (tv.move_out_inspection_id) { %> · <a href="/pm/inspection?project=<%= pid %>&id=<%= tv.move_out_inspection_id %>"><%= tr('move-out inspection') %></a><% } %></p>
+<% if (canMove) { %>
+<form method="post" action="/pm/turns" class="inputs" data-form="move">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="move"><input type="hidden" name="id" value="<%= tv.id %>"><input type="hidden" name="expected_status" value="<%= tv.status %>">
+  <label><%= tr('Move to') %> <select name="status"><% x.statuses.forEach(k => { %><option value="<%= k %>" <%= k === tv.status ? 'selected' : '' %>><%= x.status_labels[k] %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Move') %></button>
+</form>
+<% } %>
+<% if (p.properties_edit) { %>
+<form method="post" action="/pm/turns" class="inputs" data-form="target">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="target"><input type="hidden" name="id" value="<%= tv.id %>"><input type="hidden" name="revision" value="<%= tv.revision %>">
+  <label><%= tr('Move-out') %> <input type="date" name="move_out_on" value="<%= tv.move_out_on %>" required></label>
+  <label><%= tr('Ready by') %> <input type="date" name="target_ready_on" value="<%= tv.target_ready_on || '' %>"></label>
+  <button class="btn" type="submit"><%= tr('Save dates') %></button>
+</form>
+<% } %>
+<h3><%= tr('Deductions') %></h3>
+<% if (tv.deductions.length) { %>
+<table class="table"><thead><tr><th><%= tr('What') %></th><% if (!x.money_hidden) { %><th><%= tr('Amount ($)') %></th><% } %><th><%= tr('Evidence') %></th><% if (canMoney) { %><th></th><% } %></tr></thead><tbody>
+<% tv.deductions.forEach(d => { %><tr>
+  <td><%= d.text %><% if (d.item_text) { %><br><small class="muted"><%= tr('Move-out item:') %> <%= d.item_text %></small><% } %></td>
+  <% if (!x.money_hidden) { %><td><%= dollars(d.amount_cents) %></td><% } %>
+  <td><% if (d.photo_id) { %><a href="/field/photo?project=<%= pid %>&id=<%= d.photo_id %>"><img src="<%= d.thumb_url %>" alt="Photo for <%= d.text %>" width="64" height="64" loading="lazy" style="object-fit:cover"></a><% if (d.photo_trashed) { %> <small class="muted"><%= tr('photo in the trash') %></small><% } %><% } else { %><small class="muted"><%= tr('no photo') %></small><% } %></td>
+  <% if (canMoney) { %><td><form method="post" action="/pm/turns" data-form="remove-deduction"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="remove-deduction"><input type="hidden" name="deduction_id" value="<%= d.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td><% } %>
+</tr><% }) %>
+</tbody></table>
+<% if (!x.money_hidden) { %><p><%= tr('Total: $') %><%= dollars(tv.deductions_total_cents) %></p><% } %>
+<% } else { %><p class="muted"><%= tr('No deductions yet.') %></p><% } %>
+<% if (canMoney) { %>
+<form method="post" action="/pm/turns" class="inputs" data-form="add-deduction">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="add-deduction"><input type="hidden" name="id" value="<%= tv.id %>">
+  <label><%= tr('What') %> <input name="text" maxlength="300" required placeholder="<%= tr('Damage beyond normal wear') %>"></label>
+  <label><%= tr('Amount ($)') %> <input name="amount" inputmode="decimal" required></label>
+  <% if (tv.move_out_items.length) { %><label><%= tr('Move-out item') %> <select name="inspection_item_id"><option value="">None</option><% tv.move_out_items.forEach(i => { %><option value="<%= i.id %>"><%= i.position %>. <%= i.text %></option><% }) %></select></label><% } %>
+  <% if (tv.photos.length) { %><label><%= tr('Photo') %> <select name="photo_id"><option value="">The item's first photo, or none</option><% tv.photos.forEach(ph => { %><option value="<%= ph.id %>">#<%= ph.id %> <%= ph.stage %><%= ph.caption ? ' · ' + ph.caption : '' %></option><% }) %></select></label><% } %>
+  <button class="btn" type="submit"><%= tr('Add deduction') %></button>
+</form>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,75 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Books › Bank › Reconcile (Books PR 4): statement ending balance against the lines ticked as cleared. Finish needs a difference
+    of exactly 0.00 and books.close, or an owner's logged adjustment. A finished reconciliation locks its lines. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const P = x.perms || {}; const v = x.v; const money = c => (Number(c) < 0 ? '-' : '') + '$' + (Math.abs(Number(c)) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const base = x.bank ? `/books/bank-reconcile?project=${pid}&bank_account_id=${x.bank.id}` : ''; %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (!v) { %><div class="panel"><p class="muted"><%= tr('Add a bank account first:') %> <a href="/books/bank?project=<%= pid %>"><%= tr('Books › Bank') %></a>.</p></div>
+<% } else { %>
+<div class="panel">
+  <form method="get" action="/books/bank-reconcile" class="inputs"><input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Bank account') %> <select name="bank_account_id"><% x.accounts.filter(a => a.active || a.id === x.bank.id).forEach(a => { %><option value="<%= a.id %>" <%= a.id === x.bank.id ? 'selected' : '' %>><%= a.name %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Show') %></button></form>
+</div>
+<% if (!v.rec || v.rec.status !== 'open') { %>
+<% if (P.books_edit) { %>
+<form method="post" action="<%= base %>" class="panel" data-start>
+  <h3><%= tr('Start a reconciliation') %></h3>
+  <input type="hidden" name="action" value="start">
+  <div class="inputs">
+    <label><%= tr('Statement ending date') %> <input type="date" name="statement_end_on" required></label>
+    <label><%= tr('Statement ending balance') %> <input name="ending_balance" required inputmode="decimal" placeholder="<%= x.bank.account_type === 'asset' ? '12,345.67' : 'Amount you owe' %>"></label>
+    <button class="btn" type="submit"><%= tr('Start') %></button>
+  </div>
+  <p class="small"><%= x.bank.account_type === 'asset' ? 'Type the ending balance exactly as the statement prints it.' : 'For a credit card, type the new balance (what you owe).' %> <%= tr('Opening balance on file:') %> <%= money(v.bank.opening_balance_cents) %><%= v.bank.opening_on ? ' as of ' + v.bank.opening_on : '' %>.</p>
+</form>
+<% } else { %><p class="muted"><%= tr('Starting a reconciliation needs books.edit.') %></p><% } %>
+<% } else { %>
+<%- include('../partials/kpis.ejs') %>
+<div class="panel" data-reconcile>
+  <p><%= tr('Statement ending') %> <strong><%= v.rec.statement_end_on %></strong><%= tr('. Tick every line that appears on the statement.') %> <% if (v.unreviewed_bank_lines) { %><span class="small">(<%= v.unreviewed_bank_lines %> <%= tr('imported bank line(s) up to this date are still in the') %> <a href="/books/bank-review?project=<%= pid %>&bank_account_id=<%= x.bank.id %>"><%= tr('review queue') %></a>.)</span><% } %></p>
+  <% if (P.books_edit) { %>
+  <form method="post" action="<%= base %>&reconciliation_id=<%= v.rec.id %>">
+    <input type="hidden" name="action" value="tick"><input type="hidden" name="reconciliation_id" value="<%= v.rec.id %>"><input type="hidden" name="listed" value="<%= v.lines.map(l => l.id).join(',') %>">
+    <table><thead><tr><th><%= tr('Clear') %></th><th><%= tr('Date') %></th><th><%= tr('Source') %></th><th><%= tr('Memo') %></th><th><%= tr('Bank line') %></th><th class="num"><%= tr('Amount') %></th></tr></thead><tbody>
+    <% v.lines.forEach(l => { %><tr><td><input type="checkbox" name="tick" value="<%= l.id %>" <%= l.ticked ? 'checked' : '' %> aria-label="Clear entry <%= l.journal_id %>"></td><td><%= l.date %></td><td><a href="<%= x.entry_base %><%= l.journal_id %>"><%= l.source %></a></td><td><%= l.memo %></td><td><%= l.bank_payee %></td><td class="num mono"><%= money(l.amount_cents) %></td></tr><% }) %>
+    <% if (!v.lines.length) { %><tr><td colspan="6" class="muted"><%= tr('No uncleared lines up to this date.') %></td></tr><% } %>
+    </tbody></table>
+    <button class="btn" type="submit"><%= tr('Save ticks') %></button> <span class="small"><%= tr('Ticks change nothing in the books; they only mark lines as on the statement.') %></span>
+  </form>
+  <% } %>
+  <% if (P.books_close) { %>
+  <form method="post" action="<%= base %>" class="inputs" data-finish>
+    <input type="hidden" name="action" value="finish"><input type="hidden" name="reconciliation_id" value="<%= v.rec.id %>">
+    <button class="btn" type="submit" <%= v.rec.balanced ? '' : 'disabled' %>><%= tr('Finish reconciliation') %></button>
+    <span class="small"><%= v.rec.balanced ? 'The difference is zero. Finishing locks these lines.' : 'Finish unlocks when the difference is exactly 0.00.' %></span>
+  </form>
+  <% if (!v.rec.balanced) { %>
+  <form method="post" action="<%= base %>" class="inputs" data-adjust>
+    <input type="hidden" name="action" value="finish"><input type="hidden" name="reconciliation_id" value="<%= v.rec.id %>"><input type="hidden" name="adjust" value="1">
+    <label><%= tr('Adjustment reason') %> <input name="adjust_reason" maxlength="200" required placeholder="<%= tr('Bank fee not on file') %>"></label>
+    <% if (x.closing_date) { %><label class="small"><%= tr('Closed-period reason') %> <input name="override_reason" maxlength="255" placeholder="Needed if dated on or before <%= x.closing_date %>"></label><% } %>
+    <button class="btn-ghost" type="submit"><%= tr('Finish with an adjustment of') %> <%= money(v.rec.difference_cents) %></button>
+    <span class="small"><%= tr('Posts one entry for the difference against Uncategorized Income or Expense, dated on the statement end, and logs it.') %></span>
+  </form>
+  <% } %>
+  <form method="post" action="<%= base %>" class="inputs"><input type="hidden" name="action" value="undo"><input type="hidden" name="reconciliation_id" value="<%= v.rec.id %>"><button class="btn-ghost" type="submit"><%= tr('Drop this reconciliation') %></button></form>
+  <% } else { %><p class="muted"><%= tr('Finishing needs books.close (owner or admin).') %></p><% } %>
+  <% if (P.books_edit) { %>
+  <form method="post" action="<%= base %>" class="inputs"><input type="hidden" name="action" value="start">
+    <label><%= tr('Change ending date') %> <input type="date" name="statement_end_on" value="<%= v.rec.statement_end_on %>"></label>
+    <label><%= tr('Ending balance') %> <input name="ending_balance" value="<%= (v.rec.ending_balance_cents / 100).toFixed(2) %>" inputmode="decimal"></label><button class="btn-ghost" type="submit"><%= tr('Update') %></button></form>
+  <% } %>
+</div>
+<% } %>
+<% if (v.history.length) { %>
+<div class="panel"><h3><%= tr('Statements') %></h3>
+  <table><thead><tr><th><%= tr('Statement ended') %></th><th class="num"><%= tr('Ending balance') %></th><th><%= tr('Status') %></th><th><%= tr('Adjustment') %></th><th><%= tr('Finished') %></th><th></th></tr></thead><tbody>
+  <% v.history.forEach(h => { %><tr><td><%= h.statement_end_on %></td><td class="num mono"><%= money(h.ending_balance_cents) %></td><td><%= h.status %></td><td><% if (h.adjustment_journal_id) { %><a href="<%= x.entry_base %><%= h.adjustment_journal_id %>"><%= tr('Entry #') %><%= h.adjustment_journal_id %></a><% } %></td><td><%= h.finished_at ? String(h.finished_at instanceof Date ? h.finished_at.toISOString() : h.finished_at).slice(0, 10) : '' %></td>
+    <td><% if (P.books_close && h.id === v.can_undo_id) { %><form method="post" action="<%= base %>"><input type="hidden" name="action" value="undo"><input type="hidden" name="reconciliation_id" value="<%= h.id %>"><% if (x.closing_date) { %><label class="small"><%= tr('Closed-period reason') %> <input name="override_reason" maxlength="255" placeholder="Needed if dated on or before <%= x.closing_date %>"></label><% } %><button class="btn-ghost" type="submit"><%= tr('Undo reconciliation') %></button></form><% } %></td></tr><% }) %>
+  </tbody></table>
+</div>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

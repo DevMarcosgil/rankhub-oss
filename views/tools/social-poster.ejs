@@ -1,0 +1,85 @@
+<%- include('../partials/page-head.ejs') %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<% const cad = vm.extra.cadence; if (cad && cad.flash.scheduled) { %><p class="flash"><%= tr('Post') %> <%= cad.flash.scheduled %>.</p><% } %>
+<% if (cad && cad.flash.cap) { %><p class="flash warn"><%= cad.flash.cap %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% const g = vm.extra.gbp; if (project && g && g.state !== 'ok') { %>
+<section class="panel" id="gbp-connect">
+  <h3><%= tr('Connect Google Business Profile in GoHighLevel') %></h3>
+  <p><%= g.message %></p>
+  <% if (g.state === 'not_configured') { %>
+  <p class="note"><%= tr('Set') %> <span class="mono"><%= g.needs.envVar %></span>. <%= g.needs.how %></p>
+  <% } else if (g.state === 'error') { %>
+  <p class="note"><%= tr('Nothing was posted. Check the token scope (Social Planner) and try Refresh.') %></p>
+  <% } else { %>
+  <ol>
+    <li><%= tr('GoHighLevel') %> &rarr; <%= tr('Marketing') %> &rarr; <%= tr('Social Planner') %> &rarr; <%= tr('Settings (gear icon)') %></li>
+    <li><%= tr('Connect Google Business Profile') %></li>
+    <li><%= tr('Sign in with the Google account that manages this business and select its profile.') %></li>
+    <li><%= tr('Come back here and press Refresh') %></li>
+  </ol>
+  <% } %>
+  <form method="get" action="/social/poster"><input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="gbp_refresh" value="1"><button class="btn" type="submit"><%= tr('Refresh') %></button></form>
+  <p class="note"><%= tr('Until a profile is connected, Google posts stay queued here; nothing is marked published.') %></p>
+</section>
+<% } else if (project && g && g.state === 'ok') { %>
+<p class="note"><%= tr('Google Business Profile:') %> <%= g.message %></p>
+<% } %>
+<% if (project) { %>
+<section class="panel">
+  <h3><%= tr('Queue a post') %></h3>
+  <form method="post" action="/x/social/schedule" class="stack" id="sched-form">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <label><%= tr('Post text') %><textarea name="body" rows="4" required placeholder="<%= tr('Keep it clean: no profanity, religion or politics.') %>"></textarea></label>
+    <div class="row">
+      <label><%= tr('Channel') %><select name="channel" id="sched-channel"><% cad.channels.forEach(c => { %><option value="<%= c.key %>"><%= c.label %><%= c.wired ? '' : ' (queue only)' %></option><% }) %></select></label>
+      <label><%= tr('Image URL') %> <span class="muted" id="sched-img-hint"><%= tr('(optional)') %></span><input type="url" name="media_url" id="sched-media" placeholder="https://..."></label>
+      <label class="gbp-only"><%= tr('Google post type') %><select name="gbp_type"><option value="STANDARD">Update (standard)</option></select></label>
+      <label class="gbp-only"><%= tr('Google button') %><select name="gbp_cta"><option value="">none</option><option value="LEARN_MORE">Learn more</option><option value="BOOK">Book</option><option value="ORDER">Order</option><option value="SHOP">Shop</option><option value="SIGN_UP">Sign up</option><option value="CALL">Call</option></select></label>
+      <label class="gbp-only"><%= tr('Button link (https)') %><input type="url" name="gbp_cta_url" placeholder="https://..."></label>
+      <label><%= tr('Publish at (UTC)') %><input type="datetime-local" name="scheduled_at"></label>
+      <label class="row" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="verified" value="1"> <%= tr('I verified the numbers, phone, links and prices') %></label>
+      <label class="row" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="allow_over_cap" value="1"> <%= tr('Allow over the daily cadence cap (account is warmed up)') %></label>
+      <button class="btn" type="submit"><%= tr('Schedule') %></button>
+      <span class="note"><%= tr('Every post passes the publish gate (Social') %> &gt; <%= tr('Poster rules): Facebook group posts must carry an image, GBP posts carry no phone number. A day already at its cadence cap is refused unless you tick the override. Empty date = keep as draft. The Facebook Page (Meta) and Google Business Profile (GoHighLevel Social Planner, once a profile is connected there) publish on their own; other channels are a queued plan.') %></span>
+    </div>
+  </form>
+</section>
+<section class="panel">
+  <h3><%= tr('Next 14 days') %></h3>
+  <div class="cal-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">
+    <% cad.cells.forEach(c => { const day = vm.extra.days.find(d => d.key === c.key); %>
+      <div style="border:1px solid <%= c.over.length ? 'var(--bad, #b4231f)' : 'var(--line)' %>;border-radius:4px;padding:6px;min-height:64px">
+        <div class="mono small muted"><%= c.key.slice(5) %></div>
+        <% Object.keys(c.posts).forEach(ch => { const cap = cad.caps[ch]; %><div class="small"><span class="badge <%= c.over.includes(ch) ? 'warn' : 'muted' %>"><%= ch %> <%= c.posts[ch] %><%= cap ? '/' + cap.perDay : '' %></span></div><% }) %>
+        <% if (day) day.posts.forEach(p => { %><div class="small" title="<%= p.body %>"><span class="badge <%= p.status === 'published' ? 'good' : p.status === 'failed' ? 'warn' : '' %>"><%= p.status %></span> <%= String(p.body).slice(0, 40) %></div><% }) %>
+      </div>
+    <% }) %>
+  </div>
+</section>
+<section class="panel">
+  <h3><%= tr('Cadence caps') %></h3>
+  <table class="data"><thead><tr><th><%= tr('Channel') %></th><th class="num"><%= tr('Safe per day') %></th><th><%= tr('Rule') %></th></tr></thead><tbody>
+    <% Object.keys(cad.caps).forEach(ch => { %><tr><td><%= ch %></td><td class="num mono"><%= cad.caps[ch].perDay %></td><td class="small"><%= cad.caps[ch].rule %>: <%= cad.caps[ch].text %></td></tr><% }) %>
+  </tbody></table>
+  <p class="note"><%= tr('Source: data/rules/social-posting-laws.json (SPL-C1 to C4). Channels without a rule (Facebook group, Google Business Profile) have no cap here.') %></p>
+</section>
+<script>(function(){var c=document.getElementById('sched-channel'),m=document.getElementById('sched-media'),h=document.getElementById('sched-img-hint');if(!c)return;function u(){var g=c.value==='fb_group';m.required=g;document.querySelectorAll('.gbp-only').forEach(function(e){e.style.display=c.value==='gbp'?'':'none';});h.textContent=g?'(required for group posts)':'(optional)';}c.addEventListener('change',u);u();})();</script>
+<% } %>
+<%- include('../partials/tables.ejs') %>
+<% if (project && vm.extra.posts.length) { %>
+<details class="panel">
+  <summary><%= tr('Manage queue') %></summary>
+  <ul class="inline-list">
+    <% vm.extra.posts.forEach(p => { const editable = ['draft','scheduled','failed'].includes(p.status) && !p.external_id; %><li>
+      <span class="mono">#<%= p.id %></span> <% if (p.source === 'field_photos') { /* r13-photos: draft source badge */ %><span class="badge" title="Drafted from job photos (<%= p.source_ref || '' %>); never published until you schedule it"><%= tr('From job photos') %></span> <% } %><%= String(p.body).slice(0, 50) %>
+      <% if (editable) { %>
+      <form method="post" action="/x/social/posts/<%= p.id %>/publish" style="display:inline"><input type="hidden" name="project" value="<%= project.id %>"><button class="link" type="submit" <%= (p.channel === 'gbp' ? vm.extra.ghlConfigured : vm.extra.configured) ? '' : 'disabled title="needs a connected publisher"' %>><%= tr('publish now') %></button></form>
+      <form method="post" action="/x/social/posts/<%= p.id %>/delete" style="display:inline"><input type="hidden" name="project" value="<%= project.id %>"><button class="link danger" type="submit"><%= tr('delete') %></button></form>
+      <% } else if (p.status !== 'published') { %><span class="note"><%= tr('Check provider status before trying again.') %></span><% } %>
+    </li><% }) %>
+  </ul>
+</details>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

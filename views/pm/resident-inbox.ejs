@@ -1,0 +1,126 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-resident-inbox.css') %>">
+<% const showEntry=(entry,kind)=>{ const canReply=canPublish&&eligible.some(r=>r.id===entry.lease_id&&r.link_id===entry.link_id); %>
+  <article>
+    <strong><%= entry.property %> · <%= entry.label %></strong>
+    <small><%= entry.sender==='office'?'Office':'Resident' %> <%= tr('· Lease #') %><%= entry.lease_id %> · <%= businessTime(entry.created_at) %> <%= tr('ET') %></small>
+    <% if(kind==='survey'){ %>
+      <p><b><%= surveyNames[entry.kind] %><%= entry.target_id?' #'+entry.target_id:'' %> · <%= entry.score %> / 5</b></p>
+    <% } %>
+    <% if(entry.body){ %><p class="pri-message"><%= entry.body %></p><% } %>
+    <% if(entry.addressed_at){ %>
+      <small><%= tr('Handled') %> <%= businessTime(entry.addressed_at) %> <%= tr('ET · Internal note') %></small>
+      <p><%= entry.staff_note %></p>
+    <% }else if(entry.sender==='resident'){ %>
+      <% if(canReply){ %>
+        <a class="pmo-button" href="<%= base+'&reply='+entry.lease_id+'#compose' %>"><%= tr('Reply to household') %></a>
+      <% }else{ %><p><%= tr('Portal replies unavailable. Replies require publishing permission and an opted-in current portal.') %></p><% } %>
+      <details><summary><%= tr('Mark handled') %></summary>
+        <form method="post" action="<%= base %>" data-address>
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="kind" value="<%= kind %>">
+          <input type="hidden" name="item" value="<%= entry.id %>">
+          <label><%= tr('Internal follow-up note') %><textarea required maxlength="500" rows="2" name="note"></textarea></label>
+          <button class="pmo-button" name="action" value="address"><%= tr('Save note and close') %></button>
+        </form>
+      </details>
+    <% } %>
+  </article>
+<% }; %>
+<div class="pmo" data-resident-desk>
+  <nav class="pmo-top" aria-label="<%= tr('Property management') %>"><a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a><span><%= project.name %></span></nav>
+  <h1><%= tr('Resident inbox') %></h1>
+  <p><%= tr('Post to current households that opted in on their private lease portal. This inbox sends no email, text or legal notice.') %></p>
+  <% if(saved){ %><p class="pmo-good" role="status"><%= saved %></p><% } %>
+  <nav class="pmo-actions" aria-label="<%= tr('Inbox sections') %>">
+    <a class="pmo-button" href="#compose"><%= tr('New post') %></a>
+    <a class="pmo-button" href="#follow-up"><%= tr('Needs attention (') %><%= messages.waiting.length+surveys.waiting.length %>)</a>
+    <a class="pmo-button" href="#benchmarks"><%= tr('Survey results') %></a>
+  </nav>
+  <section class="pmo-panel" id="compose">
+    <% if(preview){ %>
+      <h2><%= tr('Check') %> <%= preview.deliveries.length %> <%= preview.deliveries.length===1?'household':'households' %> <%= tr('before posting') %></h2>
+      <p><%= preview.skipped %> <%= tr('without an opted-in link excluded. Check the audience and each personalized message. Approval expires in ten minutes.') %></p>
+      <% for(const r of preview.deliveries){ %>
+        <article><b><%= r.name %> · <%= r.label %> <%= tr('· lease #') %><%= r.id %></b><p class="pri-message"><%= r.body %></p></article>
+      <% } %>
+      <form method="post" action="<%= base %>" data-publish>
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <% for(const key of ['text','audience','nonce','expires','stamp']){ %><input type="hidden" name="<%= key %>" value="<%= preview[key] %>"><% } %>
+        <div class="pmo-actions">
+          <button class="pmo-button pmo-primary" name="action" value="publish"><%= tr('Publish to') %> <%= preview.deliveries.length %> <%= preview.deliveries.length===1?'portal':'portals' %></button>
+          <a href="<%= base %>"><%= tr('Discard') %></a>
+        </div>
+      </form>
+    <% }else{ %>
+      <h2><%= tr('Post a message') %></h2>
+      <p><strong><%= eligible.length %> <%= tr('of') %> <%= rows.length %></strong> <%= tr('current households can receive messages. Only residents can turn them on, under Messages') %> &amp; <%= tr('feedback.') %></p>
+      <% if(!rows.length){ %><a href="/pm/leases?project=<%= projectId %>"><%= tr('Check current leases') %></a><% }else{ %>
+        <details><summary><%= tr('Check household access') %></summary>
+          <% for(const r of rows){ %>
+            <p><a href="/pm/lease?project=<%= projectId %>&amp;id=<%= r.id %>"><%= r.name %> · <%= r.label %> <%= tr('· lease #') %><%= r.id %></a> · <%= !r.link_id?'Needs a portal link':r.opted_in?'Messages on':'Messages off' %></p>
+          <% } %>
+        </details>
+      <% } %>
+      <% if(!canPublish){ %><p><%= tr('Only staff with publishing permission can post messages. You can still review feedback and record follow-up.') %></p>
+      <% }else if(eligible.length){ %>
+        <form method="post" action="<%= base %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <label><%= tr('Audience') %><select name="audience" required>
+            <option value="">Choose households</option>
+            <optgroup label="One household"><% for(const r of eligible){ %>
+              <option value="lease-<%= r.id %>" <%= r.id===replyTo?'selected':'' %>><%= r.name %> · <%= r.label %> · lease #<%= r.id %></option>
+            <% } %></optgroup>
+            <optgroup label="Announcements">
+              <% for(const p of properties){ const count=eligible.filter(r=>r.property_id===p.id).length; if(count){ %>
+                <option value="property-<%= p.id %>"><%= p.name %> · <%= count %> portals</option>
+              <% }} %>
+              <option value="all">All my properties · <%= eligible.length %> portals</option>
+            </optgroup>
+          </select></label>
+          <label><%= tr('Message') %><textarea name="text" required maxlength="1200" rows="4"></textarea></label>
+          <p>Use {{property}} and {{unit}} for the property name and unit. Only share information suitable for everyone on each household link.</p>
+          <button class="pmo-button pmo-primary" name="action" value="preview"><%= tr('Preview recipients and message') %></button>
+        </form>
+      <% } %>
+    <% } %>
+  </section>
+  <section class="pmo-panel" id="follow-up">
+    <h2><%= tr('Follow-up and history') %></h2>
+    <form class="pmo-controls" method="get" action="/pm/resident-inbox">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label><%= tr('Property') %><select name="property">
+        <option value="">All my properties</option>
+        <% for(const p of properties){ %><option value="<%= p.id %>" <%= filter===p.id?'selected':'' %>><%= p.name %></option><% } %>
+      </select></label>
+      <button class="pmo-button"><%= tr('Filter history') %></button>
+    </form>
+    <div class="pmo-grid">
+      <% for(const [name,list,kind] of [['Messages',messages,'message'],['Surveys',surveys,'survey']]){ %>
+        <section><h2><%= name %> · <%= list.waiting.length %> <%= tr('open') %></h2>
+          <% if(!list.waiting.length){ %><p><%= tr('Nothing waiting.') %></p><% } %>
+          <% for(const m of list.waiting){showEntry(m,kind);} %>
+          <% if(list.recent.length){ %>
+            <details><summary><%= tr('History (latest') %> <%= list.recent.length %>)</summary>
+              <% for(const m of list.recent){showEntry(m,kind);} %>
+            </details>
+          <% } %>
+        </section>
+      <% } %>
+    </div>
+  </section>
+  <section class="pmo-panel" data-benchmarks id="benchmarks">
+    <h2><%= tr('Survey results by property') %></h2>
+    <p><%= tr('Residents can rate completed requests and their move-out experience once per event. Move-out surveys open at notice or during the final 30 days. Each score runs from 1 (very dissatisfied) to 5 (very satisfied).') %></p>
+    <% if(!benchmarks.length){ %><p><%= tr('No survey responses yet.') %></p><% } %>
+    <% for(const r of benchmarks){ %>
+      <article>
+        <b><%= r.name %> · <%= surveyNames[r.kind] %></b>
+        <p><%= tr('Last 90 days ·') %> <%= r.recent===null?'No responses':Number(r.recent).toFixed(1)+' / 5 ('+r.recent_count+')' %></p>
+        <p><%= tr('All time ·') %> <%= Number(r.average).toFixed(1) %> / 5 (<%= r.responses %>)</p>
+      </article>
+    <% } %>
+  </section>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

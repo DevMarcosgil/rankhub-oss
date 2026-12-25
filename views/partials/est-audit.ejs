@@ -1,0 +1,60 @@
+<%# Audit tab: summary or detailed, search, the two groups, rules someone typed, and a two-step waste correction.
+    Params: E { est, x, pid, base, locked, canEdit, hm, hid, query, usd }. %>
+<% const { est, x, base, locked, canEdit, hm, hid, query, usd } = E; const rules = est.audit_rules || { off: [], acked: [] }; const report = x.audit_report || { view: 'detailed', rows: x.audit || [] }; const builtin = (x.vocabulary && x.vocabulary.audit_builtin) || []; %>
+<div class="panel">
+  <div class="row est-actions">
+    <a class="btn-ghost<%= report.view !== 'summary' ? '' : '' %>" href="<%= base %>&tab=audit&audit_view=summary"><%= tr('Summary') %></a>
+    <a class="btn-ghost" href="<%= base %>&tab=audit&audit_view=detailed"><%= tr('Detailed') %></a>
+    <a class="btn-ghost" href="<%= base %>&tab=audit&audit_view=<%= report.view %>&audit_group=room_checks"><%= tr('Rooms and estimate') %></a>
+    <a class="btn-ghost" href="<%= base %>&tab=audit&audit_view=<%= report.view %>&audit_group=line_checks"><%= tr('Line values') %></a>
+    <a class="btn-ghost" href="<%= base %>&tab=audit"><%= tr('All groups') %></a>
+  </div>
+  <form method="get" action="/field/estimate" class="row">
+    <input type="hidden" name="project" value="<%= E.pid %>">
+    <input type="hidden" name="id" value="<%= est.id %>">
+    <input type="hidden" name="tab" value="audit">
+    <input type="hidden" name="audit_view" value="<%= report.view %>">
+    <% if (query.audit_group) { %><input type="hidden" name="audit_group" value="<%= query.audit_group %>"><% } %>
+    <label><%= tr('Search') %><input name="q" value="<%= query.q || '' %>" maxlength="80"></label>
+    <button class="btn" type="submit"><%= tr('Search') %></button>
+  </form>
+  <% if (!report.rows.length) { %><p class="muted"><%= tr('No findings in this view.') %></p><% } else { %>
+  <table class="data"><thead><tr><% if (report.view === 'summary') { %><th><%= tr('Check') %></th><th><%= tr('Count') %></th><th><%= tr('Finding') %></th><% } else { %><th><%= tr('Level') %></th><th><%= tr('Check') %></th><th><%= tr('Finding') %></th><% } %></tr></thead>
+  <tbody><% report.rows.forEach((row) => { %>
+    <tr><% if (report.view === 'summary') { %><td><%= row.code %></td><td><%= row.count %></td><td><%= row.message %></td>
+    <% } else { %><td><%= row.level %></td><td><%= row.code %></td><td><%= row.message %><% if (row.acked) { %> <span class="chip"><%= tr('checked off') %></span><% } %></td><% } %></tr>
+  <% }) %></tbody></table>
+  <% } %>
+</div>
+<% if (canEdit && !locked) { %>
+<div class="panel">
+  <h3><%= tr('Rules for this estimate') %></h3>
+  <p class="muted"><%= tr('A check stays on until you turn it off. Waste and the unit-materials ceiling run only when you type a number. Nothing is filled in for you.') %></p>
+  <form method="post" action="/field/estimate" class="inputs"><%- hid('audit-save') %>
+    <% builtin.forEach((code) => { %><label><input type="checkbox" name="ar_on" value="<%= code %>"<%= rules.off.includes(code) ? '' : ' checked' %>> <%= code.replaceAll('_', ' ') %></label><% }) %>
+    <label><%= tr('Expected waste %') %><input name="ar_waste" inputmode="decimal" value="<%= rules.expected_waste_pct == null ? '' : rules.expected_waste_pct %>" placeholder="<%= tr('Leave blank to skip') %>"></label>
+    <label><%= tr('Unit materials limit ($)') %><input name="ar_max_materials" inputmode="decimal" value="<%= !hm && rules.max_unit_materials_cents != null ? (rules.max_unit_materials_cents / 100).toFixed(2) : '' %>" placeholder="<%= tr('Leave blank to skip') %>"></label>
+    <button class="btn" type="submit"><%= tr('Save rules') %></button>
+  </form>
+  <% if (report.view === 'detailed' && report.rows.length) { %>
+  <form method="post" action="/field/estimate" class="inputs"><%- hid('audit-save') %><input type="hidden" name="ar_ack_form" value="1">
+    <p class="muted"><%= tr('Tick a finding to check it off. Summary hides checked findings. Detailed keeps them.') %></p>
+    <% report.rows.forEach((row) => { const key = `${row.code}|${row.item_id ?? ''}|${row.area_id ?? ''}|${row.coverage_key ?? ''}`; %>
+      <label><input type="checkbox" name="ar_ack" value="<%= key %>"<%= row.acked ? ' checked' : '' %>> <%= row.message %></label>
+    <% }) %>
+    <button class="btn" type="submit"><%= tr('Save checked findings') %></button>
+  </form>
+  <% } %>
+  <form method="post" action="/field/estimate" class="inputs"><%- hid('audit-preview') %>
+    <button class="btn-ghost" type="submit"><%= tr('Preview waste corrections') %></button>
+  </form>
+  <% if (x.corrections && x.corrections.length) { %>
+  <form method="post" action="/field/estimate" class="inputs"><%- hid('audit-correct') %><input type="hidden" name="apply" value="1">
+    <p><%= tr('These lines will take the waste percent you typed. Prices stay as they are.') %></p>
+    <ul><% x.corrections.forEach((c) => { %><li><%= c.description || 'Line' %>: <%= c.from_waste_pct %> % → <%= c.waste_pct %> %</li><% }) %></ul>
+    <button class="btn" type="submit"><%= tr('Apply these corrections') %></button>
+  </form>
+  <% } else if (x.corrections) { %><p class="muted"><%= tr('No waste correction to apply.') %></p><% } %>
+</div>
+<% } else if (locked) { %><p class="muted"><%= tr('Audit rules and corrections wait until this copy is unlocked, or make a revision and correct that draft.') %></p><% } %>
+<% if (hm) { %><p class="muted"><%= tr('Amounts on the rules form are hidden for your role.') %></p><% } %>

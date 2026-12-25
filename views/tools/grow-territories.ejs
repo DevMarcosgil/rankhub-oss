@@ -1,0 +1,149 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = (n) => '$' + Math.round(Number(n || 0) / 100).toLocaleString('en-US'); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && x.mode === 'realty') { %>
+<% const d = x.data || {}; %>
+<div class="panel">
+  <h3><%= tr('Territory board — realty') %></h3>
+  <form method="get" action="/grow/territories" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="vertical" value="realty">
+    <label><%= tr('Month') %> <input type="month" name="month" value="<%= x.month %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('View') %></button>
+  </form>
+  <p class="muted"><%= tr('MLS sales by neighborhood, compared with the prior month.') %> <a href="/grow/benchmark?project=<%= pid %>"><%= tr('Market Benchmark') %></a></p>
+  <% if (x.season) { %><p class="muted"><%= tr('Season') %>: <%= x.season.label || x.season.state || '' %></p><% } %>
+</div>
+<div class="panel">
+  <h3><%= tr('Neighborhoods') %></h3>
+  <% if (!(d.areas || []).length) { %><p class="muted"><%= tr('No neighborhood sales in this month yet.') %></p><% } else { %>
+  <table>
+    <thead><tr><th><%= tr('Neighborhood') %></th><th><%= tr('Closed') %></th><th><%= tr('Change') %></th><th><%= tr('Active') %></th><th><%= tr('Supply (months)') %></th><th><%= tr('Turnover') %></th><th><%= tr('Next move') %></th></tr></thead>
+    <tbody>
+    <% d.areas.forEach(a => { %><tr>
+      <td><%= a.name %></td><td><%= a.closed ?? '—' %></td><td><%= a.change == null ? '—' : (a.change > 0 ? '+' + a.change : a.change) %></td>
+      <td><%= a.active ?? '—' %></td><td><%= a.supplyMonths ?? '—' %></td><td><%= a.turnoverPct != null ? a.turnoverPct + '%' : '—' %></td>
+      <td><%= a.next ? tr(a.next[0]) : '' %></td>
+    </tr><% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+<% } else if (vm.state === 'ok') { %>
+<% const d = x.data || {}; const areas = d.areas || []; const active = areas.find(a => a.id === x.selected) || areas[0]; const label = { unknown: 'Unmeasured', scout: 'Scouting', contested: 'Contested', lead: 'Search lead', cross: 'Cross-dominance' }; %>
+<% if (x.saved) { %><p class="flash"><%= tr('Saved. No money spent or work dispatched.') %></p><% } %>
+<div class="panel">
+  <h3><%= tr('Territory board') %></h3>
+  <form method="post" action="/grow/territories" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Evidence month') %> <input type="month" name="month" min="2000-01" max="<%= d.currentMonth %>" value="<%= d.month %>"></label>
+    <label><%= tr('Keyword') %> <input name="term" value="<%= d.term || '' %>" size="24"></label>
+    <button class="btn" type="submit"><%= tr('View') %></button>
+  </form>
+  <p class="muted"><a href="/local/map-rank?project=<%= pid %>"><%= tr('Local rankings') %></a> · <a href="/grow/companies?project=<%= pid %>"><%= tr('Company Profiles') %></a> · <a href="/grow/campaigns?project=<%= pid %>"><%= tr('Growth Campaigns') %></a><% if (d.resourcesEnabled) { %> · <a href="/grow/resources?project=<%= pid %>"><%= tr('Resource Board') %></a><% } %></p>
+  <% if (x.season) { %><p class="muted"><%= tr('Season') %>: <%= x.season.label || x.season.state || '' %></p><% } %>
+  <% const mv = d.movement || {}; const sm = mv.summary || {}; %>
+  <p><%= tr('Movement this month') %>: <%= tr('matched') %> <%= sm.matched || 0 %> · <%= tr('taken') %> <%= sm.taken || 0 %> · <%= tr('lost') %> <%= sm.lost || 0 %> · <%= tr('defended') %> <%= sm.defended || 0 %> · <%= tr('new points') %> <%= sm.newPoints || 0 %></p>
+</div>
+<div class="panel">
+  <h3><%= tr('Territories') %></h3>
+  <% if (!areas.length) { %><p class="muted"><%= tr('No territories yet. Claim one below.') %></p><% } else { %>
+  <table>
+    <thead><tr><th><%= tr('Territory') %></th><th><%= tr('Standing') %></th><th><%= tr('Measurements') %></th><th><%= tr('First') %></th><th><%= tr('Top 3') %></th><th><%= tr('Movement') %></th><th><%= tr('Services won') %></th><th><%= tr('Jobs') %></th><th><%= tr('Campaign') %></th><th><%= tr('Next move') %></th><th></th></tr></thead>
+    <tbody>
+    <% areas.forEach(a => { %><tr>
+      <td><%= a.name %></td><td><%= tr(label[a.tier] || a.tier) %></td><td><%= a.measurements || 0 %></td><td><%= a.first || 0 %></td><td><%= a.top3 || 0 %></td>
+      <td><%= a.movement && a.movement.delta != null ? (a.movement.delta > 0 ? '+' : '') + a.movement.delta + '%' : '—' %></td>
+      <td><%= (a.services || []).filter(s => s.won).length %> / <%= (a.services || []).length %></td>
+      <td><%= a.jobs == null ? '—' : a.jobs %></td>
+      <td><%= a.campaign ? a.campaign.state : '—' %></td>
+      <td><%= a.next ? tr(a.next[0]) : '' %></td>
+      <td><form method="post" action="/grow/territories" class="inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="area" value="<%= a.id %>"><button class="btn-ghost" type="submit"><%= tr('Open') %></button></form></td>
+    </tr><% }) %>
+    </tbody>
+  </table>
+  <% } %>
+  <% if ((d.archived || []).length) { %>
+  <h4><%= tr('Archived') %></h4>
+  <% d.archived.forEach(a => { %><form method="post" action="/grow/territories" class="inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="restore"><input type="hidden" name="id" value="<%= a.id %>"><span><%= a.name %></span> <button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form><% }) %>
+  <% } %>
+</div>
+<% if (active) { %>
+<div class="panel">
+  <h3><%= active.name %> — <%= tr(label[active.tier] || active.tier) %></h3>
+  <p class="muted"><%= tr('Radius') %> <%= active.radiusKm %> km · <%= active.lat %>, <%= active.lon %></p>
+  <% if ((active.services || []).length) { %>
+  <table>
+    <thead><tr><th><%= tr('Service') %></th><th><%= tr('Points') %></th><th><%= tr('First') %></th><th><%= tr('Won') %></th></tr></thead>
+    <tbody><% active.services.forEach(s => { %><tr><td><%= s.name %></td><td><%= s.points %></td><td><%= s.first %></td><td><%= s.won ? tr('Yes') : tr('No') %></td></tr><% }) %></tbody>
+  </table>
+  <% } %>
+  <% if ((active.rivals || []).length) { %>
+  <h4><%= tr('Competitor signals') %></h4>
+  <table>
+    <thead><tr><th><%= tr('Company') %></th><th><%= tr('First') %></th><th><%= tr('Top 3') %></th><th><%= tr('Ahead of you') %></th></tr></thead>
+    <tbody><% active.rivals.slice(0, 10).forEach(r => { %><tr><td><%= r.name || r.domain %></td><td><%= r.first || 0 %></td><td><%= r.top3 || 0 %></td><td><%= r.ahead || 0 %></td></tr><% }) %></tbody>
+  </table>
+  <% } %>
+  <% if ((active.roster || []).length) { %>
+  <h4><%= tr('Crew roster allocations') %></h4>
+  <ul><% active.roster.forEach(r => { %><li><%= r.name || r.resource || '' %> — <%= r.role || r.kind || '' %></li><% }) %></ul>
+  <% } %>
+  <% const open = (active.turns || []).find(t => !t.outcome); %>
+  <h4><%= tr('Play a turn') %></h4>
+  <% if (!open) { %>
+  <form method="post" action="/grow/territories">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="plan"><input type="hidden" name="id" value="<%= active.id %>">
+    <label><%= tr('Owner') %> <input name="owner" required maxlength="80"></label>
+    <label><%= tr('Test') %> <input name="hypothesis" required maxlength="220"></label>
+    <label><%= tr('Stop rule') %> <input name="stopRule" required maxlength="220"></label>
+    <label><%= tr('Budget') %> <input name="budget" required inputmode="decimal"></label>
+    <label><%= tr('Target qualified leads') %> <input name="goal" required inputmode="numeric"></label>
+    <label><%= tr('Review in (days)') %> <input name="days" required inputmode="numeric" value="14"></label>
+    <button class="btn" type="submit"><%= tr('Start experiment') %></button>
+  </form>
+  <% } else { %>
+  <form method="post" action="/grow/territories">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="review"><input type="hidden" name="id" value="<%= active.id %>"><input type="hidden" name="turn" value="<%= open.id %>">
+    <p class="muted"><%= tr('Open experiment') %>: <%= open.hypothesis || '' %> · <%= tr('due') %> <%= open.due || '' %></p>
+    <label><%= tr('Lesson') %> <input name="lesson" required maxlength="220"></label>
+    <label><%= tr('Actual spend') %> <input name="actual" required inputmode="decimal"></label>
+    <label><%= tr('Qualified leads') %> <input name="qualified" required inputmode="numeric"></label>
+    <label><%= tr('Next step') %> <select name="outcome"><option value="stop"><%= tr('Stop') %></option><option value="adjust"><%= tr('Adjust') %></option><option value="repeat"><%= tr('Repeat') %></option></select></label>
+    <button class="btn" type="submit"><%= tr('Review experiment') %></button>
+  </form>
+  <% } %>
+  <% if ((active.turns || []).length) { %>
+  <h4><%= tr('Turn history') %></h4>
+  <ul><% active.turns.forEach(t => { %><li><%= t.opened || '' %> — <%= t.hypothesis || '' %><% if (t.outcome) { %> · <%= tr(t.outcome) %> · <%= t.lesson || '' %><% } %></li><% }) %></ul>
+  <% } %>
+  <form method="post" action="/grow/territories" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="archive"><input type="hidden" name="id" value="<%= active.id %>">
+    <button class="btn-ghost" type="submit"><%= tr('Archive territory') %></button>
+  </form>
+</div>
+<% } %>
+<div class="panel">
+  <h3><%= tr('New territory') %></h3>
+  <form method="post" action="/grow/territories">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="claim">
+    <label><%= tr('Territory name') %> <input name="name" required maxlength="90"></label>
+    <label><%= tr('Latitude') %> <input name="lat" required inputmode="decimal"></label>
+    <label><%= tr('Longitude') %> <input name="lon" required inputmode="decimal"></label>
+    <label><%= tr('Radius in km') %> <input name="radiusKm" required inputmode="decimal" value="5"></label>
+    <button class="btn" type="submit"><%= tr('Claim territory') %></button>
+  </form>
+  <% if ((d.suggestions || []).length) { %><p class="muted"><%= tr('Suggestions') %>: <% d.suggestions.forEach(s => { %><%= s.name %> (<%= s.lat %>, <%= s.lon %>) · <% }) %></p><% } %>
+</div>
+<% if ((x.movements?.companies || []).length) { %>
+<div class="panel">
+  <h3><%= tr('Company movements') %></h3>
+  <table>
+    <thead><tr><th><%= tr('Company') %></th><th><%= tr('Signals') %></th><th><%= tr('Last observed') %></th></tr></thead>
+    <tbody><% x.movements.companies.forEach(c => { %><tr><td><a href="/grow/companies?project=<%= pid %>&domain=<%= encodeURIComponent(c.domain) %>"><%= c.name || c.domain %></a></td><td><%= (c.metrics || []).length + (c.permits || []).length + (c.roles || []).length %></td><td><%= c.lastObservedOn || '' %></td></tr><% }) %></tbody>
+  </table>
+  <% if (x.movements.limited) { %><p class="muted"><%= tr('Showing the first 30 companies.') %></p><% } %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

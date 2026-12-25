@@ -1,0 +1,142 @@
+<%# GHL parity W2.4: WhatsApp templates, scheduled and rich sends, forms and usernames. Handler src/tools/crm-wa-w24.js, stores src/crm/wa-w24.js. Nothing is sent to Meta unless CRM_WA_ADVANCED is on. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/whatsapp-templates'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const stamp = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 16).replace('T', ' ') : '');
+   const e = x.editing; const spec = e ? e.spec : { header: { format: 'none' }, examples: [], footer: '', buttons: [] };
+   const userButtons = (spec.buttons || []).filter(b => !b.optout);
+   const statusChip = st => '<span class="chip ' + (st === 'approved' ? 'chip-good' : st === 'rejected' ? 'chip-bad' : 'chip-muted') + '">' + st + '</span>';
+   const contactPick = (name = 'contact_id') => '<label>Contact<select name="' + name + '" required>' + (x.contacts || []).map(c => '<option value="' + c.id + '">' + String(c.name).replace(/&/g, '&amp;').replace(/</g, '&lt;') + ' (' + String(c.phone).replace(/[^0-9+]/g, '') + ')</option>').join('') + '</select></label>';
+   const tplPick = '<label>Approved template<select name="template" required>' + (x.approved || []).map(t => '<option value="' + t.name + ':' + t.language + '">' + t.name + ' (' + t.language + ')</option>').join('') + '</select></label>'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (!x.flagOn) { %><p class="note"><%= tr('Live calls to Meta are off on this server (CRM_WA_ADVANCED is not set). You can still write, check and save templates and forms; submitting, publishing and the advanced sends wait until it is turned on.') %></p><% } %>
+<% if (!x.connected) { %><p class="note"><%= tr('No WhatsApp Business account is connected for this project.') %> <% if (x.settingsHref) { %><%= tr('Connect one in') %> <a href="<%= x.settingsHref %>"><%= tr('WhatsApp settings') %></a>.<% } else { %><%= tr('Ask a workspace owner or admin to connect one.') %><% } %></p><% } %>
+
+<% if (x.tab === 'templates') { %>
+  <section class="panel"><h3><%= tr('Your templates') %></h3>
+    <p class="note"><%= tr('A template is a message WhatsApp lets you start a conversation with. Meta reviews every one; the status below comes from Meta. A pending template cannot be edited until the review ends.') %></p>
+    <% if (!x.templates.length) { %><p class="note"><%= tr('None yet. Write one below, or sync the ones you already have from WhatsApp settings.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Language') %></th><th><%= tr('Kind') %></th><th><%= tr('Status') %></th><th><%= tr('Message') %></th><th></th></tr></thead><tbody>
+      <% x.templates.forEach(t => { %><tr><td><%= t.name %></td><td><%= t.language %></td><td><%= t.category %></td><td><%- statusChip(t.status) %><% if (t.rejected_reason) { %><br><span class="note"><%= t.rejected_reason %></span><% } %></td><td><%= String(t.body).slice(0, 90) %></td>
+        <td><% if (x.canManage) { %>
+          <a href="<%= base %>?project=<%= pid %>&amp;edit=<%= t.id %>"><%= tr('Edit') %></a>
+          <% if (t.status === 'draft' || t.status === 'rejected') { %><form method="post" action="<%= base %>?action=submit-template" style="display:inline"><%- hidden %><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Submit to Meta') %></button></form><% } %>
+          <form method="post" action="<%= base %>?action=clone-template" style="display:inline"><%- hidden %><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Clone') %></button></form>
+          <% if (t.status === 'draft' || t.status === 'rejected') { %><form method="post" action="<%= base %>?action=delete-template" style="display:inline"><%- hidden %><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Remove this template?')"><%= tr('Remove') %></button></form><% } %>
+        <% } %></td></tr><% }) %>
+    </tbody></table></div><% } %>
+  </section>
+  <% if (x.canManage) { %>
+  <section class="panel"><h3><%= e ? 'Edit ' + e.name : 'New template' %></h3>
+    <form method="post" action="<%= base %>?action=save-template" class="stack"><%- hidden %><% if (e) { %><input type="hidden" name="template_id" value="<%= e.id %>"><% } %>
+      <label><%= tr('Name (lowercase letters, numbers, underscores)') %><input name="name" required maxlength="80" value="<%= e ? e.name : '' %>" <%= e ? 'readonly' : '' %> pattern="[a-z][a-z0-9_]*"></label>
+      <label><%= tr('Language') %><input name="language" value="<%= e ? e.language : 'en_US' %>" maxlength="10" <%= e ? 'readonly' : '' %>></label>
+      <label><%= tr('Kind') %><select name="category"><% x.categories.forEach(c => { %><option value="<%= c %>" <%= e && e.category === c ? 'selected' : '' %>><%= c %></option><% }) %></select></label>
+      <label><%= tr('Header') %><select name="header_format"><% x.headerFormats.forEach(f => { %><option value="<%= f %>" <%= spec.header.format === f ? 'selected' : '' %>><%= f === 'none' ? 'No header' : f %></option><% }) %></select></label>
+      <label><%= tr('Header text (for a text header, up to 60 characters)') %><input name="header_text" maxlength="60" value="<%= spec.header.text || '' %>"></label>
+      <label>Header example, if it has a {{1}}<input name="header_example" maxlength="100" value="<%= spec.header.example || '' %>"></label>
+      <label>Header example file address (picture, video or document header, https://)<input name="header_example_url" maxlength="1900" value="<%= spec.header.example_url || '' %>"></label>
+      <label>Message (up to 1,024 characters; variables are {{1}}, {{2}}; never first or last, never side by side)<textarea name="body" required maxlength="1024" rows="5"><%= e ? e.body : '' %></textarea></label>
+      <label><%= tr('One example per variable, one per line') %><textarea name="examples" rows="3"><%= (spec.examples || []).join('\n') %></textarea></label>
+      <label><%= tr('Footer (optional, up to 60 characters)') %><input name="footer" maxlength="60" value="<%= spec.footer || '' %>"></label>
+      <fieldset><legend><%= tr('Buttons (up to 10: quick replies, two link buttons, one call button)') %></legend>
+        <% for (let i = 1; i <= 4; i++) { const b = userButtons[i - 1] || {}; %>
+        <div class="row"><label><%= tr('Type') %><select name="button_<%= i %>_type"><option value="">None</option><% ['quick_reply', 'url', 'phone', 'trigger_link'].forEach(t => { %><option value="<%= t %>" <%= b.type === t ? 'selected' : '' %>><%= { quick_reply: 'Quick reply', url: 'Web link', phone: 'Call', trigger_link: 'Tracked link' }[t] %></option><% }) %></select></label>
+          <label><%= tr('Text (up to 25)') %><input name="button_<%= i %>_text" maxlength="25" value="<%= b.text || '' %>"></label>
+          <label>Web address (https://, a variable only at the end)<input name="button_<%= i %>_url" maxlength="2000" value="<%= b.type === 'url' ? b.url || '' : '' %>"></label>
+          <label><%= tr('Phone (+15555550123)') %><input name="button_<%= i %>_phone" maxlength="20" value="<%= b.phone || '' %>"></label>
+          <label><%= tr('Tracked link') %><select name="button_<%= i %>_link"><option value="">None</option><% x.links.forEach(l => { %><option value="<%= l.code %>" <%= b.link_code === l.code ? 'selected' : '' %>><%= l.name %></option><% }) %></select></label></div>
+        <% } %>
+      </fieldset>
+      <p class="note"><%= tr('A marketing template gets the opt-out button below added automatically. A tracked link button carries the contact with it, so a tap counts as a trigger link click for that person.') %></p>
+      <button class="btn" type="submit"><%= e ? 'Save changes' : 'Save as draft' %></button>
+      <% if (e) { %><a href="<%= base %>?project=<%= pid %>"><%= tr('Cancel') %></a><% } %>
+    </form>
+  </section>
+  <section class="panel"><h3><%= tr('Opt-out button on marketing templates') %></h3>
+    <form method="post" action="<%= base %>?action=save-optout" class="stack"><%- hidden %>
+      <label><%= tr('Button text (up to 25 characters)') %><input name="optout_button_text" maxlength="25" value="<%= x.optout.text %>"></label>
+      <label><input type="checkbox" name="marketing_optout" value="1" <%= x.optout.on ? 'checked' : '' %>> <%= tr('Add it to every marketing template') %></label>
+      <p class="note"><%= tr('When someone taps it, they are marked as opted out of WhatsApp the same way as a STOP reply.') %><%= x.mmLite ? ' Marketing templates are sent through Meta\'s marketing messages endpoint.' : '' %></p>
+      <button class="btn-ghost" type="submit"><%= tr('Save') %></button></form>
+  </section>
+  <% } %>
+
+<% } else if (x.tab === 'send') { %>
+  <form method="get" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="send"><label><%= tr('Find a contact') %><input name="find" value="<%= x.find %>" maxlength="60" placeholder="<%= tr('name or phone') %>"></label><button class="btn-ghost" type="submit"><%= tr('Find') %></button></form>
+  <% if (!x.contacts.length) { %><p class="note"><%= tr('No contact with a phone number matches.') %></p><% } else { %>
+  <section class="panel"><h3><%= tr('Send a template at a set time') %></h3>
+    <% if (!x.approved.length) { %><p class="note"><%= tr('No approved template yet.') %></p><% } else { %>
+    <form method="post" action="<%= base %>?action=schedule-template" class="stack"><%- hidden %><%- contactPick() %><%- tplPick %>
+      <label><%= tr('Variables, one per line') %><textarea name="variables" rows="3"></textarea></label>
+      <label><%= tr('Send at (your workspace time zone)') %><input type="datetime-local" name="send_at" required></label>
+      <p class="note"><%= tr('Quiet hours, consent and the daily limit are checked again when the time comes.') %></p>
+      <button class="btn" type="submit"><%= tr('Schedule') %></button></form><% } %>
+  </section>
+  <section class="panel"><h3><%= tr('Send media with a caption') %></h3>
+    <form method="post" action="<%= base %>?action=send-media" class="stack"><%- hidden %><%- contactPick() %>
+      <label><%= tr('Kind') %><select name="kind"><% x.mediaKinds.forEach(k => { %><option value="<%= k %>"><%= { image: 'Picture', video: 'Video', audio: 'Audio', document: 'Document' }[k] %></option><% }) %></select></label>
+      <label>File address (https://)<input name="link" maxlength="1900"></label>
+      <% if ((x.libraryFiles || []).length) { %><label><%= tr('…or pick a file from the media library') %><select name="media_file_id"><option value="">— paste an address instead —</option><% x.libraryFiles.forEach(f => { %><option value="<%= f.id %>"><%= f.filename %> (<%= f.kind %>)</option><% }) %></select></label><% } %>
+      <label><%= tr('Caption (not used for audio)') %><input name="caption" maxlength="1024"></label>
+      <label><%= tr('Document file name (documents only)') %><input name="filename" maxlength="120"></label>
+      <button class="btn" type="submit"><%= tr('Send') %></button></form>
+  </section>
+  <section class="panel"><h3><%= tr('Send an interactive message') %></h3>
+    <form method="post" action="<%= base %>?action=send-interactive" class="stack"><%- hidden %><%- contactPick() %>
+      <label><%= tr('Kind') %><select name="kind"><% x.interactiveKinds.forEach(k => { %><option value="<%= k %>"><%= { buttons: 'Reply buttons (up to 3)', list: 'List (up to 10 rows)', cta_url: 'Link button', location: 'Location', contact: 'Contact card', flow: 'Form (published on the Forms tab)' }[k] %></option><% }) %></select></label>
+      <label><%= tr('Message (buttons, list, link button, form)') %><textarea name="body" maxlength="1024" rows="3"></textarea></label>
+      <label><%= tr('Reply buttons, one per line') %><textarea name="buttons" rows="3"></textarea></label>
+      <label><%= tr('List button text') %><input name="button" maxlength="20"></label>
+      <label><%= tr('List rows, one per line (title|description)') %><textarea name="rows" rows="4"></textarea></label>
+      <label><%= tr('Link button text') %><input name="display_text" maxlength="20"></label><label>Link address (https://)<input name="url" maxlength="2000"></label>
+      <label><%= tr('Latitude') %><input name="latitude" inputmode="decimal"></label><label><%= tr('Longitude') %><input name="longitude" inputmode="decimal"></label><label><%= tr('Place name') %><input name="name" maxlength="100"></label><label><%= tr('Address') %><input name="address" maxlength="200"></label>
+      <label><%= tr('Card name') %><input name="contact_name" maxlength="100"></label><label><%= tr('Card phone') %><input name="contact_phone" maxlength="20"></label>
+      <label><%= tr('Form') %><select name="flow_id"><option value="">None</option><% x.flows.forEach(f => { %><option value="<%= f.flow_id %>"><%= f.name %></option><% }) %></select></label>
+      <p class="note"><%= tr('A tap on a reply button or list row starts any workflow whose trigger is "Customer replied" with that button\'s id (the button text in lowercase, like') %> <code><%= tr('yes') %></code>).</p>
+      <button class="btn" type="submit"><%= tr('Send') %></button></form>
+  </section>
+  <% } %>
+
+<% } else if (x.tab === 'scheduled') { %>
+  <section class="panel"><h3><%= tr('Scheduled template sends') %></h3>
+    <% if (!x.scheduled.length) { %><p class="note"><%= tr('Nothing scheduled. Use the Send tab or the WhatsApp step of a workflow with a "Send at" time.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When (UTC)') %></th><th><%= tr('Contact') %></th><th><%= tr('Template') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+      <% x.scheduled.forEach(r => { %><tr><td><%= stamp(r.send_at) %></td><td><%= r.contact_name %></td><td><%= r.template %></td><td><%= r.status %><%= r.reason ? ': ' + r.reason : '' %></td>
+        <td><% if (r.status === 'scheduled') { %><form method="post" action="<%= base %>?action=cancel-scheduled"><%- hidden %><input type="hidden" name="id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Cancel') %></button></form><% } %></td></tr><% }) %>
+    </tbody></table></div><% } %>
+  </section>
+
+<% } else if (x.tab === 'flows') { %>
+  <section class="panel"><h3><%= tr('Forms sent as WhatsApp Flows') %></h3>
+    <p class="note"><%= tr('A form opens inside the chat; the answers come back here and raise "Customer replied" for the contact. Meta checks the form when you publish it.') %></p>
+    <% if (x.flows.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Questions') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+      <% x.flows.forEach(f => { %><tr><td><%= f.name %></td><td><%= f.fields.map(q => q.label).join(', ') %></td><td><%= f.status %><%= f.last_error ? ': ' + f.last_error : '' %></td>
+        <td><% if (x.canManage && f.status !== 'published') { %><form method="post" action="<%= base %>?action=publish-flow"><%- hidden %><input type="hidden" name="flow_row_id" value="<%= f.id %>"><button class="btn-ghost" type="submit"><%= tr('Publish to Meta') %></button></form><% } %></td></tr><% }) %></tbody></table></div><% } %>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>?action=save-flow" class="stack"><%- hidden %>
+      <label><%= tr('Name') %><input name="name" required maxlength="80"></label>
+      <label><%= tr('Button text') %><input name="cta" maxlength="20" value="Open form"></label>
+      <label><%= tr('Questions, one per line like "Your name:text" (types:') %> <%= x.fieldTypes.join(', ') %><%= tr('; add ":no" for optional)') %><textarea name="fields" rows="5" required></textarea></label>
+      <button class="btn" type="submit"><%= tr('Save form') %></button></form><% } %>
+  </section>
+  <section class="panel"><h3><%= tr('Answers received') %></h3>
+    <% if (!x.submissions.length) { %><p class="note"><%= tr('None yet.') %></p><% } else { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When (UTC)') %></th><th><%= tr('Contact') %></th><th><%= tr('Form') %></th><th><%= tr('Answers') %></th></tr></thead><tbody>
+      <% x.submissions.forEach(r => { %><tr><td><%= stamp(r.created_at) %></td><td><%= r.contact_name %></td><td><%= r.flow_name || '' %></td><td><%= Object.entries(r.answers).map(([k, v]) => k + ': ' + v).join('; ') %></td></tr><% }) %></tbody></table></div><% } %>
+  </section>
+
+<% } else { %>
+  <section class="panel"><h3><%= tr('WhatsApp usernames') %></h3>
+    <p class="note"><%= tr('People who turn on a WhatsApp username may message you without sharing a phone number. They appear here once they write, and you can reply to them (free text within 24 hours of their last message, or an approved template). Needs the live calls to Meta to be on.') %></p>
+    <% if (!x.identities.length) { %><p class="note"><%= tr('No one has messaged with a username yet.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Contact') %></th><th><%= tr('Username') %></th><th><%= tr('Last message (UTC)') %></th></tr></thead><tbody>
+      <% x.identities.forEach(r => { %><tr><td><%= r.contact_name %></td><td><%= r.username || '(no username shared)' %></td><td><%= stamp(r.last_inbound_at) %></td></tr><% }) %></tbody></table></div>
+    <form method="post" action="<%= base %>?action=send-username" class="stack"><%- hidden %>
+      <label><%= tr('Contact') %><select name="contact_id" required><% x.identities.forEach(r => { %><option value="<%= r.contact_id %>"><%= r.contact_name %> <%= r.username ? '(' + r.username + ')' : '' %></option><% }) %></select></label>
+      <label><%= tr('Message') %><textarea name="body" maxlength="4096" rows="3"></textarea></label>
+      <button class="btn" type="submit"><%= tr('Send') %></button></form><% } %>
+  </section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

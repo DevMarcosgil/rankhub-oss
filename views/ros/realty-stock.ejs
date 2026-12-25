@@ -1,0 +1,45 @@
+<section class="rs-panel" id="stock">
+  <p class="rs-tag"><%= tr('Housing stock for turnover') %></p>
+  <h2><%= tr('Match housing units to a ZIP area') %></h2>
+  <p><%= tr('Use the') %> <a href="https://data.census.gov/table/ACSDT5Y2024.B25001" target="_blank" rel="noopener noreferrer"><%= tr('Census ACS five-year B25001 table') %></a><%= tr('. Select ZIP Code Tabulation Areas, download the data CSV and keep the geographic identifiers, housing unit estimates and margins of error. Select only ZIPs that already appear in this business.') %></p>
+  <p><%= tr('Postal ZIPs and Census ZCTAs can have different boundaries. Check the') %> <a href="https://www.census.gov/programs-surveys/geography/guidance/geo-areas/zctas.html" target="_blank" rel="noopener noreferrer"><%= tr('ZCTA guidance') %></a> <%= tr('and confirm they cover the same market. Keep leading zeros. For optional map centers, use the Census') %> <a href="https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html" target="_blank" rel="noopener noreferrer"><%= tr('ZCTA Gazetteer') %></a> <%= tr('internal points, never a home location.') %></p>
+  <% const matched=shown.filter(a=>a.stockSource); %>
+  <% if(matched.length){ %>
+    <div class="rs-scroll" tabindex="0" role="region" aria-label="<%= tr('Census estimates in this report') %>">
+      <table>
+        <thead><tr><th><%= tr('ZCTA') %></th><th><%= tr('Five-year end') %></th><th><%= tr('Housing units') %></th><th><%= tr('Margin of error') %></th></tr></thead>
+        <tbody><% for(const a of matched){ %>
+          <tr><th><%= a.name %></th><td><a href="<%= a.stockSource.url %>" target="_blank" rel="noopener noreferrer"><%= a.stockSource.vintage %></a></td><td><%= a.stockSource.units %></td><td><%= a.stockSource.moe==null?'Unknown':'± '+a.stockSource.moe %></td></tr>
+        <% } %></tbody>
+      </table>
+    </div>
+  <% } %>
+  <details>
+    <summary><%= tr('Import ACS housing estimates') %></summary>
+    <p><%= tr('Use the downloaded Census table, a Census API JSON table or the template below. Up to 500 matched areas and 150,000 bytes. B25001_001E is the estimate and B25001_001M is the margin of error. Optional area centers are rounded to two decimals.') %></p>
+    <code><%= stockHeader %></code>
+    <a href="<%= url %>&amp;format=stock-template" download><%= tr('Download housing stock template') %></a>
+    <form method="post" action="<%= endpoint %>" id="rs-stock-form">
+      <input type="hidden" name="action" value="stock">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="version" value="<%= report.version %>">
+      <label><%= tr('Published ACS five-year end year') %><input name="vintage" type="number" min="2011" max="<%= Number(today.slice(0,4))-1 %>" placeholder="2024" required></label>
+      <label hidden id="rs-stock-picker"><%= tr('Choose a Census file') %><input type="file" accept=".csv,.json,text/csv,application/json" id="rs-stock-file"></label>
+      <p role="status" id="rs-stock-status"></p>
+      <label><%= tr('Housing stock table with header') %><textarea name="csv" rows="5" maxlength="150000" spellcheck="false" required></textarea></label>
+      <label class="rs-check"><input name="boundary" value="1" type="checkbox" required> <%= tr('I verified the ZCTAs match the ZIP markets and any coordinates are public area centers.') %></label>
+      <label class="rs-check"><input name="confirm" value="1" type="checkbox" required> <%= tr('Replace estimates for matching years and areas. Use the newest estimate through each reporting year in place of supplied housing stock. Clear annual coverage so I can verify it again.') %></label>
+      <button><%= tr('Save housing estimates') %></button>
+    </form>
+  </details>
+  <details>
+    <summary><%= tr('Remove Census estimates') %></summary>
+    <form method="post" action="<%= endpoint %>">
+      <input type="hidden" name="action" value="clear-stock">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="version" value="<%= report.version %>">
+      <label class="rs-check"><input type="checkbox" value="1" name="confirm" required> <%= tr('Remove all ACS estimates and imported area centers for this business and clear annual confirmations. Keep the listing observations.') %></label>
+      <button class="rs-remove"><%= tr('Remove Census estimates') %></button>
+    </form>
+  </details>
+</section>

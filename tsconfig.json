@@ -1,0 +1,46 @@
+{
+  // TypeScript ratchet, stage 1 (ROS stack plan, 2026-12-03). This repo is JavaScript (ESM,
+  // NodeNext); nothing is compiled. tsc runs with allowJs + checkJs over the files listed
+  // below ONLY, as a check (`npm run typecheck`, and the `types` rule in scripts/gates.mjs) —
+  // the runtime never sees it. The point is reviewable money math, not a .ts conversion.
+  //
+  // Stage 1 set = the money-path modules whose import graph is self-contained:
+  //   estimating math  public/field-estimating-math.js + public/field-sketch-math.js
+  //                    (their checked closure also covers public/field-geometry.js and
+  //                    public/field-plan-state.js), re-exported by src/field/estimating-math.js
+  //                    and consumed by src/field/estimate-mode.js
+  //   payments rules   src/crm/pay-math.js (coupons, gift cards, schedules; zero imports)
+  //
+  // Widening the ratchet is a one-line change: add the file's path to "files" below, add the
+  // JSDoc types its errors ask for, and keep the check green. Never widen by adding a file
+  // whose errors are then silenced with @ts-nocheck or an `any` cast on its money results.
+  //
+  // Stage 2 candidates, measured 2026-12-03 (the files themselves are nearly clean; their
+  // import graph is the blocker — src/crm/store.js pulls in most of the CRM):
+  //   src/crm/tax-w63.js        own errors 0; 735 errors in its unchecked import graph
+  //   src/crm/invoice-lines.js  own errors 1; ~1005 errors in the combined graph
+  //   src/crm/payments.js, src/crm/order-math.js  sit on payments.js -> store.js, same graph
+  // Unblock path: extract the error/validation leaf helpers (fail, str, idOf) out of store.js,
+  // or type the store.js graph — then move these files into "files".
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    // Deliberately not strict yet: stage 1 proves the ratchet on the money math as written.
+    // Strict flags are later stages, one at a time, each kept green (docs/CONVENTIONS.md).
+    "strict": false,
+    "forceConsistentCasingInFileNames": true,
+    "types": []
+  },
+  "files": [
+    "public/field-estimating-math.js",
+    "public/field-sketch-math.js",
+    "src/field/estimating-math.js",
+    "src/field/estimate-mode.js",
+    "src/crm/pay-math.js"
+  ]
+}

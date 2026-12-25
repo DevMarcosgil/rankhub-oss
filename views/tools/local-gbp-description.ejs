@@ -1,0 +1,44 @@
+<%- include('../partials/page-head.ejs') %>
+<% const ex = vm.extra || {}; const isPrint = typeof printMode !== 'undefined' && printMode; const latest = ex.latest; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (project && !isPrint && vm.state !== 'needs') { %>
+<section class="panel">
+  <h3><%= tr('Draft a description') %></h3>
+  <form method="post" action="<%= toolPath(toolkit.key, tool.slug) %>" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <label style="flex-basis:100%"><%= tr('Facts Google does not know (optional, one per line)') %><textarea name="notes" rows="3" style="width:100%" placeholder="<%= tr('Family owned since 2012&#10;Serves Richmond, Berea and Lexington') %>"><%= ex.notes %></textarea></label>
+    <input type="hidden" name="run" value="1"><input type="hidden" name="f" value="1">
+    <button class="btn" type="submit"><%= tr('Draft 2 variants') %></button>
+    <span class="note"><%= tr('One Claude call. Only the facts listed below and your notes are used; nothing is posted to Google.') %></span>
+  </form>
+</section>
+<% } %>
+<% if (ex.failure && project && !isPrint) { %>
+<section class="panel" data-gd-failure>
+  <h3><%= tr('Last attempt returned no description') %></h3>
+  <p class="small"><%= tr('Why:') %> <%= ex.failure.reason %>.<% if (ex.failure.calls) { %> <%= ex.failure.calls %> <%= tr('Claude call(s) were made.') %><% } %> <%= tr('The same notes are not re-sent for 30 minutes, so a repeat click does not spend again.') %></p>
+  <form method="post" action="<%= toolPath(toolkit.key, tool.slug) %>" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="notes" value="<%= ex.notes %>">
+    <input type="hidden" name="run" value="1"><input type="hidden" name="f" value="1"><input type="hidden" name="retry" value="1">
+    <button class="btn-ghost" type="submit"><%= tr('Try again anyway') %></button>
+  </form>
+</section>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (latest && latest.variants) { latest.variants.forEach((v, i) => { %>
+<section class="panel">
+  <h3><%= v.label %> <span class="chip chip-<%= v.gate.ok ? 'good' : 'bad' %>"><%= v.gate.ok ? 'gate: pass' : 'gate: blocked' %></span> <span class="mono small muted"><%= v.gate.chars %> / <%= ex.max %> <%= tr('chars') %></span></h3>
+  <p style="white-space:pre-wrap;margin:6px 0"><strong><%= v.lead %></strong><%= v.rest %></p>
+  <p class="note"><%= tr('Bold = the first') %> <%= ex.lead %> <%= tr('characters, shown before "More" on the profile.') %></p>
+  <% if (v.gate.blocks.length) { %><ul class="small"><% v.gate.blocks.forEach(b => { %><li><span class="mono"><%= b.id %></span> <%= b.message %><% if (b.evidence && b.evidence.length) { %> <span class="mono muted">(<%= [].concat(b.evidence).join(', ') %>)</span><% } %></li><% }) %></ul><% } %>
+  <% if (v.gate.warnings.length) { %><ul class="small muted"><% v.gate.warnings.forEach(w => { %><li><span class="mono"><%= w.id %></span> <%= w.message %></li><% }) %></ul><% } %>
+  <% if (!isPrint) { %><textarea readonly rows="4" style="width:100%" id="gd-<%= i %>" aria-label="<%= v.label %>"><%= v.text %></textarea>
+  <div class="row"><button class="btn-ghost" type="button" data-copy="gd-<%= i %>"><%= tr('Copy') %></button></div><% } %>
+</section>
+<% }) } %>
+<%- include('../partials/tables.ejs') %>
+<script>
+document.querySelectorAll('[data-copy]').forEach(function (b) { b.addEventListener('click', function () { var el = document.getElementById(b.getAttribute('data-copy')); el.select(); try { navigator.clipboard.writeText(el.value); } catch (e) { document.execCommand('copy'); } b.textContent = 'Copied'; }); });
+</script>
+<%- include('../partials/tool-foot.ejs') %>

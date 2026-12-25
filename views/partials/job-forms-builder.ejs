@@ -1,0 +1,34 @@
+<%
+const failed = vm.error && params.action === 'form-save';
+const name = failed ? params.name : selected ? selected.name.slice(0, 111).trimEnd() + ' (custom)' : '';
+const draftLabels = [].concat(params.label || []);
+const draftKinds = [].concat(params.kind || []);
+const draftVisibility = [].concat(params.question_visibility || []);
+const fields = failed ? draftLabels.slice(0, 40).map((label, i) => ({
+  label, kind: draftKinds[i], question_hidden: draftVisibility[i] === 'hidden',
+})) : selected?.fields || [];
+const rows = fields.length ? fields : [{ label: '', kind: 'text' }];
+%>
+<section class="jf-sheet">
+  <h2><%= selected ? 'Customize a copy' : 'Create a form' %></h2><p><%= tr('Give the form a name and add the questions your team should answer on each job.') %></p>
+  <form class="jf-fields" method="post" action="/field/job-forms" id="form-builder">
+    <input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="action" value="form-save"><input type="hidden" name="panel" value="build">
+    <% if (params.from === 'ros') { %><input type="hidden" name="from" value="ros"><% } %>
+    <% if (x.job_id) { %><input type="hidden" name="job" value="<%= x.job_id %>"><% } %>
+    <label><%= tr('Form name') %><input name="name" maxlength="120" required placeholder="<%= tr('e.g. Chimney repair check') %>" value="<%= name || '' %>"></label>
+    <div data-jf-rows>
+      <% for (const [i, field] of rows.entries()) { %><fieldset class="jf-question">
+        <legend><%= tr('Question') %> <span data-jf-number><%= i + 1 %></span></legend>
+        <label><%= tr('Question to ask') %><input name="label" maxlength="120" required placeholder="<%= tr('e.g. Which area was repaired?') %>" value="<%= field.label %>"></label>
+        <label><%= tr('Answer type') %><select name="kind"><% for (const [key, label] of Object.entries(kindLabels)) { %><option value="<%= key %>" <%= key === field.kind ? 'selected' : '' %>><%= label %></option><% } %></select></label>
+        <label><%= tr('Show when generating documents') %><select name="question_visibility">
+          <option value="visible" <%= !field.question_hidden ? 'selected' : '' %>><%= tr('With other questions in this form') %></option>
+          <option value="hidden" <%= field.question_hidden ? 'selected' : '' %>><%= tr('Only if this question is in the template') %></option>
+        </select></label>
+        <div class="jf-row-tools" hidden><button type="button" data-jf-up><%= tr('Move up') %></button><button type="button" data-jf-down><%= tr('Move down') %></button><button type="button" data-jf-remove><%= tr('Remove') %></button></div>
+      </fieldset><% } %>
+    </div>
+    <div class="jf-actions"><button class="jf-btn" type="button" data-jf-add hidden><%= tr('＋ Add question') %></button><button class="jf-btn jf-primary"><%= tr('Save template') %></button></div>
+    <p role="status" class="jf-live" aria-live="polite"></p>
+  </form>
+</section>

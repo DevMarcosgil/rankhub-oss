@@ -1,0 +1,160 @@
+<%# Property Management > Listings > Listing photos (src/tools/pm-photos.js). Four modes in one view: list, listing, photo,
+    deliver. Every value from the photo service is printed escaped. Images and downloads point at /pm/listing-photos/... on
+    RankHub (src/routes/pm-photos.js); the photo service address and key never reach the page. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const P = x.project ? `project=${x.project}` : ''; const withP = (u) => P ? `${u}${u.includes('?') ? '&' : '?'}${P}` : u; %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.flash) { %><p class="flash" role="status"><%= vm.flash %></p><% } %>
+<% if (vm.state === 'ok') { %>
+<div class="lp" data-lp-mode="<%= x.mode %>">
+
+<% if (x.mode === 'list') { %>
+  <section class="panel">
+    <h3><%= tr('Listings') %></h3>
+    <% if (!x.listings.length) { %>
+      <p class="muted"><%= tr('No listings on the photo service yet. Add the first one below, then drop its photos.') %></p>
+    <% } else { %>
+      <div class="table-wrap"><table class="data">
+        <thead><tr><th><%= tr('Address') %></th><th><%= tr('Look') %></th><th class="num"><%= tr('Photos') %></th><th><%= tr('Disclosure') %></th><th><%= tr('Added') %></th></tr></thead>
+        <tbody>
+        <% x.listings.forEach(l => { %>
+          <tr><td><a href="<%= l.href %>"><%= l.address || 'No address yet' %></a></td><td><%= l.look %></td><td class="num mono"><%= l.photos %></td>
+            <td><span class="chip <%= l.disclose ? 'chip-good' : '' %>"><%= l.disclose ? 'On' : 'Off' %></span></td>
+            <td class="mono"><%= l.created ? fmtLocal(l.created, auth && auth.workspace ? auth.workspace.timezone : undefined, 'date') : '' %></td></tr>
+        <% }) %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </section>
+  <form class="panel narrow stack" method="post" action="/pm/listing-photos">
+    <h3><%= tr('Add a listing') %></h3>
+    <% if (x.project) { %><input type="hidden" name="project" value="<%= x.project %>"><% } %>
+    <input type="hidden" name="action" value="create">
+    <label><%= tr('Address') %><input name="address" maxlength="300" placeholder="<%= tr('123 Main St, Richmond KY') %>" autocomplete="off"></label>
+    <label><%= tr('Look') %><select name="look"><% x.looks.forEach(k => { %><option value="<%= k.key %>" <%= k.key === 'natural' ? 'selected' : '' %>><%= k.label %></option><% }) %></select></label>
+    <input type="hidden" name="disclose" value="0">
+    <label><input type="checkbox" name="disclose" value="1" checked> <%= tr('Disclose altered photos (recommended)') %></label>
+    <p class="muted small"><%= tr('When a photo\'s content is changed (sky, objects, staging), it is held back from delivery until it is disclosed. Tone, colour, straightening and cropping are never labelled.') %></p>
+    <button class="btn" type="submit"><%= tr('Add listing') %></button>
+  </form>
+<% } %>
+
+<% if (x.mode === 'listing') { const Q = x.queue; %>
+  <%- include('../partials/kpis.ejs') %>
+  <div class="lp-offline flash flash-warn" role="status" data-lp-offline <%= Q.online ? 'hidden' : '' %>>
+    <%= tr('Photo editor offline. The edits run on the office laptop; photos wait in the queue until it is back on.') %>
+    <span class="muted" data-lp-seen><%= Q.lastSeen ? `Last seen ${fmtLocal(Q.lastSeen, auth && auth.workspace ? auth.workspace.timezone : undefined)}.` : '' %></span>
+  </div>
+
+  <section class="panel lp-drop" data-lp-drop data-upload="<%= withP(x.uploadUrl) %>" data-max-files="<%= x.caps.maxFiles %>" data-max-batch="<%= x.caps.maxBatchBytes %>" data-max-file="<%= x.caps.maxFileBytes %>" data-ext="<%= x.caps.extensions.join(',') %>">
+    <h3><%= tr('Add photos') %></h3>
+    <p class="muted small"><%= tr('Phone JPEG, HEIC or camera RAW. Up to') %> <%= x.caps.maxFiles %> <%= tr('photos and') %> <%= Math.round(x.caps.maxBatchBytes / 1048576) %> <%= tr('MB per drop,') %> <%= Math.round(x.caps.maxFileBytes / 1048576) %> <%= tr('MB per photo.') %></p>
+    <label class="lp-pick"><span class="btn"><%= tr('Choose photos') %></span><input type="file" multiple accept="<%= x.caps.accept %>" data-lp-files></label>
+    <p class="small" data-lp-picked></p>
+    <button class="btn" type="button" data-lp-send disabled><%= tr('Send to the photo editor') %></button>
+    <progress max="100" value="0" data-lp-progress hidden></progress>
+    <p class="small" role="status" data-lp-msg></p>
+  </section>
+
+  <section class="panel" data-lp-queue data-url="<%= withP(x.queueUrl) %>" data-active="<%= Q.active %>">
+    <h3><%= tr('Queue') %></h3>
+    <p class="muted small" data-lp-empty <%= Q.jobs.length ? 'hidden' : '' %>><%= tr('Nothing waiting. New photos show up here while they are edited.') %></p>
+    <p class="small" data-lp-ready hidden><%= tr('New edits are ready.') %> <a href="<%= withP(`/pm/listing-photos?listing=${encodeURIComponent(x.listingId)}`) %>"><%= tr('Show them') %></a></p>
+    <div class="lp-jobs" data-lp-jobs>
+      <% Q.jobs.forEach(j => { %>
+        <div class="lp-job"><div class="lp-job-top"><span class="lp-name"><%= j.name %></span><span class="chip <%= j.tone ? 'chip-' + j.tone : '' %>"><%= j.statusLabel %></span></div>
+          <div class="muted small"><%= j.stage %><%= j.attempt ? ` · try ${j.attempt}` : '' %></div>
+          <div class="lp-bar"><span style="width: <%= j.progress %>%"></span></div>
+          <% if (j.error) { %><p class="small lp-err"><%= j.error %></p><% } %></div>
+      <% }) %>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3><%= tr('Photos') %></h3>
+    <% if (!x.photos.length) { %><p class="muted"><%= tr('No photos yet. Choose photos above.') %></p><% } %>
+    <div class="lp-grid">
+      <% x.photos.forEach(p => { %>
+        <a class="lp-tile" href="<%= p.href %>">
+          <% if (p.thumb) { %><img src="<%= p.thumb %>" alt="<%= p.filename %>" loading="lazy"><% } else { %><span class="lp-wait"><%= tr('Being edited') %></span><% } %>
+          <span class="lp-cap"><span class="lp-name"><%= p.filename %></span><% if (p.approved) { %><span class="chip chip-good"><%= tr('Approved') %></span><% } else if (p.qa) { %><span class="chip"><%= p.qa %></span><% } %></span>
+        </a>
+      <% }) %>
+    </div>
+  </section>
+
+  <details class="panel narrow">
+    <summary><%= tr('Edit this listing') %></summary>
+    <form class="stack" method="post" action="/pm/listing-photos">
+      <% if (x.project) { %><input type="hidden" name="project" value="<%= x.project %>"><% } %>
+      <input type="hidden" name="action" value="edit"><input type="hidden" name="listing" value="<%= x.listingId %>">
+      <label><%= tr('Address') %><input name="address" maxlength="300" value="<%= x.address %>"></label>
+      <label><%= tr('Look') %><select name="look"><% x.looks.forEach(k => { %><option value="<%= k.key %>" <%= k.key === x.look ? 'selected' : '' %>><%= k.label %></option><% }) %></select></label>
+      <input type="hidden" name="disclose_was" value="<%= x.disclose ? '1' : '0' %>">
+      <label><%= tr('Disclosure') %><select name="disclose"><option value="1" <%= x.disclose ? 'selected' : '' %>>On: label altered photos</option><option value="0" <%= x.disclose ? '' : 'selected' %>>Off</option></select></label>
+      <p class="muted small"><%= tr('A new look applies to photos dropped from now on. The delivery check on the photo service still holds back any photo whose content was changed until it is disclosed.') %></p>
+      <button class="btn" type="submit"><%= tr('Save') %></button>
+    </form>
+  </details>
+<% } %>
+
+<% if (x.mode === 'photo') { const S = x.selected; const ph = x.photo; %>
+  <% if (!S) { %>
+    <p class="panel muted"><%= tr('Still being edited. The before and after appear here when the photo editor finishes.') %> <a href="<%= x.listingUrl %>"><%= tr('Back to the listing') %></a></p>
+  <% } else { %>
+    <section class="panel">
+      <div class="lp-compare" data-lp-compare style="--lp-at: 50%">
+        <img src="<%= S.before %>" alt="Before: <%= ph.filename %> as shot">
+        <img class="lp-after" src="<%= S.after %>" alt="After: version <%= S.n %>">
+        <span class="lp-handle" aria-hidden="true"></span>
+      </div>
+      <label class="lp-slider small"><%= tr('Before') %> <input type="range" min="0" max="100" value="50" data-lp-range aria-label="<%= tr('Slide between before and after') %>"> <%= tr('After (version') %> <%= S.n %>)</label>
+      <p class="lp-chips"><% S.chips.forEach(c => { %><span class="chip <%= c.tone ? 'chip-' + c.tone : '' %>"><%= c.label %></span> <% }) %></p>
+      <% if (S.disclosureRequired) { %><p class="flash flash-warn"><%= tr('This version changes what is in the photo. It is held back from delivery until its caption and unaltered original exist.') %></p><% } %>
+      <% if (S.gateFailed) { %><p class="flash flash-error"><%= tr('The disclosure check did not pass for this version, so it cannot be delivered.') %></p><% } %>
+      <div class="row">
+        <form method="post" action="/pm/listing-photos">
+          <% if (x.project) { %><input type="hidden" name="project" value="<%= x.project %>"><% } %>
+          <input type="hidden" name="photo" value="<%= ph.id %>"><input type="hidden" name="version" value="<%= S.id %>">
+          <% if (S.approved) { %><input type="hidden" name="action" value="unapprove"><button class="btn-ghost" type="submit"><%= tr('Approved. Undo') %></button>
+          <% } else { %><input type="hidden" name="action" value="approve"><button class="btn" type="submit"><%= tr('Approve this version') %></button><% } %>
+        </form>
+        <a class="btn-ghost" href="<%= ph.originalUrl %>"><%= tr('Download the original') %></a>
+        <a class="btn-ghost" href="<%= S.report %>" target="_blank" rel="noopener"><%= tr('Check report') %></a>
+      </div>
+    </section>
+  <% } %>
+  <% if (x.versions.length) { %>
+    <section class="panel">
+      <h3><%= tr('Versions') %></h3>
+      <div class="row">
+        <% x.versions.forEach(v => { %><a class="lp-pill <%= v.current ? 'active' : '' %>" href="<%= v.href %>" <%= v.current ? 'aria-current=true' : '' %>><%= tr('Version') %> <%= v.n %> · <%= v.qa %><%= v.approved ? ' · approved' : '' %></a><% }) %>
+      </div>
+    </section>
+  <% } %>
+<% } %>
+
+<% if (x.mode === 'deliver') { %>
+  <section class="panel narrow">
+    <p><strong><%= x.approved %> <%= tr('of') %> <%= x.total %></strong> <%= tr('photos approved. Only approved photos are delivered.') %></p>
+    <p class="muted small"><%= tr('Disclosure is') %> <strong><%= x.disclose ? 'on' : 'off' %></strong> <%= tr('for this listing. A photo whose content was changed (sky, objects, staging) is held back from every set until its captioned copy and unaltered original exist. Tone, colour, straightening and cropping are never labelled.') %></p>
+  </section>
+  <% if (x.notice) { %>
+    <section class="panel narrow flash flash-error" role="alert">
+      <strong><%= x.noticeSet ? `Not delivered (${x.noticeSet === 'mls' ? 'MLS set' : 'Web set'}).` : 'Not delivered.' %></strong>
+      <% if (x.notice.message && !x.notice.problems.length) { %><p><%= x.notice.message %></p><% } %>
+      <% if (x.notice.problems.length) { %><ul><% x.notice.problems.forEach(p => { %><li><%= p %></li><% }) %></ul><% } %>
+    </section>
+  <% } %>
+  <div class="lp-sets">
+    <% x.sets.forEach(s => { %>
+      <a class="panel lp-set" href="<%= s.href %>"><strong><%= s.label %></strong><span class="muted small"><%= s.note %></span><span class="btn"><%= tr('Download') %> <%= s.label %></span></a>
+    <% }) %>
+  </div>
+  <p class="muted small"><%= tr('The zip is made by the photo service. If it lists problems instead, they show above.') %></p>
+<% } %>
+
+</div>
+<script src="<%= asset('/static/pm-photos.js') %>" defer></script>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

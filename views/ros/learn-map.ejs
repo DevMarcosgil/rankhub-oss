@@ -1,0 +1,73 @@
+<%
+const recorded=mine.journal.filter(e=>e.districts);
+const week=weekNumber>=1&&weekNumber<=recorded.length?weekNumber:recorded.length;
+const historic=week<recorded.length;
+const cells=historic?recorded[week-1].districts:g.districts;
+const prior=week>1?recorded[week-2].districts:null;
+const share=d=>d.known&&d.total?Math.round(100*d.ours/d.total)+'%':'—';
+const point=i=>[100+(i%3)*180+(i>=3?90:0),108+(i>=3?156:0)];
+const routeTo=d=>g.choices.find(c=>c.district===d.id);
+const active=cells.filter(d=>d.active).length;
+const measured=cells.filter(d=>d.known).length;
+const ahead=cells.filter(d=>d.status==='Ahead').length;
+%>
+<section class="pl-atlas" id="map" aria-label="<%= tr('District map') %>">
+  <div class="pl-geo">
+    <div class="pl-bar"><span class="pl-tag"><%= tr('District map ·') %> <%= week?'Week '+week:'Opening survey' %></span>
+      <span><%= active %> <%= tr('routes ·') %> <%= measured %><%= tr('/6 surveyed ·') %> <%= ahead %> <%= tr('ahead') %></span></div>
+    <svg class="pl-tiles" viewBox="0 0 650 378" role="group" aria-label="<%= tr('Six fictional districts. Select a tile to inspect its next move.') %>">
+      <defs>
+        <pattern id="atlas-fog" width="12" height="12" patternUnits="userSpaceOnUse">
+          <path d="M-1 1L1 -1 M0 12L12 0 M11 13L13 11" stroke="#90b1c5" stroke-opacity=".14" fill="none"/>
+        </pattern>
+        <path id="atlas-tile" d="M0 -99L86 -49L86 49L0 99L-86 49L-86 -49Z"/>
+      </defs>
+      <% for(const [i,d] of cells.entries()){
+        const col=point(i), move=routeTo(d), hasMove=!historic&&!done&&move&&!move.disabled;
+        const href=hasMove?'#decision-'+move.id:'#district-'+d.id;
+        const action=hasMove?move.label:'Inspect '+d.name;
+      %>
+        <a href="<%= href %>" aria-label="<%= action+' · '+d.status+(d.known?', '+d.ours+' of '+d.total+' jobs':'') %>" data-district="<%= d.id %>">
+          <g transform="translate(<%= col[0] %> <%= col[1] %>)" class="tile <%= d.status.toLowerCase() %>">
+            <title><%= action %></title>
+            <use href="#atlas-tile" y="6" fill="#020e1d"/>
+            <use href="#atlas-tile" class="pl-shape"/>
+            <% if(!d.known){ %><use href="#atlas-tile" fill="url(#atlas-fog)"/><% } %>
+            <text y="-38" class="pl-place"><%= d.name %></text>
+            <text y="6" class="pl-share"><%= d.known?share(d):'?' %></text>
+            <text y="34"><%= d.known?d.ours+' / '+d.total+' jobs':'Unknown' %></text>
+            <text y="60" class="pl-rank"><%= d.status %></text>
+          </g>
+        </a>
+      <% } %>
+    </svg>
+    <% if(recorded.length>1){ %><nav class="pl-weeks" aria-label="<%= tr('Review an earlier week') %>">
+      <span><%= tr('Week') %></span>
+      <% for(const entry of recorded){ %>
+        <a href="<%= here+'&week='+entry.round+'#map' %>" <%= week===entry.round?'aria-current=step':'' %>><%= entry.round %></a>
+      <% } %>
+    </nav><% } %>
+  </div>
+  <div class="pl-scout">
+    <h3><%= historic?'Past survey':'Market watch' %></h3>
+    <% if(historic){ %>
+      <p class="pl-note"><%= tr('Week') %> <%= week %> <%= tr('only. Totals and decisions elsewhere show the current run.') %> <a href="<%= here %>#map"><%= tr('Return to latest map') %></a></p>
+    <% } %>
+    <p><%= tr('Your share of observed jobs. Compare with the strongest rival in each district. A question mark means there is no survey.') %></p>
+    <% for(const [i,d] of cells.entries()){
+      const from=prior?.[i], delta=from?.known?d.ours-from.ours:null;
+      const move=routeTo(d);
+    %>
+      <div id="district-<%= d.id %>" class="pl-reading" tabindex="-1">
+        <div><strong><%= d.name %></strong>
+          <small><%= d.known?d.leader+' · '+d.rival+' jobs':d.status==='Distant'?'Open an adjacent route':'Survey available' %></small>
+        </div>
+        <div><b><%= d.known?d.ours+' of '+d.total:'—' %></b>
+          <small><%= delta!=null?(delta>0?'+':'')+delta+' vs prior':from&&!from.known&&d.known?'New survey':d.status %></small>
+        </div>
+      </div>
+      <% if(move?.disabled&&!historic){ %><small><%= move.disabled %></small><% } %>
+    <% } %>
+    <% if(!done&&!historic){ %><p><%= tr('Tap a district to review a move. Choose the action below to play it.') %></p><% } %>
+  </div>
+</section>

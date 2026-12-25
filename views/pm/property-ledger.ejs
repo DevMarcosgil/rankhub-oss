@@ -1,0 +1,66 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<div class="pmo">
+  <nav class="pmo-top" aria-label="<%= tr('Property accounting') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <a href="/pm/year-end?project=<%= projectId %>"><%= tr('Year-end review') %></a>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Internal reporting · USD') %></p>
+  <h1><%= tr('Property and company books') %></h1>
+  <p><%= tr('Assign each posted journal line to the management company or a property. Review how much each owes the other. These reports use the shared Books chart. They leave the journal unchanged.') %></p>
+  <% if(!ready){ %>
+    <p class="pmo-alert"><%= tr('Enable Books and') %> <a href="/books/settings?project=<%= projectId %>"><%= tr('set a ledger start date') %></a> <%= tr('to review activity here.') %></p>
+  <% }else if(detail){ %>
+    <%- include('property-ledger-review.ejs') %>
+  <% }else{ %>
+    <form method="get" class="pmo-controls" action="/pm/property-ledger">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label><%= tr('Book') %><select name="book">
+        <option value="all"><%= tr('Consolidated') %></option>
+        <% for(const [key,label] of names){ %>
+          <option value="<%= key??'unassigned' %>" <%= r.book===key?'selected':'' %>><%= label %></option>
+        <% } %>
+      </select></label>
+      <label><%= tr('From') %><input name="from" type="date" required value="<%= r.from %>"></label>
+      <label><%= tr('Through') %><input name="to" type="date" required value="<%= r.to %>"></label>
+      <label><%= tr('Accounting basis') %><select name="basis"><option value="cash"><%= tr('Cash') %></option><option value="accrual" <%= r.basis==='accrual'?'selected':'' %>><%= tr('Accrual') %></option></select></label>
+      <button class="pmo-button pmo-primary"><%= tr('View activity') %></button>
+    </form>
+    <% if(closing){ %><p><%= tr('Books closed through') %> <%= closing %><%= tr('. Classifications through that date are read-only.') %></p><% } %>
+    <% if(report.unassigned){ %>
+      <p data-unassigned class="pmo-alert"><%= report.unassigned %> <%= tr('unassigned entries in this period across all books. Property and company reports exclude them.') %> <a href="<%= base+'&from='+r.from+'&to='+r.to+'&basis='+r.basis+'&book=unassigned' %>"><%= tr('Review unassigned entries') %></a></p>
+    <% } %>
+    <h2><%= r.book==='all'?'Consolidated':names.get(r.book) %> · <%= r.basis %> <%= tr('activity') %></h2>
+    <p><%= tr('Debits') %> <strong data-debits="<%= report.debit %>"><%= money(report.debit) %></strong> <%= tr('· Credits') %> <strong data-credits="<%= report.credit %>"><%= money(report.credit) %></strong></p>
+    <p><%= r.book==='all'?'Consolidation includes unassigned activity and removes internal offsets.':'Each offset balances one property against the management company. These amounts are for review only.' %> <%= tr('Figures cover this period and exclude opening balances.') %></p>
+    <% if(!report.count){ %>
+      <p class="pmo-good"><%= tr('No activity for this selection. Try a different period or switch books.') %></p>
+    <% }else{ %>
+      <a class="pmo-button" href="<%= link+'&export=csv' %>"><%= tr('Download all matching lines') %></a>
+      <section class="pmo-panel pmo-list" data-accounts>
+        <h3><%= tr('Account movements') %></h3>
+        <% for(const row of report.accounts){ %>
+          <div class="pmo-row" data-net="<%= row.net %>">
+            <span><b><%= row.number %> · <%= row.name %></b><small><%= tr('Debit') %> <%= money(row.debit) %> <%= tr('· Credit') %> <%= money(row.credit) %><%= row.generated?' · Internal offset':'' %></small></span>
+            <span><%= money(Math.abs(row.net)) %> <%= row.net<0?'Cr':row.net>0?'Dr':'' %></span>
+          </div>
+        <% } %>
+      </section>
+      <section class="pmo-panel pmo-list">
+        <h3><%= tr('Journal entries ·') %> <%= report.count %></h3>
+        <% for(const row of report.queue){ %>
+          <a class="pmo-row" href="<%= link+'&journal='+row.root %>">
+            <span><b>#<%= row.id %> · <%= row.kind.replaceAll('_',' ') %> · <%= money(row.amount) %></b>
+            <small><%= row.day %> · <%= row.original?'Reversal of #'+row.original+' · ':'' %><%= row.revision?'Version '+row.revision:'Unassigned' %></small></span>
+            <span><%= row.original?'View original':'Review' %></span>
+          </a>
+        <% } %>
+      </section>
+      <nav class="pmo-actions" aria-label="<%= tr('Journal pages') %>">
+        <% if(r.page>1){ %><a href="<%= link+'&page='+(r.page-1) %>"><%= tr('Previous entries') %></a><% } %>
+        <% if(report.count>r.page*40){ %><a href="<%= link+'&page='+(r.page+1) %>"><%= tr('More entries') %></a><% } %>
+      </nav>
+    <% } %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

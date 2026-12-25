@@ -1,0 +1,77 @@
+<%# Document signing (doc-signing, 2026-10-04; logic in src/field/doc-signing.js).
+    mode 'page' (default): the public /sign/<token> page in layout-public. Locals: state, request, document, token, error, done, values.
+    mode 'pad': only the canvas form, included in-app by views/tools/field-documents-table.ejs for "Sign as me".
+      Locals: post (form action), fields (hidden inputs HTML), typed (default typed name), button. %>
+<% const padMode = typeof mode !== 'undefined' && mode === 'pad'; %>
+<% const pad = (action, fieldsHtml, typedValue, buttonLabel) => { %>
+<form method="post" action="<%= action %>" data-sign-form>
+  <%- fieldsHtml %>
+  <input type="hidden" name="png" value="" data-sign-png><input type="hidden" name="strokes" value="" data-sign-strokes>
+  <p class="muted" style="margin:6px 0">Draw your signature with a finger, stylus or mouse.</p>
+  <canvas data-sign-pad width="600" height="180" style="display:block;width:100%;max-width:600px;height:auto;border:1px solid #9aa3ad;border-radius:6px;background:#fff;touch-action:none;cursor:crosshair" aria-label="Signature drawing area"></canvas>
+  <p class="row" style="margin:6px 0"><button class="btn-ghost" type="button" data-sign-clear>Clear</button></p>
+  <p><label>Type your full name<br><input name="typed_name" required minlength="2" maxlength="120" value="<%= typedValue || '' %>" autocomplete="name"></label></p>
+  <p><label><input type="checkbox" name="agree" value="1" required> I agree that this drawn signature and typed name are my electronic signature on this document.</label></p>
+  <p class="error" data-sign-error hidden>Draw your signature first.</p>
+  <button class="btn" type="submit"><%= buttonLabel || 'Sign' %></button>
+</form>
+<script src="<%= asset('/static/vendor/signature_pad.umd.min.js') %>"></script>
+<script src="<%= asset('/static/sign-pad.js') %>"></script>
+<script>
+(function () {
+  if (window.__rhSignPad) { window.__rhSignPad(); return; }
+  function init() {
+    document.querySelectorAll('form[data-sign-form]').forEach(function (form) {
+      if (form.__signReady) return; form.__signReady = true;
+      var canvas = form.querySelector('canvas[data-sign-pad]'); var out = form.querySelector('[data-sign-png]'); var strokes = form.querySelector('[data-sign-strokes]'); var err = form.querySelector('[data-sign-error]');
+      var pad;
+      try { pad = window.rhSignPad(canvas, { color: '#111' }); } catch (e) { if (err) { err.textContent = e.message; err.hidden = false; } return; }
+      form.querySelector('[data-sign-clear]').addEventListener('click', function () { pad.clear(); out.value = ''; strokes.value = ''; });
+      form.addEventListener('submit', function (e) {
+        if (pad.isEmpty()) { e.preventDefault(); if (err) err.hidden = false; return; }
+        if (err) err.hidden = true; out.value = pad.png(); strokes.value = pad.strokes();
+      });
+    });
+  }
+  window.__rhSignPad = init;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+<% } %>
+<% if (padMode) { %>
+<% pad(post, fields, typeof typed !== 'undefined' ? typed : '', typeof button !== 'undefined' ? button : 'Sign as me') %>
+<% } else { %>
+<section class="card doc">
+<% if (state === 'invalid' || !document) { %>
+  <h1>Signing link unavailable</h1>
+  <p class="muted">This link is not valid. Ask the sender for a new one.</p>
+<% } else if (state === 'signed') { %>
+  <h1><%= done ? 'Thank you, it is signed' : 'Already signed' %></h1>
+  <p><strong><%= document.name %></strong></p>
+  <% if (done) { %>
+  <p>Signed by <strong><%= done.name %></strong>. The sender can see your signature now; nothing else is needed from you.</p>
+  <p class="muted">Document fingerprint (sha256): <span class="mono" style="word-break:break-all"><%= done.sha256 %></span></p>
+  <% } else { %><p class="muted">This document has already been signed with this link.</p><% } %>
+<% } else if (state === 'expired') { %>
+  <h1>This signing link has expired</h1>
+  <p><strong><%= document.name %></strong></p>
+  <p class="muted">Ask the sender for a new link.</p>
+<% } else if (state === 'canceled' || state === 'unavailable') { %>
+  <h1>This signing request is closed</h1>
+  <p><strong><%= document.name %></strong></p>
+  <p class="muted"><%= state === 'canceled' ? 'The sender canceled this request.' : 'This document is no longer available.' %> Ask the sender if you think this is a mistake.</p>
+<% } else { %>
+  <h1>Sign: <%= document.name %></h1>
+  <p class="muted">Requested for <strong><%= request.signer_name %></strong><%= request.expires_on ? ' · link open until ' + request.expires_on : '' %> · <%= document.size_label %></p>
+  <% if (error) { %><p class="error"><%= error %></p><% } %>
+  <% if (document.inline && document.image) { %>
+  <p><img src="/sign/<%= token %>/file" alt="<%= document.name %>" style="max-width:100%;border:1px solid #d5d9de;border-radius:6px"></p>
+  <% } else if (document.inline) { %>
+  <iframe src="/sign/<%= token %>/file" title="<%= document.name %>" style="width:100%;height:70vh;border:1px solid #d5d9de;border-radius:6px"<%= document.mime === 'application/pdf' ? '' : ' sandbox' %>></iframe>
+  <% } %>
+  <p><a href="/sign/<%= token %>/file?download=1">Download <%= document.name %></a></p>
+  <h2>Your signature</h2>
+  <% pad('/sign/' + token, '', (values && values.typed_name) || request.signer_name, 'Sign document') %>
+<% } %>
+</section>
+<% } %>

@@ -1,0 +1,84 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s); %><%#
+  RankHub ROS — App 5: Calls & Messages Hub Partial (Stays in ROS, Zero Classic Ejections)
+%>
+<% const ch = typeof callsHub !== 'undefined' && callsHub ? callsHub : { tabs: [], callback_calls: [], all_calls: [], messages: [] }; %>
+<section class="ros-calls-hub" data-project-id="<%= ch.project_id || '' %>">
+  <header class="ros-screen-header">
+    <h1 class="ros-h1"><%= tr('Calls & Messages') %></h1>
+    <% if (canEditJobs) { %>
+      <div class="ros-action-row">
+        <a class="ros-btn ros-btn-primary" href="#ros-log-call"><%= tr('+ Log a Call') %></a>
+        <a class="ros-btn ros-btn-secondary" href="/ros/calls/log?project=<%= ch.project_id %>"><%= tr('Open call logger') %></a>
+      </div>
+    <% } %>
+  </header>
+
+  <nav class="ros-tab-strip" aria-label="<%= tr('Calls sections') %>">
+    <% (ch.tabs || []).forEach(function (t) { %>
+      <a class="ros-tab-pill <%= t.active ? 'is-active' : '' %>" href="<%= t.key === 'messages' ? '/ros/messages?project=' + ch.project_id : '/ros/calls?project=' + ch.project_id + '&tab=' + t.key %>" >
+        <span><%= tr(t.key === 'messages' ? 'Messages' : t.label) %></span>
+        <span class="ros-badge"><%= t.badge_count || 0 %></span>
+      </a>
+    <% }); %>
+  </nav>
+
+  <% const activeList = ch.active_tab === 'callback' ? ch.callback_calls : ch.all_calls; %>
+  <% if (ch.active_tab !== 'messages') { %>
+    <% if (Array.isArray(activeList) && activeList.length > 0) { %>
+      <div class="ros-card-stack">
+        <% activeList.forEach(function (call) { %>
+          <article class="ros-card">
+            <div class="ros-row-between">
+              <div>
+                <h2 class="ros-card-title"><%= call.caller_name %></h2>
+                <p class="ros-muted"><%= call.phone || tr('No phone number') %> · <%= tr(String(call.outcome || '').replace(/_/g, ' ')) %></p>
+              </div>
+              <% if (call.needs_callback) { %>
+                <span class="ros-pill-warn"><%= tr('Call Back') %></span>
+              <% } %>
+            </div>
+            <% if (call.notes) { %><p class="ros-body"><%= call.notes %></p><% } %>
+            <div class="ros-action-row">
+              <% if (call.phone) { %>
+                <a class="ros-btn ros-btn-primary" href="tel:<%= String(call.phone).replace(/[^\d+]/g, '') %>"><%= tr('Call Back') %></a>
+              <% } %>
+              <% if (call.job_id && canOpenCallJob) { %>
+                <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= call.job_id %>?project=<%= ch.project_id %>"><%= tr('Open Job') %></a>
+              <% } else if (canConvertCall) { %>
+              <button
+                type="button"
+                class="ros-btn ros-btn-secondary"
+                data-ros-call-to-job
+                data-call-id="<%= call.id || '' %>"
+                data-project-id="<%= ch.project_id || '' %>"
+                data-caller-name="<%= call.caller_name %>"
+                data-caller-phone="<%= call.phone || '' %>"
+              >
+                <%= tr('Make a Job') %>
+              </button>
+              <% } %>
+            </div>
+          </article>
+        <% }); %>
+      </div>
+    <% } else { %>
+      <div class="ros-empty-card">
+        <p class="ros-card-title"><%= tr('No calls waiting here.') %></p>
+        <% if (canEditJobs) { %><p class="ros-muted"><%= tr('Log a phone call to keep track of quote requests.') %></p><% } %>
+        <% if (canEditJobs) { %><a class="ros-btn ros-btn-primary" href="#ros-log-call"><%= tr('+ Log a Call') %></a><% } %>
+      </div>
+    <% } %>
+  <% } else { %>
+    <div class="ros-card-stack">
+      <% (ch.messages || []).forEach(function (m) { %>
+        <a class="ros-card ros-card-link" href="<%= m.href %>">
+          <div class="ros-row-between">
+            <strong class="ros-card-title"><%= m.contact_name %></strong>
+            <% if (m.unread) { %><span class="ros-pill-warn"><%= tr('New') %></span><% } %>
+          </div>
+          <p class="ros-muted"><%= m.preview || ct('Open text conversation') %></p>
+        </a>
+      <% }); %>
+    </div>
+  <% } %>
+</section>

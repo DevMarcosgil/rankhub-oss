@@ -1,0 +1,185 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Launch studio') }) %>
+<link rel="stylesheet" href="<%= asset('/static/launch-studio.css') %>">
+<%
+const base='/ros/grow/launch?project='+projectId;
+const b=view.brief || {name:view.project.name,services:[],primary:'#036859',competitors:[]};
+const revision=()=>{ %><input type="hidden" name="revision" value="<%= view.revision %>"><% };
+const field=(key,label,max,example='',required=false,kind='text')=>{ %>
+  <label><%= label %>
+  <% if(kind==='area'){ %><textarea name="<%= key %>" maxlength="<%= max %>" rows="3" placeholder="<%= example %>" <%= required?'required':'' %>><%= b[key] || '' %></textarea>
+  <% } else { %><input type="<%= kind %>" name="<%= key %>" maxlength="<%= max %>" value="<%= b[key]||'' %>" placeholder="<%= example %>" <%= required?'required':'' %>><% } %>
+  </label>
+<% };
+const qs='?project='+projectId;
+const capture=view.capture;
+const blocked=capture.linked && !capture.form;
+const contact=b.phone || b.email || capture.form;
+const milestones=[
+  [!!view.brief,'Write your brief','#brief'],
+  [view.market.researched>0,'Validate a search idea','#study'],
+  [!!contact && !blocked,'Set up a response channel','#capture'],
+  [view.approved && !blocked,'Approve your website','#release'],
+];
+if(crm) milestones.push([!!capture.form,'Connect a lead form','#capture'],
+  [capture.stats?.contacts>0,'Receive your first request','#capture'],
+  [capture.stats?.deals>0,'Review your first deal','/crm/opportunities'+qs],
+  [capture.stats?.won>0,'Win your first deal','/crm/opportunities'+qs]);
+const done=view.checks.filter(c=>c.done).length;
+%>
+<div class="studio">
+  <header>
+    <div><small><%= tr('Launch studio ·') %> <%= view.project.name %></small>
+    <h1><%= tr('Be your own SEO agency') %></h1>
+    <p><%= tr('Start with your idea. Research the market, shape your brand and build a four-page website. No domain needed.') %></p></div>
+    <% if(view.brief){ %><div class="studio-score"><strong><%= done %> / <%= view.checks.length %></strong><%= tr('Launch checks') %></div><% } %>
+  </header>
+  <nav aria-label="<%= tr('Launch steps') %>">
+    <a href="#brief"><%= tr('Business') %></a><a href="#brain"><%= tr('Connect AI') %></a><a href="<%= view.brief?'#study':'#research' %>"><%= tr('Research') %></a>
+    <% if(view.brief){ %><a href="#preview"><%= tr('Optimize') %></a><a href="#capture"><%= tr('First lead') %></a><a href="#release"><%= tr('Website') %></a><% } %>
+  </nav>
+  <% if(error) { %><p role="alert"><%= error %> <%= tr('No changes saved.') %></p><% } else if(saved) { %><p role="status"><%= tr('Saved version') %> <%= view.revision %>.</p><% } %>
+  <% if (view.brief) { %>
+    <section class="studio-journey">
+      <small><%= crm?'From idea to first sale':'Ready for launch' %> · <%= milestones.filter(m=>m[0]).length %> / <%= milestones.length %></small>
+      <ol><% for(const [ready,label,href] of milestones){ %>
+        <li><a href="<%= href %>"><span aria-label="<%= ready?'Done':'To do' %>"><%= ready?'✓':'○' %></span> <%= label %></a></li>
+      <% } %></ol>
+      <% if (crm) { %><p><%= tr('Lead milestones count all submissions to the connected form. You can launch with just email or phone.') %></p><% } %>
+    </section>
+  <% } %>
+  <div class="studio-columns">
+    <div>
+      <section id="brief">
+        <small><%= view.brief ? 'Version '+view.revision : 'Start here' %> <%= tr('· Private draft') %></small>
+        <h2><%= tr('What are you building?') %></h2>
+        <p><%= tr('Use a working name. You can change the draft without renaming your account.') %></p>
+        <form action="<%= base %>" method="post">
+          <% revision() %>
+          <% field('name','Business name',80,'Blue Oak',true);
+            field('idea','What you do',400,'We restore hardwood furniture at your home.',true,'area');
+            field('area','Service area or market',100,'Dover, Delaware',true); %>
+          <label><%= tr('Services or products · one per line, up to eight') %>
+            <textarea required name="services" rows="3" placeholder="<%= tr('Table repair&#10;Chair repair') %>"><%= b.services.join('\n') %></textarea>
+          </label>
+          <details><summary><%= tr('Brand and website copy') %></summary>
+            <% field('audience','Who you serve',160);field('promise','What makes you different',240); field('primary','Brand color',7,'',false,'color');
+               field('headline','Homepage headline',140);field('about','Your story',1500,'',false,'area');
+               field('title','Search result title',110);field('description','Search result description',250,'',false,'area'); %>
+          </details>
+          <details <%= view.brief && !b.phone && !b.email ? 'open':'' %>><summary><%= tr('Public contact details') %></summary>
+            <p><%= tr('Only enter information that belongs on your public site.') %></p>
+            <% field('email','Email',120,'',false,'email');field('phone','Phone',30,'',false,'tel');field('contact','How to get in touch',200); %>
+          </details>
+          <details id="research"><summary><%= tr('Competitor notebook (') %><%= b.competitors.length %>)</summary>
+            <p><%= tr('Capture evidence from the market you serve. Notes stay out of the website.') %></p>
+            <% for(let i=0;i<8;i++){const c=b.competitors[i]||{}; %>
+              <details <%= i===0 || c.domain?'open':'' %>><summary><%= c.domain || 'Competitor '+(i+1) %></summary>
+              <label><%= tr('Domain') %><input name="domain<%= i %>" maxlength="191" value="<%= c.domain||'' %>" placeholder="<%= tr('example.com') %>"></label>
+              <label><%= tr('Source on this site') %><input type="url" name="source<%= i %>" maxlength="500" value="<%= c.source||'' %>" placeholder="https://example.com/services"></label>
+              <label><%= tr('What you observed') %><textarea maxlength="350" name="observation<%= i %>"><%= c.observation||'' %></textarea></label>
+              </details>
+            <% } %>
+          </details>
+          <button name="action" value="build"><%= view.brief?'Rebuild my launch kit':'Build my launch kit' %></button>
+          <button name="action" class="secondary" value="save"><%= view.brief?'Save edits as written':'Save brief only' %></button>
+          <p><%= tr('Build a monogram, website and search plan from your answers. This replaces the headline, title and description and fills in a missing story or contact instructions. No credits needed.') %></p>
+          <p><%= tr('Each edit creates a private version. You’ll review it before exporting.') %></p>
+        </form>
+      </section>
+      <% if(view.site){ %>
+      <section id="preview">
+        <small><%= tr('Brand kit') %></small>
+        <div class="studio-brand"><%- kit.logo %><div><h2><%= b.name %></h2>
+          <span><%= b.primary %> <%= tr('with') %> <%= kit.ink==='#fff'?'white':'black' %> <%= tr('text') %></span></div></div>
+        <p><%= tr('Use the color picker under Brand and website copy to try another palette. Your website ZIP includes a scalable SVG mark.') %></p>
+        <small><%= tr('Search preview') %></small>
+        <h2><%= tr('Check the first impression') %></h2>
+        <div class="snippet"><span><%= view.project.domain || 'Domain pending' %></span><strong><%= view.site.title %></strong><%= view.site.description %></div>
+        <p><%= tr('Suggested headline') %></p><strong><%= view.suggestions.headline %></strong>
+        <p><%= view.suggestions.title %><br><%= view.suggestions.description %></p>
+        <form method="post" action="<%= base %>">
+          <% revision() %><button name="action" value="optimize"><%= tr('Apply suggested search copy') %></button>
+          <p><%= tr('Replaces the headline, title and description in a new draft.') %></p>
+        </form>
+      </section>
+      <%- include('launch-capture.ejs',{base,qs,capture}) %>
+      <section id="release">
+        <small><%= tr('Version') %> <%= view.revision %> · <%= view.approved?'Approved for export':'Awaiting review' %></small>
+        <h2><%= tr('Your website') %></h2>
+        <p><%= tr('Check Home, Services, About and Contact. Verify rights to the brand, every claim, the contact links and local requirements.') %></p>
+        <a class="studio-link" href="<%= view.preview %>"><%= tr('Preview all four pages →') %></a>
+        <% if(blocked){ %><a href="#capture"><%= tr('Resolve the form connection first') %></a>
+        <% } else if(!view.approved){ %>
+          <form method="post" action="<%= base %>">
+            <% revision() %><label class="check"><input type="checkbox" required name="reviewed" value="yes"><%= tr('I reviewed the copy and public contact details.') %></label>
+            <button name="action" value="approve" <%= contact ? '' : 'disabled' %>><%= tr('Approve for export') %></button>
+            <% if(!contact){ %><a href="#brief"><%= tr('Add an email or phone number') %></a><% } %>
+          </form>
+        <% } else { %>
+          <% if(capture.form && !b.phone && !b.email){ %><p><%= tr('The connected form is your only contact method. Keep it open or add a fallback before sharing the website.') %></p><% } %>
+          <a class="studio-link" href="/ros/grow/launch/site.zip?project=<%= projectId %>" download><%= tr('Download website ZIP') %></a>
+          <% if(host){ %>
+            <% if(capture.form && !b.phone && !b.email){ %><p><%= tr('The connected form is your only contact method. Keep it open or add a fallback before sharing the website.') %></p><% } %>
+          <a class="studio-link" href="/ros/grow/launch/site.zip?project=<%= projectId %>&amp;canonical=1" download><%= tr('Download for') %> <%= host %></a>
+            <p><%= tr('Use this version only if you control that host and will install at its root. Adds canonical links, robots.txt and a sitemap.') %></p>
+          <% } %>
+          <p><%= tr('Unzip and open index.html. The four HTML files work together on any static host. Upload only after review.') %></p>
+          <% if(crm && !view.siteId){ %>
+            <form method="post" action="<%= base %>"><% revision() %><button name="action" value="site"><%= tr('Create editable Sites draft') %></button></form>
+          <% } else if(crm){ %><a href="/crm/sites?project=<%= projectId %>"><%= tr('Open saved draft in Sites') %></a><% } %>
+        <% } %>
+        <p><%= tr('Publishing is a separate action. Once live, connect your domain and run a') %> <a href="/seo/site-audit<%= qs %>"><%= tr('site audit') %></a>.</p>
+      </section>
+      <% } %>
+    </div>
+    <div>
+      <section id="brain">
+        <small><%= tr('Bring your own AI') %></small><h2><%= tr('Connect through MCP') %></h2>
+        <ol><li><%= tr('Make a short-lived') %> <a href="/settings/api-keys"><%= tr('API key') %></a><%= tr('. Start with read access and a zero spending limit. Add write only to save drafts.') %></li>
+          <li><%= tr('Choose a Streamable HTTP connector in your AI client. Use this URL and store the key as a Bearer credential in the client.') %></li></ol>
+        <code><%= mcpUrl %></code>
+        <p><%= tr('Keep your key out of chats. It inherits your permissions across the workspace.') %></p>
+        <label><%= tr('Starter prompt for your AI') %><textarea readonly rows="8">Use list_projects, business_launch and business_market_report for project <%= projectId %>. Ask about my offer, customers, market and brand. Use keyword_research and domain_overview on cached data, and list_reports to find coverage. Compare competitors using dated sources. Mark unknowns. Show me the draft before using save_business_launch with my explicit approval and the current revision. Never spend, send, or publish without separate permission.</textarea></label>
+        <details><summary><%= tr('Tool calls for this business') %></summary>
+          <p><%= tr('These reads use your project ID. Review all proposed fields, including research notes, before authorizing a save. Only change confirm to true for the exact draft you approve.') %></p>
+          <label><%= tr('Read calls') %><textarea readonly rows="6"><%= JSON.stringify(view.handoff.reads,null,2) %></textarea></label>
+          <% if(view.handoff.proposal){ %><label><%= tr('Proposed private edit') %><textarea rows="8" readonly><%= JSON.stringify(view.handoff.proposal,null,2) %></textarea></label><% } %>
+        </details>
+        <a href="/api/v1/docs"><%= tr('API reference →') %></a>
+      </section>
+      <% if (view.site){ %>
+      <section><small><%= tr('Review ·') %> <%= done %> / <%= view.checks.length %></small><h2><%= tr('Launch checks') %></h2>
+        <% for(const c of view.checks){ %><div class="criterion"><b class="<%= c.done?'yes':'' %>"><%= c.done?'✓':'○' %></b><span><%= c.label %></span></div><% } %>
+        <p><%= tr('These checks describe the draft. They don’t predict rankings.') %></p>
+      </section>
+      <%- include('launch-study.ejs',{base,qs,today:new Date().toISOString().slice(0,10)}) %>
+      <section>
+        <h3><%= tr('Competitor landscape') %></h3>
+        <% if(!b.competitors.length && !view.watched.length){ %><p><%= tr('No competitors on file. Check who ranks, then add their domains to your notebook.') %></p><% } %>
+        <% for(const c of b.competitors){ %>
+          <p><a href="/seo/domain-overview<%= qs %>&domain=<%= encodeURIComponent(c.domain) %>"><%= c.domain %></a><br><%= c.observation||'Needs research' %>
+          <% if(c.source){ %><br><a rel="noreferrer" href="<%= c.source %>"><%= tr('Source supplied with draft ↗') %></a><% } %></p>
+        <% } %>
+        <% if(view.watched.length){ %><p><%= tr('Watched sites ·') %> <%= view.watched.join(', ') %></p><% } %>
+        <a href="/seo/compare-domains<%= qs %>&competitors=<%= encodeURIComponent(b.competitors.map(c=>c.domain).slice(0,4).join(',')) %>"><%= tr('Compare domains →') %></a>
+      </section>
+      <% } %>
+      <section><small><%= tr('Keep improving') %></small><h2><%= tr('After launch') %></h2>
+        <a class="studio-link" href="/ros/grow/licenses<%= qs %>"><%= tr('Licenses and renewals →') %></a>
+        <a class="studio-link" href="/ros/grow/market<%= qs %>"><%= tr('Monthly competitor reports →') %></a>
+        <a class="studio-link" href="/ros/grow/territories<%= qs %>"><%= tr('Explore your territory →') %></a>
+        <a class="studio-link" href="/ros/grow/report<%= qs %>"><%= tr('One-click search report →') %></a>
+        <a class="studio-link" href="/seo/optimizer<%= qs %>"><%= tr('SEO Optimizer →') %></a>
+        <a class="studio-link" href="/settings/connections<%= qs %>"><%= tr('Connect Google →') %></a>
+        <a class="studio-link" href="/seo/position-tracking<%= qs %>"><%= tr('Track rankings →') %></a>
+      </section>
+      <% if(view.history.length>1){ %><section><h2><%= tr('Version history') %></h2>
+        <% for(const row of view.history.slice(1)){ %>
+        <form method="post" action="<%= base %>"><% revision() %><input type="hidden" name="target" value="<%= row.revision %>">
+          <p>v<%= row.revision %> · <%= row.origin %> · <%= new Date(row.created_at).toISOString().slice(0,10) %></p>
+          <button name="action" value="restore"><%= tr('Restore v') %><%= row.revision %> <%= tr('as draft') %></button>
+        </form><% } %></section><% } %>
+    </div>
+  </div>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

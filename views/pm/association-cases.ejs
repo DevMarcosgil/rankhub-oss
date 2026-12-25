@@ -1,0 +1,63 @@
+<section class="pmo-panel">
+  <h2><%= tr('Start a case or vote') %></h2>
+  <p><a href="<%= href+'&tab=members' %>"><%= owners.length %> <%= tr('of') %> <%= units.length %> <%= tr('lots assigned ·') %> <%= seats.length %> <%= tr('voting seats') %></a></p>
+  <% if(!owners.length&&!seats.length){ %>
+    <p><%= tr('Add billing owners for lot matters and board members for votes. Architectural requests can go to the board or a separate committee.') %></p>
+    <a class="pmo-button pmo-primary" href="<%= href+'&tab=members' %>"><%= tr('Add members') %></a>
+  <% } else {
+    const board=seats.some(m=>m.panel==='board');
+    for(const [kind,label] of Object.entries(kinds)){ %>
+      <details>
+        <summary><%= label %></summary>
+        <% if(kind!=='motion'&&!owners.length){ %><p><%= tr('Add a billing owner first.') %></p>
+        <% } else if(kind!=='violation'&&!board&&!(kind==='architecture'&&seats.length)){ %><p><%= tr('Add voting seats first.') %></p>
+        <% } else { %>
+          <form method="post" action="<%= href %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="property" value="<%= association.id %>">
+            <input type="hidden" name="kind" value="<%= kind %>">
+            <input type="hidden" name="token" value="<%= token() %>">
+            <% if(isFinancial(kind)){ %>
+              <p class="<%= owners.length<units.length?'pmo-alert':'pmo-good' %>"><%= tr('Applies equally to') %> <b><%= owners.length %> <%= tr('assigned lots') %></b>. <%= units.length-owners.length %> <%= tr('unassigned lots excluded. Review the schedule and record a board decision before any charges appear.') %></p>
+            <% } %>
+            <div class="pmo-grid">
+              <% if(hasLot(kind)){ %>
+                <label><%= tr('Lot and owner') %><select name="member" required><option value="">Choose a lot</option>
+                  <% for(const owner of owners){ %><option value="<%= owner.id %>"><%= owner.lot %> · <%= owner.member_name %></option><% } %>
+                </select></label>
+              <% } %>
+              <% if(kind==='architecture'){ %>
+                <label><%= tr('Review panel') %><select name="panel">
+                  <% if(board){ %><option value="board">Board</option><% } %>
+                  <% if(seats.some(m=>m.panel==='committee')){ %><option value="committee">Architectural committee</option><% } %>
+                </select></label>
+              <% } %>
+              <label><%= tr('Title') %><input name="title" required maxlength="160"></label>
+              <label><%= isFinancial(kind)?'First charge due':kind==='violation'?'Correction or response by':'Review by' %><input type="date" name="due" required></label>
+              <% if(isFinancial(kind)){ %>
+                <label><%= tr('USD per lot') %><%= kind==='dues'?' per month':'' %><input name="amount" inputmode="decimal" required maxlength="15"></label>
+                <% if(kind==='dues'){ %><label><%= tr('Months') %><input type="number" min="1" max="12" value="1" name="cycles" required></label><% } %>
+              <% } %>
+            </div>
+            <label><%= kind==='violation'?'Facts, rule, correction and response instructions for the letter':'Proposal, applicable rules and evidence references' %>
+              <textarea name="description" required rows="4" maxlength="3000"></textarea></label>
+            <% if(kind!=='violation'){ %><p><%= tr('Seats are fixed at opening. A strict majority of the entire panel must attend and vote yes to pass. Check the bylaws before using this rule.') %></p><% } %>
+            <button name="action" value="open" class="pmo-button pmo-primary"><%= kind==='violation'?'Record report':'Open for voting' %></button>
+          </form>
+        <% } %>
+      </details>
+    <% }
+  } %>
+</section>
+<% for(const [heading,group] of [['Needs attention',open],['Past decisions',closed]]){ %>
+  <section class="pmo-panel pmo-list">
+    <h3><%= heading %> · <%= group.length %></h3>
+    <% if(!group.length){ %><p><%= tr('No cases here yet.') %></p><% } %>
+    <% for(const row of group){ %>
+      <a class="pmo-row" href="<%= href+'&item='+row.id %>">
+        <span><b><%= row.title %></b><small><%= kinds[row.kind] %> · #<%= row.id %> <%= row.member?' · Lot '+row.member.lot:'' %></small></span>
+        <span><%= stages[row.status] %><small class="<%= group===open&&row.due<today?'pmo-urgent':'' %>"><%= row.due %></small></span>
+      </a>
+    <% } %>
+  </section>
+<% } %>

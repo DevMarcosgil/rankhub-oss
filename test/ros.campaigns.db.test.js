@@ -1,0 +1,135 @@
+import { before, after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ensureTestDb, resetTables, createBrowser } from './helpers.js';
+
+process.env.ROS_FULL_SUITE = '1';
+await ensureTestDb();
+const { q, one, closePool } = await import('../src/db.js');
+const { buildApp } = await import('../src/app.js');
+const { createWorkspaceWithOwner, signSession } = await import('../src/auth.js');
+const { setWorkspaceApps, APP_KEYS } = await import('../src/entitlements.js');
+let app, me, other;
+before(async()=>{
+  await resetTables();
+  app=await buildApp({logger:false});
+  async function owner(name) {
+    const user=await createWorkspaceWithOwner({email:name+'@example.org',password:'test-password-123',workspaceName:name});
+    await setWorkspaceApps(user.workspaceId,APP_KEYS);
+    const add=async suffix=>(await q("INSERT INTO projects (workspace_id,name,domain) VALUES (?,?, '')",[user.workspaceId,name+suffix])).insertId;
+    const browser=createBrowser(app,{cookie:'rh_session='+signSession({uid:user.userId,wid:user.workspaceId,sv:0,exp:Date.now()+3600000})});
+    const project=await add(' HQ'), sibling=await add(' new');
+    const url='/ros/grow/campaigns?project='+project;
+    const board='/ros/grow/territories?project='+project;
+    const post=(data,vertical='services')=>browser.post(url+'&format=json&vertical='+vertical,data);
+    const read=async(vertical='services')=>(await browser.get(url+'&format=json&vertical='+vertical)).json();
+    return {browser,project,sibling,url,board,post,read,...user};
+  }
+  me=await owner('frontier');
+  other=await owner('separate');
+});
+after(async()=>{await app?.close(); await closePool();});
+const plan={action:'start',tactic:'search',owner:'Morgan',objective:'Test verified project examples',stop:'Margin turns negative',goal:'3',wins:'2',weeks:'3',cap:'80.09',hours:'30',margin:'50.40'};
+const turn={action:'record',revision:1,leads:5,qualified:3,won:1,spent:'10.01',revenue:'160',costs:'35.15',hours:'4.5',lesson:'Confirm job scope',decision:'continue'};
+test('a blank workspace can get to a concrete first move in either vertical',async()=>{
+  const {browser,url,board}=me;
+  for(const vertical of ['services','realty']){
+    const r=await browser.get(url+'&vertical='+vertical);
+    assert.equal(r.statusCode,200,r.body.slice(0,170));
+    assert.match(r.body,/Growth campaigns/);
+    assert.match((await browser.get(board+'&vertical='+vertical)).body,/Growth campaigns/);
+  }
+  assert.equal((await other.browser.get(url)).statusCode,404);
+  assert.equal((await browser.get(url+'&vertical=other')).statusCode,400);
+});
+test('service rounds link to the right map, lock against replay and model earned contribution',async()=>{
+  const {browser,board,post,read,url,sibling}=me;
+  const area=(await browser.post(board+'&format=json',{action:'claim',name:'The Heights',lat:'38',lon:'-85',radiusKm:'8'})).json().id;
+  const begin={...plan,area};
+  assert.equal((await post({...begin,cap:'22.333'})).statusCode,400);
+  assert.equal((await post({...begin,project:sibling})).statusCode,404);
+  assert.equal((await other.post(begin)).statusCode,404);
+  const res=await post(begin);
+  assert.equal(res.statusCode,200,res.body.slice(0,160));
+  const id=res.json().id;
+  assert.equal((await post(begin)).statusCode,409);
+  assert.equal((await browser.post(board+'&format=json',{action:'archive',id:area})).statusCode,409);
+  assert.equal((await post({...turn,id,qualified:8})).statusCode,400);
+  assert.equal((await post({...turn,id},'realty')).statusCode,404);
+  assert.equal((await other.post({...turn,id})).statusCode,404);
+  const duo=await Promise.all([post({...turn,id}),post({...turn,id})]);
+  assert.deepEqual(duo.map(x=>x.statusCode).sort(),[200,409]);
+  let card=(await read()).campaigns[0];
+  assert.equal(card.totals.contribution,11484);
+  assert.equal(card.totals.cac,1001);
+  assert.equal(card.totals.remaining,7008);
+  assert.equal(card.totals.breakEven,2);
+  assert.equal(card.revision,2);
+  assert.equal(card.success,false);
+  assert.equal((await post({...turn,id,revision:2,decision:'finish'})).statusCode,200);
+  card=(await read()).campaigns[0];
+  assert.equal(card.totals.contribution,22968);
+  assert.equal(card.success,true);
+  assert.equal(card.state,'finished');
+  assert.equal((await post({...turn,id,revision:3})).statusCode,409);
+  assert.equal((await read('realty')).campaigns.length,0);
+  const page=await browser.get(url+'&id='+id);
+  assert.match(page.body,/The Heights/);
+  assert.match(page.body,/229\.68/);
+  assert.match((await browser.get(board)).body,/The Heights/);
+  assert.equal((await browser.post(board+'&format=json',{action:'archive',id:area})).statusCode,200);
+});
+test('a realty campaign stores owner inputs only, with a hard review on overrun and scoped corrections',async()=>{
+  const {browser,post,read,url,board}=me;
+  const start={...plan,tactic:'seller',market:'South Junction',name:'Listing pilot',other:'hidden',weeks:2};
+  const result=await post(start,'realty');
+  assert.equal(result.statusCode,200,result.body.slice(0,170));
+  const id=result.json().id;
+  const record={...turn,id,spent:'122.50',decision:'continue',won:0,revenue:0};
+  assert.equal((await post(record,'realty')).statusCode,200);
+  let card=(await read('realty')).campaigns[0];
+  assert.equal(card.state,'paused');
+  assert.equal(card.totals.cac,null);
+  assert.equal(card.success,false);
+  assert.equal((await post({...turn,id,revision:2},'realty')).statusCode,409);
+  assert.equal((await post({...record,action:'correct',revision:2,reason:'duplicate ad cost',spent:'10.01'},'realty')).statusCode,200);
+  card=(await read('realty')).campaigns[0];
+  assert.equal(card.state,'active');
+  assert.equal(card.rounds.length,1);
+  assert.equal(card.totals.spent,1001);
+  assert.equal(card.revision,3);
+  assert.equal((await post({...turn,id,revision:3},'realty')).statusCode,200);
+  card=(await read('realty')).campaigns[0];
+  assert.equal(card.state,'finished');
+  assert.equal(card.success,false);
+  const page=await browser.get(url+'&vertical=realty&id='+id);
+  assert.match(page.body,/South Junction/);
+  assert.doesNotMatch(page.body,/The Heights/);
+  assert.doesNotMatch((await browser.get(board)).body,/South Junction/);
+  assert.doesNotMatch((await other.read('realty')).campaigns.map(x=>x.name).join(''),/South Junction/);
+  assert.equal((await one('SELECT COUNT(*) n FROM usage_ledger WHERE workspace_id=?',[me.workspaceId])).n,0);
+});
+
+test('a paused campaign records its decision and resumption, then can be closed without a new entry',async()=>{
+  const {post,read,browser,url,project,workspaceId}=me;
+  const start={...plan,tactic:'buyer',market:'Elm Valley'};
+  const id=(await post(start,'realty')).json().id;
+  assert.equal((await post({...turn,id,decision:'pause'},'realty')).statusCode,200);
+  assert.equal((await post({id,revision:2,action:'resume',reason:'Reviewed capacity'},'realty')).statusCode,200);
+  assert.equal((await post({...turn,id,action:'correct',decision:'pause',reason:'Check spend',spent:19,revision:3},'realty')).statusCode,200);
+  assert.equal((await read('realty')).campaigns.find(x=>x.id===id).state,'active');
+  assert.equal((await post({id,revision:4,action:'stop',reason:'Protect existing client deadlines'},'realty')).statusCode,200);
+  const card=(await read('realty')).campaigns.find(x=>x.id===id);
+  assert.equal(card.state,'stopped');
+  assert.equal(card.rounds.length,1);
+  assert.equal((await one('SELECT COUNT(*) n FROM strategy_campaign_events WHERE workspace_id=? AND project_id=? AND campaign_id=?',[workspaceId,project,id])).n,5);
+  assert.match((await browser.get(url+'&id='+id+'&vertical=realty')).body,/Protect existing client deadlines/);
+  assert.equal((await post({...start,market:'ELM   VALLEY'},'realty')).statusCode,200);
+  assert.equal((await post(start,'realty')).statusCode,409);
+});
+test('a stale link, substituted target or non-scalar revision cannot mutate another campaign',async()=>{
+ const {browser,url,post,read}=me;
+ const id=(await read('realty')).campaigns.find(c=>c.state==='active').id;
+ assert.equal((await browser.get(url+'&vertical=realty&id=999999')).statusCode,404);
+ assert.equal((await browser.post(url+'&vertical=realty&id=999999&format=json',{...turn,id})).statusCode,404);
+ assert.equal((await post({...turn,id,revision:true},'realty')).statusCode,400);
+});

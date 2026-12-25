@@ -1,0 +1,392 @@
+<%- include('../partials/page-head.ejs') %>
+<% const ex = vm.extra || {}; const base = toolPath(toolkit.key, tool.slug); const d = ex.detail; const c = d ? d.campaign : null; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<% const post = (fields) => fields; %>
+<% function hidden(fields) { %><% Object.entries(fields).forEach(([k, v]) => { %><input type="hidden" name="<%= k %>" value="<%= v %>"><% }) %><% } %>
+
+<% if (ex.tab === 'campaigns') { %>
+  <% if (c) { %>
+  <section class="panel">
+    <p class="note">Active campaign · <%= c.status %><% if (c.clock && c.clock.started) { %> · Day <%= c.clock.day %> of <%= c.clock.of %><% } else { %> · 90-day clock: not started<% } %></p>
+    <h3><%= c.name %></h3>
+    <% if (c.factoryIdeaId) { %><p class="note">Launch stage of Idea #<%= c.factoryIdeaId %> — App Factory · Idea to Launch<% if (c.factorySpecId) { %> · from Spec #<%= c.factorySpecId %><% } %> · <a href="/apps/factory<% if (project) { %>?project=<%= project.id %><% } %>">Open the pipeline</a></p><% } %>
+    <% const total = d.layers.reduce((n, l) => n + l.total, 0); const done = d.layers.reduce((n, l) => n + l.done, 0); %>
+    <p><%= done %> of <%= total %> steps done<% if (c.offerLine) { %> · <%= c.offerLine %><% } %></p>
+    <p><a class="btn" href="<%= base %>?tab=campaign&campaign_id=<%= c.id %><% if (project) { %>&project=<%= project.id %><% } %>">Open the layers</a>
+    <a class="btn-ghost" href="<%= base %>?tab=tools&campaign_id=<%= c.id %><% if (project) { %>&project=<%= project.id %><% } %>">Tools</a></p>
+  </section>
+  <% if (d.needsYou && d.needsYou.length) { %>
+  <section class="panel">
+    <h3>Needs You — Approvals</h3>
+    <p class="note">Open steps only the owner or a hard gate can clear.</p>
+    <ul>
+      <% d.needsYou.forEach(i => { %><li><strong>Layer <%= i.layerNo %> · <%= i.layerName %></strong> — <%= i.label %> <span class="chip"><%= i.tag %></span></li><% }) %>
+    </ul>
+  </section>
+  <% } %>
+  <% } else { %>
+  <section class="panel"><h3>No campaigns yet</h3><p>Create one below, or pre-load the launch campaign.</p></section>
+  <% } %>
+
+  <section class="panel">
+    <h3>Campaigns</h3>
+    <% if (ex.book.campaigns.length) { %>
+    <table>
+      <thead><tr><th>Campaign</th><th>Product</th><th>Progress</th><th>Status</th><th>Clock</th><th></th></tr></thead>
+      <tbody>
+      <% ex.book.campaigns.forEach(row => { %>
+        <tr>
+          <td><a href="<%= base %>?tab=campaign&campaign_id=<%= row.id %><% if (project) { %>&project=<%= project.id %><% } %>"><%= row.name %></a></td>
+          <td><%= row.productName || '—' %></td>
+          <td><%= row.done %> / <%= row.total %></td>
+          <td><%= row.status %></td>
+          <td><%= row.clock.started ? `Day ${row.clock.day} of ${row.clock.of}` : 'not started' %></td>
+          <td>
+            <% if (row.status !== 'active') { %>
+            <form method="post" action="<%= base %>" class="row">
+              <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+              <% hidden({ action: 'set-status', run: '1', campaign_id: row.id, status: 'active' }) %>
+              <button class="btn-ghost" type="submit">Start</button>
+            </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% } %>
+    <form method="post" action="<%= base %>" class="row">
+      <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+      <% hidden({ action: 'create-campaign', run: '1' }) %>
+      <label>Campaign name<input type="text" name="name" required placeholder="e.g. CRR Richmond Corridor"></label>
+      <label>Product<input type="text" name="product_name" placeholder="What it sells"></label>
+      <label>CRM pipeline (optional)
+        <select name="pipeline_id"><option value="">— none —</option><% ex.pipelines.forEach(p => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %></select>
+      </label>
+      <button class="btn" type="submit">Create campaign</button>
+    </form>
+    <form method="post" action="<%= base %>" class="row">
+      <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+      <% hidden({ action: 'seed-launch', run: '1' }) %>
+      <button class="btn-ghost" type="submit">Pre-load “Finish RankHub — HarnessBiz Launch”</button>
+      <span class="note">Campaign #1: the real remaining launch steps, 14 already done.</span>
+    </form>
+  </section>
+<% } %>
+
+<% if (ex.tab === 'campaign' && c) { %>
+  <section class="panel">
+    <h3><%= c.name %></h3>
+    <% if (c.factoryIdeaId) { %><p class="note">Launch stage of Idea #<%= c.factoryIdeaId %> — App Factory · Idea to Launch<% if (c.factorySpecId) { %> · from Spec #<%= c.factorySpecId %><% } %> · <a href="/apps/factory<% if (project) { %>?project=<%= project.id %><% } %>">Open the pipeline</a></p><% } %>
+    <p class="note">Dobson's rule: the five layers, in that exact order. A layer doesn't open until the one above it passes — or you override its gate, with a reason, on the record.</p>
+    <% if (c.offerLine) { %><p><strong>Offer line:</strong> <%= c.offerLine %></p><% } %>
+    <% if (ex.pipelines.length) { %>
+    <form method="post" action="<%= base %>" class="row">
+      <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+      <% hidden({ action: 'link-pipeline', run: '1', campaign_id: c.id, tab: 'campaign' }) %>
+      <label>Linked CRM pipeline
+        <select name="pipeline_id"><option value="">— none —</option><% ex.pipelines.forEach(p => { %><option value="<%= p.id %>" <%= c.pipelineId === p.id ? 'selected' : '' %>><%= p.name %></option><% }) %></select>
+      </label>
+      <button class="btn-ghost" type="submit">Link pipeline</button>
+    </form>
+    <% } %>
+  </section>
+  <% d.layers.forEach(l => { %>
+  <section class="panel">
+    <h3><%= l.no %>. <%= l.name %> — <%= l.state %><% if (l.overridden) { %> (gate overridden)<% } %></h3>
+    <p class="note"><%= l.done %> of <%= l.total %> done · Gate: <%= l.gateCriteria %></p>
+    <% if (l.override) { %><p class="note">Override: “<%= l.override.reason %>”</p><% } %>
+    <ul>
+      <% l.items.forEach(i => { %>
+      <li>
+        <form method="post" action="<%= base %>" class="row" style="display:inline">
+          <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+          <% hidden({ action: 'toggle-item', run: '1', item_id: i.id, done: i.done ? '0' : '1', tab: 'campaign', campaign_id: c.id }) %>
+          <button class="btn-ghost" type="submit" <%= (l.state === 'locked' && !i.done) ? 'disabled title="Layer gated — finish the layer above or override the gate"' : '' %>><%= i.done ? '☑' : '☐' %></button>
+        </form>
+        <span <%= i.done ? 'style="text-decoration:line-through"' : '' %>><%= i.label %></span>
+        <% if (i.tag) { %><span class="chip"><%= i.tag %></span><% } %>
+        <% if (d.stageBoard) { const st = (d.stageBoard.items || []).find(x => x.itemId === i.id); %>
+        <% if (st) { %>
+        <span class="chip">Stage: <%= st.stage %></span>
+        <% if (st.stage === 'blocked-on-dependency' && st.unmetDeps && st.unmetDeps.length) { %><span class="note">Waiting on step<%= st.unmetDeps.length > 1 ? 's' : '' %> <%= st.unmetDeps.map(x => '#' + x).join(', ') %></span><% } %>
+        <% if (st.stage === 'waiting-on-approval') { %><span class="note">Parked for <%= st.ageLabel %> — <%= st.pendingApprovals %> approval<%= st.pendingApprovals === 1 ? '' : 's' %> pending</span><% } %>
+        <form method="post" action="<%= base %>" class="row" style="display:inline">
+          <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+          <% hidden({ action: 'set-item-deps', run: '1', item_id: i.id, tab: 'campaign', campaign_id: c.id }) %>
+          <label>Depends on (step ids) <input name="depends_on" value="<%= st.dependsOn.join(',') %>" size="12"></label>
+          <button class="btn-ghost" type="submit">Save dependencies</button>
+        </form>
+        <% } %>
+        <% } %>
+        <% if (i.jobId) { %><span class="note">Job #<%= i.jobId %> on the board</span><% } else { %>
+        <form method="post" action="<%= base %>" class="row" style="display:inline">
+          <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+          <% hidden({ action: 'create-job', run: '1', item_id: i.id, tab: 'campaign', campaign_id: c.id }) %>
+          <button class="btn-ghost" type="submit">Make it a job</button>
+        </form>
+        <% } %>
+        <% if (d.runners) { const rn = d.runners[i.id]; %>
+        <div class="runner-box">
+          <% if (!rn) { %>
+          <form method="post" action="<%= base %>" class="row" style="display:inline">
+            <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+            <% hidden({ action: 'attach-runner', run: '1', item_id: i.id, runner_key: 'enrichment-waterfall', tab: 'campaign', campaign_id: c.id }) %>
+            <label>Runner mode
+              <select name="mode"><option value="manual">manual</option><option value="assisted">assisted</option><option value="auto">auto</option></select>
+            </label>
+            <button class="btn-ghost" type="submit">Attach enrichment runner</button>
+          </form>
+          <% } else { %>
+          <span class="chip">Runner: enrichment waterfall · <%= rn.runner.mode %></span>
+          <% if (rn.runner.lastRun) { %><span class="note">Last run #<%= rn.runner.lastRun.id %>: <%= rn.runner.lastRun.status %> — <%= rn.runner.lastRun.processed %> processed, <%= rn.runner.lastRun.skippedDone %> already done, $<%= (rn.runner.lastRun.costMicro / 1000000).toFixed(4) %> spent<%= rn.runner.lastRun.dryRun ? ' (dry run)' : '' %></span><% } %>
+          <form method="post" action="<%= base %>" class="row" style="display:inline">
+            <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+            <% hidden({ action: 'set-runner-mode', run: '1', runner_id: rn.runner.id, tab: 'campaign', campaign_id: c.id }) %>
+            <label>Mode
+              <select name="mode"><% ['manual', 'assisted', 'auto'].forEach(m => { %><option value="<%= m %>" <%= rn.runner.mode === m ? 'selected' : '' %>><%= m %></option><% }) %></select>
+            </label>
+            <button class="btn-ghost" type="submit">Set mode</button>
+          </form>
+          <form method="post" action="<%= base %>" class="row" style="display:inline">
+            <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+            <% hidden({ action: 'run-waterfall', run: '1', item_id: i.id, tab: 'campaign', campaign_id: c.id }) %>
+            <label>Cap ¢/contact <input type="number" name="cap_cents" value="25" min="0" max="500" style="width:5em"></label>
+            <label><input type="checkbox" name="dry_run" value="1"> Dry run</label>
+            <label><input type="checkbox" name="confirm" value="1"> Owner tap (assisted)</label>
+            <button class="btn-ghost" type="submit">Run waterfall</button>
+          </form>
+          <% if (rn.history && rn.history.length) { %>
+          <ul><% rn.history.forEach(h => { %><li>Run #<%= h.id %> — <%= h.status %> · <%= h.processed %> processed · <%= h.skippedDone %> skipped · $<%= (h.costMicro / 1000000).toFixed(4) %><%= h.dryRun ? ' · dry run' : '' %></li><% }) %></ul>
+          <% } %>
+          <% } %>
+        </div>
+        <% } %>
+        <% if (d.runnersByKey) { const byKey = d.runnersByKey[i.id] || {}; [['foundation-probes','Foundation probes','run-probe'],['measurement-verdicts','Measurement verdicts','run-measurement']].forEach(([key, label, runAction]) => { const pk = byKey[key]; %>
+        <div class="runner-box">
+          <% if (!pk) { %>
+          <form method="post" action="<%= base %>" class="row" style="display:inline">
+            <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+            <% hidden({ action: 'attach-runner', run: '1', item_id: i.id, runner_key: key, tab: 'campaign', campaign_id: c.id }) %>
+            <label>Mode
+              <select name="mode"><option value="manual">manual</option><option value="assisted" selected>assisted</option><option value="auto">auto</option></select>
+            </label>
+            <label>Config (JSON) <input type="text" name="config" placeholder="{}" style="width:14em"></label>
+            <button class="btn-ghost" type="submit">Attach <%= label.toLowerCase() %> runner</button>
+          </form>
+          <% } else { %>
+          <span class="chip">Runner: <%= label.toLowerCase() %> · <%= pk.runner.mode %></span>
+          <% if (pk.runner.lastRun) { %><span class="note">Last run #<%= pk.runner.lastRun.id %>: <%= pk.runner.lastRun.status %></span><% } %>
+          <form method="post" action="<%= base %>" class="row" style="display:inline">
+            <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+            <% hidden({ action: 'set-runner-mode', run: '1', runner_id: pk.runner.id, tab: 'campaign', campaign_id: c.id }) %>
+            <label>Mode
+              <select name="mode"><% ['manual', 'assisted', 'auto'].forEach(m => { %><option value="<%= m %>" <%= pk.runner.mode === m ? 'selected' : '' %>><%= m %></option><% }) %></select>
+            </label>
+            <button class="btn-ghost" type="submit">Set mode</button>
+          </form>
+          <form method="post" action="<%= base %>" class="row" style="display:inline">
+            <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+            <% hidden({ action: runAction, run: '1', item_id: i.id, tab: 'campaign', campaign_id: c.id }) %>
+            <label><input type="checkbox" name="confirm" value="1"> Owner tap (assisted)</label>
+            <button class="btn-ghost" type="submit"><%= key === 'foundation-probes' ? 'Run probe' : 'Run measurement' %></button>
+          </form>
+          <% if (pk.history && pk.history.length) { %>
+          <ul><% pk.history.forEach(h => { const dt = h.detail || {}; const ev = key === 'foundation-probes' ? (dt.result ? dt.result.summary : '') : (dt.proposal ? `Proposed verdict: ${dt.proposal.verdict} — positive rate ${((dt.positiveReplyRate || 0) * 100).toFixed(1)}% of ${dt.totalReplies || 0} replies${dt.target != null ? ` (target ${(dt.target * 100).toFixed(1)}%)` : ''}. A proposal only — campaign status unchanged.` : ''); %><li>Run #<%= h.id %> — <%= h.status %><%= ev ? ` · ${ev}` : '' %></li><% }) %></ul>
+          <% } %>
+          <% } %>
+        </div>
+        <% }) } %>
+        <% if (l.no === 4 && (d.runnersByKey || d.runners)) { const dk = (d.runnersByKey && d.runnersByKey[i.id] && d.runnersByKey[i.id]['activation-drafter']) || (d.runners && d.runners[i.id] && d.runners[i.id].runner && d.runners[i.id].runner.runnerKey === 'activation-drafter' ? d.runners[i.id] : null); %>
+        <div class="runner-box">
+          <% if (!dk) { %>
+          <form method="post" action="<%= base %>" class="row" style="display:inline">
+            <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+            <% hidden({ action: 'attach-runner', run: '1', item_id: i.id, runner_key: 'activation-drafter', tab: 'campaign', campaign_id: c.id }) %>
+            <label>Runner mode
+              <select name="mode"><option value="assisted">assisted</option></select>
+            </label>
+            <button class="btn-ghost" type="submit">Attach activation drafter</button>
+          </form>
+          <% } else { %>
+          <span class="chip">Runner: activation drafter · <%= dk.runner.mode %></span>
+          <% if (dk.runner.lastRun) { %><span class="note">Last run #<%= dk.runner.lastRun.id %>: <%= dk.runner.lastRun.status %> — <%= dk.runner.lastRun.processed %> drafts created, <%= dk.runner.lastRun.skippedDone %> already drafted</span><% } %>
+          <form method="post" action="<%= base %>" class="row" style="display:inline">
+            <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+            <% hidden({ action: 'set-runner-mode', run: '1', runner_id: dk.runner.id, tab: 'campaign', campaign_id: c.id }) %>
+            <label>Mode
+              <select name="mode"><option value="assisted" <%= dk.runner.mode === 'assisted' ? 'selected' : '' %>>assisted</option></select>
+            </label>
+            <button class="btn-ghost" type="submit">Set mode</button>
+          </form>
+          <form method="post" action="<%= base %>" class="row" style="display:inline">
+            <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+            <% hidden({ action: 'run-drafter', run: '1', item_id: i.id, tab: 'campaign', campaign_id: c.id }) %>
+            <label><input type="checkbox" name="confirm" value="1"> Owner tap (assisted)</label>
+            <button class="btn-ghost" type="submit">Run drafter</button>
+          </form>
+          <% } %>
+        </div>
+        <% } %>
+        <% if (l.no === 3 && (d.runnersByKey || d.runners)) { const wk = (d.runnersByKey && d.runnersByKey[i.id] && d.runnersByKey[i.id]['signal-watcher']) || (d.runners && d.runners[i.id] && d.runners[i.id].runner && d.runners[i.id].runner.runnerKey === 'signal-watcher' ? d.runners[i.id] : null); %>
+        <div class="runner-box">
+          <% if (!wk) { %>
+          <form method="post" action="<%= base %>" class="row" style="display:inline">
+            <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+            <% hidden({ action: 'attach-runner', run: '1', item_id: i.id, runner_key: 'signal-watcher', tab: 'campaign', campaign_id: c.id }) %>
+            <label>Runner mode
+              <select name="mode"><option value="manual">manual</option><option value="assisted">assisted</option><option value="auto">auto</option></select>
+            </label>
+            <button class="btn-ghost" type="submit">Attach signal watcher</button>
+          </form>
+          <% } else { %>
+          <span class="chip">Runner: signal watcher · <%= wk.runner.mode %></span>
+          <% if (wk.runner.lastRun) { %><span class="note">Last run #<%= wk.runner.lastRun.id %>: <%= wk.runner.lastRun.status %> — <%= wk.runner.lastRun.processed %> signals recorded, <%= wk.runner.lastRun.skippedDone %> already recorded</span><% } %>
+          <form method="post" action="<%= base %>" class="row" style="display:inline">
+            <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+            <% hidden({ action: 'set-runner-mode', run: '1', runner_id: wk.runner.id, tab: 'campaign', campaign_id: c.id }) %>
+            <label>Mode
+              <select name="mode"><% ['manual', 'assisted', 'auto'].forEach(m => { %><option value="<%= m %>" <%= wk.runner.mode === m ? 'selected' : '' %>><%= m %></option><% }) %></select>
+            </label>
+            <button class="btn-ghost" type="submit">Set mode</button>
+          </form>
+          <form method="post" action="<%= base %>" class="row" style="display:inline">
+            <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+            <% hidden({ action: 'run-watcher', run: '1', item_id: i.id, tab: 'campaign', campaign_id: c.id }) %>
+            <label>Recorded events (JSON array)<textarea name="events_json" rows="3" cols="40" placeholder='[{"type":"funding","title":"…","source":"…","observed_at":"2026-12-23"}]'></textarea></label>
+            <label><input type="checkbox" name="confirm" value="1"> Owner tap (assisted)</label>
+            <button class="btn-ghost" type="submit">Run watcher</button>
+          </form>
+          <% } %>
+        </div>
+        <% } %>
+      </li>
+      <% }) %>
+    </ul>
+    <% if (l.state === 'locked') { %>
+    <form method="post" action="<%= base %>" class="row">
+      <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+      <% hidden({ action: 'override-gate', run: '1', layer_id: l.id, tab: 'campaign', campaign_id: c.id }) %>
+      <label>Override this gate — reason (logged)<input type="text" name="reason" required placeholder="Why this layer opens early"></label>
+      <button class="btn-ghost" type="submit">Override gate</button>
+    </form>
+    <% } %>
+  </section>
+  <% }) %>
+  <% if (d.ownerQueue) { %>
+  <section class="panel">
+    <h3>Owner queue — stage engine</h3>
+    <p><strong><%= d.ownerQueue.line %></strong></p>
+    <form method="post" action="<%= base %>" class="row" style="display:inline">
+      <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+      <% hidden({ action: 'work-next', run: '1', tab: 'campaign', campaign_id: c.id }) %>
+      <button class="btn-ghost" type="submit">Work next ready step</button>
+    </form>
+    <% if (d.ownerQueue.parked.length) { %>
+    <table>
+      <thead><tr><th>Campaign</th><th>Layer</th><th>Step</th><th>Parked for</th><th>Approvals pending</th></tr></thead>
+      <tbody>
+      <% d.ownerQueue.parked.forEach(pk => { %>
+      <tr><td><%= pk.campaignName %></td><td><%= pk.layerNo %>. <%= pk.layerName %></td><td><%= pk.label %></td><td><%= pk.ageLabel %></td><td><%= pk.pendingApprovals %></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% } else { %><p class="note">Nothing is parked on you.</p><% } %>
+  </section>
+  <% } %>
+  <% if (d.drafts && d.drafts.length) { %>
+  <section class="panel">
+    <h3>Drafts awaiting approval</h3>
+    <p class="note">Drafted by the activation drafter — every draft is a Tier-2 approval. Nothing sends from here.</p>
+    <table>
+      <thead><tr><th>Contact</th><th>Touch</th><th>Subject</th><th>Pattern</th><th>Approval</th></tr></thead>
+      <tbody>
+      <% d.drafts.forEach(dr => { const p = dr.payload || {}; const pattern = (p.citations && p.citations.pattern) || p.pattern || ''; %>
+        <tr><td><%= dr.contactName || p.contact_name || (p.contact_id != null ? 'Contact #' + p.contact_id : (p.contactId != null ? 'Contact #' + p.contactId : '—')) %></td><td><%= p.touch != null ? p.touch : '' %></td><td><%= p.subject || p.title || '' %></td><td><%= pattern %></td><td>Approval #<%= dr.id %></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </section>
+  <% } %>
+  <% if (d.gateEvents && d.gateEvents.length) { %>
+  <section class="panel"><h3>Gate log</h3><ul><% d.gateEvents.forEach(ev => { %><li><%= ev.action %> — “<%= ev.reason %>”</li><% }) %></ul></section>
+  <% } %>
+<% } %>
+
+<% if (ex.tab === 'tools') { %>
+  <section class="panel">
+    <h3>90-Day Coverage Calculator</h3>
+    <p class="note">Dobson's Pillar 2: cover the whole market every 90 days. Work backwards from the market, not from hope.</p>
+    <form method="get" action="<%= base %>" class="row">
+      <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+      <input type="hidden" name="tab" value="tools">
+      <label>Total addressable accounts (TAM)<input type="number" name="tam" min="0" value="<%= ex.calcInput.tam %>"></label>
+      <label>Verified contacts per account<input type="number" name="contacts" min="0" value="<%= ex.calcInput.contactsPerAccount %>"></label>
+      <label>Sending inboxes<input type="number" name="inboxes" min="0" value="<%= ex.calcInput.inboxes %>"></label>
+      <label>Sending provider<select name="provider">
+        <% (ex.rateTable || []).forEach((r) => { %>
+        <option value="<%= r.key %>" <%= ex.calcInput.provider === r.key ? 'selected' : '' %>><%= r.label %><% if (r.use) { %> — <%= r.low %>–<%= r.high %>/day (<%= r.asOfLabel %>)<% } else { %> — UNVERIFIED, enter a rate<% } %></option>
+        <% }) %>
+      </select></label>
+      <label>Sends / inbox / day (blank = provider parameter)<input type="number" name="sends" min="0" value="<%= ex.calcInput.sendsPerInboxPerDay %>"></label>
+      <label>Touches per contact (sequence length)<input type="number" name="touches" min="1" value="<%= ex.calcInput.touchesPerContact %>"></label>
+      <button class="btn" type="submit">Calculate</button>
+    </form>
+    <% if (ex.calc.daysToCover !== null) { %>
+    <p><strong>Full-market coverage takes <%= ex.calc.daysToCover %> days</strong> — <%= ex.calc.totalContacts.toLocaleString() %> contacts, <%= ex.calc.sendsNeeded.toLocaleString() %> sends needed, <%= ex.calc.dailySends.toLocaleString() %> sends/day.</p>
+    <% } %>
+    <p><%= ex.calc.verdict %></p>
+    <p class="note"><%= ex.calc.rateNote %></p>
+  </section>
+
+  <% if (c) { %>
+  <section class="panel">
+    <h3>ICP Builder — <%= c.name %></h3>
+    <p class="note">ICP first — it defines messaging, approach and lead mechanics. Everything else is built after.</p>
+    <form method="post" action="<%= base %>" class="stack">
+      <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+      <% hidden({ action: 'save-icp', run: '1', campaign_id: c.id, tab: 'tools' }) %>
+      <label>Who — company type &amp; size<input type="text" name="who" value="<%= c.icp.who || '' %>"></label>
+      <label>The pain (their words)<input type="text" name="pain" value="<%= c.icp.pain || '' %>"></label>
+      <label>Dream outcome<input type="text" name="outcome" value="<%= c.icp.outcome || '' %>"></label>
+      <label>Timeframe<input type="text" name="timeframe" value="<%= c.icp.timeframe || '' %>" placeholder="e.g. 90 days"></label>
+      <label>Excluded — define by what it's NOT<input type="text" name="excluded" value="<%= c.icp.excluded || '' %>"></label>
+      <button class="btn" type="submit">Save ICP + rebuild the offer line</button>
+    </form>
+    <% if (c.offerLine) { %><p><strong>Offer line, built from this ICP:</strong> <%= c.offerLine %></p><% } %>
+  </section>
+
+  <section class="panel">
+    <h3>Signal × Role Matrix — <%= c.name %></h3>
+    <p class="note">Signals decide who goes first — never who goes at all. Ranked hot → cold against this campaign's offer. <%= ex.stackRule %></p>
+    <% const sigExtra = d.signals.some(s => s.score != null || s.source || s.contactId != null); %>
+    <table>
+      <thead><tr><th>Signal</th><th>Heat</th><th>First move</th><% if (sigExtra) { %><th>Score</th><th>Source</th><th>Contact</th><% } %><th></th></tr></thead>
+      <tbody>
+      <% d.signals.forEach(s => { %>
+        <tr><td><%= s.name %></td><td><%= s.heat.toUpperCase() %></td><td><%= s.firstMove %></td><% if (sigExtra) { %><td><%= s.score != null ? s.score : '—' %></td><td><%= s.source || '—' %></td><td><%= s.contactName || (s.contactId != null ? 'Contact #' + s.contactId : '—') %></td><% } %>
+        <td><form method="post" action="<%= base %>" class="row"><% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %><% hidden({ action: 'delete-signal', run: '1', signal_id: s.id, campaign_id: c.id, tab: 'tools' }) %><button class="btn-ghost" type="submit">Remove</button></form></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <form method="post" action="<%= base %>" class="row">
+      <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+      <% hidden({ action: 'save-signal', run: '1', campaign_id: c.id, tab: 'tools' }) %>
+      <label>Signal<input type="text" name="name" required></label>
+      <label>Heat<select name="heat"><option value="hot">HOT</option><option value="warm">WARM</option><option value="cold">COLD</option></select></label>
+      <label>First move<input type="text" name="first_move" required></label>
+      <button class="btn" type="submit">Add signal</button>
+    </form>
+  </section>
+  <% } %>
+
+  <section class="panel">
+    <h3>The ten playbooks</h3>
+    <table>
+      <thead><tr><th>Playbook</th><th>Layer</th></tr></thead>
+      <tbody><% ex.playbooks.forEach(p => { %><tr><td><%= p.name %></td><td>Layer <%= p.layer %></td></tr><% }) %></tbody>
+    </table>
+    <p class="note">Spec Writer ships as the Spec-Driven Build playbook (Layer 1) in v1; the Stack Builder comparison lives in the playbook corpus. Every layer's checklist above is its playbook, checkable.</p>
+  </section>
+<% } %>
+<%- include('../partials/state.ejs') %>

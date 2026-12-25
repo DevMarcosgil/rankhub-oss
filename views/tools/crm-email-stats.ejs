@@ -1,0 +1,78 @@
+<%# GHL parity W2.3: Email statistics. Handler src/tools/crm-email-w23.js, stores src/crm/email-w23.js. Reads this project's own send log only. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/email-stats'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const stamp = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 16).replace('T', ' ') : '');
+   const href = (extra) => base + '?' + new URLSearchParams(Object.assign({ project: pid, campaign: x.campaign }, extra)).toString();
+   const usd = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (!x.campaigns.length) { %><p class="note"><%= tr('No email campaigns yet. Make one under') %> <a href="/crm/campaigns?project=<%= pid %>"><%= tr('Campaigns') %></a><%= tr('; its numbers show here.') %></p>
+<% } else { %>
+<form method="get" action="<%= base %>" class="row" data-campaign-picker><%- hidden %><input type="hidden" name="tab" value="<%= x.tab %>">
+  <label><%= tr('Campaign') %> <select name="campaign" onchange="this.form.submit()"><% x.campaigns.forEach(k => { %><option value="<%= k.id %>" <%= k.id === x.campaign ? 'selected' : '' %>><%= k.name %><%= k.run_status ? ' (' + k.run_status + ')' : '' %></option><% }) %></select></label>
+  <noscript><button class="btn" type="submit"><%= tr('Show') %></button></noscript>
+</form>
+<% if (x.error) { %><p class="flash"><%= x.error %></p><% } %>
+<% const r = x.report; %>
+<% if (r && x.tab === 'overview') { %>
+  <section class="panel" data-stat-tiles><h3><%= tr('Numbers') %></h3>
+    <p class="note"><%= tr('Press a number to see the people behind it.') %></p>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('What') %></th><th class="num"><%= tr('People or emails') %></th></tr></thead><tbody>
+      <% [['sent', r.sent], ['delivered', r.delivered], ['opened', r.opened], ['clicked', r.clickers], ['replied', r.replied], ['bounced', r.bounced], ['complained', r.complained], ['failed', r.failed], ['unsubscribed', r.unsubscribed], ['not_opened', Math.max(0, (r.sent || 0) - (r.opened || 0))]].forEach(([k, v]) => { %>
+        <tr><td><%= x.metrics[k] %></td><td class="num mono"><a href="<%= href({ tab: 'contacts', metric: k }) %>" data-drill="<%= k %>"><%= v == null ? 0 : v %></a></td></tr>
+      <% }) %></tbody></table></div>
+  </section>
+  <section class="panel" data-trend><h3><%= tr('By day') %></h3>
+    <% if (!x.trend || !x.trend.days.length) { %><p class="note"><%= tr('Nothing has gone out yet.') %></p><% } else { const top = Math.max(1, ...x.trend.days.map(d => d.sent)); %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Day') %></th><th class="num"><%= tr('Sent') %></th><th class="num"><%= tr('Opened') %></th><th class="num"><%= tr('Clicked') %></th><th><%= tr('Sent') %></th></tr></thead><tbody>
+      <% x.trend.days.forEach(d => { %><tr><td class="mono"><%= d.day %></td><td class="num mono"><%= d.sent %></td><td class="num mono"><%= d.opened %></td><td class="num mono"><%= d.clicked %></td><td><div style="height:8px;background:currentColor;opacity:.5;width:<%= Math.round(d.sent / top * 100) %>%"></div></td></tr><% }) %></tbody></table></div>
+    <% } %>
+    <% if (x.money && x.trend && x.trend.revenue) { %><p data-revenue><strong><%= x.trend.revenue.orders %></strong> <%= tr('payment') %><%= x.trend.revenue.orders === 1 ? '' : 's' %> <%= tr('totalling') %> <strong><%= usd(x.trend.revenue.cents) %></strong> <%= tr('came in from people who clicked, within') %> <%= x.attributionDays %> <%= tr('days after their first click.') %></p>
+    <p class="note"><%= tr('This is by timing: the payment followed a click. It does not prove the email caused it.') %></p><% } %>
+  </section>
+<% } %>
+<% if (r && x.tab === 'links') { %>
+  <section class="panel" data-links><h3><%= tr('Clicks per link') %></h3>
+    <% if (!x.links.links.length) { %><p class="note"><%= tr('No links in this campaign yet, or none was clicked.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Link') %></th><th class="num"><%= tr('People') %></th><th class="num"><%= tr('Clicks') %></th><th class="num"><%= tr('Of delivered') %></th></tr></thead><tbody>
+      <% x.links.links.forEach(l => { %><tr data-link="<%= l.index %>"><td style="overflow-wrap:anywhere"><%= l.url || ('Link ' + (l.index + 1)) %></td><td class="num mono"><%= l.unique %></td><td class="num mono"><%= l.total %></td><td class="num mono"><%= l.rate == null ? '' : l.rate + '%' %></td></tr><% }) %></tbody></table></div>
+    <p class="note"><%= tr('People counts each person once; clicks counts every click. A click from a link scanner is left out when bot detection is on.') %></p>
+    <% } %>
+  </section>
+<% } %>
+<% if (r && x.tab === 'contacts') { const d = x.drill; %>
+  <section class="panel" data-drill-panel><h3><%= d.label %> (<%= d.total %>)</h3>
+    <p class="row"><% Object.keys(x.metrics).forEach(k => { %><a class="<%= k === d.metric ? 'btn' : 'btn-ghost' %>" href="<%= href({ tab: 'contacts', metric: k }) %>"><%= x.metrics[k] %></a> <% }) %></p>
+    <% if (!d.contacts.length) { %><p class="note"><%= tr('Nobody here.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Contact') %></th><th><%= tr('Email') %></th><th class="num"><%= tr('Opens') %></th><th class="num"><%= tr('Clicks') %></th><th><%= tr('Sent') %></th></tr></thead><tbody>
+      <% d.contacts.forEach(c => { %><tr data-contact="<%= c.contact_id %>"><td><a href="/crm/contacts?project=<%= pid %>&contact=<%= c.contact_id %>"><%= c.name %></a></td><td class="mono"><%= c.email %></td><td class="num mono"><%= c.opens %></td><td class="num mono"><%= c.clicks %></td><td class="mono"><%= stamp(c.sent_at) %></td></tr><% }) %></tbody></table></div>
+    <% if (d.pages > 1) { %><p class="row"><% if (d.page > 1) { %><a class="btn-ghost" href="<%= href({ tab: 'contacts', metric: d.metric, page: d.page - 1 }) %>"><%= tr('Previous') %></a><% } %> <%= tr('Page') %> <%= d.page %> <%= tr('of') %> <%= d.pages %> <% if (d.page < d.pages) { %><a class="btn-ghost" href="<%= href({ tab: 'contacts', metric: d.metric, page: d.page + 1 }) %>"><%= tr('Next') %></a><% } %></p><% } %>
+    <% } %>
+    <% if (x.canTag && d.total) { %>
+    <form method="post" action="<%= base %>?action=tag-from-stats" class="row" data-tag-form><%- hidden %><input type="hidden" name="campaign_id" value="<%= x.campaign %>"><input type="hidden" name="metric" value="<%= d.metric %>">
+      <label><%= tr('Tag everyone in this list') %> <input name="tag" required maxlength="50" placeholder="<%= tr('opened-roof-offer') %>"></label><button class="btn" type="submit"><%= tr('Add tag') %></button></form>
+    <p class="note"><%= tr('You only tag contacts you are allowed to see. A person who already has the tag is left as is.') %></p>
+    <% } %>
+  </section>
+<% } %>
+<% if (r && x.tab === 'tagging') { %>
+  <section class="panel" data-tagging><h3><%= tr('Tag people automatically') %></h3>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=save-tagging" class="stack"><%- hidden %><input type="hidden" name="campaign_id" value="<%= x.campaign %>">
+      <label><%= tr('Tag a person when they open this campaign') %><input name="open_tag" maxlength="50" value="<%= x.tagging.open_tag %>" placeholder="<%= tr('leave empty for none') %>"></label>
+      <label><%= tr('Tag a person when they click a link in it') %><input name="click_tag" maxlength="50" value="<%= x.tagging.click_tag %>" placeholder="<%= tr('leave empty for none') %>"></label>
+      <button class="btn" type="submit"><%= tr('Save') %></button></form>
+    <% } else { %><p class="note"><%= tr('Opens tag:') %> <%= x.tagging.open_tag || 'none' %><%= tr('. Clicks tag:') %> <%= x.tagging.click_tag || 'none' %><%= tr('. An owner or admin changes this.') %></p><% } %>
+  </section>
+  <section class="panel" data-tag-log><h3><%= tr('Tag log') %></h3>
+    <% if (!x.tagLog.length) { %><p class="note"><%= tr('No one has been tagged from this campaign yet.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When') %></th><th><%= tr('Contact') %></th><th><%= tr('Tag') %></th><th><%= tr('How') %></th></tr></thead><tbody>
+      <% x.tagLog.forEach(l => { %><tr><td class="mono"><%= stamp(l.created_at) %></td><td><a href="/crm/contacts?project=<%= pid %>&contact=<%= l.contact_id %>"><%= l.name %></a></td><td><%= l.tag %></td><td><%= l.source === 'manual' ? 'By ' + (l.by_name || 'a person') : l.source === 'auto_open' ? 'Opened (automatic)' : 'Clicked (automatic)' %></td></tr><% }) %></tbody></table></div>
+    <% } %>
+  </section>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

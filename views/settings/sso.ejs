@@ -1,0 +1,36 @@
+<%# W1.7 D-A1-125 / D-A1-126: the owner's OpenID Connect provider (Microsoft Entra ID, Okta, any OIDC provider) and the Sign in with Google switch. Logic: src/sso.js. Every value is escaped; the secret is never shown. %>
+<div class="page-head"><div><p class="crumbs"><%= tr('Settings') %></p><h1><%= tr('Single sign-on') %></h1><p class="blurb"><%= tr('Let your team sign in with the company account (Microsoft Entra ID, Okta or any OpenID Connect provider). It signs in people who already have a login here; it never creates one.') %></p></div></div>
+<% if (message) { %><p class="flash"><%= message %></p><% } %>
+<% if (error) { %><p class="error"><%= error %></p><% } %>
+
+<section class="panel narrow" id="sso-oidc">
+  <h3><%= tr('Company sign-in') %></h3>
+  <% if (!serverOn) { %><p class="muted"><%= tr('This installation has single sign-on turned off (the server setting SSO_OIDC_ENABLED is not 1). You can save the provider now; the sign-in button appears once the server setting is on.') %></p><% } %>
+  <% var isOwner = auth.user.role === 'owner'; %>
+  <% if (!isOwner) { %><p class="muted"><%= tr('Only the workspace owner can change this.') %> <%= provider ? 'Status: ' + (provider.enabled ? 'on' : 'off') + '.' : 'Nothing is set up yet.' %></p>
+  <% } else { %>
+  <ol class="muted">
+    <li><%= tr('In your identity provider, add a web application and give it this sign-in address as its redirect URI:') %> <code data-sso-redirect><%= redirectUri %></code></li>
+    <li><%= tr('Copy the client ID and client secret into the form. For Microsoft Entra ID the issuer is') %> <code>https://login.microsoftonline.com/&lt;<%= tr('tenant id') %>&gt;/v2.0</code><%= tr('; for Okta it is your Okta address, such as') %> <code>https://yourcompany.okta.com</code>.</li>
+    <li><%= tr('List the email domains your team uses, then switch it on.') %></li>
+  </ol>
+  <form method="post" action="/settings/sso" class="stack" data-sso-settings>
+    <label><%= tr('Name on the button (optional)') %><input name="label" maxlength="80" value="<%= provider ? provider.label : '' %>"></label>
+    <label><%= tr('Issuer address') %><input name="issuer" required placeholder="https://login.microsoftonline.com/…/v2.0" value="<%= provider ? provider.issuer : '' %>"></label>
+    <label><%= tr('Client ID') %><input name="client_id" required autocomplete="off" value="<%= provider ? provider.client_id : '' %>"></label>
+    <label><%= tr('Client secret') %><input name="client_secret" type="password" autocomplete="new-password" placeholder="<%= provider && provider.has_secret ? 'Saved. Leave empty to keep it.' : '' %>"<%= provider && provider.has_secret ? '' : ' required' %>></label>
+    <label><%= tr('Email domains (comma separated)') %><input name="email_domains" placeholder="<%= tr('yourcompany.com') %>" value="<%= provider ? provider.email_domains.join(', ') : '' %>"></label>
+    <label class="check"><input type="checkbox" name="enabled" value="1"<%= provider && provider.enabled ? ' checked' : '' %>> <%= tr('Switched on') %></label>
+    <button class="btn" type="submit"><%= tr('Save') %></button>
+  </form>
+  <% if (provider) { %>
+  <form method="post" action="/settings/sso/remove" onsubmit="return window.confirm('Remove single sign-on? People go back to their passwords.');"><button class="btn-ghost" type="submit"><%= tr('Remove single sign-on') %></button></form>
+  <% } %>
+  <p class="muted"><%= tr('A login that has two-factor on here still enters its code, unless your provider reports that it already asked for a second factor.') %></p>
+  <% } %>
+</section>
+
+<section class="panel narrow" id="sso-google">
+  <h3><%= tr('Sign in with Google') %></h3>
+  <p class="muted"><%= googleOn ? 'On. The sign-in page offers it. It signs in a login whose email Google has verified and whose email here is confirmed.' : 'Off. The server setting SSO_GOOGLE_ENABLED, with the Google sign-in client (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET), turns it on for this installation.' %></p>
+</section>

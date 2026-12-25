@@ -1,0 +1,78 @@
+<%# Member portal home: courses with progress, communities, certificates and badges, notices, upsell cards. Private to the member behind the link. %>
+<% const A = (typeof apps !== 'undefined' && apps) || { courses: true, communities: true, appointments: false }; %>
+<h1><%= member.display_name ? 'Welcome, ' + member.display_name : 'Welcome' %></h1>
+<% if (welcome) { %><p class="muted"><%= welcome %></p><% } %>
+<% if (flash) { %><p class="flash"><%= flash %></p><% } %>
+
+<% if (notices.length) { %>
+<section class="panel">
+  <h2>Notices<% if (unread) { %> <span class="chip"><%= unread %> new</span><% } %></h2>
+  <ul class="list">
+    <% notices.forEach(n => { %><li><% if (n.href) { %><a href="<%= base %><%= n.href %>"><%= n.title %></a><% } else { %><%= n.title %><% } %><% if (n.unread) { %> <span class="chip">new</span><% } %><% if (n.body) { %><br><span class="muted"><%= n.body %></span><% } %></li><% }) %>
+  </ul>
+  <% if (unread) { %><form method="post" action="<%= base %>/notices/read"><button class="plain" type="submit">Mark all as read</button></form><% } %>
+</section>
+<% } %>
+
+<% if (A.courses) { %><section class="panel">
+  <h2>Your courses</h2>
+  <% if (typeof tags !== 'undefined' && tags && tags.length) { %><nav class="chips" aria-label="Filter courses by tag"><a href="<%= base %>"<%= !tag ? ' aria-current="page"' : '' %>>All</a> <% tags.forEach(t => { %><a href="<%= base %>?tag=<%= encodeURIComponent(t) %>"<%= tag === t ? ' aria-current="page"' : '' %>><%= t %></a> <% }) %></nav><% } %>
+  <% if (!courses.length) { %><p class="muted">You do not have a course yet.</p><% } else { %>
+  <ul class="list"><% courses.forEach(c => { %>
+    <li>
+      <a href="<%= base %>/course/<%= c.id %>"><strong><%= c.title %></strong></a>
+      <% if (c.description) { %><br><span class="muted"><%= c.description %></span><% } %>
+      <div class="bar" role="progressbar" aria-valuenow="<%= c.pct %>" aria-valuemin="0" aria-valuemax="100"><span style="width: <%= c.pct %>%"></span></div>
+      <span class="muted"><%= c.done %> of <%= c.lessons %> lessons done</span>
+    </li><% }) %>
+  </ul><% } %>
+</section>
+
+<% if (upsells.length) { %>
+<section class="panel">
+  <h2>You may also like</h2>
+  <ul class="list"><% upsells.forEach(o => { %>
+    <li><strong><%= o.title %></strong><% if (o.description) { %><br><span class="muted"><%= o.description %></span><% } %>
+      <% if (o.buy_url) { %><br><a class="button" href="<%= o.buy_url %>">Buy<% if (o.price_cents != null) { %> — $<%= (o.price_cents / 100).toFixed(2) %><% } %></a><% } else { %>
+      <form method="post" action="<%= base %>/offer/<%= o.id %>/request"><button type="submit">I am interested</button></form><% } %></li><% }) %>
+  </ul>
+</section>
+<% } %>
+
+<% } %><% if (A.communities) { %><section class="panel">
+  <h2>Communities</h2>
+  <% if (!groups.mine.length && !groups.joinable.length) { %><p class="muted">No communities yet.</p><% } %>
+  <ul class="list">
+    <% groups.mine.forEach(g => { %><li><a href="<%= base %>/group/<%= g.id %>"><strong><%= g.title %></strong></a> <span class="chip">Level <%= g.level %></span> <span class="muted"><%= g.points %> points</span></li><% }) %>
+    <% groups.joinable.forEach(g => { %><li><strong><%= g.title %></strong><% if (g.description) { %><br><span class="muted"><%= g.description %></span><% } %>
+      <% if (g.access === 'request') { %><% if (g.request_status === 'pending') { %><span class="muted">Request sent. The team will review it.</span><% } else { %><form method="post" action="<%= base %>/group/<%= g.id %>/request" class="inputs"><% g.questions.forEach((question, i) => { %><label><%= question %><input name="answer_<%= i %>" maxlength="500" required></label><% }) %><button type="submit">Request to join</button></form><% } %><% } else { %><form method="post" action="<%= base %>/group/<%= g.id %>/join"><button type="submit">Join</button></form><% } %></li><% }) %>
+  </ul>
+</section>
+<% } %>
+
+<% if (A.appointments) { %>
+<section class="panel">
+  <h2>Upcoming appointments</h2>
+  <% if (!appointments.length) { %><p class="muted">No upcoming appointments.</p><% } else { %>
+  <ul class="list"><% appointments.forEach(a => { %><li><strong><%= a.title %></strong><br><span class="muted"><%= a.when %></span></li><% }) %></ul><% } %>
+  <p><a href="<%= base %>/appointments">See all appointments</a></p>
+</section>
+<% } %>
+
+<% if (typeof pushOn !== 'undefined' && pushOn) { %>
+<section class="panel" id="rh-push" hidden>
+  <h2><%= S.notices %></h2>
+  <p><button type="button" id="rh-push-btn">Get notices on this device</button></p>
+  <script src="<%= base %>/push.js" defer></script>
+</section>
+<% } %>
+
+<% if (credentials.length) { %>
+<section class="panel">
+  <h2>Certificates and badges</h2>
+  <ul class="list"><% credentials.forEach(c => { %>
+    <li><strong><%= c.title %></strong> <span class="chip"><%= c.kind %></span> <span class="muted"><%= c.issued %></span><% if (typeof c.expired !== 'undefined' && c.expired) { %> <span class="chip">Expired</span><% } else if (typeof c.expires !== 'undefined' && c.expires) { %> <span class="muted">until <%= c.expires %></span><% } %>
+      <% if (c.kind === 'certificate') { %><br><a href="<%= base %>/credential/<%= c.id %>/certificate.pdf">Download PDF</a><% } %></li><% }) %>
+  </ul>
+</section>
+<% } %>

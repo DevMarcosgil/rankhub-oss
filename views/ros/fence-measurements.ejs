@@ -1,0 +1,154 @@
+<% if (!classicTraining) { %><%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Fence measurements')}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/fence-measurements.css') %>">
+<script type="module" src="<%= asset('/static/fence-measurements.js') %>"></script>
+<%
+  const unit = fields.unit;
+  const priceLabels = { panel:'Panel', post:'Post', gate:'Gate kit', labor:'Labor per ' };
+  const totals = result?.totals, costs = result?.costs;
+  const rowNames = { length:'Length', gateWidth:'Gate width', gateOffset:'Gate start' };
+%>
+<div class="fence" data-ros-page="fence">
+  <header class="fn-head">
+    <div>
+      <p class="fn-meta"><%= project.name %> <%= tr('· Field estimates') %></p>
+      <h1><%= tr('Fence measurements') %></h1>
+      <p class="fn-screen"><%= tr('Measure each straight run. Check gate openings and shared posts before pricing the job.') %></p>
+    </div>
+    <div class="fn-files fn-screen" hidden>
+      <button type="button" id="fn-open"><%= tr('Open saved plan') %></button>
+      <input type="file" hidden id="fn-file" accept=".json,application/json" aria-label="<%= tr('Saved fence plan') %>">
+    </div>
+  </header>
+  <p id="fn-file-status" role="status" hidden></p>
+  <form id="fence-form" action="<%= url %>" method="post" autocomplete="off">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <input type="hidden" name="count" value="<%= fields.count %>">
+    <div class="fn-editor fn-screen">
+      <section class="fn-card">
+        <div class="fn-line"><h2><%= tr('Panel setup') %></h2><button type="submit" name="action" value="preview"><%= tr('Review materials') %></button></div>
+        <div class="fn-grid">
+          <label><%= tr('Units') %>
+            <select name="unit">
+              <option value="ft" <%= unit==='ft'?'selected':'' %>>Feet</option>
+              <option value="m" <%= unit==='m'?'selected':'' %>>Meters</option>
+            </select>
+          </label>
+          <label><%= tr('Width (') %><span data-unit><%= unit %></span>)
+            <input required type="number" min="0.1" max="100" step="0.001" inputmode="decimal"
+              name="panelWidth" value="<%= fields.panelWidth %>">
+          </label>
+          <label><%= tr('Spare %') %>
+            <input required type="number" min="0" max="50" step="1" inputmode="numeric"
+              name="wastePct" value="<%= fields.wastePct %>">
+          </label>
+        </div>
+        <p><%= tr('Use the installed width between posts. Changing units relabels the measurements and labor rate without converting them.') %></p>
+      </section>
+      <section class="fn-card">
+        <div class="fn-line"><h2><%= tr('Measured runs') %></h2><span class="fn-meta" id="fn-count"><%= fields.count %> / <%= maxRuns %></span></div>
+        <p><%= tr('Include the gate in the length. Measure the gate start from the beginning of the run. For another gate, split at a post and join the next run.') %></p>
+        <div id="fn-runs">
+          <% for(let i=0;i<Number(fields.count);i++) { %>
+            <fieldset class="fn-run">
+              <legend><%= tr('Run') %> <span data-index><%= i+1 %></span></legend>
+              <label><%= tr('Location') %>
+                <input data-field="label" type="text" name="label_<%= i %>" maxlength="48" placeholder="<%= tr('e.g. Back yard') %>"
+                  value="<%= fields['label_'+i] ?? '' %>">
+              </label>
+              <div class="fn-grid">
+                <% for (const [key,name] of Object.entries(rowNames)) { %>
+                  <label><%= name %> (<span data-unit><%= unit %></span>)
+                    <input type="number" data-field="<%= key %>" name="<%= key %>_<%= i %>" value="<%= fields[key+'_'+i] ?? '' %>"
+                      inputmode="decimal" step="0.001" max="10000" <%= key==='length'?'required':'' %>
+                      min="<%= key==='length'?'0.001':'0' %>" placeholder="<%= key==='length'?'Required':'0' %>">
+                  </label>
+                <% } %>
+              </div>
+              <div class="fn-line">
+                <label class="fn-check" data-join <%= i===0?'hidden':'' %>>
+                  <input type="checkbox" data-field="joinPrevious" name="joinPrevious_<%= i %>" value="1"
+                    <%= i===0?'disabled':fields['joinPrevious_'+i]==='1'?'checked':'' %>><%= tr('Share previous end post') %>
+                </label>
+                <button type="submit" formnovalidate name="action" value="remove_<%= i %>" class="fn-remove"
+                  aria-label="Remove run <%= i+1 %>" <%= Number(fields.count)===1?'hidden':'' %>><%= tr('Remove') %></button>
+              </div>
+            </fieldset>
+          <% } %>
+        </div>
+        <button type="submit" formnovalidate id="fn-add" name="action" value="add" <%= Number(fields.count)>=maxRuns?'disabled':'' %>><%= tr('+ Add run') %></button>
+        <label class="fn-check"><input type="checkbox" name="closed" value="1" <%= fields.closed==='1'?'checked':'' %>><%= tr('Close the loop and share the first post') %></label>
+      </section>
+      <section class="fn-card">
+        <h2><%= tr('Unit prices') %> <small><%= tr('Optional · USD') %></small></h2>
+        <p><%= tr('Fill all four prices or leave them blank. Include hardware in the gate kit and footings in each post. Labor covers the full length including openings.') %></p>
+        <div class="fn-grid fn-pairs">
+          <% for (const name of priceNames) { %>
+            <label><%= priceLabels[name] %><% if (name==='labor') { %><span data-unit><%= unit %></span><% } %>
+              <input name="<%= name %>" type="number" min="0" max="10000" step="0.01" inputmode="decimal" value="<%= fields[name] ?? '' %>" placeholder="$0.00">
+            </label>
+          <% } %>
+        </div>
+      </section>
+      <noscript><button type="submit" name="action" value="preview"><%= tr('Calculate materials') %></button></noscript>
+    </div>
+    <div class="fn-panel" id="fn-output" tabindex="-1">
+      <p role="status" class="fn-status" id="fn-error" <%= result?'hidden':'' %>><%= error || 'Enter the length of run 1 to see your materials list.' %></p>
+      <div class="fn-results" <%= result?'':'hidden' %>>
+        <section class="fn-dark">
+          <p class="fn-meta"><%= tr('Materials list') %></p>
+          <h2><span data-total="grossLength"><%= totals?.grossLength %></span> <span data-unit><%= unit %></span> <%= tr('measured') %></h2>
+          <dl class="fn-metrics">
+            <% for (const [key,label] of [['orderPanels','Panels with spares'],['posts','Posts'],['gates','Gate kits']]) { %>
+              <div><dt><%= label %></dt><dd data-total="<%= key %>"><%= totals?.[key] %></dd></div>
+            <% } %>
+          </dl>
+          <p id="fn-live" aria-live="polite" class="fn-sr"></p>
+        </section>
+        <section class="fn-card">
+          <h2><%= tr('Cut list') %></h2>
+          <p><strong data-loop><%= result?.plan.closed?'Closed loop':'Open layout' %></strong> · <span data-width><%= fields.panelWidth %></span> <span data-unit><%= unit %></span> <%= tr('panels ·') %> <span data-waste><%= fields.wastePct %></span><%= tr('% spare') %></p>
+          <dl class="fn-stats">
+            <% for(const [key,label,dim] of [['fenceLength','Fence',true],['gateLength','Openings',true],['panels','Panels to fit'],['sparePanels','Extra panels'],['sharedPosts','Shared posts'],['offcut','Offcuts',true]]) { %>
+              <div><dt><%= label %></dt><dd><span data-total="<%= key %>"><%= totals?.[key] %></span><% if (dim) { %> <span data-unit><%= unit %></span><% } %></dd></div>
+            <% } %>
+          </dl>
+          <p class="fn-legend"><span><%= tr('Fence') %></span><span><%= tr('Gate') %></span></p>
+          <div id="fn-sketches">
+            <% for (const item of (sketches.length ? sketches : [{}])) { %>
+              <article class="fn-sketch">
+                <h3 class="fn-line"><span data-sketch="label"><%= item.label %></span><span data-sketch="length"><%= item.length %></span></h3>
+                <svg viewBox="0 0 320 24" aria-hidden="true" focusable="false">
+                  <path d="M6 12H314" class="fn-guide"/>
+                  <line x1="6" y1="12" x2="<%= item.end ?? 6 %>" y2="12" class="fn-rail"/>
+                  <line x1="<%= item.gateStart ?? 6 %>" y1="12" x2="<%= item.gateEnd ?? 6 %>" y2="12" class="fn-gate"/>
+                  <circle cx="6" cy="12" r="5"/><circle class="fn-end" cx="<%= item.end ?? 6 %>" cy="12" r="5"/>
+                </svg>
+                <p data-sketch="segments"><%= item.segments %></p>
+                <p data-sketch="detail"><%= item.detail %></p>
+              </article>
+            <% } %>
+          </div>
+        </section>
+        <section class="fn-card" id="fn-pricing" <%= costs?'':'hidden' %>>
+          <h2><%= tr('Cost estimate') %> <small><%= tr('USD') %></small></h2>
+          <dl class="fn-stats">
+            <% for (const [key,name] of [['panelsCents','Panels with spares'],['postsCents','Posts'],['gatesCents','Gate kits'],['materialsCents','Materials'],['laborCents','Labor'],['totalCents','Total before tax']]) { %>
+              <div><dt><%= name %></dt><dd data-cost="<%= key %>"><%= formatCents(costs?.[key]) %></dd></div>
+            <% } %>
+          </dl>
+        </section>
+        <section class="fn-card">
+          <h2><%= tr('Check before ordering') %></h2>
+          <p><%= tr('Each gate splits the panel count. Offcuts stay out of other runs. Confirm slopes, clearances, post sizes and local requirements on site. Add any delivery, taxes and permits separately.') %></p>
+          <div class="fn-actions fn-screen">
+            <button type="submit" name="action" value="save" class="fn-primary"><%= tr('Save plan') %></button>
+            <button type="submit" name="action" value="csv"><%= tr('Download CSV') %></button>
+            <button type="button" id="fn-print" hidden><%= tr('Print list') %></button>
+          </div>
+        </section>
+      </div>
+      <p class="fn-note fn-screen"><%= tr('Save a JSON plan to your device to resume later. No automatic saves, orders or stock changes.') %></p>
+    </div>
+  </form>
+</div>
+<% if (!classicTraining) { %><%- include('../partials/ros-native-foot.ejs') %><% } %>

@@ -1,0 +1,57 @@
+<%# W1.3 D-A1-068 rename / order / stage color display / dashboard, GHL-103 permissions, D-A1-069 duplicate and copy, D-A1-067 the one-deal switch. locals: x, base, pid, hidden %>
+<% const pr = x.pipeRow || {}; const tabHidden = hidden + '<input type="hidden" name="tab" value="pipelines">'; %>
+<section class="panel" id="pipeline-look">
+  <h3><%= tr('This pipeline: name, order and stage colors') %></h3>
+  <form method="post" action="<%= base %>" class="w13-row">
+    <%- tabHidden %><input type="hidden" name="action" value="save-pipeline"><input type="hidden" name="dashboard_visible" value="0">
+    <label><%= tr('Name') %><input name="name" maxlength="80" required value="<%= pr.name || '' %>"></label>
+    <label><%= tr('Order in the list') %><input type="number" name="sort_order" min="0" max="1000" value="<%= pr.sort_order || 0 %>"></label>
+    <label><%= tr('Stage colors show as') %><select name="stage_display"><% [['dot', 'A small dot'], ['tint', 'A tinted column header'], ['none', 'Not shown']].forEach(([v, l]) => { %><option value="<%= v %>" <%= (pr.stage_display || 'dot') === v ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label><input type="checkbox" name="dashboard_visible" value="1" <%= Number(pr.dashboard_visible) === 0 ? '' : 'checked' %>> <%= tr('Offer on the dashboard pipeline picker') %></label>
+    <button class="btn" type="submit"><%= tr('Save pipeline') %></button>
+  </form>
+  <p class="note"><%= tr('Set each stage\'s color and win percent in the stage list above.') %></p>
+</section>
+<% if (x.canManage) { %>
+<section class="panel" id="pipeline-permissions">
+  <h3><%= tr('Who can use this pipeline') %></h3>
+  <p class="note"><%= tr('An owner or admin always has full access. View only: move and update opportunities, not change stages. Edit: also add, change and delete stages. None: the pipeline and its opportunities are hidden.') %></p>
+  <% const ac = x.access || { share_mode: 'all', default_level: 'view', users: [] }; const mine = new Map((ac.users || []).map(u => [u.user_id, u.level])); %>
+  <form method="post" action="<%= base %>" class="stack">
+    <%- tabHidden %><input type="hidden" name="action" value="save-pipeline-access">
+    <div class="w13-row">
+      <label><%= tr('Sharing') %><select name="share_mode"><% [['all', 'Everyone, with the access below'], ['selected', 'Only the people named below'], ['exclude', 'Everyone except the people named below']].forEach(([v, l]) => { %><option value="<%= v %>" <%= ac.share_mode === v ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+      <label><%= tr('Everyone else gets') %><select name="default_level"><% [['view', 'View only'], ['edit', 'Edit'], ['none', 'No access']].forEach(([v, l]) => { %><option value="<%= v %>" <%= ac.default_level === v ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    </div>
+    <div class="table-wrap"><table class="data access-table">
+      <thead><tr><th><%= tr('Person') %></th><th><%= tr('Access on this pipeline') %></th></tr></thead>
+      <tbody><% (x.members || []).forEach(m => { const full = ['owner', 'admin'].includes(m.role); %>
+        <tr><td><%= m.name || m.email %> <span class="note"><%= m.role %></span></td><td><% if (full) { %><%= tr('Full access') %><% } else { %><select name="lvl_<%= m.id %>" aria-label="Access for <%= m.name || m.email %>"><option value="">Not named</option><% [['view', 'View only'], ['edit', 'Edit'], ['none', 'No access']].forEach(([v, l]) => { %><option value="<%= v %>" <%= mine.get(m.id) === v ? 'selected' : '' %>><%= l %></option><% }) %></select><% } %></td></tr>
+      <% }) %></tbody>
+    </table></div>
+    <button class="btn" type="submit"><%= tr('Save permissions') %></button>
+  </form>
+</section>
+<section class="panel" id="pipeline-copy">
+  <h3><%= tr('Duplicate or copy this pipeline') %></h3>
+  <p class="note"><%= tr('Copies the stages with their order, colors and win percent. Opportunities and people\'s access are not copied.') %></p>
+  <form method="post" action="<%= base %>" class="stack">
+    <%- tabHidden %><input type="hidden" name="action" value="duplicate-pipeline">
+    <label><%= tr('Name for the copy in this project') %><input name="name" maxlength="80" placeholder="<%= (pr.name || 'Pipeline') + ' (copy)' %>"></label>
+    <div class="card-fields-grid" role="group" aria-label="<%= tr('Copy to') %>">
+      <label><input type="checkbox" name="here" value="1" checked> <%= tr('This project') %></label>
+      <% (x.copyTargets || []).filter(p => Number(p.id) !== Number(pid)).forEach(p => { %><label><input type="checkbox" name="project_ids" value="<%= p.id %>"> <%= p.name %></label><% }) %>
+    </div>
+    <button class="btn-ghost" type="submit"><%= tr('Copy pipeline') %></button>
+  </form>
+</section>
+<section class="panel" id="deal-settings-multi">
+  <h3><%= tr('Several opportunities per contact') %></h3>
+  <form method="post" action="<%= base %>" class="w13-row">
+    <%- tabHidden %><input type="hidden" name="action" value="save-deal-settings"><input type="hidden" name="allow_multi_deals" value="0">
+    <label><input type="checkbox" name="allow_multi_deals" value="1" <%= x.dealSettings && x.dealSettings.allow_multi_deals ? 'checked' : '' %>> <%= tr('Allow more than one open opportunity for the same contact in one pipeline') %></label>
+    <button class="btn" type="submit"><%= tr('Save') %></button>
+  </form>
+  <p class="note"><%= tr('When this is off, adding a second open opportunity by hand or through the API for a contact who already has one in the pipeline is refused. Web forms, instant estimates and job syncs keep creating theirs.') %></p>
+</section>
+<% } %>

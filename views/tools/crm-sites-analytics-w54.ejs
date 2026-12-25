@@ -1,0 +1,53 @@
+<%# Site analytics additions (GHL parity W5.4): filters, revenue, channels, places, browsers, time on page, funnel steps, pie charts, blog analytics. Included by crm-sites-hub.ejs with { x, d, part }. %>
+<% const money = (c) => c == null ? 'n/a' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const secs = (s) => s == null ? 'n/a' : (s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'); const f = d.filters || {}; %>
+<% if (part === 'filters') { %>
+  <label><%= tr('Kind') %><select name="asset"><option value="">All kinds</option><% ['funnel','website','blog','store','webinar'].forEach(k => { %><option value="<%= k %>" <%= f.asset === k ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+  <label><%= tr('Channel') %><select name="channel"><option value="">All channels</option><% ['organic','social','paid','email','referral','direct'].forEach(k => { %><option value="<%= k %>" <%= f.channel === k ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+  <label><%= tr('Device') %><select name="device"><option value="">All devices</option><option value="mobile" <%= f.device === 'mobile' ? 'selected' : '' %>>Phones</option><option value="desktop" <%= f.device === 'desktop' ? 'selected' : '' %>>Computers</option></select></label>
+  <label><%= tr('Country (2 letters)') %><input name="country" maxlength="2" size="3" value="<%= f.country || '' %>" placeholder="<%= tr('US') %>"></label>
+<% } %>
+<% if (part === 'top') { const r = d.revenue || {}; %>
+<% if (f.asset || f.channel || f.device || f.country) { %><p class="note"><%= tr('Filtered:') %><%= f.asset ? ' kind ' + f.asset : '' %><%= f.channel ? ', channel ' + f.channel : '' %><%= f.device ? ', ' + f.device : '' %><%= f.country ? ', country ' + f.country : '' %><%= tr('. Order revenue below follows the kind only.') %></p><% } %>
+<section class="panel"><h3><%= tr('Sales') %></h3>
+  <p><strong><%= r.orders %></strong> <%= tr('orders,') %> <strong><%= money(r.revenue_cents) %></strong> <%= tr('revenue. Average cart') %> <strong><%= money(r.avg_cart_cents) %></strong><%= tr('. Sales rate') %> <strong><%= r.sales_rate == null ? 'n/a' : r.sales_rate + '%' %></strong> <%= tr('of visitors. Earnings per view') %> <strong><%= money(r.earnings_per_view_cents) %></strong>.</p>
+  <p class="note"><%= tr('From this project\'s own store orders (cancelled orders are left out), compared with the page views and visitors in the same range.') %></p></section>
+<section class="panel"><h3><%= tr('Time on page') %></h3>
+  <p><%= tr('Average') %> <strong><%= secs(d.dwell.avg_seconds) %></strong> <%= tr('over') %> <strong><%= d.dwell.visits %></strong> <%= tr('visits that were left.') %> <strong><%= d.dwell.quick_exit_rate == null ? 'n/a' : d.dwell.quick_exit_rate + '%' %></strong> <%= tr('left in under 30 seconds.') %></p></section>
+<% } %>
+<% if (part === 'bottom') { const sh = d.shares; const pie = (title, set) => { %>
+  <div class="w54-pie"><strong><%= title %></strong><%- x.pies[title] %>
+    <ul class="w54-legend"><% set.slices.forEach((sl, i) => { %><li><i class="k<%= i % 8 %>"></i><%= sl.label %>: <%= sl.n %> (<%= sl.share %>%)</li><% }) %><% if (!set.slices.length) { %><li class="note"><%= tr('No data in this range.') %></li><% } %></ul></div>
+<% }; %>
+<h3><%= tr('Channels, browsers, devices and countries') %></h3>
+<div class="w54-pies"><% pie('Channels', sh.channels); pie('Browsers', sh.browsers); pie('Devices', sh.devices); pie('Countries', sh.countries); %></div>
+<% if (d.campaigns.length) { %><h3><%= tr('Campaigns (utm tags)') %></h3><div class="w54-table-wrap"><table class="table"><thead><tr><th><%= tr('Source') %></th><th><%= tr('Campaign') %></th><th><%= tr('Views') %></th></tr></thead><tbody><% d.campaigns.forEach(c => { %><tr><td><%= c.source %></td><td><%= c.campaign %></td><td><%= c.views %></td></tr><% }) %></tbody></table></div><% } %>
+<h3><%= tr('Where visitors are') %></h3>
+<% if (!d.geo.known) { %><p class="note"><%= tr('No place data yet. Country, state and city come from the headers your host\'s network adds to each request (for example Cloudflare\'s visitor location headers). Without them these reports stay empty; no address is looked up or kept.') %></p>
+<% } else { %><p class="note"><%= d.geo.known %> <%= tr('of') %> <%= d.geo.total %> <%= tr('views carry a place.') %></p>
+<div class="inputs"><div><strong><%= tr('Countries') %></strong><table class="table"><tbody><% d.geo.countries.forEach(r => { %><tr><td><%= r.label %></td><td><%= r.n %></td></tr><% }) %></tbody></table></div>
+<div><strong><%= tr('States') %></strong><table class="table"><tbody><% d.geo.regions.forEach(r => { %><tr><td><%= r.label %> <span class="note"><%= r.country %></span></td><td><%= r.n %></td></tr><% }) %></tbody></table></div>
+<div><strong><%= tr('Cities') %></strong><table class="table"><tbody><% d.geo.cities.forEach(r => { %><tr><td><%= r.label %> <span class="note"><%= r.region %> <%= r.country %></span></td><td><%= r.n %></td></tr><% }) %></tbody></table></div></div><% } %>
+<% if (x.geoDrill) { const g = x.geoDrill; const pick = g.regions.find(r => r.label === g.region); %>
+<section id="geo-drill" class="panel"><h3><%= tr('Visitors by state,') %> <%= g.country %></h3>
+  <% if (!g.regions.length) { %><p class="note"><%= tr('No views with a state in this range for') %> <%= g.country %>.</p>
+  <% } else { %>
+  <% if (g.tiles.length) { %><div class="geo-map" role="img" aria-label="<%= tr('Map of views by state') %>"><% g.tiles.forEach(t => { %><a class="geo-tile geo-s<%= t.shade %><%= t.code === g.region ? ' geo-on' : '' %>" style="grid-column:<%= t.col %>;grid-row:<%= t.row %>" href="<%= x.geoHref(t.code) %>" title="<%= t.code %>: <%= t.n %> views"><%= t.code %></a><% }) %></div>
+  <p class="small muted"><%= tr('Darker states had more views. Pick a state to see its cities.') %></p><% } %>
+  <div class="inputs"><div><strong><%= tr('States') %></strong><table class="table"><thead><tr><th><%= tr('State') %></th><th><%= tr('Views') %></th><th><%= tr('Visitors') %></th></tr></thead><tbody><% g.regions.forEach(r => { %><tr><td><a href="<%= x.geoHref(r.label) %>"><%= r.label %></a></td><td><%= r.n %></td><td><%= r.visitors %></td></tr><% }) %></tbody></table></div>
+  <% if (g.region) { %><div><strong><%= tr('Cities in') %> <%= g.region %></strong> <a class="small" href="<%= x.geoHref('') %>"><%= tr('All states') %></a><table class="table"><thead><tr><th><%= tr('City') %></th><th><%= tr('Views') %></th><th><%= tr('Visitors') %></th></tr></thead><tbody><% g.cities.forEach(r => { %><tr><td><%= r.label %></td><td><%= r.n %></td><td><%= r.visitors %></td></tr><% }) %><% if (!g.cities.length) { %><tr><td colspan="3" class="note"><%= tr('No city was sent for these views.') %></td></tr><% } %></tbody></table>
+    <% if (g.noCity) { %><p class="note"><%= g.noCity %> <%= tr('view') %><%= g.noCity === 1 ? '' : 's' %> <%= tr('in') %> <%= g.region %> <%= tr('came without a city.') %></p><% } %><% if (!pick) { %><p class="note"><%= tr('No views from') %> <%= g.region %> <%= tr('in this range.') %></p><% } %></div><% } %></div>
+  <% } %>
+  <p class="note"><%= tr('Visitors are counted once a day each. States and cities are what the host\'s network sent with each view; nothing is looked up.') %></p>
+</section>
+<% } %>
+<% if (d.steps.length) { %><h3><%= tr('Funnel steps') %></h3><div class="w54-table-wrap"><table class="table"><thead><tr><th><%= tr('Step') %></th><th><%= tr('Visitors') %></th><th><%= tr('From the step before') %></th><th><%= tr('Leads and orders') %></th></tr></thead><tbody><% d.steps.forEach(st => { %><tr><td><%= st.title %></td><td><%= st.visitors %></td><td><%= st.from_previous == null ? '' : st.from_previous + '%' %></td><td><%= st.wins %></td></tr><% }) %></tbody></table></div><% } else { %><p class="note"><%= tr('Pick one funnel in the Site list to compare its steps one after another.') %></p><% } %>
+<% if (x.blogData) { const bd = x.blogData; %>
+<h3><%= tr('Blog analytics') %></h3>
+<p><strong><%= bd.totals.views %></strong> <%= tr('post views by') %> <strong><%= bd.totals.visitors %></strong> <%= tr('visitors in the last') %> <%= bd.days %> <%= tr('days.') %></p>
+<div class="w54-table-wrap"><table class="table"><thead><tr><th><%= tr('Post') %></th><th><%= tr('Views') %></th><th><%= tr('Visitors') %></th><th><%= tr('Average time') %></th></tr></thead><tbody><% bd.top_posts.forEach(p => { %><tr><td><%= p.title %><%= p.deleted ? ' (deleted)' : '' %></td><td><%= p.views %></td><td><%= p.visitors %></td><td><%= secs(p.avg_seconds) %></td></tr><% }) %><% if (!bd.top_posts.length) { %><tr><td colspan="4" class="note"><%= tr('No post views in this range.') %></td></tr><% } %></tbody></table></div>
+<div class="inputs"><div><strong><%= tr('By category') %></strong><table class="table"><tbody><% bd.categories.forEach(c => { %><tr><td><%= c.label %></td><td><%= c.n %></td></tr><% }) %></tbody></table></div>
+<div><strong><%= tr('Devices') %></strong><table class="table"><tbody><% bd.devices.forEach(c => { %><tr><td><%= c.label %></td><td><%= c.n %></td></tr><% }) %></tbody></table></div>
+<div><strong><%= tr('Author page visits') %></strong><table class="table"><tbody><% bd.author_clicks.forEach(c => { %><tr><td><%= c.label %></td><td><%= c.n %></td></tr><% }) %></tbody></table></div></div>
+<% if (bd.series.length) { const mx = Math.max(1, ...bd.series.map(r => r.views)); %><strong><%= tr('Post views by day') %></strong><table class="table"><tbody><% bd.series.forEach(r => { %><tr><td><%= r.day %></td><td><%= r.views %></td><td><span style="display:inline-block;height:10px;background:currentColor;opacity:.5;width:<%= Math.round(r.views / mx * 200) %>px"></span></td></tr><% }) %></tbody></table><% } %>
+<% } %>
+<% } %>

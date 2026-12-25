@@ -1,0 +1,173 @@
+<%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Monthly market review')}) %>
+<link rel="stylesheet" href="<%= asset('/static/market-review.css') %>">
+<%
+const {vertical,month,previousMonth,today,partial,outcomes,market,companies,plays}=report;
+const {current,previous}=outcomes;
+const realty=vertical==='realty';
+const fmt=v=>v==null?'—':v.toLocaleString('en-US',{maximumFractionDigits:2});
+const dollars=v=>v==null?'—':(v/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
+const sign=v=>v==null?'—':(v>0?'+':'')+fmt(v);
+const hours=v=>v==null?'—':fmt(v/100);
+const pct=v=>v==null?'—':fmt(v)+'%';
+const base='?project='+projectId,scope=base+'&vertical='+vertical;
+const map='/ros/grow/territories'+scope+'&month='+month;
+const campaigns='/ros/grow/campaigns'+scope;
+const reportLink='/ros/grow/market-review'+scope+'&month=';
+const figures=[['Inquiries','leads',fmt],['Qualified','qualified',fmt],['Customers','won',fmt],['Hours','hours',hours],
+  ['Receipts','revenue',dollars],['Variable costs','costs',dollars],['Campaign spend','spent',dollars],
+  ['Contribution','contribution',dollars],['Cost per customer','cac',dollars],['Contribution per hour','perHour',dollars]];
+%>
+<div class="mr">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'grow-reports', active: 'review', projectId }) %>
+  <header>
+    <div><small><%= tr('Owner review ·') %> <%= project.name %></small>
+      <h1><%= realty?'Real estate':'Service territory' %> <%= tr('review') %></h1>
+      <p><%= month %> <%= tr('compared with') %> <%= previousMonth %> <%= tr('· Prepared') %> <%= today %><%= partial?' · Month in progress':'' %></p>
+    </div>
+    <button class="mr-screen" type="button" data-mr-print><%= tr('Print planning report') %></button>
+  </header>
+  <form class="mr-screen mr-controls" method="get" action="/ros/grow/market-review">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <label><%= tr('Industry') %><select name="vertical">
+      <option value="services" <%= realty?'':'selected' %>>Field services</option>
+      <option value="realty" <%= realty?'selected':'' %>>Real estate</option>
+    </select></label>
+    <label><%= tr('Report month') %><input type="month" name="month" required min="2000-01" max="<%= today.slice(0,7) %>" value="<%= month %>"></label>
+    <button><%= tr('Review month') %></button>
+    <% if(month>'2000-01'){ %><a href="<%= reportLink+previousMonth %>"><%= tr('Previous month') %></a><% } %>
+    <a href="<%= map %>"><%= tr('Territory board') %></a><a href="<%= campaigns %>"><%= tr('Campaigns') %></a>
+  </form>
+  <section class="mr-lead">
+    <small><%= tr('Owner decision') %></small>
+    <h2><%= plays[0].task %></h2>
+    <div class="mr-stats">
+      <% for(const [label,value] of [['Qualified',fmt(current?.qualified)],['Customers',fmt(current?.won)],['Spend',dollars(current?.spent)],['Contribution',dollars(current?.contribution)]]){ %>
+        <div><span><%= label %></span><strong><%= value %></strong></div>
+      <% } %>
+    </div>
+    <% if(!current){ %><p><%= tr('No campaign results were recorded this month. Dashes mean a measure is unavailable.') %></p><% } %>
+  </section>
+
+  <% if(market){ const s=market.summary; %>
+  <section>
+    <small><%= tr('Search position ·') %> <%= market.locations %> <%= tr('mapped locations') %></small>
+    <h2><%= tr('Where the lead changed') %></h2>
+    <% if(!s.matched){ %><p><%= tr('Compare the same search at the same points in two months to measure movement.') %></p><% }else{ %>
+      <p><%= tr('Across') %> <%= fmt(s.matched) %> <%= tr('matching search and location pairs, your business took first place') %> <%= s.taken %> <%= tr('times, lost it') %> <%= s.lost %> <%= tr('times and held it') %> <%= s.defended %> <%= tr('times. Other leaders traded places') %> <%= s.changed %> <%= tr('times.') %></p>
+    <% } %>
+    <div class="mr-stats">
+      <div><span><%= tr('Net first positions') %></span><strong><%= sign(market.net) %></strong></div>
+      <div><span><%= tr('Second or third') %></span><strong><%= fmt(market.close) %></strong></div>
+      <div><span><%= tr('Locations in reach') %></span><strong><%= fmt(market.opportunities) %></strong></div>
+      <div><span><%= tr('New observations') %></span><strong><%= s.newPoints %></strong></div>
+    </div>
+    <p><%= tr('Near wins count observed searches where you ranked second or third behind a known leader. Rank cannot establish demand or market share. Excluded') %> <%= s.ambiguous %> <%= tr('ambiguous leadership comparisons and') %> <%= market.failed %> <%= tr('failed scans.') %><%= market.truncated?' The scan sample was limited.':'' %></p>
+    <% if(market.areas.length){ %>
+      <div class="mr-grid">
+        <% for(const a of market.areas){ %>
+          <article>
+            <small><%= tr('Territory') %> <%= a.id %> · <%= a.points %> <%= tr('points') %></small>
+            <h3><%= a.step %></h3>
+            <p><%= a.first %> <%= tr('firsts and') %> <%= a.top3 %> <%= tr('top-three placements in') %> <%= a.observations %> <%= tr('measurements.') %></p>
+            <p><%= tr('Change in first-place share') %> <%= sign(a.change) %><%= a.change!=null?' percentage points':'' %> <%= tr('across') %> <%= a.matched %> <%= tr('matched observations.') %></p>
+            <p><%= tr('Completed work') %> <%= fmt(a.jobs) %> · <%= a.leads %> <%= tr('services with a measured lead') %></p>
+            <a class="mr-screen" href="<%= map %>&amp;area=<%= a.id %>"><%= tr('Inspect territory →') %></a>
+          </article>
+        <% } %>
+      </div>
+      <p><%= tr('Showing') %> <%= market.areas.length %> <%= tr('of') %> <%= market.totalAreas %> <%= tr('saved areas. Areas can overlap. Service leads require a majority of first positions across at least five points. Capacity checks reflect today’s reservations when available.') %></p>
+    <% } %>
+    <% if(market.ranked.length){ %>
+      <div class="mr-screen">
+        <h3><%= tr('Leading websites in this sample') %></h3>
+        <table><thead><tr><th><%= tr('Website') %></th><th><%= tr('First') %></th><th><%= tr('Gained') %></th><th><%= tr('Lost') %></th><th><%= tr('Near wins') %></th></tr></thead>
+        <tbody><% for(const c of market.ranked){ %><tr><td><a href="/ros/grow/companies<%= base %>&amp;month=<%= month %>&amp;domain=<%= c.domain %>"><%= c.domain %></a></td>
+          <td><%= c.first %></td><td><%= c.gained %></td><td><%= c.lost %></td><td><%= c.close %></td></tr><% } %></tbody></table>
+        <p><%= tr('Listings without confirmed web domains stay out of this table. The same domain can represent multiple listings.') %></p>
+      </div>
+    <% } %>
+  </section>
+  <section class="mr-screen">
+    <small><%= tr('Saved company research') %></small><h2><%= tr('What changed around you') %></h2>
+    <% if(!companies.rows.length){ %><p><%= tr('No dated company measures for this month.') %> <a href="/ros/grow/companies<%= base %>"><%= tr('Open company research') %></a></p><% } %>
+    <div class="mr-grid">
+    <% for(const c of companies.rows){ %>
+      <article>
+        <h3><a href="/ros/grow/companies<%= base %>&amp;month=<%= month %>&amp;domain=<%= c.domain %>"><%= c.domain %> →</a></h3>
+        <p><%= c.changed %> <%= tr('measures changed ·') %> <%= c.roles %> <%= tr('public roles checked') %></p>
+        <% for(const m of c.metrics){ %>
+          <div class="mr-observation"><strong><%= m.label %> · <%= fmt(m.value) %> <%= m.unit %></strong>
+          <p><%= m.channel %> · <%= m.observedOn %> <%= tr('· change') %> <%= sign(m.delta) %></p></div>
+        <% } %>
+        <% for(const p of c.permits){ %><p><%= p.city %> · <%= p.count %> <%= tr('permits') %> <%= p.basis %> <%= tr('· change') %> <%= sign(p.delta) %><%= p.partial?' · partial':'' %></p><% } %>
+      </article>
+    <% } %>
+    </div>
+    <p><%= tr('Showing a selection of dated signals. A recorded role cannot establish staffing changes. Permits do not prove completed work. Review source coverage before acting.') %><%= companies.limited?' Results were limited.':'' %></p>
+  </section>
+  <% } %>
+
+  <% if(licensed?.available){ %>
+  <section data-licensed-screen class="mr-screen">
+    <small><%= tr('Licensed data · Screen only') %></small>
+    <h2><%= tr('Sales and inventory') %></h2>
+    <p><%= tr('Current project source through') %> <%= licensed.through %><%= tr('. Inventory snapshot') %> <%= licensed.asOf||'unavailable' %><%= tr('. Source terms govern use. This report provides no export or redistribution rights.') %></p>
+    <div class="mr-stats">
+      <div><span><%= tr('Observed closings') %></span><strong><%= licensed.closed %></strong></div>
+      <div><span><%= tr('Change in') %> <%= licensed.comparisons %> <%= tr('matched areas') %></span><strong><%= sign(licensed.delta) %></strong></div>
+      <div><span><%= tr('Median turnover') %></span><strong><%= pct(licensed.median) %></strong></div>
+      <div><span><%= tr('Areas to review') %></span><strong><%= licensed.opportunities %></strong></div>
+    </div>
+    <% if(!licensed.coverage){ %><p><%= tr('Confirm annual coverage before comparing turnover, momentum or office leadership.') %></p><% } %>
+    <h3><%= tr('Office leadership changes') %></h3>
+    <% for(const [key,label] of [['listing','Listing side'],['buyer','Buyer side']]){ const side=licensed.changes[key]; %>
+      <p><%= label %> · <%= side.matched?side.changed+' of '+side.matched+' comparable areas changed leaders.':'Insufficient licensed coverage for comparison.' %></p>
+    <% } %>
+    <p><%= tr('Each side compares untied leaders in the two trailing years ending a month apart. Both periods require permission, at least ten named sides and at least 80% attribution in each area.') %></p>
+    <div class="mr-grid">
+      <% for(const a of licensed.rows){ %><article>
+        <small><%= a.open?'Review opening':'Monitor' %></small><h3><%= a.name %></h3>
+        <p><%= a.closed %> <%= tr('observed closings · change') %> <%= sign(a.delta) %> · <%= a.newListings %> <%= tr('new listings') %></p>
+        <p><%= tr('Active') %> <%= fmt(a.active) %> <%= tr('· months of supply') %> <%= fmt(a.supplyMonths) %> <%= tr('· annual turnover') %> <%= pct(a.turnover) %></p>
+        <% if(a.momentum){ %><p><%= tr('Latest three months') %> <%= a.momentum.recent %> <%= tr('closings versus') %> <%= a.momentum.prior %> <%= tr('in the preceding three.') %></p><% } %>
+        <p><%= a.advice %></p>
+      </article><% } %>
+    </div>
+    <p><%= tr('Showing') %> <%= licensed.rows.length %> <%= tr('of') %> <%= licensed.total %> <%= tr('areas. Compare sales only where both periods have confirmed coverage. Openings flag observed turnover and supply or growth with dispersed listing offices. Verify seasonality and fair housing obligations before any test.') %></p>
+  </section>
+  <% }else if(realty){ %>
+    <section class="mr-screen"><h2><%= tr('Sales evidence') %></h2><p><%= licensed?.reason %></p><a href="/ros/grow/realty<%= base %>"><%= tr('Review source permissions →') %></a></section>
+  <% } %>
+  <section>
+    <small><%= tr('Recorded outcomes') %></small><h2><%= tr('Did the campaign pay for itself?') %></h2>
+    <table><thead><tr><th><%= tr('Measure') %></th><th><%= previousMonth %></th><th><%= month %></th><th><%= tr('Change') %></th></tr></thead>
+      <tbody><% for(const [name,key,format] of figures){ const now=current?.[key],before=previous?.[key]; %>
+        <tr><th><%= name %></th><td><%= format(before) %></td><td><%= format(now) %></td><td><%= format(before==null||now==null?null:now-before) %></td></tr>
+      <% } %></tbody>
+    </table>
+    <p><%= tr('Monthly results use dated campaign rounds. Contribution equals receipts less variable costs and campaign spend, before overhead and tax. Cost per customer uses spend divided by wins. Missing periods and undefined ratios show a dash.') %></p>
+    <h3><%= tr('Budget decisions') %></h3>
+    <p><%= outcomes.constrained %> <%= tr('tests over a cap ·') %> <%= outcomes.successful %> <%= tr('hit both goals with positive contribution inside limits') %><%= partial?' · '+outcomes.overdue+' overdue reviews':'' %></p>
+    <% if(!outcomes.total){ %><a class="mr-screen" href="<%= campaigns %>&amp;new=1"><%= tr('Plan the first campaign →') %></a><% } %>
+    <div class="mr-grid">
+    <% for(const c of outcomes.rows){ %>
+      <article>
+        <small><%= tr('Campaign') %> <%= c.id %><%= c.state?' · '+c.state:'' %></small>
+        <h3><%= c.label %></h3>
+        <p><%= tr('Cash remaining') %> <%= dollars(c.remaining) %> <%= tr('of') %> <%= dollars(c.cap) %> · <%= hours(c.hoursRemaining) %> <%= tr('hours left') %></p>
+        <p><%= tr('Additional qualified inquiries to goal') %> <%= c.qualifiedGap %> <%= tr('· additional customers to goal') %> <%= c.gap %></p>
+        <p><%= tr('At') %> <%= dollars(c.margin) %> <%= tr('expected contribution per win,') %> <%= c.breakEven %> <%= tr('wins would cover the full cap.') %><% if(c.required){ %> <%= tr('Recovering the current loss would take') %> <%= c.required %> <%= tr('more wins at that contribution before new spend.') %><% } %></p>
+        <strong><%= c.action %></strong>
+        <p><a class="mr-screen" href="<%= campaigns %>&amp;id=<%= c.id %>"><%= tr('Review campaign →') %></a></p>
+      </article>
+    <% } %>
+    </div>
+    <% if(outcomes.total){ %><p><%= tr('Showing') %> <%= outcomes.rows.length %> <%= tr('of') %> <%= outcomes.total %> <%= tr('campaigns started or reviewed this month') %><%= partial?' plus open plans':'' %><%= tr('. Budget and goals use cumulative results through this period. Negative balances show overages.') %></p><% } %>
+  </section>
+  <section><small><%= tr('Next review') %></small><h2><%= tr('Who takes the next turn?') %></h2>
+    <div class="mr-grid"><% for(const play of plays){ %><article><h3><%= play.role %></h3><strong><%= play.task %></strong><p><%= play.check %></p></article><% } %></div>
+    <p><%= tr('Owner planning only. Nothing is launched or shared. Market source details and licensed sales figures stay out of the print view.') %></p>
+  </section>
+</div>
+<script src="<%= asset('/static/market-review.js') %>" defer></script>
+<%- include('../partials/ros-native-foot.ejs') %>

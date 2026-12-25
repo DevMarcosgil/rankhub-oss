@@ -1,0 +1,32 @@
+<%# W1.3 D-A1-077 more contacts on a deal, D-A1-076 files on a deal. locals: x, base, pid, hidden, d %>
+<section class="panel deal-contacts" aria-label="<%= tr('Contacts on this opportunity') %>">
+  <h3><%= tr('Contacts') %> <span class="count mono"><%= 1 + (x.dealContacts || []).length %></span></h3>
+  <ul class="inline-list deal-list w13-people">
+    <li><a href="/crm/contacts?project=<%= pid %>&amp;contact=<%= d.contact_id %>"><%= d.contact_name %></a> <span class="chip chip-muted"><%= tr('main contact') %></span></li>
+    <% (x.dealContacts || []).forEach(c => { %><li><a href="/crm/contacts?project=<%= pid %>&amp;contact=<%= c.id %>"><%= c.name %></a><% if (c.role) { %> <span class="chip chip-muted"><%= c.role %></span><% } %><% if (c.email) { %> <span class="mono"><%= c.email %></span><% } %><% if (c.phone) { %> <span class="mono"><%= c.phone %></span><% } %>
+      <% if (x.canWrite) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="remove-deal-contact"><input type="hidden" name="contact_id" value="<%= c.id %>"><button class="link danger" type="submit"><%= tr('Remove') %></button></form><% } %></li><% }) %>
+  </ul>
+  <% if (x.canWrite) { %>
+  <form method="post" action="<%= base %>" class="w13-row">
+    <%- hidden %><input type="hidden" name="action" value="add-deal-contact">
+    <label><%= tr('Add a contact') %><select name="contact_id" required><option value="">Choose a contact</option><% x.contacts.filter(c => c.id !== d.contact_id && !(x.dealContacts || []).some(k => k.id === c.id)).forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('Role') %><input name="role" maxlength="40" placeholder="<%= tr('Spouse, tenant, adjuster') %>"></label>
+    <button class="btn" type="submit"><%= tr('Add contact') %></button>
+  </form>
+  <% } %>
+</section>
+<section class="panel deal-files" aria-label="<%= tr('Files on this opportunity') %>">
+  <h3><%= tr('Files') %> <span class="count mono"><%= (x.dealFiles || []).length %></span></h3>
+  <% if (x.canWrite) { %>
+  <form method="post" action="<%= base %>" enctype="multipart/form-data" class="w13-row">
+    <%- hidden %><input type="hidden" name="action" value="add-deal-file">
+    <label><%= tr('Attach a file') %><input type="file" name="file" required></label>
+    <button class="btn" type="submit"><%= tr('Attach') %></button>
+  </form>
+  <p class="note"><%= tr('PDF, pictures, Word, Excel, text. Up to 20 files per opportunity.') %></p>
+  <% } %>
+  <% if (!(x.dealFiles || []).length) { %><p class="note"><%= tr('No files on this opportunity yet.') %></p><% } else { %>
+  <ul class="inline-list deal-list w13-files"><% x.dealFiles.forEach(f => { %><li><a href="/crm/deal-files/<%= f.id %>?project=<%= pid %>" download><%= f.filename %></a> <span class="mono"><%= f.bytes > 1048576 ? (f.bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(f.bytes / 1024)) + ' KB' %></span> <span class="mono"><%= fmt(f.created_at, 'date') %></span>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>" style="display:inline" onsubmit="return window.confirm('Remove this file from the opportunity?')"><%- hidden %><input type="hidden" name="action" value="delete-deal-file"><input type="hidden" name="file_id" value="<%= f.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit"><%= tr('Remove') %></button></form><% } %></li><% }) %></ul>
+  <% } %>
+</section>

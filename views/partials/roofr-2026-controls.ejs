@@ -1,0 +1,134 @@
+<%# Late-2026 Roofr parity UI partials (phone-first 390px, >=44px tap targets).
+    Render by passing `roofrWidget`: 'bulk-jobs' | 'blocking-tasks' | 'recurrence' | 'invoice-fee'. %>
+<% const w = typeof roofrWidget !== 'undefined' ? roofrWidget : ''; %>
+
+<% if (w === 'bulk-jobs' || w === 'bulk-calendar') { const jobs = w === 'bulk-jobs'; %>
+<details class="panel" <%= jobs ? 'data-roofr-bulk-jobs' : 'data-roofr-bulk-calendar' %>>
+  <summary><%= tr(jobs ? 'Bulk job actions' : 'Bulk calendar actions') %></summary>
+  <form method="post" action="<%= jobs ? '/field/board/bulk' : '/field/calendar/bulk' %>" class="rf-form"<% if (jobs) { %> data-bulk-filter data-bulk-default-stage="<%= typeof bulkDefaultStage !== 'undefined' ? bulkDefaultStage : '' %>"<% } %>>
+    <input type="hidden" name="project" value="<%= pid %>">
+    <% if (jobs) { const stagesSeen = []; bulkItems.forEach(item => { const st = item.status || ''; if (st && !stagesSeen.includes(st)) stagesSeen.push(st); }); const dflt = typeof bulkDefaultStage !== 'undefined' ? bulkDefaultStage : ''; %>
+    <%# Live filter (Dec 20, 2026): stage chips + search narrow this list in place. The list itself is
+        the board's own job set (same rows, same order); the chips start on the board's applied status
+        filter so what you see here is the column you were looking at. Hidden rows are never submitted. %>
+    <div class="rf-bulk-filter">
+      <div class="rf-bulk-chips" role="group" aria-label="<%= tr('Filter by stage') %>">
+        <button type="button" class="chip" data-bulk-chip="" aria-pressed="<%= dflt ? 'false' : 'true' %>"><%= tr('All') %> (<%= bulkItems.length %>)</button>
+        <% stagesSeen.forEach(st => { %><button type="button" class="chip" data-bulk-chip="<%= st %>" aria-pressed="<%= st === dflt ? 'true' : 'false' %>"><%= tr(st) %> (<%= bulkItems.filter(i => (i.status || '') === st).length %>)</button><% }) %>
+      </div>
+      <label><%= tr('Search these jobs') %><input type="search" data-bulk-search placeholder="<%= tr('Name, job ID or address') %>" autocomplete="off"></label>
+      <p class="rf-bulk-count" data-bulk-count aria-live="polite"></p>
+      <label class="rf-check"><input type="checkbox" data-bulk-all> <%= tr('Select all shown') %></label>
+    </div>
+    <% } %>
+    <fieldset><legend><%= tr(jobs ? 'Select jobs' : 'Select events') %> <%= tr('(up to 100)') %></legend>
+    <% bulkItems.forEach(item => { %><label class="rf-check"<% if (jobs) { %> data-bulk-item data-stage="<%= item.status || '' %>" data-label="<%= item.label %>"<% } %>>
+      <input type="checkbox" name="<%= jobs ? 'job_ids' : 'event_ids' %>" value="<%= item.id %>"<% if (jobs) { %> data-bulk-check<% } %>>
+      <%= item.label %><% if (jobs && item.status) { %> <span class="chip chip-muted"><%= tr(item.status) %></span><% } %>
+    </label><% }) %>
+    </fieldset>
+    <label><%= tr('Action') %><select name="bulk_action" required>
+      <% if (jobs) { %><option value="move_stage"><%= tr('Move to stage') %></option><option value="assign"><%= tr('Assign owner') %></option><option value="archive"><%= tr('Archive jobs') %></option>
+      <% } else { %><option value="shift_days"><%= tr('Shift dates') %></option><option value="cancel"><%= tr('Cancel events') %></option><% } %>
+    </select></label>
+    <% if (jobs) { %>
+    <label><%= tr('Stage for move') %><select name="stage"><option value=""><%= tr('Choose a stage') %></option><% (x.statuses || []).forEach(stage => { %><option value="<%= stage %>"><%= tr(stage) %></option><% }) %></select></label>
+    <label><%= tr('New owner for assignment') %><select name="assignee_id"><option value=""><%= tr('Choose a person') %></option><% (x.members || []).forEach(m => { %><option value="<%= m.id %>"><%= m.name || m.email %></option><% }) %></select></label>
+    <% } else { %><label><%= tr('Days to shift') %><input type="number" min="-365" max="365" step="1" name="days"></label><% } %>
+    <button class="btn" type="submit"><%= tr('Apply to selected') %> <%= tr(jobs ? 'jobs' : 'events') %></button>
+  </form>
+</details>
+<% } %>
+
+<% if (w === 'blocking-tasks') { %>
+<details class="panel" data-roofr-blocking-tasks>
+  <summary><%= tr('Stage-blocking tasks') %></summary>
+  <% if (blockingTasks.length) { %><ul class="rf-msg-list">
+    <% blockingTasks.forEach(b => { %><li class="rf-msg-row"><div>
+      <strong><%= b.title %></strong> · <%= b.blocks_stage === '*' ? tr('All stages') : tr(b.blocks_stage) %> · <%= b.status %>
+      <% if (b.waived_reason) { %><p><%= b.waived_reason %></p><% } %>
+      <% if (mayEdit && !b.completed_at && !['done','waived','completed'].includes(b.status)) { %>
+        <form method="post" action="/field/jobs/<%= job.id %>/blockers/<%= b.id %>/done">
+          <input type="hidden" name="project" value="<%= pid %>"><button class="btn" type="submit"><%= tr('Mark done') %></button>
+        </form>
+        <form class="rf-form" method="post" action="/field/jobs/<%= job.id %>/blockers/<%= b.id %>/waive">
+          <input type="hidden" name="project" value="<%= pid %>">
+          <label><%= tr('Reason for waiver') %><input required minlength="3" maxlength="255" name="reason"></label><button class="btn-ghost" type="submit"><%= tr('Waive task') %></button>
+        </form>
+      <% } %>
+    </div></li><% }) %>
+  </ul><% } else { %><p><%= tr('No stage-blocking tasks.') %></p><% } %>
+  <% if (mayEdit) { %><form class="rf-form" method="post" action="/field/jobs/<%= job.id %>/blockers">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Task title') %><input name="title" required minlength="2" maxlength="180"></label>
+    <label><%= tr('Blocks entering') %><select name="blocks_stage"><option value="*"><%= tr('Any stage') %></option><% (x.statuses || []).forEach(s => { %><option value="<%= s %>"><%= tr(s) %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Add blocking task') %></button>
+  </form><% } %>
+</details>
+<% } %>
+
+<% if (w === 'recurrence') {
+     const rec = typeof recurrence === 'undefined' ? {} : recurrence || {};
+     const selected = rec.recurrence_freq ?? rec.frequency ?? rec.freq ?? rec.repeat ?? '';
+     const weekdays = [].concat(rec.weekdays || rec.by_weekday || []).flatMap(v => String(v).split(','));
+     const choices = { '': 'Does not repeat', daily: 'Daily', weekdays: 'Every weekday', weekly: 'Weekly', biweekly: 'Every two weeks', monthly: 'Monthly', yearly: 'Yearly' }; %>
+<fieldset class="rf-form" data-roofr-recurrence>
+  <legend><%= tr('Repeat event') %></legend>
+  <div class="rf-grid-2">
+    <label><%= tr('Frequency') %><select name="recurrence_freq">
+      <% Object.entries(choices).forEach(([value, label]) => { %><option value="<%= value %>" <%= value === selected || (selected === 'none' && !value) ? 'selected' : '' %>><%= tr(label) %></option><% }) %>
+    </select></label>
+    <label><%= tr('Repeat until') %><input type="date" name="recurrence_until" value="<%= rec.until_date || rec.recurrence_until || rec.repeat_until || '' %>"></label>
+  </div>
+  <details><summary><%= tr('Series options') %></summary>
+    <div class="rf-grid-2">
+      <label><%= tr('Repeat every (interval)') %><input type="number" name="interval_count" min="1" max="12" value="<%= rec.interval_count || 1 %>"></label>
+      <label><%= tr('Maximum occurrences') %><input type="number" name="max_occurrences" min="1" max="200" value="<%= rec.max_occurrences || '' %>"></label>
+    </div>
+    <fieldset><legend><%= tr('Days for weekly and biweekly events') %></legend>
+      <% ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach((label, i) => { %><label class="rf-check"><input name="by_weekday" type="checkbox" value="<%= i %>" <%= weekdays.includes(String(i)) ? 'checked' : '' %>> <%= tr(label) %></label><% }) %>
+    </fieldset>
+    <label><%= tr('Skip dates (YYYY-MM-DD, separated by commas)') %><input name="excluded_dates" value="<%= [].concat(rec.excluded_dates || []).join(', ') %>"></label>
+  </details>
+</fieldset>
+<% } %>
+
+<% if (w === 'invoice-fee') { const fp = typeof invoiceFeePolicy !== 'undefined' && invoiceFeePolicy ? invoiceFeePolicy : { enabled: false, label: 'Platform & processing fee', percent_bp: 0, flat_cents: 0, cap_cents: '' }; %>
+<section class="panel" data-roofr-invoice-fee>
+  <div class="rf-bar">
+    <h3><%= tr('Automatic invoice fee pass-through') %></h3>
+    <span class="chip chip-muted"><%= tr(fp.enabled ? 'Enabled' : 'Off') %></span>
+  </div>
+  <form method="post" action="/field/settings?project=<%= projectId %>&amp;tab=fees&amp;action=save-invoice-fee" class="rf-form">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <input type="hidden" name="action" value="save-invoice-fee">
+    <label><%= tr('Fee treatment') %> <select name="mode">
+      <% for (const [key, label] of [['off','Off'], ['pass_through','Add fee to invoice'], ['absorb','Company absorbs the fee'], ['build_in','Cover the full processing cost']]) { %>
+      <option value="<%= key %>" <%= fp.mode === key ? 'selected' : '' %>><%= tr(label) %></option><% } %>
+    </select></label>
+    <fieldset><legend><%= tr('Payment methods') %></legend>
+      <% for (const method of ['card','ach','check','cash','other']) { %>
+      <label><input type="checkbox" name="applies_to_methods" value="<%= method %>" <%= (fp.applies_to_methods || ['card']).includes(method) ? 'checked' : '' %>><%= tr(method.toUpperCase()) %></label><% } %>
+    </fieldset>
+    <div class="rf-grid-2">
+      <label>
+        <%= tr('Line item label') %>
+        <input type="text" name="label" maxlength="120" value="<%= fp.label %>">
+      </label>
+      <label>
+        <%= tr('Fee percent (e.g. 2.9)') %>
+        <input type="text" name="percent" inputmode="decimal" value="<%= fp.percent_bp ? (fp.percent_bp / 100) : '' %>">
+      </label>
+      <label>
+        <%= tr('Flat fee (cents, e.g. 30)') %>
+        <input type="number" name="flat_cents" min="0" max="50000" value="<%= fp.flat_cents || 0 %>">
+      </label>
+      <label>
+        <%= tr('Optional max cap (cents)') %>
+        <input type="number" name="cap_cents" min="0" value="<%= fp.cap_cents == null ? '' : fp.cap_cents %>">
+      </label>
+    </div>
+    <div><button class="btn" type="submit"><%= tr('Save fee policy') %></button></div>
+  </form>
+</section>
+<% } %>

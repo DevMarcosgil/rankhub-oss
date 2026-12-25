@@ -1,0 +1,124 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Merch items') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/merch.css') %>">
+<%
+ const base='/ros/merch?project='+projectId;
+ const money=c=>'$'+(Number(c)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const pct=v=>v==null?'n/a':v+'%';
+ const deptName=new Map(view.form.departments.map(d=>[d.id,d.name]));
+%>
+<div class="rs-board merch">
+  <% if(error){ %><p class="rs-warn" role="alert"><%=error%></p><% } %>
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Shelf') %></span>
+    <h1><%= tr('Items') %></h1>
+    <p><%= tr('Search by name, SKU or barcode. Markup and margin are both shown — they are not the same number.') %></p>
+  </header>
+  <nav class="rs-links" aria-label="<%= tr('Shelf navigation') %>">
+    <a href="/ros/merch?project=<%=projectId%>"><%= tr('Shelf home') %></a>
+    <a href="/ros/shelf/scan?project=<%=projectId%>"><%= tr('Scan') %></a>
+    <a href="/ros/merch/receive?project=<%=projectId%>"><%= tr('Receiving') %></a>
+    <a href="/ros/shelf/orders?project=<%=projectId%>"><%= tr('Orders') %></a>
+    <a href="/ros/shelf/checkout?project=<%=projectId%>"><%= tr('Checkout') %></a>
+    <a href="/ros/shelf/counts?project=<%=projectId%>"><%= tr('Counts') %></a>
+    <a href="/ros/shelf/labels?project=<%=projectId%>"><%= tr('Labels') %></a>
+    <a href="/ros/shelf/reports?project=<%=projectId%>"><%= tr('Reports') %></a>
+  </nav>
+
+  <section class="ros-card">
+    <form method="get" action="/ros/merch/items" class="rs-grid">
+      <input type="hidden" name="project" value="<%=projectId%>">
+      <label><%= tr('Search') %> <input name="q" value="<%=view.q%>" placeholder="<%= tr('Name, SKU or barcode') %>"></label>
+      <label><%= tr('Section') %>
+        <select name="type">
+          <option value="" <%=view.type===''?'selected':''%>>Both</option>
+          <option value="merch" <%=view.type==='merch'?'selected':''%>>Merch (for sale)</option>
+          <option value="stock_room" <%=view.type==='stock_room'?'selected':''%>>Stock Room (for jobs)</option>
+        </select>
+      </label>
+      <button type="submit"><%= tr('Search') %></button>
+    </form>
+    <% if(!view.items.length){ %><p><%= tr('No items match.') %></p><% } else { %>
+    <table class="merch-table">
+      <thead><tr><th><%= tr('Item') %></th><th><%= tr('SKU') %></th><th><%= tr('Section') %></th><th><%= tr('Department') %></th><th><%= tr('Cost') %></th><th><%= tr('Price') %></th><th><%= tr('Markup') %></th><th><%= tr('Margin') %></th><th><%= tr('On hand') %></th><th><%= tr('Reorder at') %></th></tr></thead>
+      <tbody>
+      <% for(const i of view.items){ %>
+        <tr>
+          <td><a href="/ros/merch/item?project=<%=projectId%>&id=<%=i.id%>"><%=i.name%></a></td>
+          <td><%=i.sku%></td>
+          <td><%=i.itemType==='merch'?'Merch':'Stock Room'%></td>
+          <td><%=i.departmentId?deptName.get(i.departmentId)||'—':'Unfiled'%></td>
+          <td><%=money(i.costCents)%></td><td><%=money(i.priceCents)%></td>
+          <td><%=pct(i.markupPct)%></td><td><%=pct(i.marginPct)%></td>
+          <td><%=i.onHand%></td><td><%=i.reorderPoint%></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } %>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Add an item') %></h2>
+    <form method="post" action="<%=base%>" class="rs-grid">
+      <input type="hidden" name="action" value="item">
+      <label><%= tr('Name') %> <input name="name" required maxlength="200"></label>
+      <label><%= tr('Section') %>
+        <select name="item_type">
+          <option value="merch">Merch (for sale)</option>
+          <option value="stock_room">Stock Room (for jobs)</option>
+        </select>
+      </label>
+      <label><%= tr('Department') %>
+        <select name="department_id">
+          <option value="">Unfiled</option>
+          <% for(const d of view.form.departments){ %><option value="<%=d.id%>"><%=d.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Vendor') %>
+        <select name="vendor_id">
+          <option value="">None</option>
+          <% for(const v of view.form.vendors){ %><option value="<%=v.id%>"><%=v.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('SKU (blank = auto)') %> <input name="sku" maxlength="64"></label>
+      <label><%= tr('Barcode') %> <input name="barcode" maxlength="64"></label>
+      <label><%= tr('Cost $') %> <input name="cost" inputmode="decimal" placeholder="5.00"></label>
+      <label><%= tr('Price $') %> <input name="price" inputmode="decimal" placeholder="10.00"></label>
+      <label><%= tr('Reorder point') %> <input name="reorder_point" inputmode="numeric" value="0"></label>
+      <label><%= tr('Unit') %> <input name="unit" value="each" maxlength="24"></label>
+      <button type="submit"><%= tr('Add item') %></button>
+    </form>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Add a Shelf item (description, photo, one-of-one)') %></h2>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+      <input type="hidden" name="action" value="shelf_item">
+      <label><%= tr('Name') %> <input name="name" required maxlength="200"></label>
+      <label><%= tr('Description') %> <input name="description" maxlength="500"></label>
+      <label><%= tr('Photo URL') %> <input name="photo_url" maxlength="500"></label>
+      <label><%= tr('Department') %>
+        <select name="department_id">
+          <option value="">Unfiled</option>
+          <% for(const d of view.form.departments){ %><option value="<%=d.id%>"><%=d.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Barcode') %> <input name="barcode" maxlength="64"></label>
+      <label><%= tr('Cost $') %> <input name="cost" inputmode="decimal"></label>
+      <label><%= tr('Price $') %> <input name="price" inputmode="decimal"></label>
+      <label><%= tr('Bin / aisle') %> <input name="bin_location" maxlength="80"></label>
+      <label><%= tr('Order up to') %> <input name="reorder_up_to" inputmode="numeric" value="0"></label>
+      <label><%= tr('One-of-one (unique number)') %> <input type="checkbox" name="unique" value="1"></label>
+      <button type="submit"><%= tr('Add Shelf item') %></button>
+    </form>
+    <h3><%= tr('Import items from CSV') %></h3>
+    <p class="merch-dim"><%= tr('Columns: name, sku, barcode, cost, price, description, bin_location, reorder_point, reorder_up_to, unique (1 = one-of-one).') %></p>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>">
+      <input type="hidden" name="action" value="csv_import">
+      <label><%= tr('CSV') %> <textarea name="csv" rows="6" cols="60" placeholder="name,sku,barcode,cost,price&#10;Trail Mix,,012345678905,5.00,10.00"></textarea></label>
+      <button type="submit"><%= tr('Import CSV') %></button>
+    </form>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

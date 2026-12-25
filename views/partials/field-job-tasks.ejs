@@ -1,0 +1,36 @@
+<%# Job page Tasks tab (JobNimbus batch 2, migration 105). locals: x (vm.extra), j (the job), pid. Posts to /field/job.
+    Field quick wins (C, 150): reminder date + time (Eastern), a note on the task, Skip next to Mark done. %>
+<% if (x.tab === 'tasks' && x.tasks) { const T = x.tasks; const hid = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}"><input type="hidden" name="job_id" value="${j.id}"><input type="hidden" name="tab" value="tasks">`;
+   const prio = p => p === 'high' ? 'chip-bad' : p === 'low' ? 'chip-muted' : 'chip-accent';
+   const et = v => v ? new Date(v).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; %>
+<div class="panel">
+  <h3><%= tr('Tasks on') %> <%= j.job_code %></h3>
+  <% if (!j.contact_id) { %><p class="note"><%= tr('This job has no customer yet; a task needs a contact. Add the customer on Overview first.') %></p><% } else { %>
+  <form method="post" action="/field/job" class="inputs"><%- hid('add-task') %>
+    <label><%= tr('Task') %><input name="title" required maxlength="160"></label>
+    <label><%= tr('Type') %><select name="task_type_id"><option value="">—</option><% T.types.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label>
+    <label><%= tr('Priority') %><select name="priority"><% T.priorities.forEach(p => { %><option value="<%= p %>" <%= p === 'normal' ? 'selected' : '' %>><%= p %></option><% }) %></select></label>
+    <label><%= tr('Assignee') %><select name="assignee_id"><option value="">Nobody</option><% T.members.forEach(m => { %><option value="<%= m.id %>" <%= m.id === T.me ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select></label>
+    <label><%= tr('Due') %><input type="date" name="due_date"></label>
+    <label><%= tr('Reminder date') %><input type="date" name="reminder_date"></label>
+    <label><%= tr('Reminder time') %><input type="time" name="reminder_time" step="300" title="<%= tr('Eastern time. With no reminder date, the reminder goes off on the due date at this time.') %>"></label>
+    <label><%= tr('Subtask of') %><select name="parent_task_id"><option value="">—</option><% T.flat.filter(t => !t.parent_task_id && !t.completed_at).forEach(t => { %><option value="<%= t.id %>"><%= t.title %></option><% }) %></select></label>
+    <label><%= tr('Repeat') %><select name="recur_freq"><option value="">Never</option><% T.freqs.forEach(f => { %><option value="<%= f %>"><%= f %></option><% }) %></select></label>
+    <label class="wide"><%= tr('Note') %><textarea name="description" rows="2" maxlength="5000" placeholder="<%= tr('Anything the person doing it should know') %>"></textarea></label>
+    <button class="btn" type="submit"><%= tr('Add task') %></button>
+  </form>
+  <p class="note"><%= tr('A reminder shows in the bell for the assignee, or for you when nobody is assigned. It is emailed too only when that person turned on email for "Task due" and a mailbox is connected. Nothing goes to the customer.') %></p>
+  <% } %>
+  <p class="note"><%= tr('Open:') %> <% Object.entries(T.upcoming.counts).forEach(([k, n]) => { %><span class="chip <%= k === 'overdue' && n ? 'chip-bad' : 'chip-muted' %>"><%= T.labels[k] %> <%= n %></span> <% }) %> · <a href="/crm/tasks?project=<%= pid %>&job=<%= j.id %>"><%= tr('All tasks for this job') %></a></p>
+  <table class="data"><thead><tr><th><%= tr('Task') %></th><th><%= tr('Priority') %></th><th><%= tr('Assignee') %></th><th><%= tr('Due') %></th><th><%= tr('Reminder') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+  <% if (!T.list.length) { %><tr><td colspan="7" class="empty-row"><%= tr('No tasks on this job yet.') %></td></tr><% } %>
+  <% const row = (t, sub) => { %><tr class="<%= sub ? 'task-sub' : '' %>"><td><%= sub ? '↳ ' : '' %><%= t.title %><% if (t.type_name) { %> <span class="chip chip-muted"><%= t.type_name %></span><% } %><% if (t.photo_id) { %> <a class="chip" href="/field/photo?project=<%= pid %>&id=<%= t.photo_id %>" title="<%= tr('Pinned to a photo') %>"><%= tr('photo #') %><%= t.photo_id %></a><% } %><%# r12-jobs BQ-24 %><% if (t.description) { %><br><span class="note"><%= t.description %></span><% } %></td>
+    <td><span class="chip <%= prio(t.priority) %>"><%= t.priority %></span></td><td><%= t.assignee_name || '' %></td>
+    <td class="mono"><%= t.due_at ? new Date(t.due_at).toISOString().slice(0, 10) : '' %></td><td class="mono"><%= et(t.reminder_at) %></td><td><%= t.completed_at ? (t.skipped_at ? 'Skipped' : 'Done') : 'Open' %></td>
+    <td><form method="post" action="/field/job" style="display:inline"><%- hid('complete-task') %><input type="hidden" name="task_id" value="<%= t.id %>"><input type="hidden" name="completed" value="<%= t.completed_at ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= t.completed_at ? 'Reopen' : 'Mark done' %></button></form>
+      <% if (!t.completed_at) { %><form method="post" action="/field/job" style="display:inline"><%- hid('skip-task') %><input type="hidden" name="task_id" value="<%= t.id %>"><button class="btn-ghost" type="submit" title="<%= tr('Close it without counting it done; a repeating task moves to its next date') %>"><%= tr('Skip') %></button></form><% } %>
+      <form method="post" action="/field/job" style="display:inline"><%- hid('duplicate-task') %><input type="hidden" name="task_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Duplicate') %></button></form></td></tr><% }; %>
+  <% T.list.forEach(t => { row(t, false); (t.subtasks || []).forEach(st => row(st, true)); }) %>
+  </tbody></table>
+</div>
+<% } %>

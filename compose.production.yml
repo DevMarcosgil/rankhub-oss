@@ -1,0 +1,123 @@
+name: rankhub
+
+x-app: &app
+  image: ${RANKHUB_IMAGE:-rankhub:local}
+  build: .
+  env_file: ${RANKHUB_APP_ENV_FILE:-./deploy/app.env}
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:size=128m,mode=1777
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  stop_grace_period: 50s
+  networks: [backend, egress]
+  depends_on:
+    mysql:
+      condition: service_healthy
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+
+services:
+  web:
+    <<: *app
+    command: [node, src/server.js]
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOST: 0.0.0.0
+      RUN_BACKGROUND_JOBS: "0"
+      TRUST_PROXY: "1"
+      NODE_OPTIONS: --max-old-space-size=512
+    mem_limit: 768m
+    healthcheck:
+      test: [CMD, node, scripts/ops/healthcheck.mjs, web]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: [node, src/worker.js]
+    environment:
+      NODE_ENV: production
+      RUN_BACKGROUND_JOBS: "0"
+      NODE_OPTIONS: --max-old-space-size=768
+      JOB_POLL_MS: "1000"
+    mem_limit: 1g
+    depends_on:
+      mysql:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, scripts/ops/healthcheck.mjs, worker]
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+      retries: 3
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: rankhub
+      MYSQL_USER: rankhub
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_app_password
+    secrets: [mysql_root_password, mysql_app_password]
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks: [backend]
+    mem_limit: 1536m
+    command: [--innodb-buffer-pool-size=512M, --max-connections=100]
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$(cat /run/secrets/mysql_app_password)" mysql --protocol=TCP -h 127.0.0.1 -u rankhub -D rankhub -Nse "SELECT 1" >/dev/null']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "5"}
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      RANKHUB_DOMAIN: ${RANKHUB_DOMAIN:?Set the staging or production domain}
+      ACME_EMAIL: ${ACME_EMAIL:?Set the TLS renewal contact}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [egress]
+    mem_limit: 256m
+    depends_on:
+      web:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "5"}
+
+networks:
+  backend:
+    internal: true
+  egress: {}
+
+volumes:
+  mysql_data: {}
+  caddy_data: {}
+  caddy_config: {}
+
+secrets:
+  mysql_root_password:
+    file: ${RANKHUB_SECRET_DIR:-./deploy/secrets}/mysql_root_password
+  mysql_app_password:
+    file: ${RANKHUB_SECRET_DIR:-./deploy/secrets}/mysql_app_password

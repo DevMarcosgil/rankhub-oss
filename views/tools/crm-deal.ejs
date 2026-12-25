@@ -1,0 +1,89 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/opportunities'; const pid = project ? project.id : ''; const d = x.deal || {}; const tz = typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined; const me = typeof auth !== 'undefined' && auth && auth.user ? auth.user.id : -1;
+   const hidden = '<input type="hidden" name="project" value="' + pid + '"><input type="hidden" name="opportunity_id" value="' + d.id + '">';
+   const dollars = d.amount_cents == null ? '' : (Number(d.amount_cents) / 100).toFixed(2); %>
+<% if (vm.flash) { %><p class="flash<%= vm.error ? ' flash-error' : '' %>" role="<%= vm.error ? 'alert' : 'status' %>"><%= vm.flash %></p><% } else if (x.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<link rel="stylesheet" href="<%= asset('/static/crm-deals.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/crm-w13.css') %>">
+<div class="deal-page" data-deal-page data-deal="<%= d.id %>">
+  <p class="deal-back"><a href="<%= base %>?project=<%= pid %>&pipeline_id=<%= d.pipeline_id %>">&larr; <%= tr('Back to the board') %></a></p>
+  <div class="deal-title">
+    <h2><%= d.title %></h2>
+    <%- include('../partials/intake-attribution.ejs', { fields: x.intakeFields || [] }) %>
+    <span class="chip chip-muted"><%= d.stage_name %></span><% if (d.status && d.status !== 'open') { %> <span class="chip chip-muted"><%= d.status %></span><% } %>
+    <% if (!d.assignee_id) { %><span class="chip chip-muted"><%= tr('Unassigned') %></span><% } else { %><span class="chip deal-owner"><%= d.assignee_name || ('User ' + d.assignee_id) %></span><% } %>
+  </div>
+
+  <section class="panel deal-fields" aria-label="<%= tr('Deal details') %>">
+    <form method="post" action="<%= base %>" class="inputs deal-form">
+      <%- hidden %><input type="hidden" name="action" value="save-deal"><input type="hidden" name="expected_stage_id" value="<%= d.stage_id %>">
+      <fieldset class="deal-set" <%= x.canWrite ? '' : 'disabled' %>>
+        <label><%= tr('Title') %><input name="title" required maxlength="160" value="<%= d.title %>"></label>
+        <% if (!x.hideMoney) { %><label><%= tr('Value ($)') %><input name="amount" inputmode="decimal" autocomplete="off" value="<%= dollars %>"></label><% } %>
+        <label><%= tr('Stage') %><select name="stage_id"><% x.stages.forEach(s => { %><option value="<%= s.id %>" <%= s.id === d.stage_id ? 'selected' : '' %>><%= s.name %></option><% }) %></select></label>
+        <label><%= tr('Status') %><select name="status"><% ['open','won','lost','abandoned'].forEach(v => { %><option <%= (d.status || 'open') === v ? 'selected' : '' %>><%= v %></option><% }) %></select></label>
+        <% if (x.lostReasons.length) { %><label><%= tr('Lost reason') %><select name="lost_reason_id"><option value="">Only if lost</option><% x.lostReasons.forEach(r => { %><option value="<%= r.id %>" <%= d.lost_reason_id === r.id ? 'selected' : '' %>><%= r.name %></option><% }) %></select></label><% } %>
+        <label><%= tr('Close date') %><input type="date" name="close_date" value="<%= d.close_date || '' %>"></label>
+        <label><%= tr('Win percent') %><input type="number" name="probability" min="0" max="100" value="<%= d.probability == null ? '' : d.probability %>" placeholder="<%= tr('stage\'s') %>"></label>
+        <label><%= tr('Contact') %><select name="contact_id"><% x.contacts.forEach(c => { %><option value="<%= c.id %>" <%= c.id === d.contact_id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+        <label><%= tr('Owner') %><select name="assignee_id"><option value="" <%= d.assignee_id ? '' : 'selected' %>>Unassigned</option><% x.members.forEach(m => { %><option value="<%= m.id %>" <%= m.id === d.assignee_id ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select></label>
+      </fieldset>
+      <% if (x.canWrite) { %><button class="btn" type="submit"><%= tr('Save') %></button><% } %>
+    </form>
+    <p class="note"><a href="/crm/contacts?project=<%= pid %>&contact=<%= d.contact_id %>"><%= tr('Open') %> <%= d.contact_name %></a><% if (d.contact_phone) { %> &middot; <a href="tel:<%= String(d.contact_phone).replace(/[^\d+]/g, '') %>"><%= d.contact_phone %></a><% } %></p>
+  </section>
+
+  <%- include('../partials/deal-extras.ejs', { x, base, pid, hidden, d }) %>
+
+  <section class="panel deal-payments" aria-label="<%= tr('Payments') %>">
+    <h3><%= tr('Payments') %></h3>
+    <%- include('../partials/pay-panel-w61.ejs', { pay: x.dealPayments, pid, contactId: d.contact_id, dealId: d.id }) %><%# W6.1 D-A6-021 %>
+  </section>
+
+  <section class="panel deal-followers" aria-label="<%= tr('Followers') %>">
+    <%- include('../partials/followers.ejs', { followers: x.followers, members: x.members, idName: 'opportunity_id', idValue: d.id, base, hidden, withId: false, max: x.followerMax }) %>
+  </section>
+
+  <section class="panel deal-notes" aria-label="<%= tr('Notes') %>">
+    <h3><%= tr('Notes') %> <span class="count mono"><%= x.notes.length %></span></h3>
+    <% if (x.canWrite) { %>
+    <form method="post" action="<%= base %>" class="stack">
+      <%- hidden %><input type="hidden" name="action" value="add-deal-note">
+      <textarea name="body" rows="3" maxlength="<%= x.noteMax %>" required aria-label="<%= tr('Note') %>" placeholder="Type @Name to notify a teammate."></textarea>
+      <div class="row"><label><input type="checkbox" name="is_private" value="1"> <%= tr('Private (only you and owners/admins)') %></label></div>
+      <button class="btn" type="submit"><%= tr('Add note') %></button>
+    </form>
+    <% } %>
+    <% if (!x.notes.length) { %><p class="note"><%= tr('No notes on this opportunity yet.') %></p><% } else { %>
+    <ul class="inline-list deal-list"><% x.notes.forEach(n => { %><li>
+      <span class="mono"><%= fmtLocal(n.created_at, tz) %></span> <strong><%= n.author || '' %></strong><% if (n.is_private) { %> <span class="chip chip-warn"><%= tr('private') %></span><% } %>
+      <div class="deal-note-body"><%- x.noteHtml(n.body).html || '' %></div>
+      <% if (x.canManage) { %><form method="post" action="<%= base %>" style="display:inline" onsubmit="return window.confirm('Delete this note? This cannot be undone.')"><%- hidden %><input type="hidden" name="action" value="delete-deal-note"><input type="hidden" name="note_id" value="<%= n.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit"><%= tr('delete') %></button></form><% } %>
+    </li><% }) %></ul>
+    <% } %>
+  </section>
+
+  <section class="panel deal-tasks" aria-label="<%= tr('Tasks') %>">
+    <h3><%= tr('Tasks') %> <span class="count mono"><%= x.tasks.length %></span></h3>
+    <% if (x.canWrite) { %>
+    <form method="post" action="<%= base %>" class="inputs">
+      <%- hidden %><input type="hidden" name="action" value="add-deal-task">
+      <label><%= tr('Task') %><input name="title" required maxlength="160"></label>
+      <label><%= tr('Due') %><input type="date" name="due_date"></label>
+      <label><%= tr('Assignee') %><select name="assignee_id"><option value="">Nobody</option><% x.members.forEach(m => { %><option value="<%= m.id %>"><%= m.name || m.email %></option><% }) %></select></label>
+      <button class="btn" type="submit"><%= tr('Add task') %></button>
+    </form>
+    <% } %>
+    <% if (!x.tasks.length) { %><p class="note"><%= tr('No tasks on this opportunity yet. A task added here is also on the Tasks page.') %></p><% } else { %>
+    <ul class="inline-list deal-list"><% x.tasks.forEach(t => { const late = !t.completed_at && t.due_at && new Date(t.due_at) < new Date(); %><li>
+      <span class="<%= t.completed_at ? 'deal-task-done' : '' %>"><%= t.title %></span>
+      <% if (t.due_at) { %><span class="mono"><%= fmt(t.due_at, 'date') %></span><% } %><% if (late) { %> <span class="chip chip-bad"><%= tr('overdue') %></span><% } %><% if (t.assignee_name) { %> <span class="chip chip-muted"><%= t.assignee_name %></span><% } %>
+      <% if (x.canWrite) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="complete-deal-task"><input type="hidden" name="task_id" value="<%= t.id %>"><input type="hidden" name="completed" value="<%= t.completed_at ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= t.completed_at ? 'Reopen' : 'Done' %></button></form><% } %>
+    </li><% }) %></ul>
+    <% } %>
+  </section>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,111 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  const knownNotice = value => [
+    'Pick a valid change order status (Approved or Declined).',
+    'Pick the job this change order belongs to.',
+    'Describe the extra work clearly (e.g., Replace 3 sheets rotted decking).',
+    'Enter the agreed change order amount greater than $0.00.',
+    'A valid business (project) is required.',
+    'Change order saved.',
+    'Change order approved.',
+    'Change order marked declined.',
+    'Change order reopened.'
+  ].includes(value) ? ct(value) : value; %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Change Orders') }) %>
+<div class="ros-page" data-ros-page="job-change-orders" data-brand-key="<%= brandKey || 'default' %>">
+  <header class="ros-page-head ros-screen-header">
+    <div>
+      <h1><%= ct('Change Orders & Extra Work') %></h1>
+      <p class="ros-sub"><%= view.job.job_code ? `${view.job.job_code} — ` : '' %><%= view.job.title %> &middot; <%= view.job.customer.name %></p>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= jobId %>/hub<%= qs %>"><%= ct('Back to Job Hub') %></a>
+    </div>
+  </header>
+
+  <% if (view.flash) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= knownNotice(view.flash) %></div>
+  <% } %>
+  <% if (view.error) { %>
+    <div class="ros-alert-banner" role="alert"><%= knownNotice(view.error) %></div>
+  <% } %>
+
+  <%- include('./ros-job-subnav.ejs', { jobId, projectId, qs, currentTool: 'change-orders' }) %>
+
+  <section class="ros-kpi-grid" aria-label="<%= ct('Change order totals') %>">
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Original Job Price') %></span>
+      <strong><%= view.summary.original_total_display === 'Not priced' ? ct('Not priced') : view.summary.original_total_display %></strong>
+    </div>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Approved Extra Work') %></span>
+      <strong><%= view.summary.approved_added_display === 'Not priced' ? ct('Not priced') : view.summary.approved_added_display %></strong>
+    </div>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Revised Job Total') %></span>
+      <strong><%= view.summary.revised_total_display === 'Not priced' ? ct('Not priced') : view.summary.revised_total_display %></strong>
+    </div>
+  </section>
+
+  <section class="ros-card" aria-label="<%= ct('Add a change order') %>">
+    <h2><%= ct('+ Add Extra Work Found on Site') %></h2>
+    <form class="ros-form-grid" method="post" action="/ros/jobs/<%= jobId %>/change-orders<%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>">
+      <label class="ros-field">
+        <span><%= ct('What Extra Work Was Needed?') %></span>
+        <input class="ros-input" type="text" name="description" maxlength="300" required placeholder="<%= ct('e.g., Replace 4 sheets of rotted roof decking') %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Agreed Extra Price ($)') %></span>
+        <input class="ros-input" type="number" name="amount_dollars" step="0.01" min="0.01" required placeholder="0.00">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Why Was It Needed?') %></span>
+        <input class="ros-input" type="text" name="reason" maxlength="150" placeholder="<%= ct('Hidden damage found after tear-off') %>">
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Save Change Order') %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="ros-section" aria-label="<%= ct('Change order list') %>">
+    <h2><%= ct('Recorded Change Orders') %> (<%= view.summary.items.length %>)</h2>
+    <% if (!view.summary.items.length) { %>
+      <div class="ros-empty-card">
+        <p class="ros-card-title"><%= ct('No change orders on this job yet.') %></p>
+        <p class="ros-sub"><%= ct('When unexpected site work pops up, record the agreed price above so nothing gets forgotten on the final bill.') %></p>
+      </div>
+    <% } else { %>
+      <div class="ros-card-stack">
+        <% view.summary.items.forEach((item) => { %>
+          <article class="ros-card">
+            <div class="ros-row-between">
+              <div>
+                <strong><%= item.description %></strong>
+                <p class="ros-sub"><%= item.reason %> &middot; <%= ct(item.status_label) %></p>
+              </div>
+              <strong><%= item.amount_display === 'Not priced' ? ct('Not priced') : item.amount_display %></strong>
+            </div>
+            <% if (item.can_update_status && item.status !== 'approved') { %>
+              <div class="ros-head-actions">
+                <form method="post" action="/ros/jobs/<%= jobId %>/change-orders/<%= item.id %>/status<%= qs %>">
+                  <input type="hidden" name="project" value="<%= projectId || '' %>">
+                  <input type="hidden" name="status" value="approved">
+                  <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Mark Approved') %></button>
+                </form>
+                <% if (item.status !== 'declined') { %>
+                  <form method="post" action="/ros/jobs/<%= jobId %>/change-orders/<%= item.id %>/status<%= qs %>">
+                    <input type="hidden" name="project" value="<%= projectId || '' %>">
+                    <input type="hidden" name="status" value="declined">
+                    <button type="submit" class="ros-btn ros-btn-secondary"><%= ct('Mark Declined') %></button>
+                  </form>
+                <% } %>
+              </div>
+            <% } %>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

@@ -1,0 +1,54 @@
+<%- include('../partials/page-head.ejs') %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<% const x = vm.extra || {}; %>
+<% if (project) { %>
+<section class="panel">
+  <h3><%= tr('Topic search') %></h3>
+  <form method="post" action="/x/gaps3/pr/topic-search" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <div class="row">
+      <label style="flex:1 1 280px"><%= tr('Topic') %><input type="text" name="topic" required maxlength="150" value="<%= x.sel ? x.sel.topic : '' %>" placeholder="<%= tr('real estate in Kentucky') %>"></label>
+    </div>
+    <table class="data" style="max-width:820px">
+      <thead><tr><th></th><th><%= tr('Engine') %></th><th><%= tr('Runs') %></th><th><%= tr('Per run') %></th><th><%= tr('Price') %></th><th><%= tr('Basis') %></th></tr></thead>
+      <tbody>
+      <% (x.quote ? x.quote.rows : []).forEach(r => { %>
+        <tr><td><input type="checkbox" name="engines" value="<%= r.engine %>" <%= r.ok ? 'checked' : 'disabled' %>></td><td><%= r.label %></td><td class="mono"><%= r.ok ? r.runs : '—' %></td><td class="mono"><%= showPrices(auth) ? (r.per != null ? `$${r.per}` : '—') : '' %></td><td class="mono"><%= r.usd == null ? 'cannot run' : showPrices(auth) ? `$${r.usd.toFixed(3)}` : 'ready' %></td><td class="small muted"><%= r.basis %></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <p class="note"><%= tr('All ready engines') %><%= priceHint(x.quote ? x.quote.total : 0, auth) %>: <%= x.quote ? x.quote.runs : 0 %> <%= tr('paid calls; untick engines to spend less.') %> <%= showPrices(auth) ? 'Estimate from list prices; ' : '' %> <%= tr('the stored cost is what each provider reports.') %></p>
+    <div class="row">
+      <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="confirm" value="1" required> <%= tr('I accept this price') %></label>
+      <button class="btn" type="submit"><%= tr('Run topic search') %></button>
+    </div>
+    <details><summary class="small"><%= tr('The prompts sent for the topic') %></summary><ol class="small"><% (x.prompts || []).forEach(pp => { %><li><%= pp %></li><% }) %></ol></details>
+  </form>
+</section>
+<% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (project && x.sel && x.suggested && x.suggested.length) { %>
+<section class="panel">
+  <h3><%= tr('Suggested media list: AI-cited:') %> <%= x.sel.topic %> (<%= x.suggested.length %> <%= tr('outlets)') %></h3>
+  <form method="post" action="/x/gaps3/pr/suggest-list" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <input type="hidden" name="search" value="<%= x.sel.id %>">
+    <ul style="list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:4px">
+      <% x.suggested.forEach(r => { %><li><label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="domains" value="<%= r.domain %>" checked> <%= r.domain %> <span class="badge <%= r.authority === 'High' ? 'good' : 'warn' %>"><%= r.authority %></span> <span class="muted small"><%= tr('cited') %> <%= r.citations %>x · <%= r.engines %></span></label></li><% }) %>
+    </ul>
+    <div class="row"><button class="btn" type="submit"><%= tr('Add checked outlets to the list') %></button><span class="note"><%= tr('Each outlet is tagged with the topic. High and Medium AI authority only; your own domain is left out.') %></span></div>
+  </form>
+</section>
+<% } %>
+<% if (project && x.sel && x.anglesHref) { %>
+<section class="panel">
+  <h3><%= tr('Pitch angles for "') %><%= x.sel.topic %>"</h3>
+  <% if (x.claude) { %>
+    <p class="row"><a class="btn-ghost" href="<%= x.anglesHref %>"><%= tr('Write pitch angles') %><%= x.missingAngles ? ` for ${Math.min(x.missingAngles, 15)} outlet(s)` : ' (all written; nothing to do)' %></a><span class="note"><%= tr('One Claude call, from the topic and your brand profile facts only (Emails') %> &gt; <%= tr('Brand hub). Each row then links to the Pitch drafter with the outlet and angle filled in.') %></span></p>
+  <% } else { %><p class="note"><%= tr('Pitch angles need') %> <code><%= tr('ANTHROPIC_API_KEY') %></code><%= tr('; nothing is written or faked while it is missing. The "draft pitch" links still open the drafter with the outlet filled in.') %></p><% } %>
+</section>
+<% } %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

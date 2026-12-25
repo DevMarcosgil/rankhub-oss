@@ -1,0 +1,70 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-recoveries.css') %>">
+<% const statuses={review:'Review needed',approved:'Approved',discarded:'Discarded'}; %>
+<div class="pmo pm-recoveries" data-recoveries>
+  <nav class="pmo-top" aria-label="<%= tr('Allocation navigation') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <% if(!index){ %><a href="<%= base %>"><%= tr('All allocations') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· USD · Staff only') %></p>
+  <h1><%= title %></h1>
+  <% if(index){ %>
+    <p><%= tr('Split a utility bill, estimate or reconcile common area maintenance (CAM), or calculate rent from retail sales. Review the split before adding draft charges to leases.') %></p>
+    <section class="pmo-panel">
+      <h2><%= tr('Start an allocation') %></h2>
+      <% if(index.props.length){ %>
+        <form method="get" action="/pm/recoveries">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <div class="pmo-grid">
+            <label><%= tr('Property') %>
+              <select name="property" required>
+                <% if(index.props.length>1){ %><option value="">Choose a property</option><% } %>
+                <% for(const p of index.props){ %><option value="<%= p.id %>"><%= p.name %></option><% } %>
+              </select>
+            </label>
+            <label><%= tr('Calculation') %>
+              <select name="method">
+                <% for(const [key,name] of Object.entries(methods)){ %><option value="<%= key %>"><%= name %></option><% } %>
+              </select>
+            </label>
+            <label><%= tr('First day of service') %><input type="date" name="start" value="<%= lastEnd.slice(0,7)+'-01' %>" required></label>
+            <label><%= tr('Last day of service') %><input type="date" name="end" value="<%= lastEnd %>" required></label>
+          </div>
+          <div class="pmo-actions"><button class="pmo-button pmo-primary"><%= tr('Find eligible leases') %></button></div>
+        </form>
+        <details>
+          <summary><%= tr('Which calculation should I use?') %></summary>
+          <p><%= tr('Use the lease terms and local billing rules. For a ratio utility billing system (RUBS), divide by leased days, resident days or floor area. If each unit has a meter, enter actual usage for the period.') %></p>
+          <p><%= tr('For CAM, enter a separate estimate for each billing period. At year end choose reconciliation and use the same cost group. This deducts billed estimates, including unpaid ones, to avoid billing them twice.') %></p>
+          <p><%= tr('For retail leases, report sales, the sales threshold and the percentage due above it. Enter each lease’s own cap for this period.') %></p>
+        </details>
+      <% }else{ %>
+        <p><%= tr('Add a property and a lease to get started.') %></p>
+        <a href="/pm/properties?project=<%= projectId %>"><%= tr('Open properties') %></a>
+      <% } %>
+    </section>
+    <h2><%= tr('Saved reviews and charges') %></h2>
+    <div class="pmo-panel pmo-list">
+      <% if(!index.batches.length){ %><p><%= tr('Your first review will appear here. You can return before approving.') %></p><% } %>
+      <% for(const b of index.batches){ %>
+        <a class="pmo-row" href="<%= base+'&batch='+b.id %>">
+          <span><b><%= b.name %> · <%= b.source_ref %></b>
+            <small><%= methods[b.method] %> · <%= b.category %></small>
+            <small><%= fmtDate(b.start_on) %> <%= tr('to') %> <%= fmtDate(b.end_on) %> · #<%= b.id %></small>
+          </span>
+          <span><%= statuses[b.state] %><% if(Number(b.credits)){ %><small class="pmo-urgent"><%= tr('Outstanding credits ·') %> <%= b.credits %></small><% } %></span>
+        </a>
+      <% } %>
+    </div>
+    <div class="pmo-actions">
+      <% if(index.next){ %><a class="pmo-button" href="<%= base+'&before='+index.next %>"><%= tr('Older reviews') %></a><% } %>
+      <% if(index.batches.length){ %><a href="<%= base %>"><%= tr('Latest reviews') %></a><% } %>
+    </div>
+  <% } else if(form){ %>
+    <%- include('recoveries-form.ejs') %>
+  <% } else { %>
+    <%- include('recoveries-detail.ejs',{statuses}) %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

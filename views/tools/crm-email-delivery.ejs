@@ -1,0 +1,120 @@
+<%# GHL parity W2.2: Email delivery. Handler src/tools/crm-email-w22.js, stores src/crm/email-providers.js and src/crm/email-w22.js. A test email goes only to the signed-in person. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/email-delivery'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const stamp = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 16).replace('T', ' ') : ''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+
+<% if (x.tab === 'providers') { %>
+  <section class="panel"><h3><%= tr('Sending providers') %></h3>
+    <p class="note"><%= tr('Mail goes out through the first provider that works. If one fails (not because the address was refused), the next one is tried. The server\'s own mailbox, if it has one, is the last resort. Customer email still only goes out when the switch on') %> <a href="/crm/email-settings?project=<%= pid %>"><%= tr('Email settings') %></a> <%= tr('is on.') %></p>
+    <% if (!x.providers.length) { %><p class="note"><%= tr('No provider of your own yet.') %> <%= x.serverSmtp ? 'The server mailbox is used.' : 'There is no server mailbox either, so nothing can be sent until you add one.' %></p><% } %>
+    <% x.providers.forEach((p, i) => { %>
+    <div class="stack" data-provider="<%= p.id %>">
+      <strong><%= i + 1 %>. <%= p.label %></strong> <span class="chip <%= p.kind === 'mailgun' ? 'chip-muted' : 'chip-good' %>"><%= p.kind === 'mailgun' ? 'Mailgun' : 'SMTP' %></span>
+      <span class="chip <%= p.status === 'ok' ? 'chip-good' : p.status === 'error' ? 'chip-bad' : 'chip-muted' %>"><%= p.status === 'ok' ? 'tested ok' : p.status === 'error' ? 'test failed' : 'not tested' %></span>
+      <% if (!p.enabled) { %><span class="chip chip-muted"><%= tr('off') %></span><% } %><% if (!p.usable) { %><span class="chip chip-bad"><%= tr('Mailgun is off on this server') %></span><% } %>
+      <p class="note"><%= p.kind === 'smtp' ? p.host + ':' + p.port + ' as ' + p.username : p.domain + ' (' + p.region.toUpperCase() + ')' %><%= p.from_email ? ' · From ' + p.from_email : '' %><%= p.last_tested_at ? ' · tested ' + stamp(p.last_tested_at) : '' %><%= p.last_error ? ' · ' + p.last_error : '' %></p>
+      <% if (x.canManage) { %>
+      <form method="post" action="<%= base %>?action=test-provider" class="row"><%- hidden %><input type="hidden" name="provider_id" value="<%= p.id %>"><button class="btn-ghost" type="submit"><%= tr('Send a test to me') %></button></form>
+      <details><summary><%= tr('Edit') %></summary>
+        <form method="post" action="<%= base %>?action=save-provider" class="stack"><%- hidden %><input type="hidden" name="provider_id" value="<%= p.id %>"><input type="hidden" name="kind" value="<%= p.kind %>">
+          <label><%= tr('Name') %><input name="label" required maxlength="60" value="<%= p.label %>"></label>
+          <% if (p.kind === 'smtp') { %>
+          <label><%= tr('Mail server') %><input name="host" required maxlength="253" value="<%= p.host %>" placeholder="<%= tr('smtp.example.com') %>" autocomplete="off"></label>
+          <label><%= tr('Port') %><select name="port"><% x.ports.forEach(pt => { %><option value="<%= pt %>" <%= pt === p.port ? 'selected' : '' %>><%= pt %></option><% }) %></select></label>
+          <label><%= tr('Login name') %><input name="username" required maxlength="254" value="<%= p.username %>" autocomplete="off"></label>
+          <label><%= tr('Password (blank keeps the saved one)') %><input name="password" type="password" maxlength="200" autocomplete="new-password"></label>
+          <% } else { %>
+          <label><%= tr('Sending domain') %><input name="domain" required maxlength="253" value="<%= p.domain %>" placeholder="<%= tr('mg.example.com') %>"></label>
+          <label><%= tr('Region') %><select name="region"><option value="us" <%= p.region === 'us' ? 'selected' : '' %>>US</option><option value="eu" <%= p.region === 'eu' ? 'selected' : '' %>>EU</option></select></label>
+          <label><%= tr('API key (blank keeps the saved one)') %><input name="api_key" type="password" maxlength="120" autocomplete="new-password"></label>
+          <% } %>
+          <label><%= tr('From address for this provider (optional)') %><input name="from_email" type="email" maxlength="254" value="<%= p.from_email %>"></label>
+          <label><input type="checkbox" name="enabled" value="1" <%= p.enabled ? 'checked' : '' %>> <%= tr('Use this provider') %></label>
+          <button class="btn" type="submit"><%= tr('Save') %></button></form>
+        <form method="post" action="<%= base %>?action=delete-provider" class="row"><%- hidden %><input type="hidden" name="provider_id" value="<%= p.id %>"><input type="hidden" name="confirm" value="1"><button class="btn-ghost" type="submit" onclick="return window.confirm('Remove this provider?')"><%= tr('Remove') %></button></form>
+      </details>
+      <% } %>
+    </div>
+    <% }) %>
+    <% if (x.canManage && x.providers.length > 1) { %>
+    <form method="post" action="<%= base %>?action=reorder-providers" class="stack"><%- hidden %>
+      <label><%= tr('Order to try them (the provider numbers shown in the list, first = tried first)') %><input name="order" value="<%= x.providers.map(p => p.id).join(', ') %>" pattern="[0-9, ]+"></label>
+      <p class="note"><%= tr('Keep every provider once and change the order.') %></p>
+      <button class="btn-ghost" type="submit"><%= tr('Save order') %></button></form>
+    <% } %>
+  </section>
+  <% if (x.canManage && x.providers.length < x.maxProviders) { %>
+  <section class="panel"><h3><%= tr('Add a provider') %></h3>
+    <form method="post" action="<%= base %>?action=save-provider" class="stack"><%- hidden %><input type="hidden" name="kind" value="smtp">
+      <h4><%= tr('Custom SMTP') %></h4>
+      <label><%= tr('Name') %><input name="label" required maxlength="60" placeholder="<%= tr('Office mailbox') %>"></label>
+      <label><%= tr('Mail server') %><input name="host" required maxlength="253" placeholder="<%= tr('smtp.example.com') %>" autocomplete="off"></label>
+      <label><%= tr('Port') %><select name="port"><% x.ports.forEach(pt => { %><option value="<%= pt %>" <%= pt === 587 ? 'selected' : '' %>><%= pt %></option><% }) %></select></label>
+      <label><%= tr('Login name') %><input name="username" required maxlength="254" autocomplete="off"></label>
+      <label><%= tr('Password') %><input name="password" type="password" required maxlength="200" autocomplete="new-password"></label>
+      <label><%= tr('From address (optional)') %><input name="from_email" type="email" maxlength="254"></label>
+      <p class="note"><%= tr('The password is stored encrypted and is never shown again. Only mail ports 25, 465, 587 and 2525 are allowed, and private or internal addresses are refused.') %></p>
+      <button class="btn" type="submit"><%= tr('Add SMTP provider') %></button></form>
+    <% if (x.mailgunOn) { %>
+    <form method="post" action="<%= base %>?action=save-provider" class="stack"><%- hidden %><input type="hidden" name="kind" value="mailgun">
+      <h4><%= tr('Your own Mailgun account') %></h4>
+      <label><%= tr('Name') %><input name="label" required maxlength="60" placeholder="<%= tr('Mailgun') %>"></label>
+      <label><%= tr('Sending domain') %><input name="domain" required maxlength="253" placeholder="<%= tr('mg.example.com') %>"></label>
+      <label><%= tr('Region') %><select name="region"><option value="us">US</option><option value="eu">EU</option></select></label>
+      <label><%= tr('API key') %><input name="api_key" type="password" required maxlength="120" autocomplete="new-password"></label>
+      <label><%= tr('From address (optional)') %><input name="from_email" type="email" maxlength="254"></label>
+      <button class="btn" type="submit"><%= tr('Add Mailgun') %></button></form>
+    <% } else { %><p class="note"><%= tr('Mailgun is off on this server. The server owner turns it on with CRM_MAILGUN=1; you then add your own Mailgun domain and API key here.') %></p><% } %>
+  </section>
+  <% } %>
+<% } else if (x.tab === 'unsubscribe') { %>
+  <section class="panel"><h3><%= tr('Unsubscribe page') %></h3>
+    <p class="note"><%= tr('What a contact sees when they use the unsubscribe link in a campaign or sequence email. Every such email carries the link, and a mail app\'s own unsubscribe button works in every style.') %></p>
+    <form method="post" action="<%= base %>?action=save-unsub" class="stack"><%- hidden %>
+      <label><%= tr('Style') %><select name="unsub_mode" <%= x.canManage ? '' : 'disabled' %>><% Object.keys(x.unsubModes).forEach(k => { %><option value="<%= k %>" <%= x.unsub.mode === k ? 'selected' : '' %>><%= x.unsubModes[k] %></option><% }) %></select></label>
+      <label><%= tr('Your own words on the page (optional, plain text)') %><textarea name="unsub_text" rows="3" maxlength="500" <%= x.canManage ? '' : 'disabled' %>><%= x.unsub.text %></textarea></label>
+      <label>Send them to your own page afterwards (optional, https://)<input name="unsub_redirect" maxlength="500" value="<%= x.unsub.redirect %>" placeholder="https://example.com/goodbye" <%= x.canManage ? '' : 'disabled' %>></label>
+      <p class="note"><%= tr('One step: the link unsubscribes right away (a mail scanner still sees a button). Two steps: the link asks them to confirm. Preference page: confirm, with an optional reason. After unsubscribing, the contact can use "Subscribe again" themselves; staff cannot resubscribe people in bulk.') %></p>
+      <% if (x.canManage) { %><button class="btn" type="submit"><%= tr('Save') %></button><% } %></form>
+  </section>
+<% } else if (x.tab === 'test') { %>
+  <section class="panel"><h3><%= tr('Send a test email to yourself') %></h3>
+    <p class="note"><%= tr('Goes only to your own sign-in address, never to a contact. Merge fields such as the contact\'s first name are shown unfilled.') %></p>
+    <form method="post" action="<%= base %>?action=send-test" class="stack"><%- hidden %>
+      <label><%= tr('What to send') %><select name="source"><option value="">Text I type below</option>
+        <% (x.campaigns || []).forEach(k => { %><option value="campaign:<%= k.id %>">Campaign: <%= k.name %></option><% }) %>
+        <% (x.templates || []).forEach(t => { %><option value="template:<%= t.id %>">Template: <%= t.name %></option><% }) %></select></label>
+      <label><%= tr('Subject (for typed text)') %><input name="subject" maxlength="200"></label>
+      <label><%= tr('Message (for typed text)') %><textarea name="body" rows="4" maxlength="10000"></textarea></label>
+      <% if (x.canManage) { %><button class="btn" type="submit"><%= tr('Send me a test') %></button><% } else { %><p class="note"><%= tr('An owner or admin sends test emails.') %></p><% } %></form>
+  </section>
+  <section class="panel"><h3><%= tr('Risk check before sending') %></h3>
+    <p class="note"><%= tr('Scores a draft for spam wording, links, images and sender authentication, and says what to fix. Nothing is sent.') %></p>
+    <form method="get" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="tab" value="test"><input type="hidden" name="action" value="risk-check">
+      <label><%= tr('What to check') %><select name="source"><option value="">Text I type below</option>
+        <% (x.campaigns || []).forEach(k => { %><option value="campaign:<%= k.id %>">Campaign: <%= k.name %></option><% }) %>
+        <% (x.templates || []).forEach(t => { %><option value="template:<%= t.id %>">Template: <%= t.name %></option><% }) %></select></label>
+      <label><%= tr('Subject (for typed text)') %><input name="subject" maxlength="200"></label>
+      <label><%= tr('Message (for typed text)') %><textarea name="body" rows="4" maxlength="10000"></textarea></label>
+      <button class="btn" type="submit"><%= tr('Check') %></button></form>
+    <% if (x.risk) { %>
+    <div data-risk="<%= x.risk.level %>"><p><strong><%= tr('Risk:') %> <span class="chip <%= x.risk.level === 'low' ? 'chip-good' : x.risk.level === 'high' ? 'chip-bad' : 'chip-warn' %>"><%= x.risk.level %></span></strong> <%= tr('(score') %> <%= x.risk.score %> <%= tr('of 100, lower is better)') %></p>
+      <% if (!x.risk.issues.length) { %><p class="note"><%= tr('Nothing to fix.') %></p><% } %>
+      <ul><% x.risk.issues.forEach(i => { %><li><strong><%= i.severity %></strong>: <%= i.message %> <em><%= i.fix %></em></li><% }) %></ul></div>
+    <% } %>
+  </section>
+<% } else { %>
+  <section class="panel"><h3><%= tr('Address re-check') %></h3>
+    <p class="note"><%= tr('Re-checks that every stored email address can still receive mail (the same check as Deliverability, Check addresses), a few hundred a day, for addresses last checked more than this many days ago. Nothing is sent. Use 90 days to follow the usual practice; 0 turns it off.') %></p>
+    <form method="post" action="<%= base %>?action=save-reverify" class="row"><%- hidden %>
+      <label><%= tr('Every (days, 30 to 365, 0 = off)') %><input name="reverify_days" type="number" min="0" max="365" value="<%= x.reverify.days %>" <%= x.canManage ? '' : 'disabled' %>></label>
+      <% if (x.canManage) { %><button class="btn" type="submit"><%= tr('Save') %></button><% } %></form>
+    <p class="note"><%= x.reverify.days ? 'On, every ' + x.reverify.days + ' days.' : 'Off.' %><%= x.reverify.last ? ' Last run ' + stamp(x.reverify.last) + ' UTC.' : '' %></p>
+  </section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

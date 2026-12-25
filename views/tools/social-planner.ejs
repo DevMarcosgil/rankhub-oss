@@ -1,0 +1,268 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = x.base; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '"><input type="hidden" name="tab" value="' + x.tab + '">';
+   const when = v => v ? (v instanceof Date ? v.toISOString() : String(v)).slice(0, 16).replace('T', ' ') : '';
+   const chk = (n, label, on) => '<label class="row" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="' + n + '" value="1"' + (on ? ' checked' : '') + '> ' + label + '</label>'; %>
+<% if (vm.flash) { %><p class="flash<%= vm.error ? ' warn' : '' %>"><%= vm.flash %></p><% } else if (x.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<% if (x.needs) { %><p class="note"><%= tr('Needs') %> <span class="mono"><%= x.needs.envVar %></span>. <%= x.needs.how %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+
+<% if (x.tab === 'calendar') { const c = x.cal; %>
+<section class="panel">
+  <div class="row"><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=calendar&month=<%= c.prev %>">&larr; <%= c.prev %></a> <strong class="mono"><%= c.month %></strong> <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=calendar&month=<%= c.next %>"><%= c.next %> &rarr;</a>
+    <a class="btn" href="<%= base %>?project=<%= pid %>&tab=compose"><%= tr('New post') %></a></div>
+  <div class="cal-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:8px">
+    <% ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(d => { %><div class="mono small muted"><%= d %></div><% }) %>
+    <% for (let i = 0; i < c.lead; i++) { %><div></div><% } %>
+    <% c.days.forEach(d => { %><div style="border:1px solid var(--line);border-radius:4px;padding:6px;min-height:72px">
+      <div class="mono small muted"><%= d.key.slice(8) %></div>
+      <% d.posts.slice(0, 4).forEach(p => { %><div class="small" title="<%= p.body %>"><span class="badge <%= p.status === 'published' ? 'good' : p.status === 'failed' || p.status === 'pending approval' ? 'warn' : '' %>"><%= p.channel %></span> <%= p.status %></div><% }) %>
+      <% if (d.posts.length > 4) { %><div class="small muted">+<%= d.posts.length - 4 %> <%= tr('more') %></div><% } %>
+    </div><% }) %>
+  </div>
+  <p class="note"><%= tr('Times are UTC.') %> <%= c.total %> <%= tr('post(s) this month. The daily limits per network come from the Poster rules and apply when a post is scheduled.') %></p>
+</section>
+<% if (x.library) { %><form method="get" action="<%= base %>" class="row" role="search"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="calendar"><label><%= tr('Search post text') %><input type="search" name="q" maxlength="80" value="<%= x.q || '' %>"></label> <button class="btn-ghost" type="submit"><%= tr('Search') %></button><% if (x.q) { %> <a class="link" href="<%= base %>?project=<%= pid %>&tab=calendar"><%= tr('clear') %></a><% } %></form><% } %>
+<% if (x.viewsOn) { %>
+<% if (x.askView) { %><section class="panel"><h3><%= tr('Delete the saved search') %> &ldquo;<%= x.askView.name %>&rdquo;?</h3>
+  <p class="note"><%= tr('This cannot be undone. Nothing else changes.') %></p>
+  <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="view-delete"><input type="hidden" name="view_id" value="<%= x.askView.id %>"><input type="hidden" name="confirm" value="yes"><button class="btn" type="submit"><%= tr('Yes, delete') %></button> <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=calendar"><%= tr('Keep it') %></a></form></section><% } %>
+<section class="panel"><h3><%= tr('Saved searches') %></h3>
+  <p class="note"><%= tr('A named post search. Opening one only runs the search again; it changes nothing.') %></p>
+  <% if (x.q) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="view-save"><input type="hidden" name="view_query" value="<%= x.q %>"><label><%= tr('Name this search') %><input name="view_name" maxlength="80" required></label> <button class="btn-ghost" type="submit"><%= tr('Save this search') %></button></form><% } %>
+  <% if (!(x.views || []).length) { %><p class="note"><%= tr('No saved searches yet.') %></p><% } %>
+  <% (x.views || []).forEach(v => { %><p><a class="link" href="<%= base %>?project=<%= pid %>&tab=calendar&q=<%= encodeURIComponent(v.query) %>"><%= v.name %></a> <span class="small">(<%= v.query %>)</span> &middot; <a class="link" href="<%= base %>?project=<%= pid %>&tab=calendar&ask=view:<%= v.id %>"><%= tr('delete') %></a></p><% }) %>
+</section>
+<% } %>
+<section class="table-block"><div class="table-head"><h3><%= tr('Posts') %><%= x.q ? ' matching ' + x.q : '' %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When (UTC)') %></th><th><%= tr('Network') %></th><th><%= tr('State') %></th><th><%= tr('Post') %></th><th><%= tr('Note') %></th></tr></thead>
+  <tbody><% if (!x.rows.length) { %><tr><td colspan="5" class="empty-row"><%= tr('No posts yet.') %></td></tr><% } %>
+  <% x.rows.forEach(r => { %><tr><td class="mono"><%= when(r.at) %></td><td><%= r.channel %></td><td><%= r.approval_status === 'pending' ? 'waiting for approval' : r.status %></td><td><%= String(r.body).slice(0, 120) %></td><td class="small"><%= r.error || '' %><% if (r.post_url) { %> <a href="<%= r.post_url %>" rel="noopener"><%= tr('open') %></a><% } %><% if (x.failedCopy && r.status === 'failed') { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="failed-copy"><input type="hidden" name="post_id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Copy to draft') %></button></form><% } %><% if (x.runAsAd) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="post-run-ad"><input type="hidden" name="post_id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Run as ad') %></button></form><% } %></td></tr><% }) %></tbody></table></div></section>
+
+<% } else if (x.tab === 'compose') { const ai = x.aiDraft; %>
+<section class="panel"><h3><%= tr('Write a post') %></h3>
+  <p class="note"><%= tr('One post can go to several networks, each with its own text and picture. A network with no credential keeps the post queued and shows what it needs. Nothing publishes from this page; the publish job sends scheduled posts that pass the publish gate.') %></p>
+  <% if ((x.templates || []).length) { %><form method="get" action="<%= base %>" class="row"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="compose"><label><%= tr('Start from a saved post') %><select name="template"><% x.templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label> <button class="btn-ghost" type="submit"><%= tr('Use it') %></button></form><% } %>
+  <form method="post" action="<%= base %>" class="stack" id="compose-form"><%- hidden %>
+    <label><%= tr('Post text') %><textarea id="post-text" name="text" rows="4" maxlength="5000" placeholder="<%= tr('Keep it clean: no profanity, religion or politics.') %>"><%= ai ? ai.text : (x.prefill ? x.prefill.body : (query.text || '')) %></textarea></label>
+    <div class="row">
+      <label><%= tr('Picture or video link (https)') %><input type="url" name="media_url" value="<%= query.media_url || '' %>" placeholder="https://..."></label>
+      <label><%= tr('Title (YouTube, Pinterest)') %><input name="title" maxlength="120" value="<%= x.prefill ? (x.prefill.title || '') : (query.title || '') %>"></label>
+      <label><%= tr('Link') %><input type="url" name="link" maxlength="1000" value="<%= x.prefill ? (x.prefill.link || '') : (query.link || '') %>"></label>
+      <label><%= tr('Publish at (UTC)') %><input type="datetime-local" name="scheduled_at" value="<%= query.scheduled_at || '' %>"></label>
+      <% if ((x.queues || []).length) { %><label><%= tr('Or wait in a queue') %><select name="queue_id"><option value="">Not queued</option><% x.queues.forEach(qu => { %><option value="<%= qu.id %>"><%= qu.name %> (<%= qu.waiting %> waiting)</option><% }) %></select></label><% } %>
+    </div>
+    <% if ((x.groups || []).length) { %><div class="row"><label><%= tr('Insert a hashtag group') %><select id="hashtag-pick"><% x.groups.forEach(g => { %><option value="<%= g.name %>" data-tags="<%= g.tags %>"><%= g.name %></option><% }) %></select></label> <button class="btn-ghost" type="button" id="hashtag-insert"><%= tr('Add to the end of the text') %></button></div><% } %>
+    <fieldset><legend><%= tr('Networks') %></legend>
+      <% const picked = x.prefill ? String(x.prefill.channels || '').split(',') : [].concat(query.channels || []); x.networks.forEach(n => { %>
+        <details><summary><label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" name="channels" value="<%= n.key %>" <%= picked.includes(n.key) ? 'checked' : '' %>> <strong><%= n.label %></strong> <span class="muted small"><%= tr('up to') %> <%= n.max %> <%= tr('characters') %></span> <span class="chip <%= n.connected ? 'chip-good' : 'chip-muted' %>"><%= n.connected ? 'connected' : 'needs a key' %></span></label></summary>
+          <label><%= tr('Different text for') %> <%= n.label %> <%= tr('(optional)') %><textarea name="text_<%= n.key %>" rows="2" maxlength="5000"><%= query['text_' + n.key] || '' %></textarea></label>
+          <label><%= tr('Different picture or video link') %><input type="url" name="media_<%= n.key %>" value="<%= query['media_' + n.key] || '' %>"></label>
+        </details>
+      <% }) %>
+      <p class="note"><%= tr('Identical text on two networks is blocked by the publish gate (one profile, one voice), so give each network its own wording. Google Business Profile and Facebook groups are posted from the Poster page.') %></p>
+    </fieldset>
+    <div class="row">
+      <%- chk('story', 'Story format (Instagram; needs a picture or video)', query.story) %>
+      <%- chk('require_approval', 'Needs approval before it is scheduled', query.require_approval) %>
+      <%- chk('verified', 'I verified the numbers, links and prices', query.verified) %>
+      <%- chk('allow_over_cap', 'Allow over the daily limit (account is warmed up)', query.allow_over_cap) %>
+    </div>
+    <div class="row"><button class="btn" type="submit" name="action" value="compose"><%= tr('Save post') %></button> <button class="btn-ghost" type="submit" name="action" value="preview"><%= tr('Preview per network') %></button></div>
+    <% if (x.library) { %><div class="row"><label><%= tr('Save this post as a template') %><input name="template_name" maxlength="80" placeholder="<%= tr('Template name') %>"></label> <button class="btn-ghost" type="submit" name="action" value="template-save"><%= tr('Save as template') %></button></div>
+    <script src="<%= asset('/static/social-library.js') %>" defer></script><% } %>
+  </form>
+</section>
+<% if (x.preview) { %><section class="panel"><h3><%= tr('Previews') %></h3>
+  <% x.preview.forEach(p => { %><div class="kanban-card"><strong><%= p.label %></strong> <span class="mono small"><%= p.length %><%= p.max ? ' / ' + p.max : '' %></span> <span class="chip <%= p.ok ? 'chip-good' : 'chip-muted' %>"><%= p.ok ? 'ready' : 'fix first' %></span>
+    <p style="white-space:pre-wrap"><%= p.text %></p>
+    <% if (p.media) { %><p class="small muted"><%= tr('Media:') %> <%= p.media %></p><% } %>
+    <% (p.errors || []).forEach(e => { %><p class="note warn"><%= e %></p><% }) %><% (p.warnings || []).forEach(e => { %><p class="note"><%= e %></p><% }) %></div><% }) %></section><% } %>
+<% if (x.result && x.result.results) { %><section class="panel"><h3><%= tr('Result') %></h3><ul><% x.result.results.forEach(r => { %><li><strong><%= r.channel %></strong>: <%= r.ok ? r.status : (r.errors ? r.errors.join(' ') : r.reason) %></li><% }) %></ul></section><% } %>
+<details class="panel"><summary><%= tr('Draft with AI') %></summary>
+  <% if (!x.claude) { %><p class="note"><%= tr('Needs') %> <span class="mono"><%= tr('ANTHROPIC_API_KEY') %></span><%= tr('. Nothing is faked while it is missing.') %></p><% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="ai-draft">
+    <label><%= tr('What is the post about?') %><input name="topic" maxlength="600" required></label>
+    <label><%= tr('Network') %><select name="network"><% x.networks.forEach(n => { %><option value="<%= n.key %>"><%= n.label %></option><% }) %></select></label>
+    <label><%= tr('Tone') %><input name="tone" maxlength="80" placeholder="<%= tr('friendly and plain') %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Write a draft') %></button></form>
+  <p class="note"><%= tr('The draft fills the box above. It is never saved or posted by itself. Check every fact in it.') %></p>
+</details>
+<% if (x.reviews && x.reviews.length) { %><details class="panel"><summary><%= tr('Turn a review into a post') %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="review-to-post">
+    <label><%= tr('Review') %><select name="review_id"><% x.reviews.forEach(r => { %><option value="<%= r.id %>"><%= r.author %> · <%= r.rating %> stars · <%= r.source %></option><% }) %></select></label>
+    <label><%= tr('Network') %><select name="channels"><option value="facebook">Facebook Page</option><option value="instagram">Instagram</option><option value="linkedin">LinkedIn</option></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Make a draft') %></button></form>
+  <p class="note"><%= tr('Only 4 and 5 star reviews. The reviewer shows as first name and last initial. The draft waits in Approvals.') %></p>
+</details><% } %>
+
+<% } else if (x.tab === 'bulk') { %>
+<section class="panel"><h3><%= tr('Schedule many posts from a CSV') %></h3>
+  <p class="note"><%= tr('Up to 90 posts. The first row is the header. Columns:') %> <span class="mono"><%= tr('text') %></span> <%= tr('(plus') %> <span class="mono"><%= tr('text_instagram') %></span>, <span class="mono"><%= tr('text_x') %></span> <%= tr('and so on when a network needs its own wording),') %> <span class="mono"><%= tr('channels') %></span> <%= tr('(for example facebook;instagram),') %> <span class="mono"><%= tr('date') %></span> <%= tr('(2026-11-02 09:00, UTC), and optionally') %> <span class="mono"><%= tr('media_url') %></span>, <span class="mono"><%= tr('title') %></span>, <span class="mono"><%= tr('link') %></span>, <span class="mono"><%= tr('story') %></span>, <span class="mono"><%= tr('approval') %></span><%= tr('. If any row is wrong, nothing is created.') %></p>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %>
+    <label><%= tr('CSV') %><textarea name="csv" id="csv-text" rows="8" class="mono" required><%= query.csv || '' %></textarea></label>
+    <label><%= tr('Or choose a file') %> <input type="file" accept=".csv,text/csv" onchange="var f=this.files[0];if(f){var r=new FileReader();r.onload=function(){document.getElementById('csv-text').value=r.result};r.readAsText(f)}"></label>
+    <div class="row"><%- chk('require_approval', 'Every post needs approval', true) %><%- chk('verified', 'I verified the numbers, links and prices', false) %></div>
+    <div class="row"><button class="btn-ghost" type="submit" name="action" value="bulk-preview"><%= tr('Check the file') %></button> <button class="btn" type="submit" name="action" value="bulk-import"><%= tr('Create the posts') %></button></div>
+  </form>
+</section>
+<% if (x.result && x.result.rows) { %><section class="table-block"><div class="table-head"><h3><%= x.result.rows.length %> <%= tr('row(s) ready') %><%= x.result.errors.length ? ', ' + x.result.errors.length + ' need fixing' : '' %></h3></div>
+  <% if (x.result.errors.length) { %><ul><% x.result.errors.forEach(e => { %><li class="note warn"><%= tr('Line') %> <%= e.line %>: <%= e.error %></li><% }) %></ul><% } %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Line') %></th><th><%= tr('Networks') %></th><th><%= tr('When (UTC)') %></th><th><%= tr('Text') %></th></tr></thead><tbody><% x.result.rows.forEach(r => { %><tr><td class="mono"><%= r.line %></td><td><%= r.channels.join(', ') %></td><td class="mono"><%= r.scheduledAt ? when(r.scheduledAt) : 'draft' %></td><td><%= r.text.slice(0, 100) %></td></tr><% }) %></tbody></table></div></section><% } %>
+<% if (x.result && x.result.errors && x.result.results && x.result.errors.length) { %><section class="panel"><h3><%= tr('Nothing was created') %></h3><ul><% x.result.errors.forEach(e => { %><li class="note warn"><%= tr('Line') %> <%= e.line %>: <%= e.error %></li><% }) %></ul></section><% } %>
+
+<% } else if (x.tab === 'recurring') { %>
+<section class="panel"><h3><%= tr('Repeat a post') %></h3>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="recur-create">
+    <label><%= tr('Post text') %><textarea name="text" rows="3" maxlength="5000" required></textarea></label>
+    <div class="row">
+      <label><%= tr('Picture link') %><input type="url" name="media_url"></label>
+      <label><%= tr('Repeat') %><select name="freq"><option value="daily">Daily</option><option value="weekly" selected>Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label>
+      <label><%= tr('Every') %><input type="number" name="every_n" min="1" max="52" value="1" style="width:5em"></label>
+      <label><%= tr('First post (UTC)') %><input type="datetime-local" name="start_at" required></label>
+      <label><%= tr('Stop after (optional)') %><input type="datetime-local" name="until_at"></label>
+    </div>
+    <label><%= tr('Network') %><select name="channels"><% x.channels.filter(c => c.key !== 'fb_group' && c.key !== 'gbp').forEach(c => { %><option value="<%= c.key %>"><%= c.label %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Save recurring post') %></button>
+    <span class="note"><%= tr('One network per recurring post. Posts are written 21 days ahead and each passes the publish gate and the daily limit. Editing the text changes every post that has not gone out yet.') %></span>
+  </form>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Post') %></th><th><%= tr('Repeats') %></th><th><%= tr('From') %></th><th><%= tr('Until') %></th><th><%= tr('Networks') %></th><th></th></tr></thead>
+  <tbody><% if (!x.recurrences.length) { %><tr><td colspan="6" class="empty-row"><%= tr('None yet.') %></td></tr><% } %>
+  <% x.recurrences.forEach(r => { %><tr><td><%= r.body.slice(0, 80) %></td><td><%= r.active ? 'every ' + r.every_n + ' ' + r.freq : 'stopped' %></td><td class="mono"><%= when(r.start_at) %></td><td class="mono"><%= when(r.until_at) %></td><td><%= r.channels %></td>
+    <td><% if (r.active) { %><details><summary class="link"><%= tr('edit') %></summary><form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="recur-update"><input type="hidden" name="recurrence_id" value="<%= r.id %>">
+      <label><%= tr('Text') %><textarea name="text" rows="2"><%= r.body %></textarea></label><input type="hidden" name="freq" value="<%= r.freq %>"><input type="hidden" name="every_n" value="<%= r.every_n %>"><input type="hidden" name="start_at" value="<%= when(r.start_at) %>"><input type="hidden" name="until_at" value="<%= when(r.until_at) %>"><input type="hidden" name="channels" value="<%= r.channels %>">
+      <button class="btn-ghost" type="submit"><%= tr('Save text') %></button></form>
+      <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="recur-stop"><input type="hidden" name="recurrence_id" value="<%= r.id %>"><button class="link" type="submit"><%= tr('stop') %></button></form></details><% } %></td></tr><% }) %></tbody></table></div></section>
+
+<% } else if (x.tab === 'queues') { %>
+<section class="panel"><h3><%= tr('Category queue') %></h3>
+  <p class="note"><%= tr('A queue gives each waiting post the next free time slot. Add posts from Compose with "Or wait in a queue".') %></p>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="queue-create">
+    <label><%= tr('Name') %><input name="name" maxlength="80" required placeholder="<%= tr('Roof care tips') %>"></label>
+    <label><%= tr('Time slots (UTC), one per line') %><textarea name="slots" rows="3" class="mono" placeholder="<%= tr('Mon 14:00&#10;Thu 14:00') %>"></textarea></label>
+    <fieldset><legend><%= tr('Networks') %></legend><% x.channels.filter(c => c.key !== 'fb_group' && c.key !== 'gbp').forEach(c => { %><label style="display:inline-flex;gap:6px;margin-right:12px"><input type="checkbox" name="channels" value="<%= c.key %>"> <%= c.label %></label><% }) %></fieldset>
+    <button class="btn" type="submit"><%= tr('Save queue') %></button></form>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Queue') %></th><th><%= tr('Slots') %></th><th><%= tr('Networks') %></th><th class="num"><%= tr('Waiting') %></th><th></th></tr></thead>
+  <tbody><% if (!x.queues.length) { %><tr><td colspan="5" class="empty-row"><%= tr('No queues.') %></td></tr><% } %>
+  <% x.queues.forEach(qu => { %><tr><td><%= qu.name %></td><td class="mono small"><%= qu.slots.map(s => ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][s.dow] + ' ' + s.time).join(', ') %></td><td><%= qu.channels %></td><td class="num mono"><%= qu.waiting %></td>
+    <td><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="queue-close"><input type="hidden" name="queue_id" value="<%= qu.id %>"><button class="link" type="submit"><%= tr('close') %></button></form></td></tr><% }) %></tbody></table></div></section>
+
+<% } else if (x.tab === 'feeds') { %>
+<section class="panel"><h3><%= tr('Post new items from a feed') %></h3>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="feed-add">
+    <label><%= tr('RSS or Atom address') %><input type="url" name="url" required placeholder="https://example.com/feed"></label>
+    <label><%= tr('Network') %><select name="channels"><% x.channels.filter(c => c.key !== 'fb_group' && c.key !== 'gbp').forEach(c => { %><option value="<%= c.key %>"><%= c.label %></option><% }) %></select></label>
+    <label class="row" style="flex-direction:row;gap:6px"><input type="checkbox" name="needs_approval" value="1" checked> <%= tr('New items wait for approval') %></label>
+    <button class="btn" type="submit"><%= tr('Add feed') %></button>
+    <span class="note"><%= tr('The first check only records what the feed already holds. After that each new item becomes a post (title and link). The feed is read about every 30 minutes.') %></span></form>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Feed') %></th><th><%= tr('Networks') %></th><th><%= tr('Approval') %></th><th><%= tr('Last checked') %></th><th><%= tr('Problem') %></th><th></th></tr></thead>
+  <tbody><% if (!x.feeds.length) { %><tr><td colspan="6" class="empty-row"><%= tr('No feeds.') %></td></tr><% } %>
+  <% x.feeds.filter(f => f.active).forEach(f => { %><tr><td class="small"><%= f.url %></td><td><%= f.channels %></td><td><%= f.needs_approval ? 'yes' : 'no' %></td><td class="mono"><%= when(f.last_checked_at) %></td><td class="small"><%= f.last_error || '' %></td>
+    <td><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="feed_id" value="<%= f.id %>"><button class="link" type="submit" name="action" value="feed-poll"><%= tr('check now') %></button> <button class="link" type="submit" name="action" value="feed-remove"><%= tr('remove') %></button></form></td></tr><% }) %></tbody></table></div></section>
+
+<% } else if (x.tab === 'approvals') { %>
+<% if (!x.canManage) { %><p class="note"><%= tr('Only an owner or admin can approve or reject.') %></p><% } %>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Planned (UTC)') %></th><th><%= tr('Network') %></th><th><%= tr('Post') %></th><th></th></tr></thead>
+  <tbody><% if (!x.pending.length) { %><tr><td colspan="4" class="empty-row"><%= tr('Nothing is waiting for approval.') %></td></tr><% } %>
+  <% x.pending.forEach(p => { %><tr><td class="mono"><%= p.planned_at ? when(p.planned_at) : 'no time set' %></td><td><%= p.channel %></td><td><%= String(p.body).slice(0, 200) %><% if (p.media_url) { %> <span class="muted small"><%= tr('(with media)') %></span><% } %></td>
+    <td><% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="post_id" value="<%= p.id %>"><button class="btn-ghost" type="submit" name="action" value="approve"><%= tr('Approve') %></button> <input name="reason" maxlength="300" placeholder="<%= tr('Reason (if rejecting)') %>" style="width:12em"> <button class="link" type="submit" name="action" value="reject"><%= tr('Reject') %></button></form><% } %></td></tr><% }) %></tbody></table></div></section>
+<p class="note"><%= tr('Approving schedules the post for its planned time, subject to the publish gate and the daily limit for that network. A post that was not given a time stays a draft.') %></p>
+
+<% } else if (x.tab === 'comments') { %>
+<section class="panel"><h3><%= tr('Comments on your posts') %></h3>
+  <div class="row">
+    <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="comments-pull"><input type="hidden" name="network" value="facebook"><button class="btn-ghost" type="submit" <%= x.facebook ? '' : 'disabled' %>><%= tr('Read Facebook comments') %></button></form>
+    <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="comments-pull"><input type="hidden" name="network" value="instagram"><button class="btn-ghost" type="submit" <%= x.instagram ? '' : 'disabled' %>><%= tr('Read Instagram comments') %></button></form>
+  </div>
+  <% if (!x.facebook) { %><p class="note"><%= tr('Facebook: connect a Page in Settings') %> &rsaquo; <%= tr('Connections.') %></p><% } %>
+  <% if (!x.instagram) { %><p class="note"><%= tr('Instagram: needs') %> <span class="mono"><%= tr('META_PAGE_TOKEN') %></span> <%= tr('and the account id (Accounts tab).') %></p><% } %>
+  <p class="note"><%= tr('New comments also arrive by webhook (Accounts tab). Each new comment finds or makes the commenter\'s contact and can start a workflow.') %></p>
+  <nav class="list-chips"><a href="<%= base %>?project=<%= pid %>&tab=comments" <%= x.status === '' ? 'aria-current=page' : '' %>><%= tr('All') %></a> <a href="<%= base %>?project=<%= pid %>&tab=comments&status=new" <%= x.status === 'new' ? 'aria-current=page' : '' %>><%= tr('New') %></a> <a href="<%= base %>?project=<%= pid %>&tab=comments&status=handled" <%= x.status === 'handled' ? 'aria-current=page' : '' %>><%= tr('Handled') %></a></nav>
+</section>
+<% if (!x.comments.length) { %><p class="note"><%= tr('No comments yet.') %></p><% } %>
+<% x.comments.forEach(c => { %><div class="kanban-card"><strong><%= c.author_name || 'Someone' %></strong> <span class="chip chip-muted"><%= c.network %></span> <span class="mono small"><%= when(c.commented_at) %></span> <% if (c.contact_id) { %><a class="small" href="/crm/contacts?project=<%= pid %>"><%= tr('contact') %></a><% } %>
+  <p style="white-space:pre-wrap"><%= c.body %></p>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="comment_id" value="<%= c.id %>">
+    <label><%= tr('Reply draft') %><textarea name="reply" rows="2" maxlength="1500"><%= c.reply_draft || '' %></textarea></label>
+    <div class="row"><button class="btn-ghost" type="submit" name="action" value="comment-draft"><%= tr('Save draft') %></button>
+      <% if (c.status !== 'handled') { %><button class="btn-ghost" type="submit" name="action" value="comment-handled"><%= tr('Mark handled') %></button><% } %>
+      <% if (x.canManage && c.network === 'facebook' && c.reply_draft && !c.replied_at) { %><button class="btn" type="submit" name="action" value="comment-send" onclick="return window.confirm('Post this reply publicly on Facebook?')"><%= tr('Send reply') %></button><% } %>
+      <% if (c.replied_at) { %><span class="chip chip-good"><%= tr('replied') %></span><% } %></div></form></div><% }) %>
+
+<% } else if (x.tab === 'stats') { %>
+<section class="panel"><h3><%= tr('Numbers from the networks') %></h3>
+  <div class="row"><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="refresh-stats"><button class="btn-ghost" type="submit"><%= tr('Refresh from the networks') %></button></form>
+    <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="sync-posts"><button class="btn-ghost" type="submit"><%= tr('Import existing Facebook and Instagram posts') %></button></form></div>
+  <p class="note"><%= tr('Read from Facebook (the connected Page), Instagram and LinkedIn Pages when each is connected. Meta renamed several measures in 2025; only the ones Meta still returns are shown.') %></p>
+</section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Account level') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Network') %></th><th><%= tr('Measure') %></th><th class="num"><%= tr('Value') %></th><th><%= tr('Read at') %></th></tr></thead>
+  <tbody><% if (!x.stats.length) { %><tr><td colspan="4" class="empty-row"><%= tr('None yet. Press Refresh.') %></td></tr><% } %><% x.stats.forEach(s => { %><tr><td><%= s.network %></td><td><%= s.metric.replace(/_/g, ' ') %></td><td class="num mono"><%= Number(s.value).toLocaleString('en-US') %></td><td class="mono"><%= when(s.fetched_at) %></td></tr><% }) %></tbody></table></div></section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Per post') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Network') %></th><th><%= tr('Post') %></th><th><%= tr('Measure') %></th><th class="num"><%= tr('Value') %></th></tr></thead>
+  <tbody><% if (!x.postStats.length) { %><tr><td colspan="4" class="empty-row"><%= tr('None yet.') %></td></tr><% } %><% x.postStats.forEach(s => { %><tr><td><%= s.network %></td><td class="mono small"><%= s.ref %></td><td><%= s.metric.replace(/_/g, ' ') %></td><td class="num mono"><%= Number(s.value).toLocaleString('en-US') %></td></tr><% }) %></tbody></table></div></section>
+
+<% } else if (x.tab === 'library') { %>
+<% if (x.ask) { %><section class="panel"><h3><%= tr('Delete') %> <%= x.ask.kind === 'hashtag' ? 'the hashtag group' : 'the template' %> &ldquo;<%= x.ask.name %>&rdquo;?</h3>
+  <p class="note"><%= tr('This cannot be undone. Nothing else changes.') %></p>
+  <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="<%= x.ask.kind === 'hashtag' ? 'hashtag-delete' : 'template-delete' %>"><input type="hidden" name="<%= x.ask.kind === 'hashtag' ? 'group_id' : 'template_id' %>" value="<%= x.ask.id %>"><input type="hidden" name="confirm" value="yes"><button class="btn" type="submit"><%= tr('Yes, delete') %></button> <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=library"><%= tr('Keep it') %></a></form></section><% } %>
+<% if (x.editGroup) { %><section class="panel"><h3><%= tr('Edit the hashtag group') %></h3>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="hashtag-save"><input type="hidden" name="group_id" value="<%= x.editGroup.id %>">
+    <label><%= tr('Name') %><input name="name" maxlength="80" value="<%= x.editGroup.name %>" required></label>
+    <label><%= tr('Hashtags') %><input name="tags" maxlength="1000" value="<%= x.editGroup.tags %>" required></label>
+    <button class="btn" type="submit"><%= tr('Save changes') %></button> <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=library"><%= tr('Cancel') %></a></form>
+</section><% } %>
+<% if (x.editTemplate) { %><section class="panel"><h3><%= tr('Edit the template') %></h3>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="template-save"><input type="hidden" name="template_id" value="<%= x.editTemplate.id %>">
+    <label><%= tr('Name') %><input name="template_name" maxlength="80" value="<%= x.editTemplate.name %>" required></label>
+    <label><%= tr('Post text') %><textarea name="text" maxlength="5000" required><%= x.editTemplate.body %></textarea></label>
+    <label><%= tr('Title') %><input name="title" maxlength="120" value="<%= x.editTemplate.title || '' %>"></label>
+    <label>Link (https://)<input name="link" maxlength="1000" value="<%= x.editTemplate.link || '' %>"></label>
+    <label><%= tr('Networks (for example facebook;instagram)') %><input name="channels" value="<%= x.editTemplate.channels || '' %>"></label>
+    <button class="btn" type="submit"><%= tr('Save changes') %></button> <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=library"><%= tr('Cancel') %></a></form>
+</section><% } %>
+<section class="panel"><h3><%= tr('Hashtag groups') %></h3>
+  <p class="note"><%= tr('A named set of hashtags. Insert one into a post on the Compose tab. This page only stores the set; nothing is posted from here.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="hashtag-save">
+    <label><%= tr('Name') %><input name="name" maxlength="80" required></label>
+    <label><%= tr('Hashtags') %><input name="tags" maxlength="1000" placeholder="<%= tr('#realestate #lexington') %>" required></label>
+    <button class="btn" type="submit"><%= tr('Save group') %></button></form>
+</section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Your hashtag groups') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Group') %></th><th><%= tr('Hashtags') %></th><th></th></tr></thead><tbody>
+  <% if (!(x.groups || []).length) { %><tr><td colspan="3" class="empty-row"><%= tr('No hashtag groups yet.') %></td></tr><% } %>
+  <% (x.groups || []).forEach(g => { %><tr><td><%= g.name %></td><td class="mono"><%= g.tags %></td><td><% if (x.hashtagEdit) { %><a class="link" href="<%= base %>?project=<%= pid %>&tab=library&edit=hashtag:<%= g.id %>"><%= tr('edit') %></a> &middot; <% } %><a class="link" href="<%= base %>?project=<%= pid %>&tab=library&ask=hashtag:<%= g.id %>"><%= tr('delete') %></a></td></tr><% }) %></tbody></table></div></section>
+<section class="panel"><h3><%= tr('Post templates') %></h3>
+  <p class="note"><%= tr('A saved post\'s words, title, link and networks, to start new posts from. A template never keeps a picture, a time or an approval. Save one from the Compose tab with') %> &ldquo;<%= tr('Save as template') %>&rdquo;.</p>
+</section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Your templates') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Template') %></th><th><%= tr('Post') %></th><th><%= tr('Networks') %></th><th></th></tr></thead><tbody>
+  <% if (!(x.templates || []).length) { %><tr><td colspan="4" class="empty-row"><%= tr('No templates yet.') %></td></tr><% } %>
+  <% (x.templates || []).forEach(t => { %><tr><td><%= t.name %></td><td class="small"><%= String(t.body).slice(0, 120) %></td><td class="mono"><%= t.channels || '' %></td><td><a class="link" href="<%= base %>?project=<%= pid %>&tab=compose&template=<%= t.id %>"><%= tr('start a post') %></a> &middot; <% if (x.templateEdit) { %><a class="link" href="<%= base %>?project=<%= pid %>&tab=library&edit=template:<%= t.id %>"><%= tr('edit') %></a> &middot; <% } %><a class="link" href="<%= base %>?project=<%= pid %>&tab=library&ask=template:<%= t.id %>"><%= tr('delete') %></a></td></tr><% }) %></tbody></table></div></section>
+<% } else if (x.tab === 'accounts') { %>
+<% if (!x.canManage) { %><p class="note"><%= tr('Only an owner or admin can connect networks.') %></p><% } %>
+<section class="table-block"><div class="table-head"><h3><%= tr('Networks') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Network') %></th><th><%= tr('State') %></th><th><%= tr('What it needs') %></th></tr></thead>
+  <tbody><% x.accounts.forEach(a => { %><tr><td><%= a.label %></td><td><span class="chip <%= a.connected ? 'chip-good' : 'chip-muted' %>"><%= a.connected ? 'connected' : 'needs a key' %></span></td><td class="small"><%= a.wired ? (a.key === 'facebook' ? 'Settings > Connections (Facebook Page).' : '') : a.needs.how %></td></tr><% }) %></tbody></table></div></section>
+<% if (x.canManage) { %><section class="panel"><h3><%= tr('Connect a network') %></h3>
+  <p class="note"><%= tr('Values are encrypted and never shown again. Use a token made for this purpose and revoke it at the network if it leaks.') %></p>
+  <% [['instagram','Instagram', [['ig_user_id','Instagram account id']]], ['linkedin','LinkedIn', [['token','Access token'],['author','Author (urn:li:organization:123)']]], ['tiktok','TikTok', [['token','Access token']]], ['x','X', [['token','Access token']]], ['pinterest','Pinterest', [['token','Access token'],['board_id','Board id']]], ['youtube','YouTube', [['token','OAuth access token']]], ['threads','Threads', [['token','Access token'],['user_id','Threads user id']]], ['bluesky','Bluesky', [['identifier','Handle (name.bsky.social)'],['password','App password']]]].forEach(([kind, label, fields]) => { %>
+  <details><summary><%= label %></summary><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-connection"><input type="hidden" name="kind" value="<%= kind %>">
+    <% fields.forEach(([n, l]) => { %><label><%= l %><input name="<%= n %>" maxlength="4096" autocomplete="off" <%= n === 'password' || n === 'token' ? 'type=password' : '' %>></label><% }) %>
+    <button class="btn" type="submit"><%= tr('Save') %></button></form>
+    <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="disconnect"><input type="hidden" name="kind" value="<%= kind %>"><button class="link" type="submit"><%= tr('disconnect') %></button></form></details>
+  <% }) %></section>
+<section class="panel"><h3><%= tr('Webhooks') %></h3>
+  <p class="note"><%= tr('Meta sends comments and lead-ad leads here; Google Ads sends lead form entries here. Meta needs your app secret so every post can be checked. Without it the address refuses everything.') %></p>
+  <% if (x.created) { %><div class="kanban-card"><p><strong><%= tr('Copy this now.') %></strong> <%= tr('Address:') %> <span class="mono"><%= x.appUrl %><%= tr('/hooks/social/') %><%= x.created.token %></span></p>
+    <% if (x.created.googleKey) { %><p><%= tr('Key for the Google Ads form:') %> <span class="mono"><%= x.created.googleKey %></span> <%= tr('(shown once)') %></p><% } else { %><p><%= tr('In Meta') %> &rsaquo; <%= tr('Webhooks, use this address as the callback URL and the last part of it (the token) as the verify token.') %></p><% } %></div><% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="hook-create">
+    <label><%= tr('Name') %><input name="name" maxlength="80" required></label>
+    <label><%= tr('For') %><select name="kind"><option value="meta">Meta comments and leads</option><option value="google_lead">Google Ads lead form</option></select></label>
+    <label><%= tr('Meta app secret (Meta only)') %><input name="app_secret" type="password" autocomplete="off" maxlength="64"></label>
+    <button class="btn" type="submit"><%= tr('Create webhook') %></button></form>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('For') %></th><th class="num"><%= tr('Received') %></th><th><%= tr('Last') %></th><th><%= tr('State') %></th><th></th></tr></thead>
+    <tbody><% if (!x.hooks.length) { %><tr><td colspan="6" class="empty-row"><%= tr('None.') %></td></tr><% } %><% x.hooks.forEach(h => { %><tr><td><%= h.name %></td><td><%= h.kind === 'meta' ? 'Meta' : 'Google lead form' %></td><td class="num mono"><%= h.received_count %></td><td class="mono"><%= when(h.last_received_at) %></td><td><%= h.active ? 'on' : 'off' %></td>
+      <td><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="hook-toggle"><input type="hidden" name="hook_id" value="<%= h.id %>"><input type="hidden" name="active" value="<%= h.active ? 0 : 1 %>"><button class="link" type="submit"><%= h.active ? 'turn off' : 'turn on' %></button></form></td></tr><% }) %></tbody></table></div>
+</section><% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

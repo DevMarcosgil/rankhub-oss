@@ -1,0 +1,34 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') {
+  const x = vm.extra, co = x.co, pid = Number(project.id);
+  const money = cents => (Number(cents) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+  const hidden = () => '<input type="hidden" name="project" value="' + pid + '"><input type="hidden" name="action" value="edit-change-order"><input type="hidden" name="id" value="' + Number(co.id) + '">';
+%>
+<nav class="row"><a href="/field/change-orders?project=<%= pid %>"><%= tr('Change orders') %></a><a href="/field/proposal?project=<%= pid %>&amp;id=<%= co.proposal_id %>"><%= tr('Proposal') %> <%= co.proposal_number %></a></nav>
+<section class="panel">
+  <h2><%= tr('Change order #') %><%= co.number %> <span class="chip"><%= co.status %></span></h2>
+  <p><%= co.customer.name %> · <%= co.job.address || co.job.job_code %></p>
+  <% if (vm.flash || query.saved) { %><p class="flash" role="status"><%= vm.flash || 'Saved.' %></p><% } %>
+  <% if (x.can_edit) { %>
+    <%- include('../partials/field-change-order-builder.ejs', { p: { id: co.proposal_id }, x, pid, hidden, money, canEdit: true }) %>
+    <form method="post" action="/field/proposal"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="id" value="<%= co.proposal_id %>"><input type="hidden" name="co_id" value="<%= co.id %>"><input type="hidden" name="action" value="send-change-order"><button class="btn" type="submit" <%= co.lines.length ? '' : 'disabled' %>><%= tr('Ready to share') %></button></form>
+  <% } else { %>
+    <p><%= co.description %></p>
+    <% co.groups.forEach(g => { %>
+      <% if (g.name) { %><h3><%= g.name %></h3><% } %>
+      <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Line') %></th><th><%= tr('Quantity') %></th><th class="num"><%= tr('Unit price') %></th><th class="num"><%= tr('Amount') %></th></tr></thead><tbody>
+      <% g.lines.forEach(l => { %><tr><td><%= l.description %></td><td><%= l.qty %> <%= l.unit %></td><td class="num"><%= money(l.unit_price_cents) %></td><td class="num"><%= money(l.line_total_cents) %></td></tr><% }) %>
+      </tbody></table></div>
+      <% if (g.name) { %><p><%= tr('Subtotal') %> <strong><%= money(g.subtotal_cents) %></strong></p><% } %>
+    <% }) %>
+    <dl class="kv">
+      <% co.tax_breakdown.filter(t => t.rate_bp).forEach(t => { %><dt><%= tr('Sales tax (') %><%= (t.rate_bp / 100).toFixed(2) %>%)</dt><dd><%= money(t.tax_cents) %></dd><% }) %>
+      <dt><%= tr('This change order') %></dt><dd><%= money(co.delta_cents) %></dd>
+      <dt><%= tr('Signed proposal total') %></dt><dd><%= money(co.original_total_cents) %></dd>
+      <dt><%= tr('New contract total') %></dt><dd><strong><%= money(co.new_total_cents) %></strong></dd>
+    </dl>
+  <% } %>
+</section>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

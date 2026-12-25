@@ -1,0 +1,76 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle:'AI constitution' }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<%
+ const base='/ros/settings/harness?project='+projectId;
+ const c = constitution.record;
+ const b = c.business || {};
+ const anchorsText = (c.price_anchors || []).map(a => a.label + ' | ' + (a.amount_cents/100)).join('\n');
+%>
+<div class="rs-board">
+  <section class="rs-panel">
+    <h1><%= tr('AI constitution') %></h1>
+    <p><%= tr('This is what every AI that connects to this business reads first: what the business is, what it sells, where it works, and the standing rules it works under. Only you can edit it — connected AIs can read it, never change it. Version') %> <%= constitution.version %><%= constitution.source === 'seed' ? ' (seeded from your existing settings — edit and save to make it yours)' : '' %>.</p>
+    <% if (error) { %><p class="rs-error" role="alert"><%= error %></p><% } %>
+    <% if (notice) { %><p class="rs-notice"><%= notice %></p><% } %>
+    <form method="post" action="<%=base%>">
+      <input type="hidden" name="action" value="constitution">
+      <div class="rs-grid">
+        <label><%= tr('Business name') %> <input type="text" name="name" value="<%= b.name || '' %>"></label>
+        <label><%= tr('Legal name') %> <input type="text" name="legal_name" value="<%= b.legal_name || '' %>"></label>
+        <label><%= tr('Trade name') %> <input type="text" name="trade_name" value="<%= b.trade_name || '' %>"></label>
+        <label><%= tr('Website') %> <input type="text" name="domain" value="<%= b.domain || '' %>"></label>
+        <label><%= tr('Phone') %> <input type="text" name="phone" value="<%= b.phone || '' %>"></label>
+        <label><%= tr('Email') %> <input type="text" name="email" value="<%= b.email || '' %>"></label>
+        <label><%= tr('Hours') %> <input type="text" name="hours" value="<%= c.hours || '' %>"></label>
+      </div>
+      <label><%= tr('Services (one per line)') %>
+        <textarea name="services" rows="6"><%= (c.services || []).join('\n') %></textarea></label>
+      <div class="rs-grid">
+        <label><%= tr('Service-area cities (comma separated)') %>
+          <input type="text" name="cities" value="<%= (c.service_areas?.cities || []).join(', ') %>"></label>
+        <label><%= tr('ZIP codes (comma separated)') %>
+          <input type="text" name="zips" value="<%= (c.service_areas?.zips || []).join(', ') %>"></label>
+      </div>
+      <label><%= tr('Price anchors (one per line: Label | dollars)') %>
+        <textarea name="anchors" rows="3"><%= anchorsText %></textarea></label>
+      <label><%= tr('Voice — how the business talks') %>
+        <textarea name="voice" rows="3"><%= c.voice || '' %></textarea></label>
+      <label><%= tr('Phone greeting') %>
+        <textarea name="greeting" rows="2"><%= c.greeting || '' %></textarea></label>
+      <label><%= tr('Standing rules (one per line) — the budget is capped: when it is full, tighten a rule instead of adding one') %>
+        <textarea name="rules" rows="6"><%= (c.standing_rules || []).join('\n') %></textarea></label>
+      <button type="submit"><%= tr('Save constitution') %></button>
+    </form>
+    <% if (history.length) { %>
+    <h2><%= tr('History') %></h2>
+    <% for (const h of history) { %>
+      <form method="post" action="<%=base%>" style="display:inline">
+        <input type="hidden" name="action" value="restore">
+        <input type="hidden" name="version" value="<%= h.version %>">
+        <button type="submit" class="rs-quiet"><%= tr('Restore v') %><%= h.version %></button>
+      </form>
+    <% } %>
+    <% } %>
+    <h2><%= tr('As the AI sees it') %></h2>
+    <pre class="rs-pre"><%= markdown %></pre>
+  </section>
+
+  <section class="rs-panel">
+    <h2><%= tr('Owner profile') %></h2>
+    <p><%= tr('How decisions should reach you. This is per workspace (all projects), separate from the constitution.') %></p>
+    <form method="post" action="<%=base%>">
+      <input type="hidden" name="action" value="profile">
+      <div class="rs-grid">
+        <label><%= tr('Approver name') %> <input type="text" name="approver_name" value="<%= profile.approver_name || '' %>"></label>
+        <label><%= tr('Approver email') %> <input type="text" name="approver_email" value="<%= profile.approver_email || '' %>"></label>
+        <label><%= tr('Quiet hours') %> <input type="text" name="quiet_hours" value="<%= profile.quiet_hours || '' %>" placeholder="21:00-07:00"></label>
+      </div>
+      <label><%= tr('How you want decisions presented') %>
+        <textarea name="decision_style" rows="2"><%= profile.decision_style || '' %></textarea></label>
+      <label><%= tr('Contact preferences') %>
+        <textarea name="contact_preferences" rows="2"><%= profile.contact_preferences || '' %></textarea></label>
+      <button type="submit"><%= tr('Save owner profile') %></button>
+    </form>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

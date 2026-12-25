@@ -1,0 +1,143 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const pr = x.property;
+   const dollars = (c) => (c == null ? '' : (Number(c) / 100).toFixed(2)); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && pr) { const live = !pr.archived_at; const edit = p.properties_edit && live; %>
+<link rel="stylesheet" href="<%= asset('/static/pm-leases.css') %>">
+<h2><%= pr.name %></h2>
+<nav class="pm-lease-nav" aria-label="<%= tr('Property actions') %>">
+  <a data-allow-classic="true" href="/pm/properties?project=<%= pid %>"><%= tr('All properties') %></a>
+  <% if(edit) { %><a href="#owners"><%= tr('Add owner') %></a><a href="#add-unit"><%= tr('Add unit') %></a><% } %>
+  <% if(p.leases_view) { %><a href="/pm/leases?project=<%= pid %>&amp;property_id=<%= pr.id %>"><%= tr('Leases') %></a><% } %>
+  <a href="/pm/maintenance?project=<%= pid %>&amp;property_id=<%= pr.id %>"><%= tr('Repair requests') %></a>
+  <% if(x.owner_portal_allowed) { %><a href="#owner-portal"><%= tr('Owner portal') %></a><% } %>
+  <% if(x.facility_links_enabled) { %><a data-allow-classic="true" href="<%= x.facility_url %>"><%= tr('Facility & links') %></a><% } %>
+  <% if(edit) { %><a href="#edit-property"><%= tr('Edit details') %></a><% } %>
+</nav>
+<p class="muted"><%= [pr.address_line1, pr.city, pr.state, pr.postal].filter(Boolean).join(', ') || 'No address yet' %> · <%= pr.kind %> · <%= pr.status %><%= live ? '' : ' · archived' %></p>
+<% if (!x.money_hidden) { %><p><%= tr('Owner approval limit:') %> <strong><%= pr.approval_limit_cents == null ? 'blank, so every priced work order goes to the owner' : '$' + dollars(pr.approval_limit_cents) %></strong></p><% } %>
+<% if (x.mgmt_document) { %><p><%= tr('Management agreement:') %> <%= x.mgmt_document.name %></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (x.owner_portal_allowed) { %>
+<h2 id="owner-portal"><%= tr('Owner portal') %></h2>
+<p class="muted"><%= tr('An owner opens this link to see the property, its work orders and photos, and to approve or decline a price. Use "Owner portal link" next to an owner above; a new link turns that owner\'s earlier link off. Nothing is sent: copy the link to the owner yourself.') %></p>
+<% if (x.new_owner_link) { %><div class="panel"><p style="overflow-wrap:anywhere"><%= tr('New owner link (shown once, copy it now):') %> <input readonly class="mono" size="60" value="<%= x.new_owner_link.url %>" aria-label="<%= tr('New owner portal link') %>"></p></div><% } %>
+<% (x.owner_links || []).forEach(l => { %>
+<p style="overflow-wrap:anywhere"><strong><%= l.name %></strong><%= tr(': live link ending') %> <code class="mono"><%= l.token_hint %></code> <small class="muted"><%= tr('· viewed') %> <%= l.views %> <%= tr('times · its address was shown once when it was made; make a new link to get one again') %></small></p>
+<form method="post" action="/pm/property" class="inputs" data-form="owner-link-off" onsubmit="return window.confirm('Turn off this owner portal link?')">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="owner-link-off"><input type="hidden" name="id" value="<%= pr.id %>"><input type="hidden" name="contact_id" value="<%= l.contact_id %>">
+  <button class="btn" type="submit"><%= tr('Turn off') %></button>
+</form>
+<% }) %>
+<% } %>
+<% if (x.facility_links_enabled) { %>
+<h2 id="facility-links"><%= tr('Facility & links') %></h2>
+<p class="muted"><%= tr('Set up this property\'s maintenance task cards and issue its two public links: an owner-financial link (live AR for the owner) and a per-worker maintenance link (no money shown). Links are issued and revoked on the facility onboarding page. Nothing is sent: copy a link to its person yourself.') %></p>
+<p><a class="btn" data-allow-classic="true" href="<%= x.facility_url %>"><%= tr('Open facility onboarding & links') %></a> <a class="btn" data-allow-classic="true" href="<%= x.facility_cards_url %>"><%= tr('View task cards & calendar') %></a></p>
+<% } %>
+<% if (edit) { %>
+<% if (p.jobs_edit) { %>
+<h2><%= tr('Start a job on this property') %></h2>
+<form method="post" action="/pm/property" class="inputs" data-form="new-job">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="new-job"><input type="hidden" name="id" value="<%= pr.id %>">
+  <label><%= tr('Type') %> <select name="type"><option value="">Default board</option><% x.types.forEach(t => { %><option value="<%= t %>"><%= t %></option><% }) %></select></label>
+  <label><%= tr('Unit') %> <select name="unit_id"><option value="">Whole property</option><% x.units.forEach(u => { %><option value="<%= u.id %>"><%= u.label %></option><% }) %></select></label>
+  <label><%= tr('Customer') %> <select name="contact_id"><option value="">The largest owner</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <label><%= tr('What is needed') %> <textarea name="description" rows="2" maxlength="5000"></textarea></label>
+  <button class="btn" type="submit"><%= tr('Start job') %></button>
+</form>
+<% if (x.open_jobs.length) { %>
+<h2><%= tr('Link a job') %></h2>
+<form method="post" action="/pm/property" class="inputs" data-form="link-job">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="link-job"><input type="hidden" name="id" value="<%= pr.id %>">
+  <label><%= tr('Job') %> <select name="job_id" required><% x.open_jobs.forEach(j => { %><option value="<%= j.id %>"><%= j.job_code %></option><% }) %></select></label>
+  <label><%= tr('Unit') %> <select name="unit_id"><option value="">Whole property</option><% x.units.forEach(u => { %><option value="<%= u.id %>"><%= u.label %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Link') %></button>
+</form>
+<% } %>
+<h2><%= tr('Start a transaction') %></h2>
+<form method="post" action="/pm/property" class="inputs" data-form="new-transaction">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="new-transaction"><input type="hidden" name="id" value="<%= pr.id %>">
+  <label><%= tr('Side') %> <select name="side" required><option value="buyer">Buyer</option><option value="seller">Seller</option><option value="lease">Lease</option></select></label>
+  <label><%= tr('Contract date') %> <input name="date_contract" type="date" required></label>
+  <label><%= tr('Party') %> <select name="contact_id" required><option value="">Choose contact</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <label><%= tr('Unit') %> <select name="unit_id"><option value="">Whole property</option><% x.units.forEach(u => { %><option value="<%= u.id %>"><%= u.label %></option><% }) %></select></label>
+  <% if (x.crm_enabled && (x.linkable_deals || []).length) { %><label><%= tr('CRM opportunity') %> <select name="opportunity_id"><option value="">None</option><% x.linkable_deals.forEach(d => { %><option value="<%= d.id %>"><%= d.title %> · <%= d.contact_name %> · <%= d.stage_name %></option><% }) %></select></label><% } %>
+  <label><%= tr('Notes') %> <textarea name="description" rows="2" maxlength="5000"></textarea></label>
+  <button class="btn" type="submit"><%= tr('Start transaction') %></button>
+</form>
+<p class="small"><%= tr('The transaction is a Field job with a buyer, seller, or lease checklist. Checklist items with a “Days before” offset get due dates from the contract date; blank offsets stay undated. Set offsets in Field › Checklists because contract deadlines vary.') %></p>
+<% } %>
+<% if (edit && x.crm_enabled && (x.linkable_deals || []).length) { %>
+<h2><%= tr('Link a CRM opportunity') %></h2>
+<form method="post" action="/pm/property" class="inputs" data-form="link-deal">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="link-deal"><input type="hidden" name="id" value="<%= pr.id %>">
+  <label><%= tr('Opportunity') %> <select name="opportunity_id" required><option value="">Choose opportunity</option><% x.linkable_deals.forEach(d => { %><option value="<%= d.id %>"><%= d.title %> · <%= d.contact_name %> · <%= d.stage_name %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Link opportunity') %></button>
+</form>
+<% } %>
+<h2 id="add-unit"><%= tr('Add a unit') %></h2>
+<form method="post" action="/pm/property" class="inputs" data-form="add-unit">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="add-unit"><input type="hidden" name="id" value="<%= pr.id %>">
+  <label><%= tr('Unit') %> <input name="label" required maxlength="40" placeholder="<%= tr('A, 101 or Main') %>"></label>
+  <label><%= tr('Beds') %> <input name="beds" inputmode="numeric" maxlength="2"></label>
+  <label><%= tr('Baths') %> <input name="baths" inputmode="decimal" maxlength="4"></label>
+  <label><%= tr('Sq ft') %> <input name="sqft" inputmode="numeric" maxlength="8"></label>
+  <% if (p.money_edit && p.money_view) { %><label><%= tr('Market rent ($)') %> <input name="market_rent" inputmode="decimal"></label><% } %>
+  <label><%= tr('Status') %> <select name="status"><% x.unit_statuses.forEach(k => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Add unit') %></button>
+</form>
+<h2 id="owners"><%= tr('Add an owner') %></h2>
+<p class="muted"><%= tr('Choose one contact, company or new person. Enter 100 for a sole owner. All current shares together can be at most 100%.') %></p>
+<form method="post" action="/pm/property" class="inputs" data-form="add-owner">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="add-owner"><input type="hidden" name="id" value="<%= pr.id %>">
+  <label><%= tr('Existing owner contact') %> <select name="contact_id"><option value="">Use a new person or a company</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <% if (x.companies.length) { %><label><%= tr('Company') %> <select name="company_id"><option value="">None</option><% x.companies.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label><% } %>
+  <%- include('../partials/pm-new-person.ejs',{person:'owner',x}) %>
+  <label><%= tr('Share (%)') %> <input name="pct" required inputmode="decimal" placeholder="100"></label>
+  <label><%= tr('Owner since') %> <input type="date" name="from_on"></label>
+  <button class="btn" type="submit"><%= tr('Add owner') %></button>
+</form>
+<h2><%= tr('Add a person') %></h2>
+<form method="post" action="/pm/property" class="inputs" data-form="add-person">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="add-person"><input type="hidden" name="id" value="<%= pr.id %>">
+  <label><%= tr('Contact') %> <select name="contact_id" required><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <label><%= tr('Role') %> <select name="role"><% x.person_roles.forEach(r => { %><option value="<%= r %>"><%= r %></option><% }) %></select></label>
+  <label><%= tr('Unit') %> <select name="unit_id"><option value="">Whole property</option><% x.units.forEach(u => { %><option value="<%= u.id %>"><%= u.label %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Add person') %></button>
+</form>
+<h2 id="edit-property"><%= tr('Edit property') %></h2>
+<form method="post" action="/pm/property" class="inputs" data-form="update">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="update"><input type="hidden" name="id" value="<%= pr.id %>"><input type="hidden" name="revision" value="<%= pr.revision %>">
+  <label><%= tr('Name') %> <input name="name" required maxlength="160" value="<%= pr.name %>"></label>
+  <label><%= tr('Kind') %> <select name="kind"><% x.kinds.forEach(k => { %><option value="<%= k %>" <%= k === pr.kind ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+  <label><%= tr('Status') %> <select name="status"><% x.statuses.forEach(k => { %><option value="<%= k %>" <%= k === pr.status ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+  <label><%= tr('Address') %> <input name="address_line1" maxlength="255" value="<%= pr.address_line1 %>"></label>
+  <label><%= tr('City') %> <input name="city" maxlength="80" value="<%= pr.city %>"></label>
+  <label><%= tr('State') %> <input name="state" maxlength="2" value="<%= pr.state %>"></label>
+  <label><%= tr('ZIP') %> <input name="postal" maxlength="10" value="<%= pr.postal %>"></label>
+  <label><%= tr('Latitude') %> <input name="lat" inputmode="decimal" value="<%= pr.lat == null ? '' : pr.lat %>"></label>
+  <label><%= tr('Longitude') %> <input name="lng" inputmode="decimal" value="<%= pr.lng == null ? '' : pr.lng %>"></label>
+  <label><%= tr('Management agreement') %> <select name="mgmt_document_id"><option value="">None</option><% x.documents.forEach(d => { %><option value="<%= d.id %>" <%= Number(d.id) === Number(pr.mgmt_document_id) ? 'selected' : '' %>><%= d.name %></option><% }) %></select></label>
+  <% if (p.money_edit && p.money_view) { %>
+  <label><%= tr('Owner approval limit ($)') %> <input name="approval_limit" inputmode="decimal" value="<%= dollars(pr.approval_limit_cents) %>" placeholder="<%= tr('Blank = ask the owner every time') %>"></label>
+  <label><%= tr('Reserve ($)') %> <input name="reserve" inputmode="decimal" value="<%= pr.reserve_cents ? dollars(pr.reserve_cents) : '' %>"></label>
+  <% } %>
+  <label><%= tr('Notes') %> <textarea name="notes" rows="3" maxlength="5000"><%= pr.notes %></textarea></label>
+  <button class="btn" type="submit"><%= tr('Save') %></button>
+</form>
+<form method="post" action="/pm/property" class="inputs" data-form="archive">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="archive"><input type="hidden" name="id" value="<%= pr.id %>">
+  <button class="btn" type="submit"><%= tr('Archive property') %></button>
+</form>
+<% } else if (p.properties_edit && !live) { %>
+<form method="post" action="/pm/property" class="inputs" data-form="restore">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="restore"><input type="hidden" name="id" value="<%= pr.id %>">
+  <button class="btn" type="submit"><%= tr('Restore property') %></button>
+</form>
+<% } %>
+<% } %>
+<%- include('../partials/pm-owner-statement-and-screening.ejs', { screeningContacts: x.contacts || [], screeningPropertyId: (typeof pr !== 'undefined' && pr) ? pr.id : '' }) %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,84 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  const knownNotice = value => [
+    'Pick a job for this material item.',
+    'Enter the material item name.',
+    'Enter a quantity greater than 0.',
+    'A valid business (project) is required.'
+  ].includes(value) ? ct(value) : value; %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Job Materials') }) %>
+<div class="ros-page" data-ros-page="job-materials">
+  <header class="ros-page-head">
+    <div>
+      <h1><%= ct('Materials') %> — <%= vm.job_title %></h1>
+      <% if (vm.job_address) { %><p class="ros-sub"><%= vm.job_address %></p><% } %>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= jobId %><%= qs %>"><%= ct('Back to Job') %></a>
+    </div>
+  </header>
+
+  <%- include('./ros-job-subnav.ejs', { jobId, projectId, currentTool: 'materials' }) %>
+
+  <% if (saved) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= ct('Material line added to job.') %></div>
+  <% } %>
+  <% if (errorMsg) { %>
+    <div class="ros-banner ros-banner-warn" role="alert"><%= knownNotice(errorMsg) %></div>
+  <% } %>
+
+  <section class="ros-card" aria-label="<%= ct('Add material item') %>">
+    <h2><%= ct('Add Material Line') %></h2>
+    <form class="ros-form-grid" method="post" action="/ros/jobs/<%= jobId %>/materials<%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>">
+      <label class="ros-field">
+        <span><%= ct('Material Item') %></span>
+        <input class="ros-input" type="text" name="item" maxlength="140" required placeholder="<%= ct('e.g., Synthetic Underlayment') %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Quantity') %></span>
+        <input class="ros-input" type="number" name="qty" step="0.01" min="0.01" required placeholder="<%= ct('e.g., 4') %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Unit') %></span>
+        <input class="ros-input" type="text" name="unit" maxlength="24" value="pcs" placeholder="<%= ct('rolls, bundles, pcs') %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Supplier') %></span>
+        <input class="ros-input" type="text" name="supplier" maxlength="100" placeholder="<%= ct('Optional supplier name') %>">
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Add Material') %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="ros-section" aria-label="<%= ct('Materials list') %>">
+    <h2><%= ct('Job Materials') %> (<%= vm.items.length %>)</h2>
+    <% if (!vm.items.length) { %>
+      <div class="ros-card"><p class="ros-muted"><%= ct('No materials listed for this job yet.') %></p></div>
+    <% } else { %>
+      <% vm.items.forEach((m) => { %>
+        <article class="ros-card">
+          <div class="ros-row-between">
+            <strong><%= m.item %></strong>
+            <span><%= m.qty %> <%= m.unit %></span>
+          </div>
+          <p class="ros-sub">
+            <%= m.ordered ? ct('Ordered') : ct('Needs Ordering') %>
+            <% if (m.supplier) { %> &middot; <%= m.supplier %><% } %>
+          </p>
+        </article>
+      <% }) %>
+    <% } %>
+  </section>
+
+  <section class="ros-card" aria-label="<%= ct('Supply house order text') %>">
+    <h2><%= ct('Supply-House Order Text') %></h2>
+    <% if (vm.supply_order.ready) { %>
+      <pre class="ros-pre"><%= vm.supply_order.order_text %></pre>
+    <% } else { %>
+      <p class="ros-muted"><%= ct(vm.supply_order.message) %></p>
+    <% } %>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

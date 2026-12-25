@@ -1,0 +1,41 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+process.env.FILE_STORAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rh-pay-'));
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { dbAvailable, resetTables } from './helpers.js';
+import { harness } from './r13-field.fixture.js';
+import { seedRoofr } from './field.roofr3.fixture.js';
+
+const ok = await dbAvailable();
+const { buildApp } = await import('../src/app.js');
+const { q, closePool } = await import('../src/db.js');
+const { createWorkspaceWithOwner, signSession, hashPassword } = await import('../src/auth.js');
+const team = await import('../src/field/team.js');
+let app; let H;
+before(async () => { assert.ok(ok, 'test database must be available'); app = await buildApp({ logger: false }); H = harness(app, { q, createWorkspaceWithOwner, signSession, hashPassword, team }); });
+after(async () => { await app?.close(); await closePool(); fs.rmSync(process.env.FILE_STORAGE_DIR, { recursive: true, force: true }); });
+beforeEach(resetTables);
+
+test('a payment needs an amount, a blank date stays blank, and another company cannot record one', async () => {
+  const t = await H.tenant('est-pay@example.com');
+  const f = await seedRoofr(t);
+  const started = await t.b.post(`/field/estimates?project=${t.projectId}`, { action: 'create', job_id: f.job.id, name: 'Hail', kind: 'structure' });
+  const id = Number((String(started.headers.location || '').match(/[?&]id=(\d+)/) || [])[1]);
+  const html = await t.html(`/field/estimate?project=${t.projectId}&id=${id}&tab=totals`);
+  assert.match(html, /id="estimate-payments"/);
+  assert.match(html, /name="pay_amount"/);
+  const rev = (await q('SELECT revision FROM field_estimates WHERE id=?', [id]))[0].revision;
+  const empty = await t.b.post(`/field/estimate?project=${t.projectId}`, { action: 'payment', id, revision: rev, pay_amount: '' });
+  assert.equal(empty.statusCode, 400);
+  const zero = await t.b.post(`/field/estimate?project=${t.projectId}`, { action: 'payment', id, revision: rev, pay_amount: '0', pay_method: '', pay_note: '' });
+  assert.equal(zero.statusCode, 302, zero.body.slice(0, 300));
+  const row = (await q('SELECT amount_cents, paid_on, method, note FROM field_estimate_payments WHERE estimate_id=? AND workspace_id=? AND project_id=?', [id, t.workspaceId, t.projectId]))[0];
+  assert.equal(Number(row.amount_cents), 0);
+  assert.equal(row.paid_on, null);
+  assert.equal(row.method, null);
+  const other = await H.tenant('est-pay-other@example.com');
+  const denied = await other.b.post(`/field/estimate?project=${other.projectId}`, { action: 'payment', id, revision: Number(rev) + 1, pay_amount: '5' });
+  assert.equal(denied.statusCode, 404);
+});

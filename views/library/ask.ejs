@@ -1,0 +1,91 @@
+<h1 class="lib-h1"><%= tr('Ask') %></h1>
+<form class="ros-search" method="get" action="/library/app/ask" role="search">
+  <% if (typeof project !== 'undefined' && project?.id) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+  <label for="ask-q"><%= tr('Search apps and tasks') %></label>
+  <div><input type="search" id="ask-q" name="q" value="<%= typeof askQ !== 'undefined' ? askQ : '' %>" placeholder="<%= tr('Try roof measurements') %>" maxlength="120" autocomplete="off">
+    <button type="submit" class="lib-btn"><%= tr('Search') %></button></div>
+</form>
+
+<div id="ask-start">
+  <section id="ask-recents" hidden>
+    <h2 class="lib-h2"><%= tr('Recently opened') %></h2>
+    <div class="lib-idx" id="ask-recents-list"></div>
+  </section>
+  <% if (search.aiShortcuts.length) { %>
+  <section>
+    <h2 class="lib-h2"><%= tr('AI help') %></h2>
+    <div class="lib-idx">
+      <% search.aiShortcuts.forEach(e => { %>
+      <a class="lib-idxrow" href="<%= e.app.route %>" data-recent="<%= e.app.id %>">
+        <span class="lib-chip" style="background:<%= e.app.color %>"><%- icon(e.app.icon || 'apps', 20) %></span>
+        <span class="tx"><strong class="nm"><%= e.app.name %></strong><span class="home"><%= e.destinationName %></span></span>
+      </a>
+      <% }) %>
+    </div>
+  </section>
+  <% } %>
+  <% if (search.suggestions.length) { %>
+  <section>
+    <h2 class="lib-h2"><%= tr('Popular tools') %></h2>
+    <div class="ros-shortcuts">
+      <% search.suggestions.slice(0, 6).forEach(a => { %>
+      <a href="<%= a.route %>" data-recent="<%= a.id %>"><%- icon(a.icon || 'apps', 20) %><%= a.name %></a>
+      <% }) %>
+    </div>
+  </section>
+  <% } %>
+</div>
+
+<h2 class="lib-h2"><%= tr('Tools') %></h2>
+<p role="status" id="ask-status"></p>
+<div class="lib-idx" id="ask-results" data-scope="<%= auth?.workspace?.id && auth?.user?.id ? auth.workspace.id + ':' + auth.user.id : '' %>">
+  <% search.entries.forEach(e => { %>
+  <a class="lib-idxrow" href="<%= e.app.route %>" data-recent="<%= e.app.id %>" data-search="<%= [e.app.name, e.app.keywords, e.destinationName].join(' ').toLowerCase() %>">
+    <span class="lib-chip" style="background:<%= e.app.color %>"><%- icon(e.app.icon || 'apps', 20) %></span>
+    <span class="tx"><strong class="nm"><%= e.app.name %></strong><span class="home"><%= e.destinationName %></span></span>
+  </a>
+  <% }) %>
+</div>
+
+<script>
+  (function () {
+    const query = document.getElementById('ask-q');
+    const results = document.getElementById('ask-results');
+    const rows = Array.from(results.querySelectorAll('[data-recent]'));
+    const offered = new Map(rows.map(row => [row.dataset.recent, row]));
+    const storageKey = 'rh-ros-recent:' + results.dataset.scope;
+
+    function recents() {
+      try {
+        if (!results.dataset.scope) return [];
+        const ids = JSON.parse(localStorage.getItem(storageKey));
+        return Array.isArray(ids) ? ids.filter(id => offered.has(id)).slice(0, 6) : [];
+      } catch { return []; }
+    }
+
+    const recentRows = document.getElementById('ask-recents-list');
+    recents().forEach(id => recentRows.appendChild(offered.get(id).cloneNode(true)));
+    document.getElementById('ask-recents').hidden = !recentRows.childElementCount;
+
+    document.addEventListener('click', event => {
+      const link = event.target.closest('[data-recent]');
+      if (!results.dataset.scope || !link || !offered.has(link.dataset.recent)) return;
+      const id = link.dataset.recent;
+      const ids = [id, ...recents().filter(other => other !== id)];
+      try { localStorage.setItem(storageKey, JSON.stringify(ids.slice(0, 6))); } catch {}
+    });
+    const applyFilter = () => {
+      const terms = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      let matches = 0;
+      rows.forEach(row => {
+        row.hidden = !terms.every(term => row.dataset.search.includes(term));
+        if (!row.hidden) matches++;
+      });
+      document.getElementById('ask-start').hidden = terms.length > 0;
+      document.getElementById('ask-status').textContent = !terms.length ? '' :
+        matches ? matches + (matches === 1 ? ' tool' : ' tools') : 'No tools match. Search to check tasks too.';
+    };
+    query.addEventListener('input', applyFilter);
+    if (query.value.trim()) applyFilter(); // F1/B15: a submitted question lands already answered
+  })();
+</script>

@@ -1,0 +1,94 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const s = x.status || {}; const pid = project ? project.id : ''; const base = `/books/realty-sync?project=${pid}`; const rows = s.rows || []; %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Realty Books workbook') %></h3>
+  <p><%= tr('Connect the separate Realty Books workbook here. Roofing’s four-tab Field sync stays separate. Sync is off until a clean dry run is reviewed and enabled.') %></p>
+  <p><strong><%= tr('Chart of accounts:') %></strong> <%= x.chart === 'realtor' ? 'RankHub Real Estate chart. RankHub is authoritative and writes the chart to the workbook.' : (x.chart ? 'This book uses the Contractor chart; switch to the Real Estate chart in Books Settings before linking.' : 'Set up Books with the Real Estate chart before linking.') %></p>
+  <% if (s.global_off) { %><p class="flash error"><%= tr('Realty sheet sync is disabled by the server setting.') %></p><% } %>
+  <% if (s.configured && s.spreadsheet_url) { %><p><%= tr('Linked workbook:') %> <a href="<%= s.spreadsheet_url %>" target="_blank" rel="noopener"><%= tr('Open Google Sheet') %></a></p><% } %>
+  <% if (x.can_admin) { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <input type="hidden" name="action" value="save-link">
+    <label><%= tr('Google Sheets link') %> <input type="url" name="sheet_url" required value="<%= s.spreadsheet_url || '' %>" placeholder="https://docs.google.com/spreadsheets/d/…" style="min-width:24rem"></label>
+    <details><summary><%= tr('Map tab names') %></summary>
+      <p class="small muted"><%= tr('Leave each name as shown when the workbook uses the standard tab names. Formula tabs are checked but never read or written.') %></p>
+      <% (x.tabs || []).forEach(t => { %><label><%= t.key === 'master' ? 'Master List' : t.title %> <input name="tab_<%= t.key %>" value="<%= t.title %>" maxlength="100"></label><% }) %>
+    </details>
+    <button class="btn" type="submit"><%= tr('Save workbook link') %></button>
+  </form>
+  <% } else { %><p class="small muted"><%= tr('Changing the link needs a workspace owner or admin with money.edit. Viewing sync status needs books.view.') %></p><% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Sync status') %></h3>
+  <p><strong><%= s.enabled ? 'On' : 'Off' %></strong><% if (s.dry_run_summary) { %> · <%= s.dry_run_summary %><% } %></p>
+  <% if (s.last_result && s.last_result.checked_tabs) { %><p class="small"><%= tr('Last pass:') %> <%= s.last_result.checked_tabs %> <%= tr('tabs,') %> <%= s.last_result.rows %> <%= tr('rows,') %> <%= s.last_result.pulled %> <%= tr('fields pulled,') %> <%= s.last_result.pushed %> <%= tr('fields pushed,') %> <%= s.last_result.conflicts %> <%= tr('conflicts,') %> <%= s.last_result.held %> <%= tr('held.') %></p><% } %>
+  <% if (s.last_full_at) { %><p class="small"><%= tr('Last pass:') %> <%= new Date(s.last_full_at).toISOString().slice(0, 16).replace('T', ' ') %> <%= tr('UTC') %><% if (s.last_error) { %> · <span class="error"><%= s.last_error %></span><% } %></p><% } else if (s.last_error) { %><p class="small error"><%= s.last_error %></p><% } %>
+  <% if (s.enabled && s.next_try_at) { %><p class="small"><%= tr('Next retry:') %> <%= new Date(s.next_try_at).toISOString().slice(0, 16).replace('T', ' ') %> <%= tr('UTC (') %><%= s.backoff_s %> <%= tr('seconds)') %></p><% } %>
+  <table class="data"><thead><tr><th><%= tr('Tab') %></th><th><%= tr('Direction') %></th><th><%= tr('Rows retained') %></th><th><%= tr('Held') %></th><th><%= tr('Conflicts') %></th></tr></thead><tbody>
+  <% (x.tabs || []).forEach(t => { const r = rows.find(y => y.key === t.key) || {}; %><tr><td><%= t.title %></td><td><%= t.direction === 'both' ? 'Two-way' : t.direction === 'push_existing' ? 'RankHub to existing rows' : t.direction === 'push' ? 'RankHub to sheet' : 'Sheet to RankHub' %></td><td><%= r.rows || 0 %></td><td><%= r.held || 0 %></td><td><%= r.conflicts || 0 %></td></tr><% }) %>
+  </tbody></table>
+  <p class="small muted"><%= tr('Mapped rows are retained in RankHub’s Realty sync records. Master List and Deal Costing also update typed Realty deal and cost records; A/R and the chart are pushed from RankHub to matching workbook rows. Formula tabs and formula columns are never written. Rows are never deleted by sync. Scheduled passes observe Tally’s five-minute quarter-hour quiet window.') %></p>
+  <% if (x.can_dry_run && s.configured) { %>
+  <form method="post" action="<%= base %>" class="inputs"><input type="hidden" name="action" value="dry-run"><button class="btn-ghost" type="submit"><%= tr('Run dry run') %></button><span class="small muted"><%= tr('Reads mapped rows for structure and value checks; writes nothing.') %></span></form>
+  <% } %>
+  <% if (x.can_admin && s.configured && !s.enabled) { %>
+  <form method="post" action="<%= base %>" class="inputs"><input type="hidden" name="action" value="enable"><button class="btn" type="submit" <%= s.dry_run_ok && x.chart === 'realtor' && !s.global_off ? '' : 'disabled' %>><%= tr('Enable sync') %></button><span class="small muted"><%= tr('Requires a clean dry run for the current workbook version.') %></span></form>
+  <% } %>
+  <% if (x.can_admin && s.enabled) { %>
+  <form method="post" action="<%= base %>" class="inputs"><input type="hidden" name="action" value="sync-now"><button class="btn-ghost" type="submit"><%= tr('Sync now') %></button></form>
+  <form method="post" action="<%= base %>" class="inputs"><input type="hidden" name="action" value="disable"><button class="btn-ghost" type="submit"><%= tr('Turn sync off') %></button></form>
+  <% } %>
+</div>
+
+<% if (x.selected_tab && x.page) { const p = x.page; const pageBase = `${base}&tab=${p.tab}`; %>
+<div class="panel">
+  <h3><%= tr('Mapped rows') %></h3>
+  <p class="small muted"><%= tr('RankHub keeps the mapped values from each workbook tab. Choose a tab to inspect its saved rows. Editing a row here sends the changed fields to the sheet on the next sync.') %></p>
+  <div class="inputs"><% (x.tabs || []).forEach(t => { %><a class="btn-ghost" href="<%= base %>&tab=<%= t.key %>"><%= t.title %></a><% }) %></div>
+  <h4><%= p.title %> · <%= p.total %> <%= tr('rows') %></h4>
+  <% if (p.edit && x.can_edit_rows && p.can_edit) { %>
+  <form method="post" action="<%= pageBase %>" class="panel inputs">
+    <input type="hidden" name="action" value="save-row"><input type="hidden" name="tab" value="<%= p.tab %>"><input type="hidden" name="row_key" value="<%= p.edit.key %>">
+    <h4><%= tr('Edit mapped row') %></h4>
+    <% p.columns.filter(c => !c.formula).forEach(c => { %>
+      <label><%= c.title %> <% if (c.key) { %><span class="small muted"><%= tr('(row key, locked)') %></span><% } %>
+        <input name="field_<%= c.field %>" value="<%= c.type === 'date' ? (/^\d{4}-\d{2}-\d{2}$/.test(p.edit.fields[c.field] || '') ? p.edit.fields[c.field] : '') : (p.edit.display_fields[c.field] || '') %>" maxlength="2000" <%= c.key ? 'disabled' : '' %> <%= c.type === 'date' ? 'type=date' : c.type === 'number' ? 'type=number step=any' : 'type=text' %> <%= c.type === 'money' ? 'inputmode=decimal' : '' %>>
+      </label>
+    <% }) %>
+    <button class="btn" type="submit" <%= x.can_edit_rows ? '' : 'disabled' %>><%= tr('Save row') %></button>
+    <a class="btn-ghost" href="<%= pageBase %>"><%= tr('Close') %></a>
+  </form>
+  <% } else if (x.can_admin && !p.can_edit) { %><p class="small muted"><%= tr('List values are managed in the workbook because each value is its own key.') %></p><% } %>
+  <% if (p.direction === 'push') { %><p><%= tr('RankHub’s Real Estate chart is the source for this tab. It is written from Books Accounts; sheet rows are not imported into RankHub.') %></p><% } else if (p.direction === 'push_existing') { %><p><%= tr('RankHub’s existing receivable records update matching Deal IDs in this tab. Rows from this sheet are not imported into the A/R ledger.') %></p><% } %>
+  <% if (p.rows.length) { %><div style="overflow-x:auto"><table class="data"><thead><tr><% p.columns.filter(c => !c.formula).forEach(c => { %><th><%= c.title %></th><% }) %><th><%= tr('Sync') %></th><th></th></tr></thead><tbody>
+    <% p.rows.forEach(r => { %><tr><% p.columns.filter(c => !c.formula).forEach(c => { %><td><%= r.display_fields[c.field] || '' %></td><% }) %><td><%= r.state %><%= r.note ? ` · ${r.note}` : '' %>
+      <% if (r.display_conflicts && r.display_conflicts.length) { %><details><summary><%= tr('Review') %> <%= r.display_conflicts.length %> <%= tr('cell conflict(s)') %></summary><p class="small muted"><%= tr('RankHub kept its value and wrote it to the workbook on that pass.') %></p><ul><% r.display_conflicts.forEach(c => { %><li><strong><%= c.title %></strong> <%= tr('· Sheet:') %> <%= c.sheet %> <%= tr('· RankHub kept:') %> <%= c.rankhub %></li><% }) %></ul></details><% } %>
+    </td><td><a href="<%= pageBase %>&edit=<%= r.key %>"><%= tr('Open') %></a></td></tr><% }) %>
+  </tbody></table></div><% } else if (p.direction === 'both' || p.direction === 'pull') { %><p><%= tr('No rows have been synced from this tab yet.') %></p><% } %>
+  <div class="inputs">
+    <% if (p.offset > 0) { %><a class="btn-ghost" href="<%= pageBase %>&offset=<%= Math.max(0, p.offset - p.limit) %>"><%= tr('Previous') %></a><% } %>
+    <% if (p.offset + p.rows.length < p.total) { %><a class="btn-ghost" href="<%= pageBase %>&offset=<%= p.offset + p.limit %>"><%= tr('Next') %></a><% } %>
+  </div>
+</div>
+<% } %>
+
+<% if (x.dry_run) { const d = x.dry_run; %>
+<div class="panel"><h3><%= tr('Dry run result') %></h3><p><%= d.ok ? 'Ready to enable.' : 'Fix these items and run the dry run again.' %> <%= d.checked_tabs %> <%= tr('tabs checked,') %> <%= d.rows %> <%= tr('rows found,') %> <%= d.issues %> <%= tr('issue(s).') %></p>
+  <% if (d.missing_tabs && d.missing_tabs.length) { %><p><%= tr('Missing tabs:') %> <%= d.missing_tabs.join(', ') %></p><% } %>
+  <table class="data"><thead><tr><th><%= tr('Tab') %></th><th><%= tr('Rows') %></th><th><%= tr('Duplicate keys') %></th><th><%= tr('Rows missing keys') %></th><th><%= tr('Invalid values') %></th><th><%= tr('Missing headings') %></th><th><%= tr('Review details') %></th></tr></thead><tbody>
+  <% (d.tabs || []).filter(t => !t.present || t.duplicates || t.missing_keys || t.invalid || t.missing_headers.length).forEach(t => { %><tr><td><%= t.title %></td><td><%= t.records %></td><td><%= t.duplicates %></td><td><%= t.missing_keys %></td><td><%= t.invalid %></td><td><%= t.missing_headers.join(', ') || (t.present ? '—' : 'Tab missing') %></td><td>
+    <% if (t.missing_key_rows?.length || t.invalid_rows?.length) { %><ul class="small muted">
+      <% if (t.missing_key_rows?.length) { %><li><%= tr('Missing required key (') %><%= (t.missing_key_fields || []).join(', ') %><%= tr(') on sheet row(s)') %> <%= t.missing_key_rows.join(', ') %><% if (t.missing_keys > t.missing_key_rows.length) { %><%= tr('; first') %> <%= t.missing_key_rows.length %> <%= tr('shown') %><% } %>.</li><% } %>
+      <% (t.invalid_rows || []).forEach(issue => { %><li><%= tr('Invalid mapped value on sheet row') %> <%= issue.row %>: <%= issue.fields.join(', ') %>.</li><% }) %>
+    </ul><span class="small muted"><%= tr('Cell values are withheld.') %></span><% } %>
+  </td></tr><% }) %>
+  </tbody></table>
+  <% if (d.ok) { %><p class="small"><%= tr('No workbook rows were changed. RankHub’s Real Estate chart will be written when sync runs.') %></p><% } %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,72 @@
+<%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Strategy tasks')}) %>
+<link rel="stylesheet" href="<%= asset('/static/territory-board.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/growth-campaigns.css') %>">
+<style>.st-table{border-collapse:collapse;width:100%;font-size:14px}.st-table th,.st-table td{border-top:1px solid #29445c;padding:7px 9px;text-align:left;vertical-align:top}.st-form{display:inline}</style>
+<%
+const qs='?project='+projectId, root='/ros/grow/strategy-tasks'+qs;
+const base=root+'&vertical='+vertical;
+%>
+<div class="territory">
+  <header class="tr-top">
+    <div><small><%= project.name %> <%= tr('· Strategy moves, executed as real tasks') %></small><h1><%= tr('Strategy tasks') %></h1></div>
+    <nav aria-label="<%= tr('Strategy tools') %>">
+      <% if(canStrategy){ %><a href="/ros/grow/strategy<%= qs %>&amp;vertical=<%= vertical %>"><%= tr('Strategy turns') %></a><% } %>
+      <% if(canTasks){ %><a href="/ros/tasks<%= qs %>"><%= tr('Tasks app') %></a><% } %>
+      <a href="<%= base %>&amp;format=json" download="strategy-tasks.json"><%= tr('Download data (JSON)') %></a>
+    </nav>
+  </header>
+  <nav class="cp-toggle" aria-label="<%= tr('Industry') %>">
+    <% for(const [key,title] of [['services','Home services'],['realty','Real estate sales']]){ %>
+      <a href="<%= root %>&amp;vertical=<%= key %>" <%= vertical===key?'aria-current=page':'' %>><%= title %></a>
+    <% } %>
+  </nav>
+  <p class="tr-note"><%= tr('Create a task from a strategy move and it appears in the Tasks app like any other task. The status shown here is read live from that task — finish it there and this page shows it done. Creating twice opens the same task; nothing is duplicated, and the move itself is never changed.') %></p>
+  <% if(saved){ %><p class="tr-note"><%= tr('Saved.') %></p><% } %>
+
+  <% if(!board.rows.length){ %>
+    <div class="cp-card">
+      <h2><%= tr('No moves this season yet') %></h2>
+      <p><%= tr('Queue a move in Strategy turns first. It will appear here, ready to become a task.') %></p>
+      <% if(canStrategy){ %><p><a href="/ros/grow/strategy<%= qs %>&amp;vertical=<%= vertical %>"><%= tr('Open Strategy turns →') %></a></p><% } %>
+    </div>
+  <% } else { %>
+    <table class="st-table">
+      <thead><tr>
+        <th><%= tr('Move') %></th><th><%= tr('Market') %></th><th><%= tr('Review date') %></th>
+        <th><%= tr('Task') %></th><th><%= tr('Task status') %></th><th></th>
+      </tr></thead>
+      <tbody>
+      <% for(const row of board.rows){ %>
+        <tr>
+          <td><b><%= row.title %></b><% if(row.finished){ %> · <%= tr('move reviewed') %><% } %></td>
+          <td><%= row.market %></td>
+          <td><%= row.due || '—' %></td>
+          <% if(row.task && row.task.id){ %>
+            <td><% if(canTasks){ %><a href="/ros/tasks/<%= row.task.id %><%= qs %>"><%= tr('Task') %> #<%= row.task.id %></a><% } else { %><%= tr('Task') %> #<%= row.task.id %><% } %></td>
+            <td><%= tr(row.task.statusLabel) %></td>
+            <td><%= tr('Already a task') %></td>
+          <% } else if(row.task){ %>
+            <td colspan="2"><%= tr('Task deleted') %></td>
+            <td>
+              <form class="st-form" method="post" action="<%= base %>">
+                <input type="hidden" name="action" value="spawn">
+                <input type="hidden" name="move_id" value="<%= row.moveId %>">
+                <button type="submit"><%= tr('Create task') %></button>
+              </form>
+            </td>
+          <% } else { %>
+            <td colspan="2"><%= tr('Not a task yet') %></td>
+            <td>
+              <form class="st-form" method="post" action="<%= base %>">
+                <input type="hidden" name="action" value="spawn">
+                <input type="hidden" name="move_id" value="<%= row.moveId %>">
+                <button type="submit"><%= tr('Create task') %></button>
+              </form>
+            </td>
+          <% } %>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+</div>

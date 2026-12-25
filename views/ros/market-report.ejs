@@ -1,0 +1,152 @@
+<% if(report){
+  const {firms,areas,forecast,replays}=report, us=firms[0];
+  const usd=n=>n==null?'—':n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+  const pct=n=>n==null?'—':n+'%';
+  const delta=(n,currency=false)=>(n>0?'+':'')+(currency?usd(n):n);
+  const intensity={gentle:'Learning',even:'Standard',tough:'Intense'};
+  const realty=report.vertical==='realty';
+  const closed=realty?'Closings':'Jobs';
+  const top=firms.slice(1).reduce((a,b)=>a.totalProfit>=b.totalProfit?a:b);
+  function display(field,value){
+    if(field.key==='area')return 'Area '+value;
+    if(field.key==='difficulty')return intensity[value];
+    if(field.unit==='USD')return usd(value);
+    if(field.unit==='%')return value+'%';
+    return value+(field.unit==='hours'?' h':'');
+  }
+  function firmHead(i){ %>
+    <th scope="row"><%= firms[i].id %><small><%= state.players[i].name %></small></th>
+  <% }
+%>
+<section class="pl-panel mr" id="market-report" aria-labelledby="mr-title">
+  <div class="pl-bar">
+    <div><span class="pl-tag"><%= tr('Owner practice · Month') %> <%= report.month %> <%= tr('of') %> <%= report.turns %></span>
+      <h2 id="mr-title"><%= tr('Board report') %></h2></div>
+    <a href="<%= url %>" class="pl-btn alt" download><%= tr('Download CSV ↓') %></a>
+  </div>
+  <dl class="mr-pulse">
+    <% for(const [label,value,hint] of [
+      ['Operating margin',pct(us.margin),usd(us.profit)+' this month'],
+      ['Cash movement',delta(us.cashChange,true),usd(us.cash)+' available'],
+      ['Fixed cost runway',us.runway+' mo',usd(us.fixed)+' per month'],
+      ['Share of sales',pct(us.share),us.totalSales+' completed to date'],
+    ]){ %>
+      <div><dt><%= label %></dt><dd><%= value %></dd><small><%= hint %></small></div>
+    <% } %>
+  </dl>
+  <small><%= tr('Simulation in whole US dollars. The CSV includes financial results and uses generic labels for firms and areas.') %></small>
+  <details class="mg-more">
+    <summary><%= tr('Review decisions, competitors, areas and replays') %></summary>
+    <div class="mr-section">
+      <h3><%= tr('What to test') %></h3>
+      <p><%= tr('Your cumulative operating profit is') %>
+        <strong><%= us.totalProfit===top.totalProfit?'tied with':usd(Math.abs(us.totalProfit-top.totalProfit))+(us.totalProfit>top.totalProfit?' ahead of':' behind') %></strong>
+        <%= top.id %><%= tr(', the top rival by profit. Replay one decision at a time and keep rival intensity constant.') %></p>
+      <ol class="mr-tests"><% for(const text of report.decisions){ %><li><%= text %></li><% } %></ol>
+    </div>
+    <div class="mr-section">
+      <h3><%= tr('Where the money went') %></h3>
+      <p><strong><%= usd(us.revenue) %></strong> <%= tr('received less') %> <strong><%= usd(us.costs) %></strong> <%= tr('in expenses gave') %> <strong><%= usd(us.profit) %></strong> <%= tr('of operating profit. Cash paid out was') %> <%= usd(us.outlay) %>.
+        <%= realty?'New files cost money when booked and pay at closing.':'Kit purchases use cash immediately. Expenses count kits when used.' %></p>
+      <div class="mr-scroll" role="region" tabindex="0" aria-label="<%= tr('Financial comparison') %>">
+        <table><caption><%= tr('Monthly results and cumulative profit') %></caption>
+          <thead><tr><th scope="col"><%= tr('Firm') %></th><th scope="col"><%= tr('Revenue') %></th><th scope="col"><%= tr('Expenses') %></th><th scope="col"><%= tr('Profit') %></th>
+            <th scope="col"><%= tr('Margin') %></th><th scope="col"><%= tr('Total profit') %></th><th scope="col"><%= tr('Closing cash') %></th><th scope="col"><%= tr('Runway') %></th></tr></thead>
+          <tbody><% for(const [i,f] of firms.entries()){ %>
+            <tr><% firmHead(i); %><td><%= usd(f.revenue) %></td><td><%= usd(f.costs) %></td>
+              <td><%= usd(f.profit) %></td><td><%= pct(f.margin) %></td><td><%= usd(f.totalProfit) %></td>
+              <td><%= usd(f.cash) %></td><td><%= f.runway %> <%= tr('mo') %></td></tr>
+          <% } %></tbody>
+        </table>
+      </div>
+      <small><%= tr('Runway uses closing cash and ongoing fixed overhead including new hires, with no further income or variable spending. A dash means there is no basis for a ratio.') %></small>
+    </div>
+    <% if(realty){ %>
+      <div class="mr-section">
+        <h3><%= tr('When fees arrive') %></h3>
+        <p><strong><%= usd(us.pending) %></strong> <%= tr('in booked fees remains unpaid. This forecast assumes unchanged overhead, no new files and no discretionary purchases.') %></p>
+        <div class="mr-tests">
+          <% for(const row of forecast){ %>
+            <div><strong><%= tr('Month') %> <%= row.month %> · <%= usd(row.receipts) %></strong>
+              <p><%= row.sales %> <%= tr('scheduled closings') %></p>
+              <small><%= row.scored?usd(row.cashAfterFixed)+' left after fixed costs':'After the campaign · excluded from the score' %></small></div>
+          <% } %>
+        </div>
+      </div>
+    <% } %>
+    <div class="mr-section">
+      <h3><%= tr('What drove bookings') %></h3>
+      <p><%= tr('You booked') %> <strong><%= us.bookings %> <%= tr('of') %> <%= us.leads %> <%= tr('leads') %></strong> <%= tr('and turned away') %> <%= us.missed %> <%= tr('ready requests.') %>
+        <%= us.free %> <%= tr('slots remained unused. Each booking is attributed to one channel.') %></p>
+      <div class="mr-scroll" role="region" tabindex="0" aria-label="<%= tr('Channel comparison') %>">
+        <table><caption><%= tr('Bookings by source this month') %></caption>
+          <thead><tr><th scope="col"><%= tr('Firm') %></th><th scope="col"><%= tr('Search') %></th><th scope="col"><%= tr('Paid') %></th><th scope="col"><%= tr('Outreach') %></th>
+            <% if(!realty){ %><th scope="col"><%= tr('Repeat') %></th><% } %><th scope="col"><%= tr('Referrals') %></th><th scope="col"><%= tr('Ad spend') %></th><th scope="col"><%= tr('Per paid booking') %></th></tr></thead>
+          <tbody><% for(const [i,f] of firms.entries()){const c=f.channels; %>
+            <tr><% firmHead(i); %><td><%= c.search %></td><td><%= c.paid %></td><td><%= c.outreach %></td>
+              <% if(!realty){ %><td><%= c.repeat %></td><% } %><td><%= c.referrals %></td>
+              <td><%= usd(f.ads) %></td><td><%= usd(f.paidCost) %></td></tr>
+          <% } %></tbody>
+        </table>
+      </div>
+      <div class="mr-scroll" role="region" tabindex="0" aria-label="<%= tr('Capacity comparison') %>">
+        <table><caption><%= tr('Demand and capacity this month') %></caption>
+          <thead><tr><th scope="col"><%= tr('Firm') %></th><th scope="col"><%= tr('Leads') %></th><th scope="col"><%= tr('Booked / slots') %></th><th scope="col"><%= tr('Booked / leads') %></th>
+            <th scope="col"><%= tr('Turned away') %></th><% if(!realty){ %><th scope="col"><%= tr('Subcontracted') %></th><% } %>
+            <th scope="col"><%= closed %></th><th scope="col"><%= tr('Total share') %></th></tr></thead>
+          <tbody><% for(const [i,f] of firms.entries()){ %>
+            <tr><% firmHead(i); %><td><%= f.leads %></td><td><%= f.bookings %> / <%= f.capacity %></td><td><%= pct(f.conversion) %></td>
+              <td><%= f.missed %></td><% if(!realty){ %><td><%= f.subcontracted %></td><% } %>
+              <td><%= f.sales %></td><td><%= pct(f.share) %></td></tr>
+          <% } %></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="mr-section">
+      <h3><%= tr('Where a lead is within reach') %></h3>
+      <p><%= tr('Share counts completed sales among simulated firms since opening. The last column shows additional sales needed for an outright lead if rivals stand still.') %></p>
+      <div class="mr-scroll" role="region" tabindex="0" aria-label="<%= tr('Territory comparison') %>">
+        <table class="mr-areas"><caption><%= tr('Area shares and changes in percentage points') %></caption>
+          <thead><tr><th scope="col"><%= tr('Area') %></th><th scope="col"><%= tr('Your share') %></th><th scope="col"><%= tr('Change') %></th><th scope="col"><%= tr('Your sales / all') %></th><th scope="col"><%= tr('Leader') %></th><th scope="col"><%= tr('To lead') %></th></tr></thead>
+          <tbody><% for(const [i,a] of areas.entries()){ %>
+            <tr><th scope="row"><%= a.id %><small><%= state.areas[i].name %></small></th><td><%= pct(a.shares[0]) %></td>
+              <td><%= a.change==null?'—':delta(a.change)+' pp' %></td><td><%= a.sales[0] %> / <%= a.total %></td>
+              <td><%= a.leaders.map(k=>firms[k].id).join(' + ')||'No sales' %></td><td><%= a.needed %></td></tr>
+          <% } %></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="mr-section">
+      <h3><%= tr('What changed on replay') %></h3>
+      <% if(!replays.length){ %>
+        <p><%= tr('Rewind or replay to save this timeline. Once you return to the same month, compare profit, cash, sales and leads here.') %></p>
+      <% }else{ %>
+        <p><%= tr('Each difference subtracts the archived value from your current timeline at the same month. Other setups may have different starting funds, areas or rivals. Intensity shows the comparison month only.') %></p>
+        <% for(const r of replays){ %>
+          <div class="mr-replay">
+            <strong><%= r.id %> <%= tr('· Month') %> <%= r.month %> · <%= r.sameSetup?'Same setup':'Other setup' %></strong>
+            <small><%= r.vertical==='realty'?'Real estate':'Home services' %> · <%= intensity[r.difficulty] %> <%= tr('archived') %>
+              <%= r.current?' · '+intensity[r.currentDifficulty]+' current':'' %></small>
+            <% if(r.firstChange){ %>
+              <p><strong><%= tr('First change in month') %> <%= r.firstChange.month %></strong> <%= tr('· Archived → current') %></p>
+              <ul><% for(const f of r.firstChange.fields){ %>
+                <li><%= f.label %> · <%= display(f,f.before) %> → <%= display(f,f.after) %></li>
+              <% } %></ul>
+            <% } %>
+            <% if(r.delta){ %>
+              <dl class="mr-pulse">
+                <% for(const key of ['profit','cash','sales','leads']){const dollars=key==='profit'||key==='cash'; %>
+                  <div><dt><%= tr('Change in') %> <%= key %></dt><dd><%= delta(r.delta[key],dollars) %></dd>
+                    <small><%= dollars?usd(r.baseline[key]):r.baseline[key] %> → <%= dollars?usd(r.current[key]):r.current[key] %></small></div>
+                <% } %>
+              </dl>
+            <% }else{ %>
+              <p><%= r.vertical!==report.vertical?'Different industry. Compare within one industry.':r.month>report.turns?'This run ends before that comparison month.':'Play through month '+r.month+' to compare.' %></p>
+            <% } %>
+          </div>
+        <% } %>
+      <% } %>
+    </div>
+  </details>
+</section>
+<% } %>

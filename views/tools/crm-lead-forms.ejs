@@ -1,0 +1,173 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/forms'; const pid = project ? project.id : ''; const kind = { surveys: 'survey', quizzes: 'quiz' }[x.tab] || 'form'; const isSurvey = kind !== 'form'; const noun = kind; const tabQ = kind === 'form' ? '' : '&tab=' + x.tab;
+   const hidden = '<input type="hidden" name="project" value="' + pid + '">' + (x.tab !== 'forms' ? '<input type="hidden" name="tab" value="' + x.tab + '">' : ''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+
+<% if (x.tab === 'analytics' && x.stats) { const st = x.stats; const fmtS = (n) => (n == null ? 'n/a' : n >= 90 ? Math.round(n / 60) + ' min' : n + ' s'); const pc = (n) => (n == null ? 'n/a' : n + '%'); %>
+<div class="panel"><form class="inputs" method="get" action="<%= base %>"><%- hidden %>
+  <label><%= tr('Form, survey or quiz') %><select name="form"><option value="">All</option><% x.forms.forEach(f => { %><option value="<%= f.id %>" <%= String(f.id) === String(query.form || '') ? 'selected' : '' %>><%= f.title %></option><% }) %></select></label>
+  <label><%= tr('Period') %><select name="days"><% [7, 30, 90, 365].forEach(d => { %><option value="<%= d %>" <%= st.days === d ? 'selected' : '' %>>Last <%= d %> days</option><% }) %></select></label>
+  <button class="btn-ghost" type="submit"><%= tr('Show') %></button></form>
+  <p class="note"><%= tr('Views and starts come from the form page itself (a random page id, never a name or an answer). Submissions are counted from the saved submissions. Completion is submissions divided by views.') %></p></div>
+<% if (!st.forms.length) { %><%- include('../partials/crm-empty.ejs', { empty: { message: 'No forms yet', hint: 'Make a form, survey or quiz first.', primary: { label: 'Open forms', href: base + '?project=' + pid } } }) %><% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data" data-form-analytics>
+  <thead><tr><th><%= tr('Form') %></th><th class="num"><%= tr('Views') %></th><th class="num"><%= tr('Started') %></th><th class="num"><%= tr('Submitted') %></th><th class="num"><%= tr('Completion') %></th><th class="num"><%= tr('Finish rate') %></th><th class="num"><%= tr('Avg time') %></th></tr></thead>
+  <tbody><% st.forms.forEach(f => { %><tr><td><%= f.title %></td><td class="num"><%= f.views %></td><td class="num"><%= f.starts %> (<%= pc(f.start_rate) %>)</td><td class="num"><%= f.submissions %></td><td class="num"><%= pc(f.completion_rate) %></td><td class="num"><%= pc(f.finish_rate) %></td><td class="num"><%= fmtS(f.avg_seconds) %></td></tr><% }) %></tbody>
+</table></div></section>
+<% st.forms.filter(f => f.steps.length > 1).forEach(f => { %>
+<details class="panel" data-step-dropoff><summary><%= tr('Where visitors leave:') %> <%= f.title %></summary>
+  <table class="data"><thead><tr><th><%= tr('Step') %></th><th class="num"><%= tr('Reached') %></th><th class="num"><%= tr('Of views') %></th><th class="num"><%= tr('Left before this step') %></th></tr></thead>
+  <tbody><% f.steps.forEach(r => { %><tr><td><%= tr('Step') %> <%= r.step %></td><td class="num"><%= r.reached %></td><td class="num"><%= pc(r.pct_of_views) %></td><td class="num"><%= r.dropped %> (<%= pc(r.drop_pct) %>)</td></tr><% }) %></tbody></table>
+</details>
+<% }) %>
+<% } %>
+<details class="panel" data-consent-audit <%= st.consent.missing ? 'open' : '' %>><summary><%= tr('Consent wording (') %><%= st.consent.missing %> <%= tr('without)') %></summary>
+  <p class="note"><%= tr('A form has consent wording when it asks a consent question or a tick box about being contacted, terms or privacy.') %></p>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="add-consent">
+    <div class="w51-bulk-list"><% st.consent.forms.forEach(f => { %><label><input type="checkbox" name="form_ids" value="<%= f.id %>" <%= f.has_consent ? 'disabled' : 'checked' %>> <%= f.title %> <span class="muted"><%= f.has_consent ? 'has consent wording' : 'no consent wording' %></span></label><% }) %></div>
+    <% if (st.consent.missing) { %><label><%= tr('Consent text (up to 120 characters)') %><input name="text" maxlength="120" value="<%= st.consent.default_text.slice(0, 120) %>"></label>
+    <button class="btn" type="submit"><%= tr('Add this consent question to the ticked forms') %></button><% } else { %><p class="note"><%= tr('Every form has consent wording.') %></p><% } %>
+  </form>
+  <% if (vm.result && vm.result.updated) { %><p class="flash" data-consent-result><%= vm.result.updated.length %> <%= tr('changed.') %><% if (vm.result.skipped && vm.result.skipped.length) { %> <%= tr('Skipped:') %> <%= vm.result.skipped.map(k => k.title + ' (' + k.reason + ')').join('; ') %><% } %></p><% } %>
+</details>
+<details class="panel" data-mail-drafts><summary><%= tr('Mail drafts (') %><%= st.outbox.length %>)</summary>
+  <p class="note"><%= tr('Notices and auto-replies made by submissions. They are drafts: nothing has been sent.') %></p>
+  <% if (!st.outbox.length) { %><p class="note"><%= tr('No drafts yet. Turn on notifications or the auto-reply in a form\'s settings.') %></p><% } else { %>
+  <table class="data"><thead><tr><th><%= tr('When') %></th><th><%= tr('Form') %></th><th><%= tr('Kind') %></th><th><%= tr('To') %></th><th><%= tr('Subject') %></th><th><%= tr('Status') %></th></tr></thead>
+  <tbody><% st.outbox.forEach(o => { %><tr><td class="mono"><%= fmtLocal(o.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></td><td><%= o.title %></td><td><%= o.kind === 'notify' ? 'Notice' : 'Auto-reply' %></td><td><%= o.to_email %></td><td><%= o.subject %></td><td><%= o.status %></td></tr><% }) %></tbody></table>
+  <% } %>
+</details>
+
+<% } else if (x.tab === 'submissions') { %>
+<div class="panel" data-export-submissions><form class="inputs" method="get" action="/crm/export/submissions.csv"><input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Form') %><select name="form"><option value="">All</option><% x.forms.forEach(f => { %><option value="<%= f.id %>" <%= String(f.id) === String(query.form || '') ? 'selected' : '' %>><%= f.title %></option><% }) %></select></label>
+  <label><%= tr('From') %><input type="date" name="from" value="<%= query.from || '' %>"></label>
+  <label><%= tr('To') %><input type="date" name="to" value="<%= query.to || '' %>"></label>
+  <button class="btn-ghost" type="submit"><%= tr('Download CSV') %></button></form></div>
+<div class="panel"><form class="inputs" method="get" action="<%= base %>"><%- hidden %><label><%= tr('Form or survey') %><select name="form"><option value="">All</option><% x.forms.forEach(f => { %><option value="<%= f.id %>" <%= String(f.id) === String(query.form || '') ? 'selected' : '' %>><%= f.title %> (<%= f.form_type || 'form' %>)</option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Show') %></button></form></div>
+<% if (!x.submissions.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No submissions yet', hint: 'Share a form or survey link, or embed it on your site.', primary: { label: 'Open forms', href: base + '?project=' + pid }, secondary: { label: 'Open surveys', href: base + '?project=' + pid + '&tab=surveys' } } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('When') %></th><th><%= tr('Form') %></th><th><%= tr('Contact') %></th><th class="num"><%= tr('Score') %></th><th><%= tr('Result') %></th><th><%= tr('Time zone') %></th><th><%= tr('Answers') %></th></tr></thead>
+  <tbody><% x.submissions.forEach(s => { %><tr><td class="mono"><%= fmtLocal(s.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></td><td><%= s.title %></td><td><a href="/crm/contacts?project=<%= pid %>&contact=<%= s.contact_id %>"><%= s.name %></a> <%= s.email %></td><td class="num mono"><%= s.score == null ? '' : s.score %></td><td><%= s.result_title || '' %><%= s.outcome === 'disqualified' ? ' (disqualified)' : '' %></td><td class="mono"><%= s.timezone || '' %></td><td><%= Object.entries(s.answers || {}).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.join(', ') : v && typeof v === 'object' ? Object.values(v).filter(Boolean).join(', ') : v)).join('; ') %></td></tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+
+<% } else { %>
+<p class="blurb"><%= kind === 'quiz' ? 'Quizzes score each answer (write a choice as "Label|5") and show the visitor the result range their total falls in. They create or match the contact and a task; an opportunity only if you switch it on.' : isSurvey ? 'Surveys split questions into steps and can score answers (write a choice as "Label|5"). They create or match the contact and a task; an opportunity only if you switch it on.' : 'Each submission creates or matches one contact (by email, never overwriting it), one opportunity in the chosen stage and one task due the next day. Questions can show only when an earlier answer matches.' %> <%= tr('Nothing is emailed or texted.') %></p>
+<details class="panel" <%= !x.forms.length || x.adding ? 'open' : '' %>><summary><%= tr('New') %> <%= noun %></summary>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="create"><input type="hidden" name="form_type" value="<%= kind %>">
+    <label><%= tr('Title') %><input name="title" required maxlength="160" placeholder="<%= kind === 'quiz' ? 'How ready is your roof?' : isSurvey ? 'Roof condition check' : 'Request a free roof inspection' %>"></label>
+    <label><%= tr('New opportunities go to') %><select name="stage_id"><% x.stages.forEach(s => { %><option value="<%= s.id %>" <%= s.id === x.defaultStage ? 'selected' : '' %>><%= s.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Create') %> <%= noun %></button>
+  </form>
+</details>
+<% if (x.templates && x.templates.length) { %>
+<details class="panel" id="form-templates"><summary><%= tr('Start from a template') %></summary>
+  <p class="note"><%= tr('A ready-made') %> <%= noun %> <%= tr('with questions') %><%= kind === 'quiz' ? ', scores and result ranges' : ' and a score you can read' %><%= tr('. It is an ordinary') %> <%= noun %> <%= tr('once created: change anything.') %></p>
+  <% x.templates.forEach(t => { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="create-from-template"><input type="hidden" name="template" value="<%= t.key %>">
+    <strong><%= t.title %></strong> <span class="muted"><%= t.questions %> <%= tr('questions.') %> <%= t.blurb %></span>
+    <label><%= tr('New opportunities go to') %><select name="stage_id"><% x.stages.forEach(s => { %><option value="<%= s.id %>" <%= s.id === x.defaultStage ? 'selected' : '' %>><%= s.name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Use this template') %></button>
+  </form>
+  <% }) %>
+</details>
+<% } %>
+<% if (!x.forms.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No ' + noun + 's yet', hint: kind === 'quiz' ? 'Score the answers and show each visitor a result.' : isSurvey ? 'Ask a few questions in steps and score the answers.' : 'Create a form, share its link or embed it, and leads land in Contacts and Opportunities.', primary: { label: '+ Add ' + noun, href: base + '?project=' + pid + tabQ + '&add=1' }, secondary: { label: isSurvey ? 'Open forms' : 'Open surveys', href: base + '?project=' + pid + (isSurvey ? '' : '&tab=surveys') } } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= kind === 'quiz' ? 'Quiz' : isSurvey ? 'Survey' : 'Form' %></th><th><%= tr('Destination') %></th><th class="num"><%= tr('Questions') %></th><th class="num"><%= tr('Submissions') %></th><th><%= tr('Status') %></th><th></th></tr></thead>
+  <tbody><% x.forms.forEach(f => { %><tr>
+    <td><a href="<%= f.path %>" target="_blank" rel="noopener"><%= f.title %></a></td><td><%= f.create_opportunity === 0 ? 'Contact + task only' : f.stage_name %></td><td class="num mono"><%= f.fields.length %></td><td class="num mono"><a href="<%= base %>?project=<%= pid %>&tab=submissions&form=<%= f.id %>"><%= f.submissions %></a></td>
+    <td><%= f.active ? 'Active' : 'Paused' %></td>
+    <td><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="activate"><input type="hidden" name="form_id" value="<%= f.id %>"><input type="hidden" name="active" value="<%= f.active ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= f.active ? 'Pause' : 'Activate' %></button></form>
+      <a href="<%= base %>?project=<%= pid %><%= tabQ %>&edit=<%= f.id %>"><%= tr('Edit') %></a></td>
+  </tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+
+<% if (x.forms.length > 1) { %>
+<details class="panel" data-w51-bulk><summary><%= tr('Change a setting on many') %> <%= noun %>s</summary>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="bulk-settings">
+    <p class="note"><%= tr('Tick the') %> <%= noun %><%= tr('s to change. Leave a tick off to keep a') %> <%= noun %> <%= tr('as it is. Only the settings you fill in change.') %></p>
+    <div class="w51-bulk-list"><% x.forms.forEach(f => { %><label><input type="checkbox" name="form_ids" value="<%= f.id %>" checked> <%= f.title %></label><% }) %></div>
+    <label><%= tr('Theme') %><select name="theme"><option value="keep">Do not change</option><% Object.entries(x.themes).forEach(([k, t]) => { %><option value="<%= k %>"><%= t.label %></option><% }) %></select></label>
+    <label><%= tr('Button style') %><select name="button_style"><option value="keep">Do not change</option><% x.buttonStyles.forEach(t => { %><option><%= t %></option><% }) %></select></label>
+    <label><%= tr('Progress bar') %><select name="progress_bar"><option value="keep">Do not change</option><option value="1">On</option><option value="0">Off</option></select></label>
+    <label><%= tr('Save and finish later') %><select name="save_progress"><option value="keep">Do not change</option><option value="1">On</option><option value="0">Off</option></select></label>
+    <label><%= tr('Record time zone') %><select name="capture_timezone"><option value="keep">Do not change</option><option value="1">On</option><option value="0">Off</option></select></label>
+    <label><%= tr('Fill in known visitors') %><select name="sticky_contact"><option value="keep">Do not change</option><option value="1">On</option><option value="0">Off</option></select></label>
+    <label><%= tr('Opens at (UTC)') %><input type="datetime-local" name="opens_at"></label>
+    <label><%= tr('Closes at (UTC)') %><input type="datetime-local" name="closes_at"></label>
+    <label><%= tr('Confirmation message') %><input name="thank_you" maxlength="500"></label>
+    <label><%= tr('Send visitors to (address)') %><input name="redirect_url" maxlength="500"></label>
+    <label><%= tr('Custom CSS') %><textarea name="css" rows="3" class="mono" maxlength="6000"></textarea></label>
+    <button class="btn" type="submit"><%= tr('Apply to the ticked') %> <%= noun %>s</button>
+  </form>
+  <% if (vm.result && vm.result.updated) { %><p class="flash" data-bulk-result><%= vm.result.updated.length %> <%= tr('changed.') %><% if (vm.result.skipped && vm.result.skipped.length) { %> <%= tr('Skipped:') %> <%= vm.result.skipped.map(k => k.title + ' (' + k.reason + ')').join('; ') %><% } %></p><% } %>
+</details>
+<% } %>
+<% if (vm.result && vm.result.url) { %><p class="flash w51-link-out" data-prefill-result><%= tr('Prefill link (expires') %> <%= vm.result.expires_at %>): <a href="<%= vm.result.url %>"><%= vm.result.url %></a></p><% } %>
+<% const editing = x.forms.find(f => f.id === x.editing); if (editing) { %>
+<section class="panel"><h3><%= tr('Edit:') %> <%= editing.title %></h3>
+  <p class="note"><a class="btn-ghost" data-preview-link href="/crm/forms/preview/<%= editing.id %>?project=<%= pid %>" target="_blank" rel="noopener"><%= tr('Preview') %> <%= noun %></a> <%= tr('(nothing is saved or sent)') %> &middot; <%= tr('Link:') %> <a href="<%= editing.path %>" target="_blank" rel="noopener"><%= editing.path %></a> <%= tr('· Embed on a website:') %></p>
+  <% if (x.brand) { %><p class="note" data-brand-strip><%= tr('Brand board in use:') %> <strong><%= x.brand.title %></strong><%= tr('. Forms, surveys and quizzes show these colours.') %></p>
+  <div class="w16-swatches" aria-label="<%= tr('Brand colours') %>"><link rel="stylesheet" href="<%= asset('/static/w16-form-brand.css') %>"><% [x.brand.primary, x.brand.secondary, x.brand.accent, x.brand.text, x.brand.background].concat(x.brand.custom).filter(Boolean).forEach(c => { %><span title="<%= c %>" style="background:<%= c %>"></span><% }) %></div>
+  <% } else { %><p class="note"><%= tr('No brand board is active yet. Make one the default under Brand Boards to style this') %> <%= noun %>.</p><% } %>
+  <textarea readonly rows="2" class="mono" aria-label="<%= tr('Embed code') %>"><%= editing.embed %></textarea>
+  <h4><%= tr('Questions') %></h4>
+  <form method="post" action="<%= base %>" id="w51-reorder-form" hidden><%- hidden %><input type="hidden" name="action" value="reorder-questions"><input type="hidden" name="form_id" value="<%= editing.id %>"><input type="hidden" name="order" value=""></form>
+  <ol class="inline-list" data-w51-reorder><% editing.fields.forEach(f => { %><li data-w51-key="<%= f.key %>" draggable="true"><span class="w51-handle" aria-hidden="true" title="<%= tr('Drag to reorder') %>">&#8942;&#8942;</span><strong><%= f.label %></strong> <span class="chip chip-muted"><%= f.type %></span><%= f.required ? ' required' : '' %><%= f.step ? ' · step ' + f.step : '' %><%= f.show_if ? (f.show_if.expr ? ' · shown if ' + f.show_if.expr : ' · shown if ' + f.show_if.key + ' ' + (f.show_if.op || 'is') + ' ' + f.show_if.value) : '' %><%= f.formula ? ' · = ' + f.formula : '' %><%= f.allow_other ? ' · Other allowed' : '' %><%= f.maps_to ? ' · fills ' + f.maps_to : '' %><%= f.options ? ' · ' + f.options.map(o => f.points && f.points[o] !== undefined ? o + ' (' + f.points[o] + ')' : o).join(', ') : '' %>
+    <% [['up', '↑'], ['down', '↓']].forEach(([dir, l]) => { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="move-question"><input type="hidden" name="form_id" value="<%= editing.id %>"><input type="hidden" name="key" value="<%= f.key %>"><input type="hidden" name="dir" value="<%= dir %>"><button class="link" type="submit" aria-label="Move <%= f.label %> <%= dir %>"><%= l %></button></form><% }) %>
+    <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="remove-question"><input type="hidden" name="form_id" value="<%= editing.id %>"><input type="hidden" name="key" value="<%= f.key %>"><button class="link" type="submit"><%= tr('remove') %></button></form>
+    <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="clone-question"><input type="hidden" name="form_id" value="<%= editing.id %>"><input type="hidden" name="key" value="<%= f.key %>"><button class="link" type="submit" aria-label="Copy <%= f.label %>"><%= tr('copy') %></button></form></li><% }) %>
+    <% if (!editing.fields.length) { %><li class="note"><%= tr('Name, email and phone are always asked. Add your own questions below.') %></li><% } %></ol>
+  <% if (isSurvey && editing.fields.length) { const stepsList = [...new Set(editing.fields.map(f => f.step || 1))].sort((a, b) => a - b); %><p class="note"><%= tr('Copy a whole step:') %>
+    <% stepsList.forEach(n => { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="clone-step"><input type="hidden" name="form_id" value="<%= editing.id %>"><input type="hidden" name="step" value="<%= n %>"><button class="btn-ghost" type="submit"><%= tr('Step') %> <%= n %></button></form> <% }) %></p><% } %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="add-question"><input type="hidden" name="form_id" value="<%= editing.id %>">
+    <label><%= tr('Question') %><input name="label" required maxlength="120"></label>
+    <label><%= tr('Type') %><select name="type"><% x.types.forEach(t => { %><option><%= t %></option><% }) %></select></label>
+    <label><%= tr('Choices (comma separated; "Label|5" scores)') %><input name="options" maxlength="2000"></label>
+    <label><input type="checkbox" name="required" value="1"> <%= tr('Required') %></label>
+    <% if (isSurvey) { %><label><%= tr('Step') %><input type="number" name="step" min="1" max="10" value="1" style="width:5em"></label><% } %>
+    <label><%= tr('Show only if') %><select name="show_key"><option value="">Always show</option><% editing.fields.forEach(f => { %><option value="<%= f.key %>"><%= f.label %></option><% }) %></select></label>
+    <label><select name="show_op"><% x.condOps.forEach(o => { %><option value="<%= o === 'is' ? '' : o %>"><%= o.replace('_', ' ') %></option><% }) %></select></label>
+    <label><%= tr('value') %><input name="show_value" maxlength="120" placeholder="<%= tr('Yes / a choice / a number') %>"></label>
+    <label><%= tr('or a formula') %><input name="show_expr" maxlength="300" placeholder="age >= 18 && budget > 500"></label>
+    <label><%= tr('Formula (calculation questions)') %><input name="formula" maxlength="300" placeholder="({rooms} * 150) + {extras}"></label>
+    <label><input type="checkbox" name="score" value="1"> <%= tr('Count a rating or calculation toward the quiz score') %></label>
+    <label><input type="checkbox" name="allow_other" value="1"> <%= tr('Add an "Other" choice (choice questions)') %></label>
+    <label><%= tr('Lowest value') %><input name="min" maxlength="20" style="width:10em" placeholder="<%= tr('number, date, time') %>"></label>
+    <label><%= tr('Highest value (a rating: 3 to 10 stars)') %><input name="max" maxlength="20" style="width:10em"></label>
+    <label><%= tr('Message per choice (one per line: Choice = message)') %><textarea name="messages_text" rows="2"></textarea></label>
+    <% if (kind === 'quiz') { %><label><%= tr('Category points (one per line: Choice = category:points, category:points)') %><textarea name="cats_text" rows="2" class="mono"></textarea></label><% } %>
+    <button class="btn-ghost" type="submit"><%= tr('Add question') %></button>
+  </form>
+  <%- include('crm-forms-w51.ejs', { editing, x, base, hidden, pid, kind, isSurvey, noun }) %>
+  <details><summary><%= tr('Settings and advanced JSON') %></summary>
+  <form method="post" action="<%= base %>" class="stack">
+    <%- hidden %><input type="hidden" name="action" value="update"><input type="hidden" name="form_id" value="<%= editing.id %>">
+    <label><%= tr('Title') %><input name="title" value="<%= editing.title %>" required maxlength="160"></label>
+    <label><%= tr('New opportunities go to') %><select name="stage_id"><% x.stages.forEach(s => { %><option value="<%= s.id %>" <%= s.id === editing.stage_id ? 'selected' : '' %>><%= s.name %></option><% }) %></select></label>
+    <input type="hidden" name="create_opportunity" value="0"><label><input type="checkbox" name="create_opportunity" value="1" <%= editing.create_opportunity === 0 ? '' : 'checked' %>> <%= tr('Create an opportunity for each submission') %></label>
+    <label><%= tr('Language') %><select name="locale"><option value="en" <%= editing.locale === 'en' ? 'selected' : '' %>>English</option><option value="es" <%= editing.locale === 'es' ? 'selected' : '' %>>Español</option></select></label>
+    <label><%= tr('Confirmation message') %><input name="thank_you" value="<%= editing.thank_you %>" required maxlength="500"></label>
+    <label><%= tr('After submit, send visitors to (optional)') %><input name="redirect_url" value="<%= editing.redirect_url || '' %>" maxlength="500" placeholder="https://example.com/thank-you"></label>
+    <label><%= tr('Questions (JSON)') %><textarea name="fields" rows="6" class="mono"><%= JSON.stringify(editing.fields, null, 2) %></textarea></label>
+    <button class="btn" type="submit"><%= tr('Save') %></button>
+  </form>
+  </details>
+</section>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

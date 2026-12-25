@@ -1,0 +1,265 @@
+<%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Stock room')}) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/stock-room.css') %>">
+<%
+const here='/ros/grow/stock?project='+projectId;
+const resources='/ros/grow/resources?project='+projectId;
+const items=new Map(view.items.map(i=>[i.key,i]));
+const money=n=>n==null?'—':'$'+(BigInt(n)/100n).toLocaleString('en-US')+'.'+String(BigInt(n)%100n).padStart(2,'0');
+const inputMoney=n=>money(n).replace(/[$,]/g,'');
+const priority=view.items.filter(i=>i.suggested!=='0' || i.shortage!=='0' || i.late);
+const names={supplier:'Supplier terms',draft:'Draft',record:'Order recorded',receive:'Receipt',cancel:'Cancelled remainder',
+  reschedule:'Delivery moved',issue:'Issued',create:'Opening count',count:'Count',use:'Reservation used',need:'Requested',reserve:'Reserved',
+  release:'Released',fill:'Request reserved',restock:'Restocked',profile:'Availability',visit:'Visit reservation'};
+const hidden=(name,val)=>{ %><input type="hidden" name="<%=name%>" value="<%=val%>"><% };
+const fields=(action,record,key='key')=>{
+  hidden('revision',view.revision);
+  if(action) hidden('action',action);
+  if(record) hidden(key,record);
+};
+const quantity=(name,label,value='')=>{ %>
+  <label><%=label%><input name="<%=name%>" value="<%=value%>" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,3})?" maxlength="18" required></label>
+<% };
+const reason=(label='Reason')=>{ %><label><%=label%><input name="reason" maxlength="240" required></label><% };
+const reference=label=>{ %><label><%=label%><input name="reference" maxlength="100" required></label><% };
+const tile=(label,value)=>{ %><div><dt><%=label%></dt><dd><%=value%></dd></div><% };
+%>
+<div class="rs-board stock-room">
+  <% if(error) { %><p role="alert" class="rs-warn"><%=error%> <%= tr('Nothing was saved.') %> <a href="<%=here%>"><%= tr('Refresh stock') %></a></p>
+  <% } else if (saved) { %><p role="status" class="rs-ok"><%= tr('Stock room updated.') %></p><% } %>
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Grow ·') %> <%=view.name%></span>
+    <h1><%= tr('Stock room') %></h1>
+    <p><%= tr('Reserve supplies, check buying needs and log deliveries for the resource board.') %></p>
+    <nav class="rs-totals" aria-label="<%= tr('Inventory overview') %>">
+      <a href="#supplies"><strong><%=view.summary.items%></strong><%= tr('Supplies') %></a>
+      <a href="#shortages"><strong><%=view.summary.shortages%></strong><%= tr('Shortages') %></a>
+      <a href="#incoming"><strong><%=view.summary.openOrders%></strong><%= tr('Incoming') %></a>
+    </nav>
+    <p class="rs-caption"><%= tr('Open order balance ·') %> <%=money(view.summary.incomingCostCents)%> <%= tr('USD') %></p>
+  </header>
+  <nav class="rs-links" aria-label="<%= tr('Stock tools') %>">
+    <a href="#new"><%= tr('Add supply') %></a><a href="#supplies"><%= tr('Stock') %></a><a href="#incoming"><%= tr('Orders') %></a><a href="#history"><%= tr('History') %></a>
+    <a href="<%=resources%>"><%= tr('Resource board') %></a>
+  </nav>
+  <p><%= tr('For supplies tracked outside Books. No orders are sent, funds moved or accounting entries posted. Check purchase references, costs and taxes in your purchasing system.') %></p>
+  <section class="ros-card" id="shortages">
+    <div class="rs-row"><h2><%= tr('Reorder review') %></h2><strong><%=money(view.suggestedCostCents)%> <%= tr('suggested') %></strong></div>
+    <p><%=view.summary.suggestions%> <%=view.summary.suggestions===1?'proposal':'proposals'%> <%= tr('· 30 days through') %> <%=view.today%> <%= tr('UTC') %></p>
+    <% if (!priority.length) { %><p><%= tr('No restock proposals or shortages right now.') %></p><% } %>
+    <% for (const item of priority) { %>
+      <div class="rs-row rs-line">
+        <a href="#<%=item.key%>"><%=item.name%> · <%=item.sku%></a>
+        <% if (item.shortage!=='0') { %><span class="rs-alert"><%= tr('Short') %> <%=item.shortage%> <%=item.unit%></span><% } %>
+        <% if (item.late) { %><a href="#incoming"><%=item.late%> <%= tr('late') %></a><% } %>
+        <% if (item.suggested!=='0') { %><strong><%=item.suggested%> <%=item.unit%> · <%=money(item.suggestedCostCents)%></strong>
+        <% } else if (!item.source) { %><span><%= tr('Set supplier terms') %></span>
+        <% } else if (item.paused) { %><span><%= tr('Paused') %></span><% } else { %><span><%= tr('Check drafts and delivery dates') %></span><% } %>
+      </div>
+    <% } %>
+    <details>
+      <summary><%= tr('Supplier costs and open balances') %></summary>
+      <p><%= tr('On-hand estimates use current terms. Drafts and orders keep their original supplier and price. Taxes and delivery fees are excluded.') %></p>
+      <% if (view.unpriced) { %><p><%=view.unpriced%> <%= tr('supplies without a price are excluded.') %></p><% } %>
+      <% for (const source of view.suppliers) { %>
+        <div class="rs-row"><strong><%=source.name%></strong><% if(source.late) { %><span class="rs-alert"><%=source.late%> <%= tr('late') %></span><% } %></div>
+        <dl class="stock-metrics stock-costs"><% tile('On hand',money(source.onHandCostCents)); tile('Suggested',money(source.suggestedCostCents));
+          tile('Drafts',money(source.draftCostCents)); tile('Incoming',money(source.incomingCostCents)); %></dl>
+      <% } %>
+    </details>
+    <details>
+      <summary><%= tr('How do proposals work?') %></summary>
+      <p><%= tr('A shortage means physical stock cannot cover all reservations, open requests and the minimum. A proposal uses the average daily quantity issued or consumed in the last 30 calendar days. Zero-use days count. Counts and receipts stay out of the average.') %></p>
+      <p><%= tr('We add forecast demand during supplier lead time to the minimum and requests. If unreserved stock plus incoming orders is at or below that point, we target enough for another review period. We deduct existing drafts before rounding up to the minimum order and whole packs.') %></p>
+      <p><%= tr('Reservations and requests count in addition to normal use. Check for overlap and late deliveries before ordering. Drafts and incoming items are unavailable until received.') %></p>
+    </details>
+  </section>
+  <section class="ros-card" id="supplies">
+    <div class="rs-row"><h2><%= tr('Supplies') %></h2><span><%= tr('Quantities to 3 decimal places') %></span></div>
+    <details id="new" class="rs-new" <%=view.items.length?'':'open'%>>
+      <summary><%= tr('Add a supply') %></summary>
+      <form class="rs-grid" action="<%=here%>" method="post">
+        <% fields('create'); %>
+        <label><%= tr('Supply name') %><input name="name" maxlength="120" required></label>
+        <label><%= tr('SKU') %><input name="sku" maxlength="64" required></label>
+        <label><%= tr('Unit') %><input name="unit" maxlength="24" placeholder="<%= tr('Box, foot, gallon') %>" required></label>
+        <% quantity('quantity','On hand','0'); quantity('minimum','Minimum stock','0'); %>
+        <button type="submit"><%= tr('Add supply') %></button>
+      </form>
+    </details>
+    <% if (view.items.length) { %>
+      <div hidden data-rs-filter>
+        <label><%= tr('Find a supply') %><input type="search" placeholder="<%= tr('Name, SKU or supplier') %>" data-rs-query></label>
+        <label class="rs-check"><input type="checkbox" data-rs-ready> <%= tr('Only items needing attention') %></label>
+        <span role="status" data-rs-total></span>
+      </div>
+    <% } %>
+    <% for (const item of view.items) { const src=item.source; %>
+      <article id="<%=item.key%>" class="rs-line" data-rs-item data-ready="<%=!!(item.shortage!=='0'||item.late||item.suggested!=='0')%>">
+        <div data-rs-search>
+          <div class="rs-row">
+            <h3><%=item.name%> · <%=item.sku%></h3>
+            <span class="<%=item.low||item.paused?'rs-alert':'rs-ok'%>"><%=item.paused?'Paused':item.available+' '+item.unit+' free'%></span>
+          </div>
+          <p><%=src ? src.supplier+' · '+(src.supplierSku||item.sku)+' · '+money(src.unitCostCents)+' per '+item.unit : 'No supplier assigned'%></p>
+        </div>
+        <dl class="stock-metrics">
+          <% tile('On hand',item.onHand); tile('Minimum',item.minimum); tile('Reserved',item.held); tile('Requested',item.needed);
+             tile('Incoming',item.incoming); tile('Used · 30 days',item.used); %>
+        </dl>
+        <% if (item.overbooked) { %><p class="rs-warn"><%= tr('Stock is below current holds. Review reservations or receive more stock.') %></p><% } %>
+        <% if (src) { %>
+          <p><%=src.leadDays%> <%= tr('days to deliver · Review every') %> <%=src.reviewDays%> <%= tr('days · Pack of') %> <%=src.pack%> <%= tr('· Order at least') %> <%=src.minimumOrder%> <%=item.unit%></p>
+          <p><%= tr('Lead time demand') %> <%=item.leadDemand%> <%= tr('· Reorder point') %> <%=item.trigger%> <%= tr('· Target') %> <%=item.target%> <%= tr('· Drafted') %> <%=item.drafted%></p>
+          <p><%= tr('On hand at latest cost') %> <strong><%=money(item.onHandCostCents)%></strong> <%= tr('· Estimated arrival if ordered today') %> <%=item.estimatedArrival%></p>
+        <% } %>
+        <% if (item.allocations.length) { %>
+          <div class="stock-holds">
+            <% for (const a of item.allocations) { %>
+              <div class="rs-row"><strong><%=a.territory%> · <%=a.quantity%> <%=a.unit%></strong>
+                <span><%=a.status==='needed'?'Requested':'Reserved'%></span></div>
+              <% if (a.note) { %><p><%=a.note%></p><% } %>
+              <% if(a.equipmentOnly){ %>
+                <% if(a.equipmentHref){ %><p><a href="<%= a.equipmentHref %>"><%= tr('Manage part #') %><%= a.id %> <%= tr('in Equipment and parts') %></a></p>
+                <% } else { %><p><%= tr('Manage this hold in Equipment and parts. Check property status and access first.') %></p><% } %>
+              <% } else { %>
+              <form class="rs-actions" action="<%=here%>" method="post">
+                <% fields(null,a.id,'id'); %>
+                <% if (a.canFill) { %><button name="action" value="fill"><%= tr('Reserve request') %></button><% } %>
+                <% if (a.canUse) { %><button name="action" value="use"><%= tr('Use') %> <%=a.quantity%> <%=a.unit%></button><% } %>
+                <button name="action" value="release" class="rs-secondary"><%=a.status==='needed'?'Cancel request':'Release'%></button>
+              </form>
+              <% } %>
+            <% } %>
+          </div>
+        <% } %>
+        <% if (src && !item.paused) { %>
+          <details class="rs-new">
+            <summary><%= tr('Draft replenishment') %><%=item.suggested!=='0'?' · '+item.suggested+' '+item.unit+' for '+money(item.suggestedCostCents):''%></summary>
+            <% if (item.split) { %><p class="rs-warn"><%= tr('Demand exceeds the single-order limit. Review this first batch and remaining needs separately.') %></p><% } %>
+            <p><%= tr('Lock this supplier and unit cost into a draft. Place any actual order separately.') %></p>
+            <form class="rs-grid" action="<%=here%>" method="post">
+              <% fields('draft',item.key); quantity('quantity','Order quantity in '+item.unit,item.suggested==='0'?'':item.suggested); %>
+              <button><%= tr('Save draft') %></button>
+            </form>
+          </details>
+        <% } %>
+        <details>
+          <summary><%=src?'Edit supplier terms':'Set supplier terms'%></summary>
+          <form class="rs-grid" action="<%=here%>" method="post">
+            <% fields('supplier',item.key); %>
+            <label><%= tr('Supplier') %><input name="supplier" maxlength="100" value="<%=src?.supplier||''%>" required></label>
+            <label><%= tr('Supplier SKU (optional)') %><input name="supplierSku" maxlength="64" value="<%=src?.supplierSku||''%>"></label>
+            <label><%= tr('USD per') %> <%=item.unit%><input name="cost" inputmode="decimal" pattern="[0-9]{1,10}([.][0-9]{1,2})?" value="<%=src?inputMoney(src.unitCostCents):''%>" required></label>
+            <label><%= tr('Lead time in days') %><input name="leadDays" type="number" min="0" max="365" value="<%=src?.leadDays??''%>" required></label>
+            <label><%= tr('Review period in days') %><input name="reviewDays" type="number" min="1" max="365" value="<%=src?.reviewDays??7%>" required></label>
+            <% quantity('pack','Quantity per pack',src?.pack??'1'); quantity('minimumOrder','Minimum order in '+item.unit,src?.minimumOrder??'0'); %>
+            <button><%= tr('Save supplier') %></button>
+          </form>
+        </details>
+        <details>
+          <summary><%= tr('Reserve or request for a territory') %></summary>
+          <form class="rs-grid" action="<%=here%>" method="post">
+            <% fields(null,item.key); %>
+            <label><%= tr('Territory') %><input name="territory" maxlength="80" placeholder="<%= tr('City, ZIP or service area') %>" required></label>
+            <% quantity('quantity','Quantity in '+item.unit); %>
+            <label><%= tr('Purpose (optional)') %><input name="note" maxlength="240"></label>
+            <label><%= tr('Allocation') %><select name="action"><option value="reserve"><%= tr('Reserve from stock') %></option><option value="need"><%= tr('Request for later') %></option></select></label>
+            <button><%= tr('Save allocation') %></button>
+          </form>
+        </details>
+        <details>
+          <summary><%= tr('Issue unreserved supplies') %></summary>
+          <form class="rs-grid" action="<%=here%>" method="post">
+            <% fields('issue',item.key); quantity('quantity','Used quantity in '+item.unit); reason('Use or destination'); %>
+            <button><%= tr('Record usage') %></button>
+          </form>
+        </details>
+        <details>
+          <summary><%= tr('Record physical count or change minimum') %></summary>
+          <p><%= tr('Enter the total you counted including reserved units. Use the order receipt form for deliveries.') %></p>
+          <form class="rs-grid" action="<%=here%>" method="post">
+            <% fields('count',item.key); quantity('quantity','Counted quantity',item.onHand); quantity('minimum','Minimum stock',item.minimum); reason(); %>
+            <button><%= tr('Save count') %></button>
+          </form>
+        </details>
+      </article>
+    <% } %>
+  </section>
+  <section class="ros-card" id="incoming">
+    <h2><%= tr('Drafts and deliveries') %></h2>
+    <p><%= tr('Use one line per supply per external order. Record accepted quantities only. Damaged or missing units remain outstanding until replaced or cancelled.') %></p>
+    <% if (!view.orders.length) { %><p><%= tr('No open drafts or deliveries.') %></p><% } %>
+    <% for (const order of view.orders) { const draft=order.status==='draft'; %>
+      <article class="rs-line" id="order-<%=order.id%>">
+        <div class="rs-row">
+          <h3>#<%=order.id%> · <a href="#stock:<%=order.itemId%>"><%=order.name%></a></h3>
+          <span class="<%=order.late?'rs-alert':'rs-ok'%>"><%=order.late?'Late · ':''%><%=order.status%></span>
+        </div>
+        <p><%=order.supplier%> · <%=order.supplierSku || 'No supplier SKU'%> · <%=order.quantity%> <%=order.unit%> × <%=money(order.unitCostCents)%> = <strong><%=money(order.totalCostCents)%></strong></p>
+        <% if (draft) { %>
+          <details>
+            <summary><%= tr('Record an order placed elsewhere') %></summary>
+            <form class="rs-grid" action="<%=here%>" method="post">
+              <% fields('record',order.id,'orderId'); reference('External order reference'); %>
+              <label><%= tr('Ordered on') %><input type="date" name="orderedOn" value="<%=view.today%>" max="<%=view.today%>" required></label>
+              <label><%= tr('Expected delivery') %><input type="date" name="expected" required></label>
+              <button><%= tr('Record order') %></button>
+            </form>
+          </details>
+        <% } else { %>
+          <p><%=order.reference%> <%= tr('· Ordered') %> <%=order.orderedOn%> <%= tr('· Due') %> <%=order.expected%></p>
+          <p><%= tr('Received') %> <%=order.received%> <%=order.unit%> <%= tr('· Remaining') %> <%=order.remaining%> <%=order.unit%> · <strong><%=money(order.openCostCents)%> <%= tr('outstanding') %></strong></p>
+          <details class="rs-new">
+            <summary><%= tr('Receive a delivery') %></summary>
+            <form class="rs-grid" action="<%=here%>" method="post">
+              <% fields('receive',order.id,'orderId'); quantity('quantity','Accepted quantity in '+order.unit); reference('Unique receipt reference'); %>
+              <label><%= tr('Received on') %><input type="date" name="date" value="<%=view.today%>" min="<%=order.orderedOn%>" max="<%=view.today%>" required></label>
+              <button><%= tr('Receive into stock') %></button>
+            </form>
+          </details>
+          <details>
+            <summary><%= tr('Update delivery date') %></summary>
+            <form class="rs-grid" action="<%=here%>" method="post">
+              <% fields('reschedule',order.id,'orderId'); %>
+              <label><%= tr('New expected date') %><input type="date" name="expected" min="<%=order.orderedOn%>" required></label>
+              <% reason(); %><button><%= tr('Update date') %></button>
+            </form>
+          </details>
+        <% } %>
+        <details>
+          <summary><%=draft?'Cancel draft':'Close undelivered balance'%></summary>
+          <p><%= tr('Previously received quantities stay in stock. This does not notify the supplier.') %></p>
+          <form class="rs-grid" action="<%=here%>" method="post">
+            <% fields('cancel',order.id,'orderId'); reason(); %><button class="rs-secondary"><%= tr('Confirm cancellation') %></button>
+          </form>
+        </details>
+      </article>
+    <% } %>
+    <% if (view.closed.length) { %>
+      <details><summary><%= tr('Recently closed orders') %></summary>
+        <% for (const order of view.closed) { %>
+          <p>#<%=order.id%> · <%=order.supplier%> · <%=order.reference || 'Draft'%> · <%=order.name%> · <%=order.status%> <%= tr('· Received') %> <%=order.received%> <%= tr('of') %> <%=order.quantity%> <%=order.unit%> · <%=money(order.receivedCostCents)%></p>
+        <% } %>
+      </details>
+    <% } %>
+  </section>
+  <section class="ros-card" id="history">
+    <div class="rs-row"><h2><%= tr('Stock history') %></h2><a href="<%=here%>#history"><%= tr('Newest') %></a></div>
+    <% if (!view.history.length) { %><p><%= tr('No stock events here yet.') %></p><% } %>
+    <% for (const event of view.history) { const item=items.get(event.key); %>
+      <article class="rs-line">
+        <div class="rs-row">
+          <strong><%=names[event.action]||event.action%> · <%=item?.name || event.key%><%=event.orderId?' · Order #'+event.orderId:''%></strong>
+          <% if (event.delta!=null) { %><span><%=event.delta.startsWith('-')?'':'+'%><%=event.delta%> <%=item?.unit%></span>
+          <% } else if (event.quantity) { %><span><%=event.quantity%> <%=item?.unit%></span><% } %>
+        </div>
+        <p><%=[event.territory,event.detail,event.reference,event.date,event.costCents!=null?money(event.costCents):null].filter(Boolean).join(' · ')%></p>
+        <small><%= tr('Revision') %> <%=event.revision%> <%= tr('· User #') %><%=event.actorId%> · <%=event.at.toISOString().slice(0,16).replace('T',' ')%> <%= tr('UTC') %></small>
+      </article>
+    <% } %>
+    <% if (view.before) { %><a href="<%=here%>&amp;before=<%=view.before%>#history"><%= tr('Earlier activity →') %></a><% } %>
+  </section>
+</div>
+<script defer src="<%= asset('/static/strategy-resources.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

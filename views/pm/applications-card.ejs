@@ -1,0 +1,178 @@
+<% const fields=operation=>include('applications-fields.ejs',{operation});
+   const detail=base+'&card='+card.id; %>
+<h2><%= card.property_name %> <%= tr('· Unit') %> <%= card.label %></h2>
+<p><%= tr('Card #') %><%= card.id %> · <%= stages[card.stage] %> · <%= sources[card.source_key] %> <%= tr('· Opened') %> <%= fmtDate(card.created_on) %></p>
+<% if(origin?.site_id||origin?.channel_id){ %>
+  <p data-guest-origin>
+    <b><%= tr('Inquiry source') %></b> ·
+    <% if(origin.site_id){ %>
+      <%= origin.site_title %> <%= tr('· Rental website #') %><%= origin.site_id %> <%= tr('· Version') %> <%= origin.revision %>
+    <% }else{ %>
+      <%= tr('Partner feed #') %><%= origin.channel_id %> <%= tr('· Version') %> <%= origin.partner_revision %>
+    <% } %>
+  </p>
+<% } %>
+<% if(issued){ const recipient=people.find(p=>p.id===issued.personId); %>
+  <section class="pmo-panel pma-sensitive" aria-label="<%= tr('New private invitation') %>">
+    <h2><%= tr('Private link for') %> <%= recipient.guest_name %></h2>
+    <p><%= tr('Send privately to') %> <b><%= recipient.email %></b><%= tr('. Copy it now. This address appears once and works for seven days or until submitted. Creating another link replaces this one.') %></p>
+    <label><%= tr('One-time link') %><input data-application-link readonly value="<%= issued.url %>"></label>
+    <div class="pmo-actions">
+      <button hidden type="button" class="pmo-button pmo-primary" data-copy-invitation><%= tr('Copy link') %></button>
+      <a href="<%= detail %>"><%= tr('Hide link') %></a>
+    </div>
+    <p aria-live="polite" data-copy-status></p>
+  </section>
+  <script defer src="<%= asset('/static/pm-applications.js') %>"></script>
+<% } %>
+<% if(card.lease_id){ %>
+  <p class="pmo-good"><%= tr('Lease #') %><%= card.lease_id %> <%= tr('was created as a draft. Review the lease for its current status, documents and activation.') %></p>
+  <a class="pmo-button pmo-primary" href="/pm/lease?project=<%= projectId %>&amp;id=<%= card.lease_id %>"><%= tr('Open lease') %></a>
+<% }else if(!done){ %>
+  <p class="pmo-good">
+    <% if(!ready){ %><%= tr('Create one invitation for each person. No email is sent automatically. Check back here for completed applications.') %>
+    <% }else if(card.stage==='submitted'){ %><%= tr('All applicants submitted. Verify each person and finish the review below.') %>
+    <% }else{ %><%= tr('Staff review is complete. Check the terms before creating a lease draft.') %><% } %>
+  </p>
+<% } %>
+<% if(!card.redacted_at){ %>
+  <h2><%= tr('Household') %></h2>
+  <% for(const [i,p] of people.entries()){ %>
+    <section class="pmo-panel pma-sensitive" data-applicant="<%= p.id %>">
+      <p class="pmo-kicker"><%= i?'Co-applicant '+i:'Primary applicant' %></p>
+      <b><%= p.guest_name %></b> · <%= p.email %>
+      <% if(p.answers){ %>
+        <dl class="pmo-totals">
+          <div><dt><%= tr('Submitted name') %></dt><dd><%= p.answers.name %></dd></div>
+          <div><dt><%= tr('Requested move-in') %></dt><dd><%= p.answers.moveIn %></dd></div>
+          <% if(p.answers.phone){ %><div><dt><%= tr('Phone') %></dt><dd><%= p.answers.phone %></dd></div><% } %>
+          <div><dt><%= tr('Consented and submitted') %></dt><dd><%= p.consent %> <%= tr('ET ·') %> <%= p.consent_version %></dd></div>
+        </dl>
+        <% if(p.hasLetter&&rights.documents){ %>
+          <details><summary><%= tr('Review supporting material') %></summary>
+            <% if(p.letter){ %><p class="pma-letter"><%= p.letter %></p><% } %>
+            <% if(p.image){ %><img class="pma-image" alt="<%= tr('Reference document for') %> <%= p.guest_name %>" src="data:image/png;base64,<%= p.image %>"><% } %>
+          </details>
+        <% }else if(p.hasLetter){ %><small><%= tr('Document access required to read supporting material.') %></small>
+        <% }else{ %><small><%= tr('No supporting letter attached.') %></small><% } %>
+      <% }else if(!done){ %>
+        <p><%= p.expiry?'Awaiting application · Link expires '+p.expiry+' ET.':'No active invitation.' %></p>
+        <div class="pmo-actions">
+          <form method="post" action="<%= detail %>">
+            <%- fields('invite') %>
+            <input type="hidden" name="person" value="<%= p.id %>">
+            <button class="pmo-button <%= p.expiry?'':'pmo-primary' %>"><%= p.expiry?'Replace private link':'Create private link' %></button>
+          </form>
+          <% if(p.expiry){ %>
+            <form method="post" action="<%= detail %>">
+              <%- fields('revoke') %>
+              <input type="hidden" name="person" value="<%= p.id %>">
+              <button class="pmo-button"><%= tr('Revoke link') %></button>
+            </form>
+          <% } %>
+        </div>
+      <% }else{ %><small><%= tr('No application received.') %></small><% } %>
+    </section>
+  <% } %>
+<% }else{ %><p class="pmo-good"><%= tr('Personal application details were cleared.') %></p><% } %>
+<% if(!done){ %>
+  <% if(people.length<10){ %>
+    <details class="pmo-panel">
+      <summary><%= tr('Add a co-applicant') %></summary>
+      <p><%= tr('Each person uses a different email and consents separately. Adding someone reopens review. All applicants become tenants on the draft.') %></p>
+      <form method="post" action="<%= detail %>">
+        <%- fields('add') %>
+        <div class="pmo-grid">
+          <label><%= tr('Name') %><input name="name" maxlength="160" required autocomplete="off"></label>
+          <label><%= tr('Email') %><input type="email" name="email" maxlength="254" required autocomplete="off"></label>
+        </div>
+        <button class="pmo-button"><%= tr('Add co-applicant') %></button>
+      </form>
+    </details>
+  <% } %>
+  <% if(card.stage==='submitted'){ %>
+    <section class="pmo-panel">
+      <h2><%= tr('Household review') %></h2>
+      <p><%= tr('Check contact details, requested dates and supporting material. Contact applicants directly to resolve questions. Use your applicable written rental criteria and follow local requirements separately.') %></p>
+      <% if(rights.documents){ %>
+        <form method="post" action="<%= detail %>">
+          <%- fields('review') %>
+          <label class="pma-check"><input type="checkbox" name="confirm" value="1" required><%= tr('I checked each submission. This step records a review only.') %></label>
+          <button class="pmo-button pmo-primary"><%= tr('Finish review') %></button>
+        </form>
+      <% }else{ %><p><%= tr('Ask a lease editor with document access to finish review.') %></p><% } %>
+    </section>
+  <% }else if(card.stage==='reviewed'){ %>
+    <section class="pmo-panel">
+      <h2><%= tr('Draft the lease') %></h2>
+      <% if(rights.saveStatement){ %>
+        <p><%= tr('Confirm the terms agreed outside this app. The first applicant is billed first. Drafting adds CRM contacts and all household members as tenants. Activation, charges and notices remain separate steps.') %></p>
+        <form method="post" action="<%= detail %>">
+          <%- fields('draft') %>
+          <% for(const p of people){ if(p.contact){ %>
+            <label class="pma-check"><input type="checkbox" name="contact_<%= p.id %>" value="<%= p.contact.id %>" required>
+              <%= tr('I verified that') %> <%= p.answers.name %> <%= tr('is CRM contact #') %><%= p.contact.id %> · <%= p.contact.name %> (<%= p.email %>).</label>
+          <% }} %>
+          <div class="pmo-grid">
+            <label><%= tr('Lease start') %><input type="date" name="start_on" required value="<%= people[0].answers.moveIn %>"></label>
+            <label><%= tr('End date · blank for month-to-month') %><input type="date" name="end_on"></label>
+            <label><%= tr('Monthly rent ($)') %><input type="text" inputmode="decimal" name="rent" required></label>
+            <label><%= tr('Deposit ($)') %><input type="text" inputmode="decimal" name="deposit" value="0.00"></label>
+            <label><%= tr('Rent due day') %><input type="number" min="1" max="31" name="due_day" required value="1"></label>
+          </div>
+          <label class="pma-check"><input type="checkbox" name="confirm" value="1" required><%= tr('I verified the applicants, contacts and terms before drafting.') %></label>
+          <button class="pmo-button pmo-primary"><%= tr('Create draft lease') %></button>
+        </form>
+      <% }else{ %><p><%= tr('Ask a lease editor with money editing access to draft the terms.') %></p><% } %>
+    </section>
+  <% } %>
+  <section class="pmo-panel">
+    <h2><%= tr('Plan the next step') %></h2>
+    <p><%= tr('For a callback,') %> <a href="/pm/leasing-calls?project=<%= projectId %>&amp;card=<%= card.id %>"><%= tr('verify permission in Leasing calls') %></a>.</p>
+    <% if(card.next_step==='call'){ %><p class="pmo-alert"><%= tr('A callback is scheduled for') %> <%= fmtDate(card.follow_up_on) %><%= tr('. Saving a different follow-up replaces it.') %></p><% } %>
+    <form method="post" action="<%= detail %>" class="pmo-controls">
+      <%- fields('follow') %>
+      <label><%= tr('Next step') %><select name="step">
+        <% for(const [key,value] of Object.entries(steps)){ if(key==='call') continue; %><option value="<%= key %>" <%= card.next_step===key?'selected':'' %>><%= value %></option><% } %>
+      </select></label>
+      <label><%= tr('Follow up on') %><input type="date" name="due" value="<%= fmtDate(card.follow_up_on) %>" required></label>
+      <button class="pmo-button"><%= tr('Save follow-up') %></button>
+    </form>
+    <% if(!card.first_tour_on){ %>
+      <details><summary><%= tr('Record a completed tour') %></summary>
+        <form action="<%= detail %>" method="post" class="pmo-controls">
+          <%- fields('toured') %>
+          <label><%= tr('First visit date') %><input type="date" name="tour_on" value="<%= today %>" max="<%= today %>" required></label>
+          <button class="pmo-button"><%= tr('Record tour') %></button>
+        </form>
+      </details>
+    <% }else{ %><p><%= tr('First visit ·') %> <%= fmtDate(card.first_tour_on) %></p><% } %>
+  </section>
+  <details class="pmo-panel">
+    <summary><%= tr('Close guest card') %></summary>
+    <p><%= tr('Closing ends all invitations. Handle any required notices separately.') %></p>
+    <form method="post" action="<%= detail %>" class="pmo-controls">
+      <%- fields('close') %>
+      <label><%= tr('Reason') %><select name="reason" required><option value=""><%= tr('Choose a reason') %></option>
+        <% for(const [key,value] of Object.entries(reasons)){ %><option value="<%= key %>"><%= value %></option><% } %>
+      </select></label>
+      <button class="pmo-button"><%= tr('Close and revoke links') %></button>
+    </form>
+  </details>
+<% }else if(rights.admin&&!card.redacted_at){ %>
+  <details class="pmo-panel">
+    <summary><%= tr('Retention and privacy') %></summary>
+    <p><%= tr('Permanently remove applicant names, email addresses, answers, consent details and linked leasing call transcripts from this card. Lease, contact, audit and backup records follow separate retention schedules.') %></p>
+    <form method="post" action="<%= detail %>">
+      <%- fields('redact') %>
+      <label class="pma-check"><input type="checkbox" name="confirm" value="1" required><%= tr('I checked the retention period and legal holds. I understand this cannot be undone.') %></label>
+      <button class="pmo-button"><%= tr('Clear personal application data') %></button>
+    </form>
+  </details>
+<% } %>
+<details class="pmo-panel">
+  <summary><%= tr('Card activity') %></summary>
+  <% for(const event of history){ %>
+    <p><b><%= event.action_label %></b><small><%= businessTime(event.happened_at) %> <%= tr('ET ·') %> <%= event.user_id?'Staff #'+event.user_id:'Applicant' %></small></p>
+  <% } %>
+</details>

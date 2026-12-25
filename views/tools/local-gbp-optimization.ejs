@@ -1,0 +1,84 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && vm.message) { %><p class="note"><%= vm.message %></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<% const mx = vm.extra || {}; if (project && mx.mode === 'monitor') { %>
+<% if (mx.flash) { %><p class="flash"><%= mx.flash %></p><% } %>
+<% if (mx.napChanges && mx.napChanges.length) { %>
+<section class="panel nap-alert" style="border-left:4px solid var(--bad)">
+  <h3 style="color:var(--bad)"><%= tr('Name, address or phone changed (') %><%= mx.napChanges.length %> <%= tr('not reviewed)') %></h3>
+  <ul class="inline-list stack">
+    <% mx.napChanges.forEach(c => { %>
+    <li class="small"><strong style="color:var(--bad)"><%= c.label %></strong> · <%= fmt(c.detected_at, 'date') %>: <span class="mono"><%= c.old_value == null ? '(empty)' : c.old_value %></span> &rarr; <span class="mono" style="color:var(--bad)"><%= c.new_value == null ? '(empty)' : c.new_value %></span> <span class="chip <%= c.ours ? 'chip-muted' : 'chip-bad' %>"><%= c.who %></span></li>
+    <% }) %>
+  </ul>
+  <p class="note"><%= tr('Check these on the live profile. If Google or a user changed them, fix them in the Business Profile app; RankHub never edits the profile.') %></p>
+</section>
+<% } %>
+<section class="panel">
+  <h3><%= tr('We changed this') %></h3>
+  <form method="post" action="/x/gbp-monitor/own-change" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <div class="row">
+      <label><%= tr('Field') %><select name="field"><% (mx.fields || []).forEach(f => { %><option value="<%= f.id %>"><%= f.label %></option><% }) %></select></label>
+      <label><%= tr('New value (optional)') %><input type="text" name="new_value" maxlength="2000" placeholder="<%= tr('what you set it to') %>"></label>
+      <label><%= tr('Date of the edit') %><input type="date" name="changed_at" required></label>
+      <label><%= tr('Note') %><input type="text" name="note" maxlength="500" placeholder="<%= tr('why') %>"></label>
+      <button class="btn-ghost" type="submit"><%= tr('Log our edit') %></button>
+    </div>
+    <p class="note"><%= tr('Log every edit you make in the Business Profile app. A detected change on the same field from one day before the previous snapshot onward then reads "us"; anything unlogged reads "Google or a user suggestion".') %></p>
+  </form>
+</section>
+<section class="panel">
+  <h3><%= tr('Weekly profile check') %></h3>
+  <% if (mx.sched && mx.sched.active) { %>
+    <p class="note"><%= tr('On: one my_business_info call a week') %><%- include('../partials/price-hint.ejs', { usd: mx.price, perMonth: mx.perMonth }) %><%= tr('. Pause or delete it in the table below.') %></p>
+  <% } else if (mx.isOwner) { %>
+  <form method="post" action="/x/gbp-monitor/schedule" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <div class="row">
+      <label><%= tr('First check') %><select name="start"><option value="week">in 7 days</option><option value="now">on the next tick</option></select></label>
+    </div>
+    <label class="row"><input type="checkbox" name="confirm" value="1"> <%= tr('I accept the weekly check') %><%- include('../partials/price-hint.ejs', { usd: mx.price, perMonth: mx.perMonth }) %><%= tr('; a cached response costs nothing.') %></label>
+    <button class="btn" type="submit"><%= mx.sched ? 'Resume weekly check' : 'Turn on weekly check' %></button>
+  </form>
+  <% } else { %><p class="note"><%= tr('Only the workspace owner can turn on the weekly check (it spends every week).') %></p><% } %>
+</section>
+<% } %>
+<% if (project && mx.mode !== 'monitor') { const x = vm.extra || {}; const biz = x.biz || {}; %>
+<section class="panel">
+  <h3><%= tr('Business on Google') %></h3>
+  <form method="get" action="/local/gbp-optimization" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <input type="hidden" name="run" value="1">
+    <div class="row">
+      <label><%= tr('Name exactly as on Google Maps') %><input type="text" name="business" value="<%= biz.name || '' %>" placeholder="<%= tr('Acme Roofing') %>" required></label>
+      <label><%= tr('CID (optional, exact match)') %><input type="text" name="cid" value="<%= biz.cid || '' %>" placeholder="194604053573767737"></label>
+      <button class="btn" type="submit" name="action" value="refresh"><%= tr('Fetch profile (my_business_info') %><%= priceHint(0.003, auth, { bare: true, sep: ', ' }) %>)</button>
+      <button class="btn-ghost" type="submit" name="action" value="refresh_qa"><%= tr('Fetch Q') %>&amp;A</button>
+      <button class="btn-ghost" type="submit" name="action" value="refresh_posts"><%= tr('Queue posts fetch') %></button>
+    </div>
+    <p class="note"><%= tr('Location:') %> <%= project.location_name || project.location_code %><%= tr('. Each fetch is one DataForSEO call and the price is shown in the footer. Q') %>&amp;<%= tr('A and posts stay "unknown" in the rubric until fetched; posts arrive through the job queue.') %><% if (x.qaCount != null) { %> Q&amp;<%= tr('A on file:') %> <%= x.qaCount %>.<% } %></p>
+  </form>
+</section>
+<% } %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (vm.extra && vm.extra.profile) { const p = vm.extra.profile; %>
+<details class="panel">
+  <summary><%= tr('Raw profile fields (from the snapshot)') %></summary>
+  <dl class="kv">
+    <dt><%= tr('Title') %></dt><dd><%= p.title %></dd>
+    <dt><%= tr('Category') %></dt><dd><%= p.category %><% if (p.additional_categories && p.additional_categories.length) { %> + <%= p.additional_categories.join(', ') %><% } %></dd>
+    <dt><%= tr('Description') %></dt><dd><%= p.description || '—' %></dd>
+    <dt><%= tr('Address') %></dt><dd><%= p.address || '—' %></dd>
+    <dt><%= tr('Phone') %></dt><dd><%= p.phone || '—' %></dd>
+    <dt><%= tr('Website') %></dt><dd><%= p.url || '—' %></dd>
+    <dt><%= tr('Coordinates') %></dt><dd class="mono"><%= p.latitude %>, <%= p.longitude %></dd>
+    <dt><%= tr('CID') %></dt><dd class="mono"><%= p.cid || '—' %></dd>
+    <dt><%= tr('Photos') %></dt><dd><%= p.total_photos == null ? '—' : p.total_photos %></dd>
+    <dt><%= tr('Rating') %></dt><dd><%= p.rating ? `${p.rating.value} (${p.rating.votes_count})` : '—' %></dd>
+  </dl>
+</details>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

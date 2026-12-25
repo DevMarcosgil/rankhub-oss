@@ -1,0 +1,159 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = c => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const def = x.definition; const run = x.run; const meta = x.meta || { fields: [] }; const rep = x.report;
+   const cell = (col, v) => v == null || v === '' ? '—' : col.kind === 'money' ? money(v) : col.kind === 'bool' ? (v ? 'yes' : 'no') : col.kind === 'datetime' ? new Date(v).toISOString().slice(0, 16).replace('T', ' ') : String(v);
+   const aggVal = (a, v) => v == null ? '—' : a.kind === 'money' ? money(v) : String(v);
+   const fieldLabel = k => (meta.fields.find(f => f.key === k) || { label: k }).label;
+   // The current definition as query parameters, so page links, CSV and Excel re-run exactly what is on screen.
+   const defQs = () => { const p = new URLSearchParams({ project: String(pid) }); if (rep) { p.set('report', String(rep.id)); return p; } if (!def) return p; p.set('record_type', def.record_type); def.columns.forEach(c => p.append('columns', c)); def.filters.forEach((f, i) => { p.set(`f${i + 1}_field`, f.field); p.set(`f${i + 1}_op`, f.op); if (f.value != null) p.set(`f${i + 1}_value`, Array.isArray(f.value) ? f.value.join(',') : String(f.value)); }); p.set('sort_field', def.sort.field); p.set('sort_dir', def.sort.dir); if (def.group_by) { p.set('group_field', def.group_by.field); if (def.group_by.bucket) p.set('group_bucket', def.group_by.bucket); } Object.entries(def.aggregates).forEach(([k, fn], i) => { p.set(`agg${i + 1}_field`, k); p.set(`agg${i + 1}_fn`, fn); }); return p; };
+   const href = extra => { const p = defQs(); for (const [k, v] of Object.entries(extra)) p.set(k, v); return '/field/report-builder?' + p.toString(); };
+   const filterRows = def ? def.filters.concat(Array.from({ length: Math.max(0, Math.min(x.max_filters, def.filters.length + 2) - def.filters.length) }, () => ({ field: '', op: '', value: '' }))) : []; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<nav class="subtabs" aria-label="<%= tr('Report pages') %>"><a class="active" href="/field/report-builder?project=<%= pid %>"><%= tr('Report Builder') %></a><a href="/field/dashboard-mine?project=<%= pid %>"><%= tr('My Dashboard') %></a><a href="/field/commissions?project=<%= pid %>"><%= tr('Commissions') %></a><a href="/field/export?project=<%= pid %>"><%= tr('Data export') %></a></nav>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (x.error) { %><p class="flash report-error"><%= x.error %></p><% } %>
+<div class="report-layout">
+<aside class="panel report-list">
+  <h3><%= tr('Saved reports') %></h3>
+  <% x.folders.forEach(folder => { %><h4><%= folder || 'No folder' %></h4><ul>
+    <% x.reports.filter(r => r.folder === folder).forEach(r => { %><li><a href="/field/report-builder?project=<%= pid %>&report=<%= r.id %>" <%- rep && rep.id === r.id ? 'aria-current="page"' : '' %>><%= r.name %></a> <small class="muted"><%= r.record_label %><%= r.preset ? ' · preset' : '' %><%= !r.shared ? ' · private' : '' %><%= Number(r.schedules) ? ' · scheduled' : '' %><%= Number(r.alerts) ? ' · alert' : '' %></small></li><% }) %>
+  </ul><% }) %>
+  <% if (x.presets_missing && x.can_edit) { %><form method="post" action="/field/report-builder" class="stack"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="seed-presets">
+    <button class="btn-ghost" type="submit"><%= tr('Add preset reports (') %><%= x.presets_missing %>)</button></form><% } else if (!x.reports.length) { %><p class="muted"><%= tr('No saved reports yet.') %></p><% } %>
+  <form method="get" action="/field/report-builder" class="stack"><input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('New report on') %><select name="record_type"><% x.types.forEach(t => { %><option value="<%= t.key %>"><%= t.label %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Start') %></button>
+  </form>
+</aside>
+<div class="report-main">
+<% if (def) { %>
+<div class="panel">
+  <h3><%= rep ? rep.name : `New ${meta.label} report` %><% if (rep && rep.preset) { %> <span class="chip"><%= tr('preset') %></span><% } %></h3>
+  <form method="get" action="/field/report-builder" class="report-builder" id="report-builder">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="record_type" value="<%= def.record_type %>">
+    <% if (rep) { %><input type="hidden" name="report_id" value="<%= rep.id %>"><% } %>
+    <fieldset><legend><%= tr('Columns') %></legend><div class="report-columns">
+      <% meta.fields.forEach(f => { const position = def.columns.indexOf(f.key); %><div>
+        <label><input type="checkbox" name="columns" value="<%= f.key %>" <%= position >= 0 ? 'checked' : '' %>> <%= f.label %></label>
+        <input type="number" min="1" name="order_<%= f.key %>" aria-label="Position of <%= f.label %>" placeholder="<%= tr('Order') %>" value="<%= position >= 0 ? position + 1 : '' %>">
+      </div><% }) %>
+    </div></fieldset>
+    <fieldset><legend><%= tr('Filters') %></legend>
+      <% filterRows.forEach((fl, i) => { const n = i + 1; %><div class="row">
+        <select name="f<%= n %>_field" aria-label="Filter <%= n %> field"><option value="">(none)</option><% meta.fields.forEach(f => { %><option value="<%= f.key %>" <%= fl.field === f.key ? 'selected' : '' %>><%= f.label %></option><% }) %></select>
+        <select name="f<%= n %>_op" aria-label="Filter <%= n %> operator"><option value="">-</option><% x.ops.forEach(o => { %><option value="<%= o %>" <%= fl.op === o ? 'selected' : '' %>><%= x.op_labels[o] %></option><% }) %></select>
+        <input name="f<%= n %>_value" value="<%= Array.isArray(fl.value) ? fl.value.join(',') : (fl.value == null ? '' : fl.value) %>" list="report-ranges" placeholder="<%= tr('value, a,b list, or a period like this_week') %>" aria-label="Filter <%= n %> value">
+      </div><% }) %>
+      <datalist id="report-ranges"><% x.ranges.forEach(r => { %><option value="<%= r %>"><%= x.range_labels[r] %></option><% }) %></datalist>
+      <small class="muted"><%= tr('Money in dollars (1,500.00). Dates like 2026-10-04 or 10/4/2026. "In the period" takes a period:') %> <%= x.ranges.join(', ') %>.</small>
+    </fieldset>
+    <div class="row">
+      <label><%= tr('Sort by') %><select name="sort_field"><% meta.fields.forEach(f => { %><option value="<%= f.key %>" <%= def.sort.field === f.key ? 'selected' : '' %>><%= f.label %></option><% }) %></select></label>
+      <label><%= tr('Direction') %><select name="sort_dir"><option value="asc" <%= def.sort.dir === 'asc' ? 'selected' : '' %>>Ascending</option><option value="desc" <%= def.sort.dir === 'desc' ? 'selected' : '' %>>Descending</option></select></label>
+      <label><%= tr('Group by') %><select name="group_field"><option value="">(no grouping)</option><% meta.fields.forEach(f => { %><option value="<%= f.key %>" <%= def.group_by && def.group_by.field === f.key ? 'selected' : '' %>><%= f.label %></option><% }) %></select></label>
+      <label><%= tr('Date bucket') %><select name="group_bucket"><option value="">(the value itself)</option><% x.buckets.forEach(b => { %><option <%= def.group_by && def.group_by.bucket === b ? 'selected' : '' %>><%= b %></option><% }) %></select></label>
+    </div>
+    <div class="row">
+      <% const aggs = Object.entries(def.aggregates); for (let i = 0; i < 4; i++) { const a = aggs[i] || ['', '']; %>
+      <label><%= tr('Total') %> <%= i + 1 %><span class="row"><select name="agg<%= i + 1 %>_fn" aria-label="Aggregate <%= i + 1 %>"><option value="">-</option><% x.aggregates.forEach(fn => { %><option <%= a[1] === fn ? 'selected' : '' %>><%= fn %></option><% }) %></select>
+        <select name="agg<%= i + 1 %>_field" aria-label="Aggregate <%= i + 1 %> column"><option value="">-</option><% meta.fields.forEach(f => { %><option value="<%= f.key %>" <%= a[0] === f.key ? 'selected' : '' %>><%= f.label %></option><% }) %></select></span></label>
+      <% } %>
+    </div>
+    <div class="row">
+      <button class="btn-ghost" type="submit"><%= tr('Run') %></button>
+      <label><%= tr('Name') %><input name="name" value="<%= rep ? rep.name : '' %>" maxlength="120" placeholder="<%= tr('Sold jobs by rep') %>"></label>
+      <label><%= tr('Folder') %><input name="folder" value="<%= rep ? rep.folder : '' %>" maxlength="80" placeholder="<%= tr('Sales') %>"></label>
+      <input type="hidden" name="shared_set" value="1"><label><input type="checkbox" name="shared" value="1" <%= !rep || rep.shared ? 'checked' : '' %>> <%= tr('Shared with the team') %></label>
+      <button class="btn" type="submit" formmethod="post" name="action" value="<%= rep ? 'update' : 'create' %>"><%= rep ? 'Save changes' : 'Save report' %></button>
+    </div>
+  </form>
+  <% if (rep) { %><form method="post" action="/field/report-builder" class="row" onsubmit="return window.confirm('Delete this report, its schedules, alerts and dashboard widgets?')"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="delete"><input type="hidden" name="report_id" value="<%= rep.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete report') %></button></form><% } %>
+</div>
+<% } else { %>
+<div class="panel"><p><%= tr('Pick a saved report on the left, or start a new one on any record type.') %> <%= x.seeded && x.seeded.added ? `${x.seeded.added} preset reports were added for this project.` : '' %></p></div>
+<% } %>
+
+<% if (run) { %>
+<div class="panel">
+  <h3><%= run.total %> <%= tr('row') %><%= run.total === 1 ? '' : 's' %> <small class="muted"><%= tr('page') %> <%= run.page %> <%= tr('of') %> <%= run.pages %></small>
+    <a class="btn-ghost" href="<%= href({ format: 'csv', table: '0' }) %>"><%= tr('Export CSV') %></a>
+    <a class="btn-ghost" href="/x/field/report.xlsx?<%= defQs().toString() %>"><%= tr('Export Excel') %></a></h3>
+  <% if (x.bulk) { %><p class="flash"><%= tr('Bulk edit:') %> <%= x.bulk.updated %> <%= tr('updated,') %> <%= x.bulk.unchanged %> <%= tr('already so,') %> <%= x.bulk.conflicts.length %> <%= tr('skipped because they changed since the page loaded') %><%= x.bulk.errors.length ? `, ${x.bulk.errors.length} refused` : '' %>.</p><% } %>
+  <% if (run.aggregate_labels.length) { %><p class="report-summary"><% run.aggregate_labels.forEach(a => { %><span><strong><%= a.label %>:</strong> <span class="mono"><%= aggVal(a, run.summary[a.key]) %></span></span><% }) %></p><% } %>
+  <% if (run.groups) { %>
+  <table class="report-groups"><thead><tr><th><%= fieldLabel(def.group_by.field) %><%= def.group_by.bucket ? ` (${def.group_by.bucket})` : '' %></th><th><%= tr('Rows') %></th><% run.aggregate_labels.forEach(a => { %><th><%= a.label %></th><% }) %><% if (def.group_by.bucket === 'month') { %><th title="<%= tr('The same month one year earlier') %>"><%= tr('Prior year') %></th><% } %></tr></thead><tbody>
+  <% run.groups.forEach(g => { %><tr><td><%= g.key %></td><td class="mono"><%= g.count__all %></td><% run.aggregate_labels.forEach(a => { %><td class="mono"><%= aggVal(a, g[a.key]) %></td><% }) %>
+    <% if (def.group_by.bucket === 'month') { %><td class="mono"><%= g.prior_year ? (run.aggregate_labels[0] ? aggVal(run.aggregate_labels[0], g.prior_year[run.aggregate_labels[0].key]) : g.prior_year.count__all) : '—' %></td><% } %></tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <% const bulkJobs = run.bulk && def.record_type === 'jobs' && x.can_edit; const bulkTasks = run.bulk && def.record_type === 'tasks' && x.can_edit; %>
+  <form method="post" action="/field/report-builder" id="report-bulk">
+  <input type="hidden" name="project" value="<%= pid %>"><% for (const [k, v] of defQs()) { if (k !== 'project') { %><input type="hidden" name="<%= k %>" value="<%= v %>"><% } } %>
+  <div class="table-scroll"><table class="report-table"><thead><tr><% if (bulkJobs || bulkTasks) { %><th><span class="sr-only"><%= tr('Pick') %></span></th><% } %><% run.columns.forEach(c => { %><th><a href="<%= href({ sort_field: c.key, sort_dir: def.sort.field === c.key && def.sort.dir === 'asc' ? 'desc' : 'asc' }) %>"><%= c.label %><%= def.sort.field === c.key ? (def.sort.dir === 'desc' ? ' ▾' : ' ▴') : '' %></a></th><% }) %></tr></thead><tbody>
+  <% if (!run.rows.length) { %><tr><td colspan="<%= run.columns.length + 1 %>" class="muted"><%= tr('No rows match these filters.') %></td></tr><% } %>
+  <% run.rows.forEach(r => { %><tr><% if (bulkJobs || bulkTasks) { %><td><input type="checkbox" name="items" value="<%= r._guard %>" aria-label="Pick row <%= r.id %>"></td><% } %>
+    <% run.columns.forEach((c, ci) => { %><td class="<%= c.kind === 'money' || c.kind === 'number' ? 'mono' : '' %>"><% if (ci === 0 && r._link) { %><a href="<%= r._link %><%= r._link.includes('?') ? '&' : '?' %>project=<%= pid %>"><%= cell(c, r[c.key]) %></a><% } else { %><%= cell(c, r[c.key]) %><% } %></td><% }) %></tr><% }) %>
+  </tbody></table></div>
+  <% if (bulkJobs) { %><fieldset class="row"><legend><%= tr('Bulk edit the ticked jobs') %></legend>
+    <label><%= tr('Status') %><select name="status"><option value="">(keep)</option><% x.statuses.forEach(st => { %><option><%= st %></option><% }) %></select></label>
+    <label><%= tr('Type') %><select name="type"><option value="">(keep)</option><% x.job_types.forEach(t => { %><option><%= t %></option><% }) %></select></label>
+    <label><%= tr('Sales rep') %><input name="sales_rep" maxlength="80" placeholder="<%= tr('(keep)') %>"></label>
+    <label><%= tr('Crew') %><input name="crew" maxlength="120" placeholder="<%= tr('(keep)') %>"></label>
+    <button class="btn" type="submit" name="action" value="bulk-jobs"><%= tr('Apply to ticked jobs') %></button></fieldset><% } %>
+  <% if (bulkTasks) { %><fieldset class="row"><legend><%= tr('Bulk edit the ticked tasks') %></legend>
+    <label><%= tr('Assignee') %><select name="assignee_id"><option value="">(keep)</option><option value="none">Nobody</option><% x.members.forEach(m => { %><option value="<%= m.id %>"><%= m.name %></option><% }) %></select></label>
+    <label><%= tr('Complete') %><select name="complete"><option value="">(keep)</option><option value="1">Mark done</option><option value="0">Reopen</option></select></label>
+    <button class="btn" type="submit" name="action" value="bulk-tasks"><%= tr('Apply to ticked tasks') %></button></fieldset><% } %>
+  </form>
+  <nav class="pager" aria-label="<%= tr('Pages') %>">
+    <% if (run.page > 1) { %><a class="btn-ghost" href="<%= href({ page: String(run.page - 1), size: String(run.limit) }) %>"><%= tr('‹ Prev') %></a><% } %>
+    <span class="muted"><%= tr('Rows per page') %></span><% x.page_sizes.forEach(n => { %><a href="<%= href({ page: '1', size: String(n) }) %>" <%- n === run.limit ? 'aria-current="page"' : '' %>><%= n %></a><% }) %>
+    <% if (run.page < run.pages) { %><a class="btn-ghost" href="<%= href({ page: String(run.page + 1), size: String(run.limit) }) %>"><%= tr('Next ›') %></a><% } %>
+  </nav>
+  <p class="muted"><%= tr('Source: RankHub') %> <%= run.record_label %> <%= tr('records for this project, run') %> <%= run.fetched_at.slice(0, 16).replace('T', ' ') %> <%= tr('UTC. Exports carry every matching row up to') %> <%= x.max_export.toLocaleString('en-US') %>. <%= x.note %></p>
+</div>
+<% } %>
+
+<% if (rep) { %>
+<div class="panel report-schedules">
+  <h3><%= tr('Scheduled exports') %></h3>
+  <% if (x.schedules.length) { %><table><thead><tr><th><%= tr('Cadence') %></th><th><%= tr('Format') %></th><th><%= tr('Recipients') %></th><th><%= tr('Last run (UTC)') %></th><th><%= tr('Result') %></th><th></th></tr></thead><tbody>
+  <% x.schedules.forEach(sc => { let res = {}; try { res = JSON.parse(sc.last_result || '{}'); } catch {} %><tr><td><%= sc.cadence %></td><td><%= sc.format %></td><td><%= sc.recipients.split(',').join(', ') %></td>
+    <td class="mono"><%= sc.last_run_at ? new Date(sc.last_run_at).toISOString().slice(0, 16).replace('T', ' ') : 'not yet' %></td>
+    <td><%= sc.last_result ? (res.sent ? `sent (${res.rows} rows)` : `not sent: ${res.reason || 'unknown'}`) : '' %></td>
+    <td class="row"><form method="post" action="/field/report-builder"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="report" value="<%= rep.id %>"><input type="hidden" name="action" value="send-now"><input type="hidden" name="schedule_id" value="<%= sc.id %>"><button class="btn-ghost" type="submit"><%= tr('Send now') %></button></form>
+      <form method="post" action="/field/report-builder"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="report" value="<%= rep.id %>"><input type="hidden" name="action" value="remove-schedule"><input type="hidden" name="schedule_id" value="<%= sc.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td></tr><% }) %>
+  </tbody></table><% } %>
+  <form method="post" action="/field/report-builder" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="report" value="<%= rep.id %>"><input type="hidden" name="report_id" value="<%= rep.id %>"><input type="hidden" name="action" value="add-schedule">
+    <label><%= tr('Cadence') %><select name="cadence"><% x.cadences.forEach(c => { %><option><%= c %></option><% }) %></select></label>
+    <label><%= tr('Format') %><select name="file_format"><% x.formats.forEach(f => { %><option value="<%= f %>"><%= f === 'xlsx' ? 'Excel (.xlsx)' : 'CSV' %></option><% }) %></select></label>
+    <label><%= tr('Recipients') %><input name="recipients" placeholder="office@example.com, owner@example.com" required></label>
+    <button class="btn" type="submit"><%= tr('Add schedule') %></button>
+  </form>
+  <p class="muted"><%= tr('Daily runs once per Eastern day, weekly once from each Monday, monthly once from the 1st, on the jobs worker. Without SMTP configured the run is recorded as not sent, with the reason; nothing is faked.') %></p>
+</div>
+<div class="panel report-alerts">
+  <h3><%= tr('Alerts') %></h3>
+  <% if (x.alerts.length) { %><table><thead><tr><th><%= tr('When') %></th><th><%= tr('Last value') %></th><th><%= tr('Last checked (UTC)') %></th><th><%= tr('Last fired (UTC)') %></th><th></th></tr></thead><tbody>
+  <% x.alerts.forEach(a => { const isMoney = a.metric !== 'count' && (meta.fields.find(f => f.key === a.metric) || {}).type === 'money'; const show = v => v == null ? '—' : isMoney ? money(v) : String(v); %><tr>
+    <td><%= a.metric === 'count' ? 'Row count' : `Sum of ${fieldLabel(a.metric)}` %> <%= x.comparator_labels[a.comparator] %> <span class="mono"><%= show(a.threshold) %></span></td>
+    <td class="mono"><%= a.value_hidden ? 'hidden: another login set this alert' : show(a.last_seen_value) %></td><td class="mono"><%= a.last_checked_at ? new Date(a.last_checked_at).toISOString().slice(0, 16).replace('T', ' ') : 'not yet' %></td><td class="mono"><%= a.last_fired_at ? new Date(a.last_fired_at).toISOString().slice(0, 16).replace('T', ' ') : 'never' %></td>
+    <td><form method="post" action="/field/report-builder"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="report" value="<%= rep.id %>"><input type="hidden" name="action" value="remove-alert"><input type="hidden" name="alert_id" value="<%= a.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td></tr><% }) %>
+  </tbody></table><% } %>
+  <form method="post" action="/field/report-builder" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="report" value="<%= rep.id %>"><input type="hidden" name="report_id" value="<%= rep.id %>"><input type="hidden" name="action" value="add-alert">
+    <label><%= tr('Watch') %><select name="metric"><option value="count">Row count</option><% meta.fields.filter(f => f.type === 'money' || f.type === 'number').forEach(f => { %><option value="<%= f.key %>">Sum of <%= f.label %></option><% }) %></select></label>
+    <label><%= tr('When it') %><select name="comparator"><% x.comparators.forEach(c => { %><option value="<%= c %>"><%= x.comparator_labels[c] %></option><% }) %></select></label>
+    <label><%= tr('Threshold') %><input name="threshold" inputmode="decimal" placeholder="<%= tr('10 rows or 5,000.00') %>" required></label>
+    <button class="btn" type="submit"><%= tr('Add alert') %></button>
+  </form>
+  <p class="muted"><%= tr('Checked every 15 minutes on the jobs worker; fires at most once per Eastern day while the condition holds, as an in-app notice (the Job Log, or Notifications when that page exists). Nothing is emailed or texted.') %></p>
+</div>
+<% } %>
+</div>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,71 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const g = x.geocoding || { enabled: false }; const money = c => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }); %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (!g.enabled) { %>
+<div class="panel" id="geocoding-off">
+  <strong><%= tr('Geocoding is off.') %></strong> <span class="muted"><%= tr('Pins show only the') %> <%= x.pins.length %> <%= tr('job') %><%= x.pins.length === 1 ? '' : 's' %> <%= tr('that already hold a latitude and longitude;') %> <%= x.unlocated %> <%= tr('job') %><%= x.unlocated === 1 ? ' has' : 's have' %> <%= tr('an address that has not been located and') %> <%= x.no_address %> <%= x.no_address === 1 ? 'has' : 'have' %> <%= tr('no address. To locate addresses, set') %> <code><%= x.env_var %>=1</code> <%= tr('(or remove') %> <code><%= x.env_var %>=0</code><%= tr('): the page then sends up to') %> <%= x.per_view %> <%= tr('addresses per view to') %> <%= x.provider === 'google' ? 'Google Geocoding (a paid lookup each)' : 'OpenStreetMap Nominatim (free, one request per second)' %> <%= tr('and caches the result on the job. Nothing is placed by guesswork.') %></span>
+</div>
+<% } else { %>
+<div class="panel" id="geocoding-on">
+  <strong><%= tr('Geocoding is on.') %></strong> <span class="muted"><%= tr('This view located') %> <%= g.found %> <%= tr('of') %> <%= g.attempted %> <%= tr('address') %><%= g.attempted === 1 ? '' : 'es' %> <%= tr('it tried;') %> <%= g.pending %> <%= tr('still to go (up to') %> <%= x.per_view %> <%= tr('per view') %><%= x.provider === 'google' ? '' : ', one per second' %><%= tr('; a miss is retried after') %> <%= x.retry_days %> <%= tr('days).') %></span>
+  <p class="muted" id="geocoding-cost"><% if (x.provider === 'google') { %><%= tr('Geocoder: Google Geocoding. Each lookup is a paid Google call') %><% if (x.show_prices) { %> <%= tr('at $') %><%= Number(x.cost_per_lookup).toFixed(3) %> <%= tr('(Google list price, $5 per 1,000); this view made') %> <%= g.attempted %> <%= tr('lookup') %><%= g.attempted === 1 ? '' : 's' %> = $<%= Number(x.view_cost).toFixed(3) %><% } else { %><%= tr('; this view made') %> <%= g.attempted %> <%= tr('lookup') %><%= g.attempted === 1 ? '' : 's' %><% } %><%= tr('. A located job is cached and never looked up again.') %><% } else { %><%= tr('Geocoder: OpenStreetMap Nominatim, free (no API key).') %><% } %></p>
+  <% if (g.errors && g.errors.length) { %><p class="muted"><%= tr('Stopped early:') %> <%= g.errors.join('; ') %></p><% } %>
+  <% if (g.skipped === 'explicit_only' && g.pending > 0) { %><p><a class="btn" href="<%= x.geocode_href %>"><%= tr('Locate') %> <%= Math.min(g.pending, x.per_view) %> <%= tr('address') %><%= Math.min(g.pending, x.per_view) === 1 ? '' : 'es' %><% if (x.show_prices) { %> (~$<%= (Math.min(g.pending, x.per_view) * Number(x.cost_per_lookup)).toFixed(3) %>)<% } %></a> <span class="muted"><%= tr('Paid lookups never run on their own when a page opens — only when you press Locate.') %></span></p><% } %>
+</div>
+<% } %>
+<div class="panel">
+  <% if (!x.pins.length) { %><p class="muted"><%= tr('No job has a location yet.') %> <% if (x.jobs === 0) { %><a href="/field/board?project=<%= pid %>"><%= tr('Create a job on the Job Board') %></a> <%= tr('first.') %><% } %></p><% } %>
+  <div id="field-map" style="height:70vh;min-height:360px;border-radius:8px;background:#e5e7eb" aria-label="<%= tr('Job map') %>"></div>
+  <p class="muted"><%= tr('Map tiles ©') %> <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank"><%= tr('OpenStreetMap') %></a> <%= tr('contributors, drawn with Leaflet. No API key for the tiles. Nothing about a job leaves this page except, with geocoding on, the address sent to') %> <%= x.provider === 'google' ? 'Google' : 'Nominatim' %>.</p>
+</div>
+<% if (x.unlocated || x.no_address) { %>
+<div class="panel">
+  <h3><%= tr('Not on the map') %></h3>
+  <p class="muted"><%= x.unlocated %> <%= tr('with an address not yet located') %><%= g.enabled ? '' : ' (geocoding is off)' %> · <%= x.no_address %> <%= tr('with no address. Add the address on the job\'s Overview tab; the') %> <a href="/field/board?project=<%= pid %>&no_address=1"><%= tr('Job Board') %></a> <%= tr('can filter to jobs without one.') %></p>
+</div>
+<% } %>
+<%# jn105: the list fallback under the map, one page: jobs grouped by city; the pinned ones link to OpenStreetMap. %>
+<% if (x.by_city) { %>
+<div class="panel" id="map-list">
+  <h3><%= tr('Jobs by city') %></h3>
+  <form class="inputs" method="get" action="/field/map">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Status') %><select name="status"><option value="">Any</option><% (x.statuses || []).forEach(st => { %><option <%= st === x.status ? 'selected' : '' %>><%= st %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Show') %></button>
+  </form>
+  <p class="note"><%= tr('Every job grouped by city, also when the map cannot load.') %> <strong><%= x.needs_geocode %></strong> <%= tr('job') %><%= x.needs_geocode === 1 ? '' : 's' %> <%= tr('still need') %><%= x.needs_geocode === 1 ? 's' : '' %> <%= tr('a geocode (from the address).') %></p>
+  <% if (!x.list_total) { %><p class="muted"><%= tr('No jobs') %><%= x.status ? ' in ' + x.status : '' %>.</p><% } %>
+  <div class="map-groups">
+  <% x.by_city.forEach(gr => { %><section class="panel map-city"><h4><%= gr.city %> <span class="count mono"><%= gr.count %></span></h4>
+    <ul class="inline-list"><% gr.jobs.forEach(j => { %><li><a class="mono" href="/field/job?project=<%= pid %>&job=<%= j.id %>"><%= j.job_code %></a> <span class="chip chip-muted"><%= j.status || 'No status' %></span> <%= j.customer_name || '' %> · <%= j.address %>
+      <% if (j.geocoded) { %> <a href="https://www.openstreetmap.org/?mlat=<%= j.lat %>&mlon=<%= j.lng %>#map=17/<%= j.lat %>/<%= j.lng %>" target="_blank" rel="noopener"><%= tr('map') %></a><% } else { %> <span class="note"><%= tr('needs geocode') %></span><% } %></li><% }) %></ul>
+  </section><% }) %>
+  </div>
+</div>
+<% } %>
+<script id="field-map-data" type="application/json"><%- JSON.stringify({ pins: x.pins, project: pid }).replace(/</g, '\\u003c') %></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(() => {
+  const el = document.getElementById('field-map');
+  const data = JSON.parse(document.getElementById('field-map-data').textContent || '{}');
+  if (!el || typeof L === 'undefined') { if (el) el.textContent = 'The map library did not load (unpkg.com unreachable).'; return; }
+  const map = L.map(el);
+  // referrerPolicy (Leaflet 1.8+): the site answers Referrer-Policy: same-origin, so without this the browser sends no Referer
+  // to tile.openstreetmap.org and OSM's tile policy answers every tile with its "Access blocked" image (10/31, Marcos: "job map doesn't work").
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+  const pins = data.pins || [];
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const usd = c => c == null ? '' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
+  if (!pins.length) { map.setView([37.75, -84.3], 9); return; }
+  const group = L.featureGroup(pins.map(p => L.marker([p.lat, p.lng]).bindPopup(
+    `<strong><a href="/field/job?project=${esc(data.project)}&job=${esc(p.id)}">${esc(p.job_code)}</a></strong>${p.starred ? ' ★' : ''}<br>${esc(p.customer_name)}<br>${esc(p.status)}${p.price_cents != null ? ' · ' + usd(p.price_cents) : ''}<br><small>${esc(p.address)}</small>`
+  ))).addTo(map);
+  map.fitBounds(group.getBounds().pad(0.2), { maxZoom: 15 });
+})();
+</script>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

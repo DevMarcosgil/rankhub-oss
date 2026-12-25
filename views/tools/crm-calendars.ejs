@@ -1,0 +1,270 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/calendars'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; const sel = x.selected;
+   const dayNames = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']; const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+   const statusLabel = { confirmed: 'Confirmed', showed: 'Showed', noshow: 'No-show', cancelled: 'Cancelled' }; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (x.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (!x.calendars.length && !(x.tab === 'settings' && x.adding)) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No calendars yet', hint: 'Create a calendar with your opening hours, then share its booking link or book appointments here.', primary: x.canManage ? { label: '+ New calendar', href: base + '?project=' + pid + '&tab=settings&add=1' } : null, secondary: { label: 'Open contacts', href: '/crm/contacts?project=' + pid } } }) %>
+<% } else { %>
+<%- include('../partials/kpis.ejs') %>
+
+<% if (x.tab === 'view' && sel) { %>
+<% const money = (c) => (c == null ? '' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+   const qs = (o) => new URLSearchParams({ project: String(pid), calendar: x.allMode ? 'all' : String(sel.id), view: x.mode, ...o }).toString();
+   const users = x.filterUsers || []; %>
+<div class="panel">
+  <div class="cal-nav">
+    <a class="btn-ghost" href="<%= base %>?<%= qs({ from: x.nav.prev }) %>" aria-label="Previous <%= x.mode %>">&lsaquo; <%= tr('Previous') %></a>
+    <a class="btn-ghost" href="<%= base %>?<%= qs({ from: x.nav.today }) %>"><%= tr('Today') %></a>
+    <a class="btn-ghost" href="<%= base %>?<%= qs({ from: x.nav.next }) %>" aria-label="Next <%= x.mode %>"><%= tr('Next') %> &rsaquo;</a>
+    <strong class="cal-range" aria-live="polite"><%= x.rangeLabel %></strong>
+    <span class="cal-modes" role="group" aria-label="<%= tr('View') %>"><% ['day', 'week', 'month'].forEach(m => { %><a class="<%= m === x.mode ? 'active' : '' %>" href="<%= base %>?<%= qs({ view: m, from: x.from }) %>"><%= { day: 'Day', week: 'Week', month: 'Month' }[m] %></a><% }) %></span>
+  </div>
+  <form class="inputs" method="get" action="<%= base %>">
+    <%- hidden %><input type="hidden" name="view" value="<%= x.mode %>">
+    <label><%= tr('Calendar') %><select name="calendar"><option value="all" <%= x.allMode ? 'selected' : '' %>>All calendars</option><% x.calendars.forEach(c => { %><option value="<%= c.id %>" <%= !x.allMode && c.id === sel.id ? 'selected' : '' %>><%= c.name %><%= c.active ? '' : ' (paused)' %></option><% }) %></select></label>
+    <label><%= tr('Go to') %><input type="date" name="from" value="<%= x.from %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Show') %></button>
+    <span class="note"><%= tr('Booking link:') %> <a href="<%= sel.path %>" target="_blank" rel="noopener"><%= sel.path %></a> <%= tr('· times shown in') %> <%= x.displayTz %></span>
+  </form>
+  <details><summary><%= tr('Manage view') %></summary>
+    <form class="inputs" method="post" action="<%= base %>">
+      <%- hidden %><input type="hidden" name="action" value="save-prefs"><input type="hidden" name="apply" value="1"><input type="hidden" name="mode" value="<%= x.mode %>"><input type="hidden" name="calendar" value="<%= x.allMode ? 'all' : sel.id %>"><input type="hidden" name="from" value="<%= x.from %>">
+      <fieldset><legend><%= tr('Scheduling types to show (none ticked = all)') %></legend><div class="cal-cols"><% x.calendarTypes.forEach(t => { %><label><input type="checkbox" name="types" value="<%= t %>" <%= x.view.types.includes(t) ? 'checked' : '' %>> <%= { personal: 'Personal', event: 'Event', round_robin: 'Round robin', class: 'Class booking', collective: 'Collective', service: 'Service' }[t] %></label><% }) %></div></fieldset>
+      <fieldset><legend><%= tr('People to show (none ticked = everyone)') %></legend><div class="cal-cols"><% users.forEach(u => { %><label><input type="checkbox" name="user_ids" value="<%= u.id %>" <%= x.view.user_ids.includes(u.id) ? 'checked' : '' %>> <%= u.email %></label><% }) %></div></fieldset>
+      <fieldset><legend><%= tr('Calendars to show (none ticked = the one chosen above)') %></legend><div class="cal-cols"><% x.calendars.forEach(c => { %><label><input type="checkbox" name="calendar_ids" value="<%= c.id %>" <%= x.view.calendar_ids.includes(c.id) ? 'checked' : '' %>> <%= c.name %></label><% }) %></div></fieldset>
+      <label><input type="hidden" name="show_buffers" value="0"><input type="checkbox" name="show_buffers" value="1" <%= x.view.show_buffers ? 'checked' : '' %>> <%= tr('Show the time held before and after each appointment') %></label>
+      <button class="btn-ghost" type="submit" formmethod="get"><%= tr('Apply now') %></button>
+      <button class="btn" type="submit"><%= tr('Save as my view') %></button>
+    </form>
+    <form class="inputs" method="post" action="<%= base %>">
+      <%- hidden %><input type="hidden" name="action" value="save-prefs">
+      <label><%= tr('My time zone') %><select name="display_tz"><option value="">The calendar's own</option><% x.zones.forEach(z => { %><option value="<%= z %>" <%= x.myTz === z ? 'selected' : '' %>><%= z %></option><% }) %></select></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save my time zone') %></button>
+    </form>
+  </details>
+</div>
+<details class="panel" <%= x.booking ? 'open' : '' %>><summary><%= tr('Book an appointment') %></summary>
+  <% if (!x.contacts.length) { %><p><%= tr('Add a contact first.') %></p><% } else { %>
+  <form class="inputs" method="get" action="<%= base %>"><%- hidden %><input type="hidden" name="calendar" value="<%= sel.id %>"><input type="hidden" name="book" value="1"><label><%= tr('Day') %><input type="date" name="date" value="<%= x.slots ? x.slots.date : x.from %>"></label><button class="btn-ghost" type="submit"><%= tr('Show open times') %></button></form>
+  <% if (x.slots) { %>
+    <% if (!x.slots.items.length) { %><p class="note"><%= tr('No open times on') %> <%= x.slots.date %>.</p><% } else { %>
+    <form method="post" action="<%= base %>" class="inputs">
+      <%- hidden %><input type="hidden" name="action" value="book"><input type="hidden" name="calendar_id" value="<%= sel.id %>">
+      <label><%= tr('Contact') %><select name="contact_id"><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+      <label><%= tr('Time') %><select name="start_at"><% x.slots.items.forEach(s => { %><option value="<%= s.start_at %>"><%= s.label %><%= s.seats_left != null ? ' (' + s.seats_left + ' seats left)' : '' %></option><% }) %></select></label>
+      <% if (sel.calendar_type === 'class' && sel.capacity > 1) { %><label><%= tr('Seats') %><input type="number" name="seats" value="1" min="1" max="<%= sel.capacity %>"></label><% } %>
+      <label><%= tr('Repeat') %><select name="repeat_freq"><option value="">Does not repeat</option><% x.freqs.forEach(f => { %><option value="<%= f %>"><%= { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' }[f] %></option><% }) %></select></label>
+      <label><%= tr('Times in all') %><input type="number" name="repeat_count" value="4" min="2" max="52"></label>
+      <label><%= tr('Title') %><input name="title" maxlength="160" placeholder="<%= sel.name %>"></label>
+      <label><%= tr('Price for this appointment (empty = the listed price)') %><input name="price" inputmode="decimal" placeholder="125.00"></label>
+      <label><%= tr('Address (for a service held at the customer\'s place)') %><input name="address" maxlength="300"></label>
+      <label><%= tr('Notes') %><input name="notes" maxlength="2000"></label>
+      <button class="btn" type="submit"><%= tr('Book') %></button>
+    </form>
+    <% } %>
+  <% } %>
+  <% } %>
+</details>
+<% const byDay = {}; x.appointments.forEach(a => { (byDay[a.day] = byDay[a.day] || []).push(a); });
+   const card = (a) => { %><div class="kanban-card"><strong><%= a.time ? a.time.replace(/^\w+, \w+ \d+, /, '') : a.label %></strong> <% if (a.status !== 'confirmed') { %><span class="chip chip-muted"><%= statusLabel[a.status] %></span><% } %><% if (x.allMode) { %> <span class="note"><%= a.calendar_name %></span><% } %><br><a href="/crm/contacts?project=<%= pid %>&contact=<%= a.contact_id %>" data-peek-contact="<%= a.contact_id %>"><%= a.contact_name %></a><br><span class="note"><%= a.title %><% if (a.price_cents != null) { %> · <%= money(a.price_cents) %><%= a.price_custom ? ' (custom)' : '' %><% } %></span><% if (x.view.show_buffers && (a.buffer_before_minutes || a.buffer_after_minutes)) { %><br><% if (a.buffer_before_minutes) { %><span class="cal-buffer" title="<%= tr('Time held before this appointment') %>"><%= a.buffer_before_minutes %> <%= tr('min before') %></span><% } %><% if (a.buffer_after_minutes) { %><span class="cal-buffer" title="<%= tr('Time held after this appointment') %>"><%= a.buffer_after_minutes %> <%= tr('min after') %></span><% } %><% } %><%- include('../partials/appt-notes.ejs', { a, base, hidden, pid, tab: 'view' }) %></div><% }; %>
+<% if (x.mode === 'month' && x.grid) { %>
+<table class="cal-month data" aria-label="<%= x.rangeLabel %>"><thead><tr><% dayNames.forEach(d => { %><th scope="col"><%= d.slice(0, 3) %></th><% }) %></tr></thead><tbody>
+  <% x.grid.weeks.forEach(week => { %><tr><% week.forEach(c => { const list = (byDay[c.date] || []).filter(a => a.status !== 'cancelled'); %><td class="<%= c.inMonth ? '' : 'out' %> <%= c.date === x.today ? 'today' : '' %>"><a class="cal-daynum" href="<%= base %>?<%= qs({ view: 'day', from: c.date }) %>"><%= Number(c.date.slice(8)) %></a>
+    <% list.slice(0, 3).forEach(a => { %><span class="cal-item"><%= (a.time || '').replace(/^\w+, \w+ \d+, /, '').replace(/ [A-Z]{2,4}$/, '') %> <%= a.contact_name %></span><% }) %><% if (list.length > 3) { %><a class="cal-more" href="<%= base %>?<%= qs({ view: 'day', from: c.date }) %>">+<%= list.length - 3 %> <%= tr('more') %></a><% } %></td><% }) %></tr><% }) %>
+</tbody></table>
+<% } else if (x.mode === 'day') { %>
+<div class="cal-day"><% const dayList = byDay[x.from] || []; %><% if (!dayList.length) { %><p class="note"><%= tr('No appointments on this day.') %></p><% } %><% dayList.forEach(a => { card(a); }) %></div>
+<% } else { %>
+<div class="kanban">
+  <% for (let i = 0; i < x.days; i++) { const d = new Date(Date.parse(x.from + 'T12:00:00Z') + i * 86400000).toISOString().slice(0, 10); const list = byDay[d] || []; %>
+  <section class="kanban-col" aria-label="<%= d %>">
+    <div class="kanban-col-head"><strong><%= dayNames[new Date(d + 'T12:00:00Z').getUTCDay()] %></strong><span class="mono"><%= d %></span> · <span><%= list.filter(a => a.status !== 'cancelled').length %> <%= tr('booked') %></span></div>
+    <% list.forEach(a => { card(a); }) %>
+  </section>
+  <% } %>
+</div>
+<% } %>
+
+<% } else if (x.tab === 'list') { %>
+<% const f = x.filters || {}; const cols = x.columns; const users = x.filterUsers || [];
+   const money = (c) => (c == null ? '' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+   const userName = (id) => { const u = users.find(v => v.id === Number(id)); return u ? u.email.split('@')[0] : ''; };
+   const dollarsIn = (c) => (c == null ? '' : (Number(c) / 100).toFixed(2)); %>
+<div class="panel">
+  <form class="inputs" method="get" action="<%= base %>">
+    <%- hidden %><input type="hidden" name="tab" value="list">
+    <label><%= tr('Calendar') %><select name="calendar"><option value="">All calendars</option><% x.calendars.forEach(c => { %><option value="<%= c.id %>" <%= Number(f.calendar_id) === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('Status') %><select name="status"><option value="">Any</option><% x.statuses.forEach(st => { %><option value="<%= st %>" <%= f.status === st ? 'selected' : '' %>><%= statusLabel[st] %></option><% }) %></select></label>
+    <label><%= tr('From') %><input type="date" name="from" value="<%= f.from || x.from %>"></label>
+    <label><%= tr('To') %><input type="date" name="to" value="<%= f.to || '' %>"></label>
+    <label><%= tr('Assigned to') %><select name="assigned_user_id"><option value="">Anyone</option><% users.forEach(u => { %><option value="<%= u.id %>" <%= Number(f.assigned_user_id) === u.id ? 'selected' : '' %>><%= u.email %></option><% }) %></select></label>
+    <label><%= tr('Search') %><input name="q" maxlength="80" value="<%= f.q || '' %>" placeholder="<%= tr('Name, title or address') %>"></label>
+    <label><%= tr('Price from') %><input name="price_min" inputmode="decimal" value="<%= dollarsIn(f.price_min) %>" placeholder="0.00"></label>
+    <label><%= tr('Price up to') %><input name="price_max" inputmode="decimal" value="<%= dollarsIn(f.price_max) %>" placeholder="0.00"></label>
+    <label><%= tr('Booked from') %><select name="source"><option value="">Anywhere</option><option value="booking" <%= f.source === 'booking' ? 'selected' : '' %>>Booking page</option><option value="manual" <%= f.source === 'manual' ? 'selected' : '' %>>Entered by my team</option></select></label>
+    <label><%= tr('Sort by') %><select name="sort"><% ['when', 'calendar', 'contact', 'title', 'status', 'price'].forEach(k => { %><option value="<%= k %>" <%= x.sort.sort_key === k ? 'selected' : '' %>><%= x.columnChoices[k] %></option><% }) %></select></label>
+    <label><%= tr('Order') %><select name="dir"><option value="asc" <%= x.sort.sort_dir === 'asc' ? 'selected' : '' %>>Oldest first</option><option value="desc" <%= x.sort.sort_dir === 'desc' ? 'selected' : '' %>>Newest first</option></select></label>
+    <fieldset><legend><%= tr('Columns') %></legend><div class="cal-cols"><% Object.keys(x.columnChoices).forEach(k => { %><label><input type="checkbox" name="columns" value="<%= k %>" <%= cols.includes(k) ? 'checked' : '' %>> <%= x.columnChoices[k] %></label><% }) %></div></fieldset>
+    <button class="btn-ghost" type="submit"><%= tr('Show') %></button>
+  </form>
+  <details><summary><%= tr('Saved lists (') %><%= x.savedLists.length %>)</summary>
+    <ul class="inline-list"><% x.savedLists.forEach(l => { %><li><a href="<%= base %>?project=<%= pid %>&tab=list&list=<%= l.id %>" <%= x.activeList && x.activeList.id === l.id ? 'aria-current="true"' : '' %>><%= l.name %></a><%= l.shared ? ' (shared)' : '' %>
+      <% if (l.mine || x.canManage) { %><form method="post" action="<%= base %>" style="display:inline" onsubmit="return window.confirm('Remove this saved list?')"><%- hidden %><input type="hidden" name="tab" value="list"><input type="hidden" name="action" value="delete-list"><input type="hidden" name="list_id" value="<%= l.id %>"><button class="link" type="submit"><%= tr('remove') %></button></form><% } %></li><% }) %></ul>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="list"><input type="hidden" name="action" value="save-list">
+      <% if (x.activeList && (x.activeList.mine || x.canManage)) { %><input type="hidden" name="list_id" value="<%= x.activeList.id %>"><% } %>
+      <% const sf = x.savedFilters || {}; Object.entries(sf).forEach(([k, v]) => { if (v != null && v !== '' && k !== 'price_min' && k !== 'price_max') { %><input type="hidden" name="<%= k %>" value="<%= v %>"><% } }) %>
+      <% if (sf.price_min != null) { %><input type="hidden" name="price_min" value="<%= dollarsIn(sf.price_min) %>"><% } %><% if (sf.price_max != null) { %><input type="hidden" name="price_max" value="<%= dollarsIn(sf.price_max) %>"><% } %>
+      <% cols.forEach(k => { %><input type="hidden" name="columns" value="<%= k %>"><% }) %><input type="hidden" name="sort_key" value="<%= x.sort.sort_key %>"><input type="hidden" name="sort_dir" value="<%= x.sort.sort_dir %>">
+      <label><%= tr('Name this list') %><input name="name" required maxlength="80" value="<%= x.activeList ? x.activeList.name : '' %>" placeholder="<%= tr('This week, not yet confirmed') %>"></label>
+      <label><input type="hidden" name="shared" value="0"><input type="checkbox" name="shared" value="1" <%= x.activeList && x.activeList.shared ? 'checked' : '' %>> <%= tr('Share with my team') %></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save list') %></button>
+    </form>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="list"><input type="hidden" name="action" value="save-prefs"><% cols.forEach(k => { %><input type="hidden" name="list_columns" value="<%= k %>"><% }) %><button class="btn-ghost" type="submit"><%= tr('Keep these columns as my default') %></button></form>
+  </details>
+</div>
+<% if (!x.appointments.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No appointments in this range', hint: 'Book one here or share a calendar\'s booking link.', primary: { label: '+ Book appointment', href: base + '?project=' + pid + '&book=1' }, secondary: { label: 'Clear filters', href: base + '?project=' + pid + '&tab=list' } } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-head"><h3><%= x.activeList ? x.activeList.name : 'Appointments' %> <span class="count mono"><%= x.appointments.length %></span></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><% cols.forEach(k => { %><th><%= x.columnChoices[k] %></th><% }) %><th><%= tr('Set status') %></th><th><%= tr('Move') %></th></tr></thead>
+  <tbody><% x.appointments.forEach(a => { %><tr id="booking-<%= a.id %>">
+    <% cols.forEach(k => { %>
+    <% if (k === 'when') { %><td class="mono"><%= a.label %></td>
+    <% } else if (k === 'calendar') { %><td><%= a.calendar_name %></td>
+    <% } else if (k === 'contact') { %><td><a href="/crm/contacts?project=<%= pid %>&contact=<%= a.contact_id %>" data-peek-contact="<%= a.contact_id %>"><%= a.contact_name %></a></td>
+    <% } else if (k === 'title') { %><td><%= a.title %><%- include('../partials/appt-notes.ejs', { a, base, hidden, pid, tab: 'list' }) %><%- include('../partials/appt-payment.ejs', { a, base, hidden, tab: 'list' }) %><% if (a.consent_at) { %> <span class="chip chip-muted"><%= tr('Consent given') %></span><% } %><% if (a.meeting_choice) { %> <span class="chip chip-muted"><%= a.meeting_choice.label %></span><% } %><% if (a.form) { %><details class="appt-notes"><summary><%= tr('Form:') %> <%= a.form.title %></summary><ul class="inline-list"><% a.form.answers.forEach(fa => { %><li><span class="note"><%= fa.label %></span> <%= fa.value %></li><% }) %></ul></details><% } %></td>
+    <% } else if (k === 'status') { %><td><span class="chip chip-muted"><%= statusLabel[a.status] %></span></td>
+    <% } else if (k === 'assignee') { %><td><%= a.assigned_user_id ? userName(a.assigned_user_id) : '' %></td>
+    <% } else if (k === 'price') { %><td class="mono"><%= money(a.price_cents) %><%= a.price_custom ? ' (custom)' : '' %>
+      <details class="appt-notes"><summary><%= tr('Change price') %></summary><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="list"><input type="hidden" name="action" value="set-price"><input type="hidden" name="appointment_id" value="<%= a.id %>"><input name="price" inputmode="decimal" required aria-label="<%= tr('Price for this appointment') %>" placeholder="125.00"><button class="btn-ghost" type="submit"><%= tr('Set') %></button></form><% if (a.price_custom) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="list"><input type="hidden" name="action" value="set-price"><input type="hidden" name="appointment_id" value="<%= a.id %>"><input type="hidden" name="reset" value="1"><button class="link" type="submit"><%= tr('Back to the listed price') %><%= a.list_price_cents != null ? ' (' + money(a.list_price_cents) + ')' : '' %></button></form><% } %></details></td>
+    <% } else if (k === 'address') { %><td><%= a.booker_address || '' %></td>
+    <% } else if (k === 'place') { %><td><%= a.meeting_choice ? a.meeting_choice.label : '' %></td>
+    <% } else if (k === 'source') { %><td><%= a.source === 'booking' ? 'Booking page' : 'Team' %></td>
+    <% } %>
+    <% }) %>
+    <td><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="list"><input type="hidden" name="action" value="set-status"><input type="hidden" name="appointment_id" value="<%= a.id %>"><select name="status" aria-label="<%= tr('Status') %>"><% x.statuses.forEach(st => { %><option value="<%= st %>" <%= st === a.status ? 'selected' : '' %>><%= statusLabel[st] %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Set') %></button></form></td>
+    <td><% if (a.status !== 'cancelled') { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="list"><input type="hidden" name="action" value="reschedule"><input type="hidden" name="appointment_id" value="<%= a.id %>"><input type="hidden" name="calendar_id" value="<%= a.calendar_id %>"><input type="hidden" name="expected_start_at" value="<%= a.start_at %>"><input type="date" name="date" required aria-label="<%= tr('New day') %>"><input type="time" name="time" step="300" required aria-label="<%= tr('New time') %>"><button class="btn-ghost" type="submit"><%= tr('Move') %></button></form><% if (a.series_id && a.status !== 'cancelled') { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="list"><input type="hidden" name="action" value="set-status"><input type="hidden" name="appointment_id" value="<%= a.id %>"><input type="hidden" name="status" value="cancelled"><input type="hidden" name="scope" value="series"><button class="btn-ghost" type="submit"><%= tr('Cancel this and later repeats') %></button></form><% } %><% } %></td>
+  </tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+
+<% } else if (x.tab === 'settings') { %>
+<% if (x.canManage && (x.adding || !sel)) { %>
+<section class="panel"><h3><%= tr('New calendar') %></h3>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="create-calendar">
+    <label><%= tr('Name') %><input name="name" required maxlength="160" placeholder="<%= tr('Free roof inspection') %>"></label>
+    <label><%= tr('Type') %><select name="calendar_type"><% x.types.forEach(t => { %><option value="<%= t %>"><%= { personal: 'Personal', event: 'Event', round_robin: 'Round robin', class: 'Class booking', collective: 'Collective', service: 'Service' }[t] %></option><% }) %></select></label>
+    <label><%= tr('Time zone') %><input name="timezone" value="America/New_York" required maxlength="100"></label>
+    <label><%= tr('Length (minutes)') %><input type="number" name="duration_minutes" value="30" min="5" max="480" step="5"></label>
+    <button class="btn" type="submit"><%= tr('Create calendar') %></button>
+  </form>
+  <p class="note"><%= tr('New calendars open Monday to Friday, 9:00 to 17:00. Round robin and collective calendars take their team on the settings page after you create them; class calendars take a seat count there.') %></p>
+</section>
+<% } %>
+<% if (sel) { %>
+<nav class="list-chips" aria-label="<%= tr('Calendars') %>"><% x.calendars.forEach(c => { %><a class="<%= c.id === sel.id ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&tab=settings&calendar=<%= c.id %>"><%= c.name %></a><% }) %></nav>
+<section class="panel"><h3><%= sel.name %></h3>
+  <p class="note"><%= tr('Public booking link:') %> <a href="<%= sel.path %>" target="_blank" rel="noopener"><%= sel.path %></a><% if (sel.custom_path) { %> <%= tr('· readable address:') %> <a href="<%= sel.custom_path %>" target="_blank" rel="noopener"><%= sel.custom_path %></a><% } %> · <a href="<%= x.toolsHref %>&calendar=<%= sel.id %>"><%= tr('Embed code, messages, troubleshooting, activity and settings') %></a><%= x.primaryId === sel.id ? ' · primary calendar' : '' %></p>
+  <% if (!x.canEditSelected) { %><p class="note"><%= tr('Only an owner or admin can change calendar settings.') %></p><% } else { const week = sel.availability; %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="update-calendar"><input type="hidden" name="calendar_id" value="<%= sel.id %>">
+    <label><%= tr('Name') %><input name="name" value="<%= sel.name %>" required maxlength="160"></label>
+    <label><%= tr('Description') %><input name="description" value="<%= sel.description %>" maxlength="1000"></label>
+    <label><%= tr('Time zone') %><input name="timezone" value="<%= sel.timezone %>" required maxlength="100"></label>
+    <label><%= tr('Length (min)') %><input type="number" name="duration_minutes" value="<%= sel.duration_minutes %>" min="5" max="480" step="5"></label>
+    <label><%= tr('Buffer after (min)') %><input type="number" name="buffer_minutes" value="<%= sel.buffer_minutes %>" min="0" max="240" step="5"></label>
+    <label><%= tr('Buffer before (min, empty = same as after)') %><input type="number" name="buffer_before_minutes" value="<%= sel.buffer_before_minutes == null ? '' : sel.buffer_before_minutes %>" min="0" max="240" step="5"></label>
+    <label><%= tr('Minimum notice (min)') %><input type="number" name="lead_minutes" value="<%= sel.lead_minutes %>" min="0" max="43200"></label>
+    <label><%= tr('Slot interval (min)') %><input type="number" name="slot_interval_minutes" value="<%= sel.slot_interval_minutes %>" min="5" max="240" step="5"></label>
+    <label><%= tr('Max per day (0 = no limit)') %><input type="number" name="max_per_day" value="<%= sel.max_per_day %>" min="0" max="200"></label>
+    <label><%= tr('Status') %><select name="active"><option value="1" <%= sel.active ? 'selected' : '' %>>Taking bookings</option><option value="0" <%= sel.active ? '' : 'selected' %>>Paused</option></select></label>
+    <label><%= tr('Type') %><select name="calendar_type"><% x.types.forEach(t => { %><option value="<%= t %>" <%= t === sel.calendar_type ? 'selected' : '' %>><%= { personal: 'Personal', event: 'Event', round_robin: 'Round robin', class: 'Class booking', collective: 'Collective', service: 'Service' }[t] %></option><% }) %></select></label>
+    <label><%= tr('Book up to (days ahead, 0 = one year)') %><input type="number" name="max_advance_days" value="<%= sel.max_advance_days || 0 %>" min="0" max="730"></label>
+    <label><%= tr('First bookable date') %><input type="date" name="range_start" value="<%= sel.range_start || '' %>"></label>
+    <label><%= tr('Last bookable date') %><input type="date" name="range_end" value="<%= sel.range_end || '' %>"></label>
+    <label><%= tr('Seats per class session') %><input type="number" name="capacity" value="<%= sel.capacity || 1 %>" min="1" max="500"></label>
+    <label><%= tr('Round robin order') %><select name="rr_mode"><option value="least_recent" <%= sel.rr_mode === 'least_recent' ? 'selected' : '' %>>Longest since last booking</option><option value="equal" <%= sel.rr_mode === 'equal' ? 'selected' : '' %>>Equal share of bookings</option></select></label>
+    <label><%= tr('Visitors may repeat a booking up to (0 = off)') %><input type="number" name="recurrence_max" value="<%= sel.recurrence_max || 0 %>" min="0" max="52"></label>
+    <label><%= tr('Booking questions (one per line; end a label with * if required; add : choice, choice for a list)') %><textarea name="questions" rows="4" maxlength="4000"><%= sel.questions_text %></textarea></label>
+    <label><%= tr('Guests a booker may add (0 = none)') %><input type="number" name="max_guests" value="<%= sel.max_guests || 0 %>" min="0" max="20"></label>
+    <label><%= tr('Video meeting') %><select name="meeting_provider"><option value="none" <%= sel.meeting_provider === 'none' ? 'selected' : '' %>>No video link</option><option value="custom" <%= sel.meeting_provider === 'custom' ? 'selected' : '' %>>My own link (the same for every booking)</option><option value="zoom" <%= sel.meeting_provider === 'zoom' ? 'selected' : '' %>>Zoom (a new link for each booking)</option><% if (x.meetProvidersOn) { %><option value="google_meet" <%= sel.meeting_provider === 'google_meet' ? 'selected' : '' %>>Google Meet (a new link for each booking, on the host's Google calendar)</option><option value="teams" <%= sel.meeting_provider === 'teams' ? 'selected' : '' %>>Microsoft Teams (a new link for each booking, on the host's Outlook calendar)</option><% } %></select></label>
+    <label>My meeting link (https://...)<input name="meeting_url" value="<%= sel.meeting_url || '' %>" maxlength="500"></label>
+    <% if (!x.zoomReady) { %><p class="note"><%= tr('Zoom is not connected on this server (the Zoom keys are not set), so with Zoom chosen a booking is saved without a link until they are.') %></p><% } %>
+    <fieldset><legend><%= tr('Booking page') %></legend>
+      <label><%= tr('Readable address (letters, digits, dashes; empty = none)') %><input name="slug" value="<%= sel.slug || '' %>" maxlength="60" placeholder="<%= tr('roof-inspection') %>"></label>
+      <label><%= tr('Layout') %><select name="layout"><option value="standard" <%= sel.layout === 'standard' ? 'selected' : '' %>>Standard</option><option value="compact" <%= sel.layout === 'compact' ? 'selected' : '' %>>Compact</option></select></label>
+      <label><%= tr('What comes first') %><select name="widget_order"><option value="date_first" <%= sel.widget_order === 'date_first' ? 'selected' : '' %>>The day and time</option><option value="form_first" <%= sel.widget_order === 'form_first' ? 'selected' : '' %>>The visitor's details</option></select></label>
+      <label><%= tr('Accent colour (#rrggbb, empty = site colour)') %><input name="widget_color" value="<%= sel.widget_color || '' %>" maxlength="7" placeholder="#1a73e8"></label>
+      <% if (x.pageCodeOn) { %><label><%= tr('Tracking / custom code for the top of the booking page (HTML, optional)') %><textarea name="page_head_code" rows="3" maxlength="20000"><%= sel.page_head_code || '' %></textarea></label>
+      <label><%= tr('Custom code for the end of the booking page (HTML, optional)') %><textarea name="page_body_code" rows="3" maxlength="20000"><%= sel.page_body_code || '' %></textarea></label>
+      <p class="note"><%= tr('Your own code, shown only on this calendar\'s public booking page. Because your code runs there, that page\'s content policy is relaxed for this calendar alone.') %></p><% } %>
+      <label><%= tr('Button text (empty = Book)') %><input name="button_text" value="<%= sel.button_text || '' %>" maxlength="40"></label>
+      <label><%= tr('Visitor can choose their time zone') %><select name="show_tz_picker"><option value="1" <%= sel.show_tz_picker ? 'selected' : '' %>>Yes</option><option value="0" <%= sel.show_tz_picker ? '' : 'selected' %>>No, always show the calendar's own time zone</option></select></label>
+      <label><%= tr('Look busy: hide this share of open times (0 to 90)') %><input type="number" name="look_busy_pct" value="<%= sel.look_busy_pct || 0 %>" min="0" max="90"></label>
+      <label><%= tr('Show seats left on class times') %><select name="show_seats"><option value="1" <%= sel.show_seats ? 'selected' : '' %>>Yes</option><option value="0" <%= sel.show_seats ? '' : 'selected' %>>No</option></select></label>
+      <label><%= tr('The booking window counts') %><select name="count_open_days"><option value="0" <%= sel.count_open_days ? '' : 'selected' %>>Every calendar day</option><option value="1" <%= sel.count_open_days ? 'selected' : '' %>>Only days with opening hours</option></select></label>
+      <p class="note">The description above accepts **bold**, _italic_, [text](https://link), "- " bullet lines and blank lines between paragraphs.</p>
+    </fieldset>
+    <fieldset><legend><%= tr('What the booker chooses') %></legend>
+      <label><%= tr('Meeting lengths to choose from (minutes, comma separated; empty = one length)') %><input name="durations" value="<%= sel.durations_text || '' %>" maxlength="60" placeholder="30, 60, 90"></label>
+      <label><%= tr('Places to meet (one per line: phone, in_person: address, zoom, custom: https link)') %><textarea name="meeting_locations" rows="3" maxlength="1500"><%= sel.locations_text || '' %></textarea></label>
+      <label><%= tr('Consent line the booker must tick (empty = no checkbox)') %><input name="consent_text" value="<%= sel.consent_text || '' %>" maxlength="500"></label>
+      <label><%= tr('Attach a form to bookings') %><select name="form_id"><option value="">None</option><% x.forms.forEach(f => { %><option value="<%= f.id %>" <%= Number(sel.form_id) === Number(f.id) ? 'selected' : '' %>><%= f.title %></option><% }) %></select></label>
+      <label><%= tr('No cancel or reschedule from the public link within (hours, 0 = always allowed)') %><input type="number" name="change_cutoff_hours" value="<%= sel.change_cutoff_hours || 0 %>" min="0" max="720"></label>
+      <label><%= tr('Websites that may show this page in a frame (one https address per line; empty = none)') %><textarea name="embed_origins" rows="2" maxlength="900" placeholder="https://www.example.com"><%= sel.embed_origins_text || '' %></textarea></label>
+    </fieldset>
+    <fieldset><legend><%= tr('Opening hours (leave both empty for closed)') %></legend>
+      <% for (let d = 0; d < 7; d++) { const w = week.find(v => v.day === d); %><label><%= dayNames[d] %> <input type="time" name="day_<%= d %>_start" value="<%= w ? hhmm(w.start) : '' %>" step="300" aria-label="<%= dayNames[d] %> opens"> – <input type="time" name="day_<%= d %>_end" value="<%= w ? hhmm(w.end) : '' %>" step="300" aria-label="<%= dayNames[d] %> closes"></label><% } %>
+    </fieldset>
+    <button class="btn" type="submit"><%= tr('Save calendar') %></button>
+  </form>
+  <% if (x.canManage) { %><div class="row">
+    <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="duplicate-calendar"><input type="hidden" name="calendar_id" value="<%= sel.id %>"><button class="btn-ghost" type="submit"><%= tr('Duplicate this calendar') %></button></form>
+    <form method="post" action="<%= base %>" onsubmit="return window.confirm('Delete this calendar? Its booking page stops working. You can restore it from Calendar tools.')"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="delete-calendar"><input type="hidden" name="calendar_id" value="<%= sel.id %>"><input type="hidden" name="confirm" value="1"><button class="btn-ghost" type="submit"><%= tr('Delete this calendar') %></button></form>
+  </div><% } %>
+  <h4><%= tr('Blocked time') %></h4>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="add-block"><input type="hidden" name="calendar_id" value="<%= sel.id %>">
+    <label><%= tr('From') %><input type="date" name="start_date" required><input type="time" name="start_time" step="300" required aria-label="<%= tr('From time') %>"></label>
+    <label><%= tr('To') %><input type="date" name="end_date" required><input type="time" name="end_time" step="300" required aria-label="<%= tr('To time') %>"></label>
+    <label><%= tr('Reason') %><input name="reason" required maxlength="160" placeholder="<%= tr('Crew training') %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Block time') %></button>
+  </form>
+  <% if (sel.calendar_type === 'round_robin' || sel.calendar_type === 'collective') { %>
+  <h4><%= tr('Team') %></h4>
+  <p class="note"><%= sel.calendar_type === 'collective' ? 'A time is offered only when every member below is free, and the booking uses all of them.' : 'Each booking goes to one free member below, chosen by the round robin order.' %> <%= tr('With no members, the calendar books like a personal one.') %></p>
+  <ul class="inline-list"><% x.members.forEach(m => { %><li><%= m.email %> <%= m.availability ? '(own hours)' : '(calendar hours)' %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="remove-member"><input type="hidden" name="calendar_id" value="<%= sel.id %>"><input type="hidden" name="user_id" value="<%= m.user_id %>"><button class="link" type="submit"><%= tr('remove') %></button></form></li><% }) %></ul>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="add-member"><input type="hidden" name="calendar_id" value="<%= sel.id %>">
+    <label><%= tr('Add a team member') %><select name="user_id"><% x.users.forEach(u => { %><option value="<%= u.id %>"><%= u.email %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Add to team') %></button>
+  </form>
+  <% } %>
+  <ul class="inline-list"><% x.blocks.forEach(b => { %><li><span class="mono"><%= b.start_at %> → <%= b.end_at %></span> <%= b.reason %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="remove-block"><input type="hidden" name="calendar_id" value="<%= sel.id %>"><input type="hidden" name="block_id" value="<%= b.id %>"><button class="link" type="submit"><%= tr('remove') %></button></form></li><% }) %></ul>
+  <% if (x.canManage) { %>
+  <h4><%= tr('Who can use this calendar') %></h4>
+  <p class="note"><%= tr('With nobody listed, everyone on your team sees this calendar and only owners and admins change it. Once you list people, only they (and owners and admins) see it. "Manage" lets someone change this calendar\'s hours, blocked time and team. "Own appointments only" shows them just the appointments assigned to them.') %></p>
+  <ul class="inline-list"><% x.access.forEach(r => { %><li><%= r.email %>: <%= r.can_manage ? 'manage' : r.assigned_only ? 'own appointments only' : 'view' %>
+    <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="set-access"><input type="hidden" name="calendar_id" value="<%= sel.id %>"><input type="hidden" name="user_id" value="<%= r.user_id %>"><button class="link" type="submit"><%= tr('remove') %></button></form></li><% }) %></ul>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="set-access"><input type="hidden" name="calendar_id" value="<%= sel.id %>">
+    <label><%= tr('Person') %><select name="user_id"><% x.accessUsers.forEach(u => { %><option value="<%= u.id %>"><%= u.email %></option><% }) %></select></label>
+    <label><%= tr('Rights') %><select name="level"><option value="view">View</option><option value="own">View own appointments only</option><option value="manage">Manage</option></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save access') %></button>
+  </form>
+  <% if (x.access.length) { %><form method="post" action="<%= base %>" class="row" onsubmit="return window.confirm('Let everyone see this calendar again?')"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="clear-access"><input type="hidden" name="calendar_id" value="<%= sel.id %>"><button class="btn-ghost" type="submit"><%= tr('Back to everyone') %></button></form><% } %>
+  <% } %>
+  <% } %>
+</section>
+<% } %>
+<% } %>
+<% } %>
+<% } %>
+<link rel="stylesheet" href="<%= asset('/static/crm-contacts.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/crm-calendar-w31.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/crm-calendar-w32.css') %>">
+<script src="<%= asset('/static/crm-contacts.js') %>" defer></script>
+<%- include('../partials/tool-foot.ejs') %>

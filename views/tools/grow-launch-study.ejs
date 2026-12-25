@@ -1,0 +1,32 @@
+<div class="panel" id="study">
+  <h3><%= tr('Study your market') %></h3>
+  <p><strong><%= view.market.researched %> <%= tr('of') %> <%= view.market.total %> <%= tr('phrases researched') %></strong> · <%= view.market.withVolume %> <%= tr('with a volume estimate') %></p>
+  <p><%= view.market.action %></p>
+  <p class="muted"><%= tr('Search ideas do not establish demand. Open a search to share that phrase with Google. Paid data requires a separate run.') %></p>
+  <% (view.queries || []).forEach((q, index) => { const e = q.evidence; %>
+  <div class="panel">
+    <p><small><%= q.intent %> · <%= q.page %></small><br><strong><%= q.term %></strong>
+      <a rel="noreferrer" target="_blank" href="https://www.google.com/search?q=<%= encodeURIComponent(q.term) %>"><%= tr('Search ↗') %></a>
+      <a href="/seo/keyword-overview<%= qs %>&amp;keyword=<%= encodeURIComponent(q.term) %>"><%= tr('Research') %></a>
+      <a href="/seo/serp-checker<%= qs %>&amp;keyword=<%= encodeURIComponent(q.term) %>"><%= tr('Who ranks?') %></a></p>
+    <% (q.tracked || []).forEach((k) => { %>
+    <p class="muted"><%= tr('Tracked') %> · <%= k.loc_name || tr('Location') + ' ' + k.location_code %> · <%= k.device %> · <%= k.volume === null ? tr('Volume unknown') : k.volume + ' ' + tr('searches per month') %></p>
+    <% }) %>
+    <% if (e) { %>
+    <p><%= e.observed %> · <%= e.volume === null ? tr('Volume unknown') : e.volume + ' ' + tr('searches per month') %> · <a href="<%= e.source %>" rel="noreferrer"><%= tr('Source ↗') %></a><br><%= e.note %></p>
+    <% } %>
+    <details><summary><%= e ? tr('Update observation') : tr('Record a finding') %></summary>
+      <form method="post" action="<%= base %>">
+        <input type="hidden" name="project" value="<%= pid %>"><% rev() %><input type="hidden" name="query" value="<%= index %>">
+        <label><%= tr('Public HTTPS source without credentials') %><input type="url" maxlength="500" name="source" required value="<%= e ? e.source : '' %>"></label>
+        <label><%= tr('Date observed') %><input type="date" name="observed" required max="<%= today %>" value="<%= e ? e.observed : today %>"></label>
+        <label><%= tr('Estimated monthly volume · leave blank if unknown') %><input type="number" min="0" step="1" max="999999999" name="volume" value="<%= e ? (e.volume ?? '') : '' %>"></label>
+        <label><%= tr('What did you find?') %><input name="note" maxlength="350" value="<%= e ? e.note : '' %>"></label>
+        <button class="btn" type="submit" name="action" value="research"><%= tr('Save observation') %></button>
+        <% if (e) { %><button class="btn-ghost" type="submit" formnovalidate name="action" value="forget"><%= tr('Remove') %></button><% } %>
+      </form>
+    </details>
+  </div>
+  <% }) %>
+  <p class="muted"><%= view.market.basis %> <%= tr('Tracked estimates show up to five matches per phrase from 120 recent matching tracker entries. Record one finding per phrase. Updating replaces its earlier finding. Findings are available to an authorized AI key and stay off the website.') %></p>
+</div>

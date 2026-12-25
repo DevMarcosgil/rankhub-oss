@@ -1,0 +1,296 @@
+<%# GHL parity wave 2, lane 17 (migrations 312-313): online payments tabs of the Payments page. Included by crm-payments.ejs with
+    { part, x, base, pid, hidden, money, dollars }. Our own words and layout. Nothing here charges anyone: every sale needs saved keys,
+    the project switch and the server flag CRM_STRIPE_ENABLED, and the card is typed on the processor's own page. %>
+<% const { part, x, base, pid, hidden, money, dollars } = locals;
+   const day = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : '');
+   const every = p => ' every ' + (Number(p.interval_count) > 1 ? p.interval_count + ' ' + p.interval_unit + 's' : p.interval_unit);
+   const tabInput = t => '<input type="hidden" name="project" value="' + pid + '"><input type="hidden" name="tab" value="' + t + '">';
+   const edit = !!x.canEdit; const admin = !!x.canManage; %>
+
+<% if (part === 'tab-online') { const a = x.payAccount; const acct = a.account; const o = x.payOptions; %>
+  <section class="panel"><h3><%= tr('Card processor') %></h3>
+    <p class="note"><%= a.ready ? 'Online payments are on for this project.' : 'Online payments are off: ' + a.reason + '.' %></p>
+    <table class="data"><thead><tr><th><%= tr('Provider') %></th><th><%= tr('Status') %></th></tr></thead><tbody>
+      <% a.providers.forEach(p => { %><tr><td><%= p.label %></td><td><%= p.implemented ? 'Built. ' + p.needs : p.needs %></td></tr><% }) %></tbody></table>
+    <% if (admin) { %>
+    <form method="post" action="<%= base %>" class="inputs"><%- tabInput('online') %><input type="hidden" name="action" value="save-pay-account"><input type="hidden" name="provider" value="stripe">
+      <label><%= tr('Stripe secret key') %><input name="secret_key" type="password" autocomplete="off" placeholder="<%= acct && acct.has_secret_key ? 'saved (ends ' + acct.key_hint + '), leave blank to keep' : 'sk_... or rk_...' %>"></label>
+      <label><%= tr('Webhook signing secret') %><input name="webhook_secret" type="password" autocomplete="off" placeholder="<%= acct && acct.has_webhook_secret ? 'saved, leave blank to keep' : 'whsec_...' %>"></label>
+      <label><%= tr('Statement text (5 to 22 characters)') %><input name="statement_descriptor" maxlength="22" value="<%= acct ? acct.statement_descriptor : '' %>"></label>
+      <fieldset><legend><%= tr('Accept') %></legend><% a.method_choices.forEach(m => { %><label><input type="checkbox" name="methods" value="<%= m %>" <%= !acct || acct.methods.includes(m) ? 'checked' : '' %>> <%= ({ card: 'Cards', us_bank_account: 'US bank transfer (ACH)', link: 'Link', cashapp: 'Cash App' })[m] || m %></label><% }) %></fieldset>
+      <label><input type="checkbox" name="save_cards" value="1" <%= acct && acct.save_cards ? 'checked' : '' %>> <%= tr('Offer to save the card for later charges') %></label>
+      <label><input type="checkbox" name="online_enabled" value="1" <%= acct && acct.online_enabled ? 'checked' : '' %>> <%= tr('Online payments on for this project') %></label>
+      <button class="btn" type="submit"><%= tr('Save') %></button></form>
+    <% if (acct) { %><p class="note"><%= tr('Webhook address to give the processor (events: payments, checkout, refunds, subscriptions, invoices, payment methods):') %> <code><%= acct.hook_url %></code> <%= tr('· mode') %> <%= acct.mode %> · <%= a.server_flag ? 'server flag is set' : 'server flag CRM_STRIPE_ENABLED is not set, so nothing can be charged yet' %></p>
+    <form method="post" action="<%= base %>"><%- tabInput('online') %><input type="hidden" name="action" value="remove-pay-keys"><button class="btn-ghost" type="submit"><%= tr('Remove keys') %></button></form><% } %>
+    <% } else { %><p class="note"><%= tr('Only an owner or admin can change these.') %></p><% } %>
+  </section>
+  <section class="panel"><h3><%= tr('Where each kind of sale is paid') %></h3>
+    <table class="data"><thead><tr><th><%= tr('Sale') %></th><th><%= tr('Provider') %></th><th><%= tr('On') %></th><% if (admin) { %><th></th><% } %></tr></thead><tbody>
+      <% a.channels.forEach(c => { %><tr><td><%= c.label %></td><td><%= c.provider %></td><td><%= c.enabled ? 'yes' : 'no' %></td>
+        <% if (admin) { %><td><form method="post" action="<%= base %>" class="row"><%- tabInput('online') %><input type="hidden" name="action" value="set-pay-channel"><input type="hidden" name="channel" value="<%= c.channel %>"><input type="hidden" name="provider" value="stripe"><input type="hidden" name="enabled" value="<%= c.enabled ? 0 : 1 %>"><button class="btn-ghost" type="submit"><%= c.enabled ? 'Turn off' : 'Turn on' %></button></form></td><% } %></tr><% }) %></tbody></table>
+    <p class="note"><%= tr('PayPal, Square, NMI, Authorize.net, tap to pay and custom provider apps are not built. Stripe takes every kind of sale above.') %></p>
+  </section>
+  <section class="panel"><h3><%= tr('Subscription retries and payment-link defaults') %></h3>
+    <% if (admin) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('online') %><input type="hidden" name="action" value="save-pay-options">
+      <label><%= tr('Retry a failed renewal after (days, up to 6)') %><input name="sub_retry_days" value="<%= o.sub_retry_days %>" style="width:9em"></label>
+      <label><%= tr('After the last retry fails') %><select name="sub_after_final"><% ['cancel', 'pause', 'leave'].forEach(k => { %><option value="<%= k %>" <%= o.sub_after_final === k ? 'selected' : '' %>><%= ({ cancel: 'Cancel the subscription', pause: 'Pause it', leave: 'Leave it past due' })[k] %></option><% }) %></select></label>
+      <label><%= tr('New links expire after (days, blank = never)') %><input name="link_expiry_days" value="<%= o.link_expiry_days || '' %>" style="width:6em"></label>
+      <label><input type="checkbox" name="link_collect_phone" value="1" <%= o.link_collect_phone ? 'checked' : '' %>> <%= tr('Ask for a phone number') %></label>
+      <label><input type="checkbox" name="link_allow_coupon" value="1" <%= o.link_allow_coupon ? 'checked' : '' %>> <%= tr('Allow coupon codes') %></label>
+      <label><input type="checkbox" name="allow_pay_later" value="1" <%= Number(o.allow_pay_later) ? 'checked' : '' %>> <%= tr('Offer "pay later" on order forms (your team collects the payment and marks the order paid)') %></label>
+      <label class="wide"><%= tr('Thank-you message') %><input name="link_success_message" maxlength="300" value="<%= o.link_success_message %>"></label>
+      <button class="btn" type="submit"><%= tr('Save') %></button></form>
+    <% } else { %><p class="note"><%= tr('Retry days') %> <%= o.sub_retry_days %><%= tr(', then') %> <%= o.sub_after_final %>.</p><% } %>
+  </section>
+
+<%- include('crm-payments-w2.ejs', { part: 'online2', x, base, pid, hidden, money, dollars }) %>
+
+<% } else if (part === 'tab-links') { const L = x.editLink || null; %>
+  <% if (x.newPayLink) { %><p class="flash" role="status"><%= tr('Address (shown once):') %> <code><%= x.newPayLink %></code> <%= tr('· add your site address in front of it.') %> <% if (x.payResult && x.payResult.message) { %><%= tr('Message:') %> <%= x.payResult.message.status %><%= x.payResult.message.reason ? ' (' + x.payResult.message.reason + ')' : '' %>.<% } %></p><% } %>
+  <section class="panel"><h3><%= L ? 'Edit link' : 'New payment link or order form' %></h3>
+    <% if (edit) { %>
+    <form method="post" action="<%= base %>" class="inputs"><%- tabInput('links') %><input type="hidden" name="action" value="save-link"><% if (L) { %><input type="hidden" name="link_id" value="<%= L.id %>"><% } %>
+      <label><%= tr('Title') %><input name="title" required maxlength="120" value="<%= L ? L.title : '' %>"></label>
+      <label><%= tr('Style') %><select name="form_style"><% [['link', 'Payment link (one page)'], ['one_step', 'Order form, one step'], ['two_step', 'Order form, two steps']].forEach(([k, l]) => { %><option value="<%= k %>" <%= L && L.form_style === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+      <label><%= tr('Delivery') %><select name="delivery"><% [['none', 'None (service or digital)'], ['ship', 'Ship'], ['pickup', 'Pickup'], ['choice', 'Customer chooses']].forEach(([k, l]) => { %><option value="<%= k %>" <%= L && L.delivery === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+      <label class="wide"><%= tr('Description') %><input name="description" maxlength="1000" value="<%= L ? L.description : '' %>"></label>
+      <% for (let i = 0; i < 4; i++) { const ln = L && L.lines[i] ? L.lines[i] : null; %>
+      <label><%= tr('Product') %> <%= i + 1 %><select name="line_product"><option value="">-</option><% (x.products || []).forEach(p => { %><option value="<%= p.id %>" <%= ln && String(ln.product_id) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label>
+      <label><%= tr('Price') %><select name="line_price"><option value="">Product price</option><% (x.prices || []).forEach(p => { %><option value="<%= p.id %>" <%= ln && String(ln.price_id) === String(p.id) ? 'selected' : '' %>><%= (p.label || 'Price') + ' ' + money(p.amount_cents) + (p.kind === 'recurring' ? every(p) : '') %></option><% }) %></select></label>
+      <label><%= tr('Qty') %><input name="line_qty" value="<%= ln ? Number(ln.quantity_milli) / 1000 : 1 %>" style="width:4em"></label>
+      <label><%= tr('Customer picks qty') %><select name="line_allow_qty"><option value="0">no</option><option value="1" <%= ln && ln.allow_quantity ? 'selected' : '' %>>yes</option></select></label>
+      <% } %>
+      <label><%= tr('Last day') %><input type="date" name="expires_on" value="<%= L ? day(L.expires_on) : '' %>"></label>
+      <label><%= tr('Use limit') %><input name="max_uses" value="<%= L && L.max_uses ? L.max_uses : '' %>" style="width:6em"></label>
+      <label><%= tr('After paying, go to (https address)') %><input name="redirect_url" maxlength="500" value="<%= L ? L.redirect_url : '' %>"></label>
+      <label><%= tr('Thank-you message') %><input name="success_message" maxlength="300" value="<%= L ? L.success_message : '' %>"></label>
+      <label><input type="checkbox" name="allow_coupon" value="1" <%= !L || L.allow_coupon ? 'checked' : '' %>> <%= tr('Allow coupon codes') %></label>
+      <label><input type="checkbox" name="collect_phone" value="1" <%= L && L.collect_phone ? 'checked' : '' %>> <%= tr('Ask for a phone number') %></label>
+      <button class="btn" type="submit"><%= L ? 'Save link' : 'Make link' %></button></form>
+    <p class="note"><%= tr('A subscription link sells one recurring price and nothing else. Prices are copied when you save; the customer cannot change them.') %></p>
+    <% } %>
+  </section>
+  <section class="table-block"><h3><%= tr('Links') %></h3>
+    <% const lf = x.filters || {}; %><%- include('crm-payments-lane1.ejs', { part: 'filter-bar', tab: 'links', x, base, pid, hidden, money, dollars, active: !!(lf.q || lf.status), fields: [{ type: 'search', name: 'q', label: 'Search', value: lf.q, placeholder: 'title' }, { type: 'select', name: 'status', label: 'Status', value: lf.status, options: x.linkStatuses || [] }] }) %>
+    <% if (!x.payLinks.length) { %><p class="note"><%= lf.q || lf.status ? 'No link matches these filters.' : 'No links yet.' %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Title') %></th><th><%= tr('Style') %></th><th><%= tr('Sells') %></th><th class="num"><%= tr('Uses') %></th><th><%= tr('Status') %></th><th><%= tr('Address ends') %></th><% if (edit) { %><th></th><% } %></tr></thead><tbody>
+      <% x.payLinks.forEach(l => { %><tr><td><a href="<%= base %>?project=<%= pid %>&tab=links&link=<%= l.id %>"><%= l.title %></a></td><td><%= l.channel === 'subscription' ? 'subscription link' : l.form_style.replace('_', ' ') %></td><td class="num mono"><%= money(l.list_total_cents) %></td><td class="num"><%= l.uses %><%= l.max_uses ? ' / ' + l.max_uses : '' %></td><td><%= l.status %></td><td class="mono">...<%= l.token_hint %></td>
+        <% if (edit) { %><td class="row"><form method="post" action="<%= base %>"><%- tabInput('links') %><input type="hidden" name="action" value="set-link-status"><input type="hidden" name="link_id" value="<%= l.id %>"><input type="hidden" name="status" value="<%= l.status === 'active' ? 'paused' : 'active' %>"><button class="btn-ghost" type="submit"><%= l.status === 'active' ? 'Pause' : 'Resume' %></button></form>
+          <form method="post" action="<%= base %>"><%- tabInput('links') %><input type="hidden" name="action" value="rotate-link"><input type="hidden" name="link_id" value="<%= l.id %>"><button class="btn-ghost" type="submit"><%= tr('New address') %></button></form></td><% } %></tr><% }) %></tbody></table></div>
+    <% } %>
+  </section>
+  <% if (edit) { %><section class="panel"><h3><%= tr('Text to pay') %></h3>
+    <form method="post" action="<%= base %>" class="inputs"><%- tabInput('links') %><input type="hidden" name="action" value="text-to-pay">
+      <label><%= tr('Customer') %><select name="contact_id" required><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+      <label><%= tr('Invoice') %><select name="document_id"><option value="">New request for an amount</option><% (x.openInvoices || []).forEach(d => { %><option value="<%= d.id %>"><%= d.number + ' · ' + d.contact_name + ' · ' + money(Number(d.total_cents) - Number(d.paid_cents) - Number(d.credited_cents || 0)) %></option><% }) %></select></label>
+      <label><%= tr('Amount ($, for a new request)') %><input name="amount" inputmode="decimal" style="width:8em"></label>
+      <label><%= tr('What it is for') %><input name="description" maxlength="160"></label>
+      <label><%= tr('Send by') %><select name="via"><option value="sms">Text message</option><option value="email">Email</option><option value="copy">Just give me the link</option></select></label>
+      <button class="btn" type="submit"><%= tr('Make pay link') %></button></form>
+    <p class="note"><%= tr('The message is a draft in the customer\'s conversation while sending is off. The customer must be on the invoice\'s own customer.') %></p>
+  </section><% } %>
+
+<% } else if (part === 'tab-orders') { const o = x.order || null; %>
+  <% if (o) { %>
+  <section class="panel"><h3><%= tr('Order') %> <%= o.number %> <span class="chip chip-muted"><%= o.status %></span> <span class="chip chip-muted"><%= o.fulfillment %></span></h3>
+    <p class="note"><%= tr('For') %> <%= o.contact_name %> · <%= o.delivery === 'ship' ? 'ship to ' + [o.ship_name, o.ship_line1, o.ship_city, o.ship_state, o.ship_zip].filter(Boolean).join(', ') : o.delivery === 'pickup' ? 'pickup' : 'no delivery' %><%= o.tracking_number ? ' · tracking ' + o.tracking_number : '' %>
+      <% if (o.document_id) { %> · <a href="<%= base %>?project=<%= pid %>&tab=invoices&doc=<%= o.document_id %>"><%= tr('Invoice') %> <%= o.document ? o.document.number : o.document_id %></a><% } %></p>
+    <table class="data"><thead><tr><th><%= tr('Item') %></th><th class="num"><%= tr('Qty') %></th><th class="num"><%= tr('Price') %></th><th class="num"><%= tr('Amount') %></th></tr></thead><tbody>
+      <% o.lines.forEach(l => { %><tr><td><%= l.description %></td><td class="num"><%= Number(l.quantity_milli) / 1000 %></td><td class="num mono"><%= money(l.unit_price_cents) %></td><td class="num mono"><%= money(l.line_total_cents) %></td></tr><% }) %>
+      <% if (Number(o.discount_cents)) { %><tr><td colspan="3"><%= tr('Discount') %> <%= o.coupon_code %></td><td class="num mono">-<%= money(o.discount_cents) %></td></tr><% } %>
+      <tr><td colspan="3"><%= tr('Tax') %></td><td class="num mono"><%= money(o.tax_cents) %></td></tr><tr><td colspan="3"><strong><%= tr('Total') %></strong></td><td class="num mono"><strong><%= money(o.total_cents) %></strong></td></tr></tbody></table>
+    <% if (edit && o.status === 'paid' && o.fulfillment !== 'fulfilled') { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('orders') %><input type="hidden" name="action" value="fulfill-order"><input type="hidden" name="order_id" value="<%= o.id %>"><label><%= tr('Tracking number') %><input name="tracking_number" maxlength="80"></label><button class="btn" type="submit"><%= tr('Mark fulfilled') %></button></form><% } %>
+    <% if (edit && o.status === 'pending' && o.pay_method === 'manual') { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('orders') %><input type="hidden" name="action" value="mark-order-paid"><input type="hidden" name="order_id" value="<%= o.id %>"><input type="hidden" name="request_key" value="<%= x.requestKey %>"><label><%= tr('Paid by') %><select name="method"><% (x.methods || []).forEach(m => { %><option><%= m %></option><% }) %></select></label><label><%= tr('Reference') %><input name="reference" maxlength="120"></label><button class="btn" type="submit"><%= tr('Mark paid') %></button></form><p class="note"><%= tr('Pay later order: record the money you collected. Nothing is charged here.') %></p><% } %>
+    <% if (edit && o.status === 'pending') { %><form method="post" action="<%= base %>"><%- tabInput('orders') %><input type="hidden" name="action" value="cancel-order"><input type="hidden" name="order_id" value="<%= o.id %>"><button class="btn-ghost" type="submit"><%= tr('Cancel order') %></button></form><% } %>
+    <p class="note"><%= tr('Payments:') %> <%= o.transactions.length ? o.transactions.map(t => t.status + ' ' + money(t.amount_cents) + (Number(t.refunded_cents) ? ' (refunded ' + money(t.refunded_cents) + ')' : '')).join(', ') : 'none' %><%= tr('. Refunds are made from the Transactions tab.') %></p>
+  </section>
+  <% } %>
+  <section class="table-block"><h3><%= tr('Orders') %></h3>
+    <p class="note"><a class="btn-ghost" href="/crm/export/payments.csv?project=<%= pid %>&kind=orders"><%= tr('Export CSV') %></a></p>
+    <form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="orders">
+      <label><%= tr('Status') %><select name="status"><option value="">All</option><% ['pending', 'paid', 'canceled', 'refunded'].forEach(k => { %><option value="<%= k %>" <%= (x.query && x.query.status) === k ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+      <label><%= tr('Fulfillment') %><select name="fulfillment"><option value="">All</option><% ['unfulfilled', 'fulfilled'].forEach(k => { %><option value="<%= k %>" <%= (x.query && x.query.fulfillment) === k ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+      <label><%= tr('Search') %><input name="q" maxlength="60" value="<%= (x.filters && x.filters.q) || '' %>" placeholder="<%= tr('order or customer') %>"></label><button class="btn-ghost" type="submit"><%= tr('Filter') %></button></form>
+    <% if (!x.orders.length) { %><p class="note"><%= tr('No orders yet. Orders appear when a customer completes a payment link or order form.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Order') %></th><th><%= tr('Customer') %></th><th><%= tr('Status') %></th><th><%= tr('Fulfillment') %></th><th><%= tr('Delivery') %></th><th class="num"><%= tr('Total') %></th><th><%= tr('Placed') %></th></tr></thead><tbody>
+      <% x.orders.forEach(r => { %><tr><td><a href="<%= base %>?project=<%= pid %>&tab=orders&order=<%= r.id %>"><%= r.number %></a></td><td><%= r.contact_name %></td><td><%= r.status %></td><td><%= r.fulfillment %></td><td><%= r.delivery %></td><td class="num mono"><%= money(r.total_cents) %></td><td class="mono"><%= day(r.created_at) %></td></tr><% }) %></tbody></table></div>
+    <% } %>
+  </section>
+
+<%- include('crm-payments-lane1.ejs', { part: 'import-panel', kind: 'orders', tab: 'orders', x, base, pid, hidden, money, dollars }) %>
+<%- include('crm-payments-lane1.ejs', { part: 'imported-orders', x, base, pid, hidden, money, dollars }) %>
+
+<% } else if (part === 'tab-subscriptions') { const s1 = x.subscription || null; %>
+  <% if (s1) { %>
+  <section class="panel"><h3><%= s1.description %> <span class="chip chip-muted"><%= s1.status %></span></h3>
+    <p class="note"><%= tr('For') %> <%= s1.contact_name %> · <%= money(s1.amount_cents) %> × <%= s1.quantity %><%= every(s1) %> <%= tr('· paid periods') %> <%= s1.periods_paid %> <%= tr('· next') %> <%= day(s1.current_period_end) || 'n/a' %><%= s1.cancel_at_period_end ? ' · ends at the period end' : '' %></p>
+    <% if (edit && s1.status !== 'canceled' && s1.provider_ref) { %><div class="row">
+      <% [['pause', 'Pause'], ['resume', 'Resume'], ['cancel_at_period_end', 'Cancel at period end'], ['undo_cancel', 'Keep it'], ['cancel', 'Cancel now']].forEach(([k, l]) => { %><form method="post" action="<%= base %>"><%- tabInput('subscriptions') %><input type="hidden" name="action" value="modify-subscription"><input type="hidden" name="subscription_id" value="<%= s1.id %>"><input type="hidden" name="change" value="<%= k %>"><input type="hidden" name="request_key" value="<%= x.requestKey %>-<%= k %>"><button class="btn-ghost" type="submit"><%= l %></button></form><% }) %>
+      <form method="post" action="<%= base %>" class="row"><%- tabInput('subscriptions') %><input type="hidden" name="action" value="modify-subscription"><input type="hidden" name="subscription_id" value="<%= s1.id %>"><input type="hidden" name="change" value="quantity"><input type="hidden" name="request_key" value="<%= x.requestKey %>-q"><label><%= tr('Quantity') %><input name="quantity" value="<%= s1.quantity %>" style="width:5em"></label><button class="btn-ghost" type="submit"><%= tr('Change') %></button></form>
+      <% if (x.subChangePrice && (x.recurringPrices || []).length) { %><form method="post" action="<%= base %>" class="row"><%- tabInput('subscriptions') %><input type="hidden" name="action" value="modify-subscription"><input type="hidden" name="subscription_id" value="<%= s1.id %>"><input type="hidden" name="change" value="price"><input type="hidden" name="request_key" value="<%= x.requestKey %>-p"><label><%= tr('Price') %><select name="price_id"><% x.recurringPrices.forEach(rp => { %><option value="<%= rp.id %>" <%= Number(rp.id) === Number(s1.price_id) ? 'selected' : '' %>><%= rp.product_name %><%= rp.label ? ' - ' + rp.label : '' %> · <%= money(rp.amount_cents) %>/<%= rp.interval_count > 1 ? rp.interval_count + ' ' : '' %><%= rp.interval_unit %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Change price (prorated)') %></button></form><% } %></div><% } %>
+    <table class="data"><thead><tr><th><%= tr('Paid') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Invoice') %></th></tr></thead><tbody><% s1.payments.forEach(p => { %><tr><td class="mono"><%= day(p.created_at) %> · <%= p.status %></td><td class="num mono"><%= money(p.amount_cents) %></td><td><% if (p.document_id) { %><a href="<%= base %>?project=<%= pid %>&tab=invoices&doc=<%= p.document_id %>"><%= tr('open') %></a><% } %></td></tr><% }) %></tbody></table>
+  </section>
+  <% } %>
+  <section class="table-block"><h3><%= tr('Subscriptions') %></h3>
+    <p class="note"><a class="btn-ghost" href="/crm/export/payments.csv?project=<%= pid %>&kind=subscriptions"><%= tr('Export CSV') %></a></p>
+    <% const sf = x.filters || {}; %><%- include('crm-payments-lane1.ejs', { part: 'filter-bar', tab: 'subscriptions', x, base, pid, hidden, money, dollars, active: !!(sf.q || sf.status), fields: [{ type: 'search', name: 'q', label: 'Search', value: sf.q, placeholder: 'customer or plan' }, { type: 'select', name: 'status', label: 'Status', value: sf.status, options: x.subscriptionStatuses || [] }] }) %>
+    <% if (!x.subscriptions.length) { %><p class="note"><%= sf.q || sf.status ? 'No subscription matches these filters.' : 'No subscriptions yet.' %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Customer') %></th><th><%= tr('Plan') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Status') %></th><th><%= tr('Next payment') %></th></tr></thead><tbody>
+      <% x.subscriptions.forEach(r => { %><tr><td><%= r.contact_name %></td><td><a href="<%= base %>?project=<%= pid %>&tab=subscriptions&subscription=<%= r.id %>"><%= r.description %></a></td><td class="num mono"><%= money(Number(r.amount_cents) * Number(r.quantity)) %><%= every(r) %></td><td><%= r.status %></td><td class="mono"><%= day(r.current_period_end) %></td></tr><% }) %></tbody></table></div>
+    <% } %>
+  </section>
+  <% if (edit) { %><section class="panel"><h3><%= tr('Start a subscription for a customer with a saved card') %></h3>
+    <form method="post" action="<%= base %>" class="inputs"><%- tabInput('subscriptions') %><input type="hidden" name="action" value="create-subscription"><input type="hidden" name="request_key" value="<%= x.requestKey %>">
+      <label><%= tr('Customer') %><select name="contact_id" required><% x.contacts.forEach(c => { %><option value="<%= c.id %>" <%= Number(x.preContact) === Number(c.id) ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+      <label><%= tr('Plan') %><select name="price_id" required><% (x.recurringPrices || []).forEach(p => { %><option value="<%= p.id %>"><%= (p.product_name || '') + ' ' + (p.label || '') + ' ' + money(p.amount_cents) + every(p) %></option><% }) %></select></label>
+      <label><%= tr('Quantity') %><input name="quantity" value="1" style="width:5em"></label><label><%= tr('Trial days') %><input name="trial_days" value="0" style="width:5em"></label>
+      <button class="btn" type="submit"><%= tr('Start') %></button></form>
+    <p class="note"><%= tr('A customer without a saved card gets a subscription link instead (Payment links tab).') %></p>
+    <form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="subscriptions"><label><%= tr('Saved cards of') %><select name="cards_contact"><% x.contacts.forEach(c => { %><option value="<%= c.id %>" <%= x.cardsContact === Number(c.id) ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Show') %></button></form>
+    <% if (x.cards) { %><% if (!x.cards.length) { %><p class="note"><%= tr('No saved cards.') %></p><% } else { %><table class="data"><tbody><% x.cards.forEach(c => { %><tr><td><%= c.brand %> ...<%= c.last4 %> <%= c.exp_month ? '(' + c.exp_month + '/' + c.exp_year + ')' : '' %><%= c.is_default ? ' · default' : '' %></td><td class="row">
+      <% if (!c.is_default) { %><form method="post" action="<%= base %>"><%- tabInput('subscriptions') %><input type="hidden" name="action" value="set-default-pay-method"><input type="hidden" name="method_id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= tr('Make default') %></button></form><% } %>
+      <form method="post" action="<%= base %>"><%- tabInput('subscriptions') %><input type="hidden" name="action" value="remove-pay-method"><input type="hidden" name="method_id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td></tr><% }) %></tbody></table><% } %><% } %>
+  </section><% } %>
+
+<% } else if (part === 'tab-store') { const c = x.storeCfg; const st = c.store; %>
+  <section class="panel"><h3><%= tr('Shipping, pickup and tax on shipping') %></h3>
+    <% if (admin) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('store') %><input type="hidden" name="action" value="save-store-settings">
+      <label><input type="checkbox" name="shipping_enabled" value="1" <%= Number(st.shipping_enabled) ? 'checked' : '' %>> <%= tr('Ship orders') %></label>
+      <label><input type="checkbox" name="pickup_enabled" value="1" <%= Number(st.pickup_enabled) ? 'checked' : '' %>> <%= tr('Offer pickup') %></label>
+      <label><input type="checkbox" name="tax_on_shipping" value="1" <%= Number(st.tax_on_shipping) ? 'checked' : '' %>> <%= tr('Charge tax on shipping') %></label>
+      <label><%= tr('Ships from (name)') %><input name="origin_name" maxlength="120" value="<%= st.origin_name %>"></label>
+      <label><%= tr('Address') %><input name="origin_address" maxlength="300" value="<%= st.origin_address %>"></label>
+      <label><%= tr('State') %><input name="origin_state" maxlength="2" value="<%= st.origin_state %>" style="width:4em;text-transform:uppercase"></label>
+      <label class="wide"><%= tr('Pickup instructions') %><input name="pickup_instructions" maxlength="500" value="<%= st.pickup_instructions %>"></label>
+      <button class="btn" type="submit"><%= tr('Save') %></button></form><% } else { %><p class="note"><%= tr('Only an owner or admin can change these.') %></p><% } %>
+  </section>
+  <section class="panel"><h3><%= tr('Shipping zones') %></h3>
+    <table class="data"><thead><tr><th><%= tr('Zone') %></th><th><%= tr('Country') %></th><th><%= tr('States') %></th><th class="num"><%= tr('Flat rate') %></th><th class="num"><%= tr('Free over') %></th><th><%= tr('On') %></th><% if (admin) { %><th></th><% } %></tr></thead><tbody>
+      <% c.zones.forEach(z => { %><tr><td><%= z.name %></td><td><%= z.country || 'US' %></td><td><%= z.states %></td><td class="num mono"><%= money(z.flat_rate_cents) %></td><td class="num mono"><%= z.free_over_cents == null ? '-' : money(z.free_over_cents) %></td><td><%= Number(z.active) ? 'yes' : 'no' %></td>
+        <% if (admin) { %><td><form method="post" action="<%= base %>"><%- tabInput('store') %><input type="hidden" name="action" value="remove-zone"><input type="hidden" name="zone_id" value="<%= z.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td><% } %></tr><% }) %></tbody></table>
+    <% if (admin) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('store') %><input type="hidden" name="action" value="save-zone">
+      <label><%= tr('Name') %><input name="name" required maxlength="80"></label><label><%= tr('Country (2 letters)') %><input name="country" value="US" maxlength="2" required style="width:4em;text-transform:uppercase"></label><label><%= tr('States or regions (KY, TN or * for all)') %><input name="states" required maxlength="300"></label>
+      <label><%= tr('Flat rate ($)') %><input name="flat_rate" required inputmode="decimal" style="width:8em"></label><label><%= tr('Free over ($, blank = never)') %><input name="free_over" inputmode="decimal" style="width:8em"></label>
+      <button class="btn" type="submit"><%= tr('Add zone') %></button></form><% } %>
+  </section>
+  <section class="panel"><h3><%= tr('Sales tax by state') %></h3>
+    <p class="note"><%= tr('The project\'s own rate (Settings tab) applies to pickup, digital orders and any state not listed. A state listed here applies to orders shipped there.') %></p>
+    <table class="data"><thead><tr><th><%= tr('State') %></th><th><%= tr('Label') %></th><th class="num"><%= tr('Rate') %></th><% if (admin) { %><th></th><% } %></tr></thead><tbody>
+      <% c.regions.forEach(r => { %><tr><td><%= r.state %></td><td><%= r.label %></td><td class="num mono"><%= (r.rate_bp / 100).toFixed(2) %>%</td><% if (admin) { %><td><form method="post" action="<%= base %>"><%- tabInput('store') %><input type="hidden" name="action" value="remove-tax-region"><input type="hidden" name="region_id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td><% } %></tr><% }) %></tbody></table>
+    <% if (admin) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('store') %><input type="hidden" name="action" value="save-tax-region">
+      <label><%= tr('State') %><input name="state" required maxlength="2" style="width:4em;text-transform:uppercase"></label><label><%= tr('Rate (%)') %><input name="rate" required inputmode="decimal" style="width:7em"></label><label><%= tr('Label') %><input name="label" maxlength="80"></label>
+      <button class="btn" type="submit"><%= tr('Save rate') %></button></form><% } %>
+  </section>
+  <%- include('crm-payments-lane1.ejs', { part: 'store-tax-zones', x, base, pid, hidden, money, dollars }) %>
+  <section class="panel"><h3><%= tr('Extra charges') %></h3>
+    <p class="note"><%= tr('Added to every order from a payment link, order form or the store (a handling or service fee).') %></p>
+    <table class="data"><thead><tr><th><%= tr('Fee') %></th><th><%= tr('Amount') %></th><th><%= tr('Taxed') %></th><th><%= tr('On') %></th><% if (admin) { %><th></th><% } %></tr></thead><tbody>
+      <% c.fees.forEach(f => { %><tr><td><%= f.name %></td><td><%= f.kind === 'percent' ? (f.percent_bp / 100).toFixed(2) + '% of items' : money(f.fee_cents) %></td><td><%= Number(f.taxable) ? 'yes' : 'no' %></td><td><%= Number(f.active) ? 'yes' : 'no' %></td>
+        <% if (admin) { %><td><form method="post" action="<%= base %>"><%- tabInput('store') %><input type="hidden" name="action" value="remove-fee"><input type="hidden" name="fee_id" value="<%= f.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td><% } %></tr><% }) %></tbody></table>
+    <% if (admin) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('store') %><input type="hidden" name="action" value="save-fee">
+      <label><%= tr('Name') %><input name="name" required maxlength="80"></label><label><%= tr('Kind') %><select name="kind"><option value="fixed">Fixed amount</option><option value="percent">Percent of items</option></select></label>
+      <label><%= tr('Amount ($)') %><input name="amount" inputmode="decimal" style="width:8em"></label><label><%= tr('Percent') %><input name="percent" inputmode="decimal" style="width:7em"></label>
+      <label><input type="checkbox" name="taxable" value="1"> <%= tr('Taxed') %></label><button class="btn" type="submit"><%= tr('Add fee') %></button></form><% } %>
+  </section>
+
+<%- include('crm-payments-w2.ejs', { part: 'store2', x, base, pid, hidden, money, dollars }) %>
+
+<% } else if (part === 'online2') { const lf = x.payOptions; %>
+  <section class="panel"><h3><%= tr('Payment at booking') %></h3>
+    <p class="note"><%= tr('A public booking can ask for a deposit or the full price (one seat\'s price times the seats booked, times the visits when a repeating booking pays for all visits). A visitor can type a coupon code from your Payments coupons. The time is held while the invoice is unpaid, then the booking is cancelled. Bookings you make in the app are never charged. Needs online payments on for Booking deposits.') %></p>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Calendar') %></th><th><%= tr('Charge') %></th><th class="num"><%= tr('Price per seat') %></th><th class="num"><%= tr('Deposit') %></th><th><%= tr('Hold') %></th><% if (admin) { %><th></th><% } %></tr></thead><tbody>
+      <% (x.bookingRules || []).forEach(r => { %><tr><td><%= r.calendar_name %></td><td><%= ({ off: 'Nothing', deposit_fixed: 'Fixed deposit', deposit_percent: 'Percent deposit', full: 'Full price' })[r.mode] %></td><td class="num mono"><%= money(r.price_seat_cents) %></td><td class="num mono"><%= r.mode === 'deposit_percent' ? (r.percent_bp / 100).toFixed(2) + '%' : money(r.deposit_cents) %></td><td><%= r.hold_minutes %> <%= tr('min') %></td>
+        <% if (admin) { %><td><form method="post" action="<%= base %>" class="row"><%- tabInput('online') %><input type="hidden" name="action" value="save-booking-rule"><input type="hidden" name="calendar_id" value="<%= r.calendar_id %>">
+          <select name="mode"><% ['off', 'deposit_fixed', 'deposit_percent', 'full'].forEach(m => { %><option value="<%= m %>" <%= r.mode === m ? 'selected' : '' %>><%= m %></option><% }) %></select>
+          <input name="price_seat" placeholder="<%= tr('price $') %>" value="<%= r.price_seat_cents ? dollars(r.price_seat_cents) : '' %>" style="width:6em"><input name="deposit" placeholder="<%= tr('deposit $') %>" value="<%= r.deposit_cents ? dollars(r.deposit_cents) : '' %>" style="width:6em"><input name="percent" placeholder="%" value="<%= r.percent_bp ? (r.percent_bp / 100).toFixed(2) : '' %>" style="width:4em"><input name="hold_minutes" value="<%= r.hold_minutes %>" style="width:4em"><select name="series_pay" aria-label="<%= tr('A repeating booking pays') %>"><option value="first" <%= r.series_pay === 'all' ? '' : 'selected' %>>first visit</option><option value="all" <%= r.series_pay === 'all' ? 'selected' : '' %>>all visits</option></select>
+          <button class="btn-ghost" type="submit"><%= tr('Save') %></button></form></td><% } %></tr><% }) %></tbody></table></div>
+    <% if ((x.bookingPayments || []).length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Customer') %></th><th><%= tr('Calendar') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Payment') %></th><th><%= tr('Booking') %></th></tr></thead><tbody><% x.bookingPayments.forEach(b => { %><tr><td><%= b.contact_name %></td><td><%= b.calendar_name %></td><td class="num mono"><%= money(b.amount_cents) %></td><td><%= b.status %></td><td><%= b.appointment_status %></td></tr><% }) %></tbody></table></div><% } %>
+  </section>
+  <section class="panel"><h3><%= tr('Late fees') %></h3>
+    <p class="note"><%= tr('When an invoice is this many days past due, a separate invoice for the fee is made. The original invoice is never changed. Checked every hour.') %></p>
+    <% if (admin) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('online') %><input type="hidden" name="action" value="save-late-fees">
+      <label><%= tr('Fee') %><select name="late_fee_kind"><% [['off', 'No late fees'], ['fixed', 'Fixed amount'], ['percent', 'Percent of the balance']].forEach(([k, l]) => { %><option value="<%= k %>" <%= lf.late_fee_kind === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+      <label><%= tr('Amount ($)') %><input name="late_fee" inputmode="decimal" value="<%= lf.late_fee_cents ? dollars(lf.late_fee_cents) : '' %>" style="width:8em"></label>
+      <label><%= tr('Percent') %><input name="late_fee_percent" inputmode="decimal" value="<%= lf.late_fee_bp ? (lf.late_fee_bp / 100).toFixed(2) : '' %>" style="width:6em"></label>
+      <label><%= tr('Grace days') %><input name="late_fee_grace_days" value="<%= lf.late_fee_grace_days %>" style="width:5em"></label>
+      <label><%= tr('Repeat every (days, 0 = once)') %><input name="late_fee_repeat_days" value="<%= lf.late_fee_repeat_days %>" style="width:5em"></label>
+      <label><%= tr('Most fees per invoice') %><input name="late_fee_max" value="<%= lf.late_fee_max %>" style="width:5em"></label>
+      <button class="btn" type="submit"><%= tr('Save') %></button></form><% } else { %><p class="note"><%= tr('Currently:') %> <%= lf.late_fee_kind %>.</p><% } %>
+  </section>
+  <% if ((x.docRecurring || []).length) { %><section class="table-block"><h3><%= tr('Recurring products in invoices') %></h3>
+    <p class="note"><%= tr('When an invoice with a recurring price is paid, a subscription starts for the next period if the customer has a saved card.') %></p>
+    <table class="data"><thead><tr><th><%= tr('Invoice') %></th><th><%= tr('Customer') %></th><th><%= tr('Status') %></th><th><%= tr('Note') %></th><% if (edit) { %><th></th><% } %></tr></thead><tbody>
+      <% x.docRecurring.forEach(r => { %><tr><td><%= r.document_number %></td><td><%= r.contact_name %></td><td><%= r.status %></td><td><%= r.note %></td><% if (edit) { %><td><% if (r.status === 'failed') { %><form method="post" action="<%= base %>"><%- tabInput('online') %><input type="hidden" name="action" value="retry-doc-recurring"><input type="hidden" name="document_id" value="<%= r.document_id %>"><button class="btn-ghost" type="submit"><%= tr('Try again') %></button></form><% } %></td><% } %></tr><% }) %></tbody></table></section><% } %>
+
+<% } else if (part === 'store2') { const g = x.giftStats; %>
+  <section class="panel"><h3><%= tr('Store products and stock') %></h3>
+    <table class="data"><thead><tr><th><%= tr('Product') %></th><th><%= tr('Kind') %></th><th><%= tr('In store') %></th><th><%= tr('Stock') %></th><% if (edit) { %><th></th><% } %></tr></thead><tbody>
+      <% (x.inventory || []).forEach(p => { %><tr><td><%= p.name %> <span class="note"><%= money(p.price_cents) %></span></td><td><%= p.kind === 'gift_card' ? 'gift card' : 'item' %></td><td><%= Number(p.store_visible) ? 'yes' : 'no' %></td><td><%= Number(p.track_inventory) ? p.stock_qty + (Number(p.allow_backorder) ? ' (backorders ok)' : '') : 'not tracked' %></td>
+        <% if (edit) { %><td class="row"><form method="post" action="<%= base %>" class="row"><%- tabInput('store') %><input type="hidden" name="action" value="save-store-product"><input type="hidden" name="product_id" value="<%= p.id %>">
+          <select name="kind"><option value="item" <%= p.kind === 'item' ? 'selected' : '' %>>item</option><option value="gift_card" <%= p.kind === 'gift_card' ? 'selected' : '' %>>gift card</option></select>
+          <label><input type="checkbox" name="store_visible" value="1" <%= Number(p.store_visible) ? 'checked' : '' %>> <%= tr('show') %></label><label><input type="checkbox" name="track_inventory" value="1" <%= Number(p.track_inventory) ? 'checked' : '' %>> <%= tr('track') %></label><label><input type="checkbox" name="allow_backorder" value="1" <%= Number(p.allow_backorder) ? 'checked' : '' %>> <%= tr('backorder') %></label>
+          <button class="btn-ghost" type="submit"><%= tr('Save') %></button></form>
+          <% if (Number(p.track_inventory)) { %><form method="post" action="<%= base %>" class="row"><%- tabInput('store') %><input type="hidden" name="action" value="adjust-stock"><input type="hidden" name="product_id" value="<%= p.id %>"><input name="delta" placeholder="+/-" style="width:5em"><input name="note" placeholder="<%= tr('why') %>" maxlength="200"><button class="btn-ghost" type="submit"><%= tr('Adjust') %></button></form><% } %></td><% } %></tr><% }) %></tbody></table>
+    <p class="note"><%= tr('Stock is taken when an order is paid. A refund does not put stock back; add it with Adjust.') %></p>
+  </section>
+  <section class="panel"><h3><%= tr('Collections') %></h3>
+    <table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Kind') %></th><th class="num"><%= tr('Products') %></th><th></th></tr></thead><tbody>
+      <% (x.collections || []).forEach(c => { %><tr><td><a href="<%= base %>?project=<%= pid %>&tab=store&collection=<%= c.id %>"><%= c.name %></a></td><td><%= c.kind %><%= c.kind === 'smart' ? ' (' + Object.entries(c.rule).map(([k, v]) => k.replace('_cents', '') + ' ' + (k.endsWith('cents') ? money(v) : v)).join(', ') + ')' : '' %></td><td class="num"><%= c.product_count %></td>
+        <td><% if (edit) { %><form method="post" action="<%= base %>"><%- tabInput('store') %><input type="hidden" name="action" value="remove-collection"><input type="hidden" name="collection_id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } %></td></tr><% }) %></tbody></table>
+    <% if (x.collectionItems) { %><p class="note"><%= tr('In this collection:') %> <%= x.collectionItems.map(p => p.name).join(', ') || 'nothing yet' %></p>
+      <% if (edit && (x.collections || []).find(c => c.id === x.collectionId && c.kind === 'manual')) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('store') %><input type="hidden" name="action" value="set-collection-products"><input type="hidden" name="collection_id" value="<%= x.collectionId %>">
+        <fieldset><legend><%= tr('Products') %></legend><% x.inventory.forEach(p => { %><label><input type="checkbox" name="product_ids" value="<%= p.id %>" <%= x.collectionItems.some(i => String(i.id) === String(p.id)) ? 'checked' : '' %>> <%= p.name %></label><% }) %></fieldset><button class="btn" type="submit"><%= tr('Save products') %></button></form><% } %><% } %>
+    <% if (edit) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('store') %><input type="hidden" name="action" value="save-collection">
+      <label><%= tr('Name') %><input name="name" required maxlength="80"></label><label><%= tr('Kind') %><select name="kind"><option value="manual">Pick products</option><option value="smart">Smart (by rule)</option></select></label>
+      <label><%= tr('Lowest price ($)') %><input name="min_price" style="width:7em"></label><label><%= tr('Highest price ($)') %><input name="max_price" style="width:7em"></label><label><%= tr('Name contains') %><input name="name_contains" maxlength="60"></label><button class="btn" type="submit"><%= tr('Add collection') %></button></form>
+    <p class="note"><%= tr('A smart collection lists store products that match its price range or word. Only products marked "show" appear in it.') %></p><% } %>
+  </section>
+  <section class="panel"><h3><%= tr('Gift cards sold and spent') %></h3>
+    <p class="note"><%= g.cards %> <%= tr('cards · issued') %> <%= money(g.issued_cents) %> <%= tr('· still owed to holders') %> <%= money(g.outstanding_cents) %> <%= tr('· spent') %> <%= money(g.redeemed_cents) %> <%= tr('in') %> <%= g.redeemed_count %> <%= tr('payments · sold in the store') %> <%= g.sold_count %> (<%= money(g.sold_cents) %>) · <%= g.active %> <%= tr('active,') %> <%= g.voided %> <%= tr('void') %></p>
+  </section>
+  <section class="panel"><h3><%= tr('Product reviews') %></h3>
+    <% const rf = x.filters || {}; %><%- include('crm-payments-lane1.ejs', { part: 'filter-bar', tab: 'store', x, base, pid, hidden, money, dollars, active: !!(rf.review_status || rf.review_q), fields: [{ type: 'search', name: 'review_q', label: 'Search', value: rf.review_q || '', placeholder: 'product or words' }, { type: 'select', name: 'review_status', label: 'Status', value: rf.review_status, options: ['pending', 'published', 'hidden'] }] }) %>
+    <% if (!(x.reviews || []).length) { %><p class="note"><%= rf.review_status || rf.review_q ? 'No review matches these filters.' : 'No reviews yet.' %></p><% } else { %><table class="data"><thead><tr><th><%= tr('Product') %></th><th><%= tr('Rating') %></th><th><%= tr('Review') %></th><th><%= tr('Status') %></th><% if (edit) { %><th></th><% } %></tr></thead><tbody>
+      <% x.reviews.forEach(r => { %><tr><td><%= r.product_name %></td><td><%= r.rating %>/5</td><td><%= r.title %> <%= r.body %> <span class="note"><%= tr('by') %> <%= r.contact_name %></span></td><td><%= r.status %></td>
+        <% if (edit) { %><td class="row"><% ['published', 'hidden'].forEach(st => { %><form method="post" action="<%= base %>"><%- tabInput('store') %><input type="hidden" name="action" value="moderate-review"><input type="hidden" name="review_id" value="<%= r.id %>"><input type="hidden" name="status" value="<%= st %>"><button class="btn-ghost" type="submit"><%= st === 'published' ? 'Publish' : 'Hide' %></button></form><% }) %></td><% } %></tr><% }) %></tbody></table><% } %>
+  </section>
+  <% if (admin) { %><section class="panel"><h3><%= tr('Import from the card processor') %></h3>
+    <form method="post" action="<%= base %>"><%- tabInput('store') %><input type="hidden" name="action" value="import-processor-catalog"><button class="btn-ghost" type="submit"><%= tr('Import products and prices') %></button></form>
+    <p class="note"><%= tr('Reads the processor\'s active prices and adds products and prices here that are not here yet. Nothing is changed at the processor. Needs saved keys.') %></p></section><% } %>
+  <section class="panel"><h3><%= tr('Affiliates') %></h3>
+    <p class="note"><%= tr('An affiliate owns one coupon code and earns a percent of net sales (total less tax) on each invoice paid with it. Payouts are records of what you paid by other means; nothing is paid or booked from here.') %></p>
+    <table class="data"><thead><tr><th><%= tr('Affiliate') %></th><th><%= tr('Code') %></th><th class="num"><%= tr('Rate') %></th><th class="num"><%= tr('Pending') %></th><th class="num"><%= tr('Approved') %></th><th class="num"><%= tr('Paid') %></th></tr></thead><tbody>
+      <% (x.affiliates || []).forEach(a => { %><tr><td><a href="<%= base %>?project=<%= pid %>&tab=store&affiliate=<%= a.id %>"><%= a.name %></a></td><td><%= a.coupon_code %></td><td class="num"><%= (a.commission_bp / 100).toFixed(2) %>%</td><td class="num mono"><%= money(a.pending_cents) %></td><td class="num mono"><%= money(a.approved_cents) %></td><td class="num mono"><%= money(a.paid_cents) %></td></tr><% }) %></tbody></table>
+    <% if (x.commissions) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('store') %>
+      <table class="data"><thead><tr><th></th><th><%= tr('Invoice') %></th><th class="num"><%= tr('Sales') %></th><th class="num"><%= tr('Commission') %></th><th><%= tr('Status') %></th></tr></thead><tbody><% x.commissions.forEach(c => { %><tr><td><% if (['pending', 'approved'].includes(c.status)) { %><input type="checkbox" name="commission_ids" value="<%= c.id %>"><% } %></td><td><%= c.document_number %></td><td class="num mono"><%= money(c.base_cents) %></td><td class="num mono"><%= money(c.amount_cents) %></td><td><%= c.status %></td></tr><% }) %></tbody></table>
+      <% if (admin) { %><button class="btn-ghost" name="action" value="approve-commissions" type="submit"><%= tr('Approve selected') %></button>
+      <label><%= tr('Method') %><input name="method" value="check" style="width:8em"></label><label><%= tr('Reference') %><input name="reference" maxlength="120"></label><label><%= tr('Paid on') %><input type="date" name="paid_on"></label><button class="btn" name="action" value="pay-commissions" type="submit"><%= tr('Record payout for selected (approved only)') %></button><% } %></form><% } %>
+    <% if (admin) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('store') %><input type="hidden" name="action" value="save-affiliate">
+      <label><%= tr('Name') %><input name="name" required maxlength="160"></label><label><%= tr('Email') %><input name="email" type="email" maxlength="254"></label><label><%= tr('Coupon code') %><select name="coupon_id" required><% (x.couponChoices || []).forEach(c => { %><option value="<%= c.id %>"><%= c.code %></option><% }) %></select></label><label><%= tr('Commission (%)') %><input name="commission" required style="width:6em"></label><button class="btn" type="submit"><%= tr('Add affiliate') %></button></form><% } %>
+    <% if ((x.payouts || []).length) { %><h4><%= tr('Payouts') %></h4><table class="data"><tbody><% x.payouts.forEach(p => { %><tr><td class="mono"><%= day(p.paid_on) %></td><td><%= p.affiliate_name %></td><td><%= p.method %> <%= p.reference %></td><td class="num mono"><%= money(p.amount_cents) %></td></tr><% }) %></tbody></table><% } %>
+  </section>
+
+<% } else if (part === 'transactions-online') { %>
+  <section class="table-block"><h3><%= tr('All money in (online and recorded)') %></h3>
+    <p class="note"><a class="btn-ghost" href="/crm/export/payments.csv?project=<%= pid %>&kind=transactions"><%= tr('Export CSV') %></a></p>
+    <form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="transactions">
+      <label><%= tr('Status') %><select name="status"><option value="">All</option><% ['pending', 'succeeded', 'failed', 'canceled', 'part_refund', 'refunded', 'review'].forEach(k => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+      <label><%= tr('Source') %><select name="source"><option value="">All</option><% ['invoice', 'order', 'text_to_pay', 'subscription', 'autopay', 'workflow', 'booking'].forEach(k => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label><label><%= tr('Search') %><input name="q" maxlength="60" value="<%= (x.filters && x.filters.q) || '' %>" placeholder="<%= tr('customer or invoice') %>"></label><button class="btn-ghost" type="submit"><%= tr('Filter') %></button></form>
+    <% if (!x.unified.length) { %><p class="note"><%= tr('Nothing yet.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When') %></th><th><%= tr('Customer') %></th><th><%= tr('Invoice') %></th><th><%= tr('How') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Amount') %></th><th class="num"><%= tr('Refunded') %></th><th></th></tr></thead><tbody>
+      <% x.unified.forEach(t => { %><tr><td class="mono"><%= day(t.at) %></td><td><%= t.contact_name %></td><td><% if (t.document_id) { %><a href="<%= base %>?project=<%= pid %>&tab=invoices&doc=<%= t.document_id %>"><%= t.document_number %></a><% } %></td><td><%= t.method %><%= t.source !== 'recorded' ? ' · ' + t.source : '' %></td><td><%= t.status %></td><td class="num mono"><%= money(t.amount_cents) %></td><td class="num mono"><%= t.refunded_cents ? money(t.refunded_cents) : '' %></td>
+        <td><% if (t.kind === 'online' && ['succeeded', 'part_refund'].includes(t.status)) { %><a href="<%= base %>?project=<%= pid %>&tab=transactions&tx=<%= t.id %>"><%= tr('Refund') %></a><% } %></td></tr><% }) %></tbody></table></div>
+    <% } %>
+    <%- include('crm-payments-lane1.ejs', { part: 'import-panel', kind: 'transactions', tab: 'transactions', x, base, pid, hidden, money, dollars }) %>
+    <%- include('crm-payments-lane1.ejs', { part: 'imported-txns', x, base, pid, hidden, money, dollars }) %>
+    <% if (x.tx) { const t = x.tx; const left = Number(t.amount_cents) - Number(t.refunded_cents); %>
+    <div class="panel"><h3><%= tr('Online payment') %> <%= t.id %> <span class="chip chip-muted"><%= t.status %></span></h3>
+      <p class="note"><%= money(t.amount_cents) %> <%= tr('by') %> <%= t.provider %><%= t.failure ? ' · ' + t.failure : '' %> <%= tr('· refunded') %> <%= money(t.refunded_cents) %></p>
+      <% if (admin && left > 0 && ['succeeded', 'part_refund'].includes(t.status)) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('transactions') %><input type="hidden" name="action" value="refund-transaction"><input type="hidden" name="transaction_id" value="<%= t.id %>"><input type="hidden" name="request_key" value="<%= x.requestKey %>">
+        <label><%= tr('Refund ($)') %><input name="amount" value="<%= dollars(left) %>" inputmode="decimal" style="width:9em"></label><label><%= tr('Reason') %><input name="reason" maxlength="80"></label><button class="btn" type="submit"><%= tr('Refund') %></button></form>
+        <p class="note"><%= tr('The money goes back to the customer\'s card. The payment on the invoice is reversed; if part is kept, the kept part is recorded again, so the invoice shows what is still owed.') %></p><% } %>
+      <% if (t.refunds.length) { %><ul><% t.refunds.forEach(r => { %><li><%= money(r.amount_cents) %> · <%= r.status %> · <%= r.reason %></li><% }) %></ul><% } %>
+    </div><% } %>
+  </section>
+<% } %>

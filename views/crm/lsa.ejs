@@ -1,0 +1,79 @@
+<%# Google LSA leads (lsa-leads-2026-10-06), owner/admin only: the per-project switch, the LSA account filter, the Gmail
+    status with its one Connect button, and the manual import (paste or JSON file, preview, then Import). %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra; const s = x.settings; const pid = project ? project.id : ''; const action = '/crm/lsa?project=' + pid;
+   const gmailText = { ready: 'Connected', needs_gmail: 'Gmail not connected', needs_connect: 'Google not connected', needs_google: 'Google sign-in not set up' }[x.gmail] || x.gmail; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<% if (vm.error) { %><p class="flash" role="alert"><%= vm.error %></p><% } %>
+<div class="kpis">
+  <div class="kpi"><span><%= tr('Gmail sync') %></span><strong><%= s.enabled ? 'On' : 'Off' %></strong></div>
+  <div class="kpi"><span><%= tr('Gmail access') %></span><strong><%= gmailText %></strong></div>
+  <div class="kpi"><span><%= tr('Leads imported') %></span><strong><%= x.imported %></strong></div>
+  <% if (x.failed && x.failed.length) { %><div class="kpi"><span><%= tr('Needs attention') %></span><strong><%= x.failed.length %></strong></div><% } %>
+</div>
+
+<section class="panel lsa-gmail"><h3><%= tr('Import new leads from Gmail every') %> <%= x.syncMinutes %> <%= tr('minutes') %></h3>
+  <p class="note">Reads only the emails Google sends from localservices-noreply@google.com and customer-request-…@awexpress.google.com. Each new call, message or booking becomes a contact (tag LSA, source Google LSA) and a deal at New lead, with the message as a note. Nothing is sent to the customer and no automation starts.</p>
+  <% if (s.enabled && x.gmail !== 'ready') { %>
+    <% if (x.gmail === 'needs_google') { %><p class="note"><%= tr('Google sign-in is not set up on this server (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).') %></p>
+    <% } else { %><p><a class="btn lsa-connect" href="<%= x.connectHref %>"><%= tr('Connect Gmail to import LSA leads') %></a></p>
+    <p class="note"><%= tr('Sign in with the Google account that receives the LSA emails and allow "Read your email". Until then the sync does nothing.') %></p><% } %>
+  <% } %>
+  <form method="post" action="<%= action %>" class="lsa-form">
+    <input type="hidden" name="action" value="save-settings">
+    <label><input type="checkbox" name="enabled" value="1" <%= s.enabled ? 'checked' : '' %>> <%= tr('Google LSA leads for') %> <%= project ? project.name : 'this project' %></label>
+    <label><%= tr('LSA Customer IDs for this project') %><input name="customer_ids" value="<%= s.customer_ids.join(', ') %>" maxlength="160" placeholder="123-456-7890" inputmode="numeric"></label>
+    <p class="note"><%= tr('The "Your Customer ID" line on each LSA email. Each LSA account goes to exactly one project: one mailbox can hold leads for several businesses, so the Gmail sync of a project starts only once it has its own Customer ID, and an ID another project already has is refused. The manual import below takes every lead when this is empty.') %></p>
+    <button class="btn" type="submit"><%= tr('Save') %></button>
+  </form>
+  <% if (s.enabled && !s.customer_ids.length) { %><p class="note" role="alert"><%= tr('Add this project\'s LSA Customer ID to start the Gmail sync. Until then it does nothing for this project.') %></p><% } %>
+  <% if (s.enabled && x.gmail === 'ready' && s.customer_ids.length) { %>
+  <form method="post" action="<%= action %>"><input type="hidden" name="action" value="sync-now"><button class="btn-ghost" type="submit"><%= tr('Check Gmail now') %></button></form>
+  <% } %>
+  <% if (x.granted) { %>
+  <div class="lsa-gmail-grant">
+    <% if (!x.anyOn) { %><p class="note" role="alert"><%= tr('Gmail access is still granted, but no project imports LSA leads. Disconnect Gmail so RankHub stops holding read access to the mailbox.') %></p>
+    <% } else { %><p class="note"><%= tr('RankHub can read this Google account\'s Gmail (only the LSA emails are fetched). Disconnect Gmail stops the sync for every project of this workspace.') %></p><% } %>
+    <form method="post" action="<%= action %>"><input type="hidden" name="action" value="disconnect-gmail"><button class="btn-ghost" type="submit"><%= tr('Disconnect Gmail') %></button></form>
+    <p class="note"><%= tr('Analytics and Search Console stay connected. To remove the access at Google too, open myaccount.google.com, Security, Third-party connections.') %></p>
+  </div>
+  <% } %>
+  <% if (s.sync && s.sync.last_run_at) { %><p class="note"><%= tr('Last check') %> <%= fmtLocal(s.sync.last_run_at, auth && auth.workspace ? auth.workspace.timezone : undefined) %><%= s.sync.last_result ? ': ' + s.sync.last_result : '' %></p><% } %>
+</section>
+
+<% if (x.failed && x.failed.length) { %>
+<section class="panel lsa-failed"><h3><%= tr('Needs attention') %></h3>
+  <p class="note"><%= tr('These leads could not be imported and are skipped by later syncs. Open each one in the Local Services app (Leads) and add it by hand.') %></p>
+  <div class="table-wrap"><table class="data lsa-failed-list"><thead><tr><th scope="col"><%= tr('Lead') %></th><th scope="col"><%= tr('Kind') %></th><th scope="col"><%= tr('Received') %></th><th scope="col"><%= tr('Why') %></th></tr></thead><tbody>
+  <% x.failed.forEach((f) => { %><tr><td class="mono"><%= f.lead_id %></td><td><%= x.kindLabels[f.kind] || f.kind %></td><td><%= f.received_at ? fmtLocal(f.received_at, auth && auth.workspace ? auth.workspace.timezone : undefined) : '' %></td><td><%= f.failed_reason %></td></tr><% }) %>
+  </tbody></table></div>
+</section>
+<% } %>
+
+<section class="panel lsa-import"><h3><%= tr('Import LSA leads') %></h3>
+  <p class="note"><%= tr('Paste one or more LSA notification emails, or choose a JSON file of leads. Preview first: it shows counts and duplicates and changes nothing.') %></p>
+  <form method="post" action="<%= action %>" class="lsa-form">
+    <label><%= tr('JSON file') %><input type="file" accept=".json,application/json,.txt,text/plain" data-lsa-file></label>
+    <label><%= tr('Email text or JSON') %><textarea name="input" rows="8" required data-lsa-input><%= x.input %></textarea></label>
+    <% if (s.customer_ids.length) { %><label><input type="checkbox" name="all_accounts" value="1" <%= x.preview && x.preview.allAccounts ? 'checked' : '' %>> <%= tr('Take leads from every LSA account, not only') %> <%= s.customer_ids.join(', ') %></label><% } %>
+    <div class="row">
+      <button class="btn-ghost" type="submit" name="action" value="preview"><%= tr('Preview') %></button>
+      <% if (x.preview && x.preview.new > 0) { %><button class="btn" type="submit" name="action" value="import"><%= tr('Import') %> <%= x.preview.new %></button><% } %>
+    </div>
+  </form>
+  <% if (x.preview) { const p = x.preview; %>
+  <div class="table-wrap"><table class="data lsa-preview"><tbody>
+    <tr><th scope="row"><%= tr('Leads found') %></th><td class="num mono"><%= p.total %></td></tr>
+    <% if (p.other_account) { %><tr><th scope="row"><%= tr('Other LSA account (left out)') %></th><td class="num mono"><%= p.other_account %></td></tr><% } %>
+    <tr><th scope="row"><%= tr('Already imported') %></th><td class="num mono"><%= p.duplicates %></td></tr>
+    <tr><th scope="row"><%= tr('New') %></th><td class="num mono"><%= p.new %></td></tr>
+    <% Object.entries(p.by_kind).forEach(([k, n]) => { %><tr><th scope="row"><%= x.kindLabels[k] || k %></th><td class="num mono"><%= n %></td></tr><% }) %>
+    <tr><th scope="row"><%= tr('With a phone number') %></th><td class="num mono"><%= p.with_phone %></td></tr>
+    <tr><th scope="row"><%= tr('With an email') %></th><td class="num mono"><%= p.with_email %></td></tr>
+  </tbody></table></div>
+  <% if (p.errorCount) { %><p class="note"><%= tr('Skipped') %> <%= p.errorCount %> <%= tr('row') %><%= p.errorCount === 1 ? '' : 's' %>: <%= p.errors.join('; ') %></p><% } %>
+  <% } %>
+  <% if (x.result) { const r = x.result; %><p class="note"><%= tr('New contacts') %> <%= r.contacts_created %><%= tr(', matched to existing contacts') %> <%= r.contacts_matched %>.</p><% } %>
+</section>
+<script src="<%= asset('/static/lsa-import.js') %>" defer></script>
+<%- include('../partials/tool-foot.ejs') %>

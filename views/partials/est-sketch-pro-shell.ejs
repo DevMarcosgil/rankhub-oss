@@ -1,0 +1,122 @@
+<%
+  const _viewMode = (typeof uiMode !== 'undefined' && uiMode === 'ros') || (typeof query !== 'undefined' && query && query.ui === 'ros') ? 'ros' : 'classic';
+  const _projectId = (typeof project !== 'undefined' && project && project.id) ? project.id : 22;
+  const _estimateId = (typeof estimate !== 'undefined' && estimate && estimate.id) ? estimate.id : 0;
+  const _stepParam = (typeof activeStep !== 'undefined' && activeStep) ? activeStep : 'sketch';
+  const _rosSuffix = _viewMode === 'ros' ? '&ui=ros' : '';
+%>
+<link rel="stylesheet" href="<%= asset('/static/field-sketch-pro.css') %>">
+
+<section class="rh-sketch-pro" data-view-mode="<%= _viewMode %>" data-project-id="<%= _projectId %>" data-estimate-id="<%= _estimateId %>">
+  <!-- Clear 3-Step Workflow Bar (Preserves Classic or ROS View — never boots ROS back to Classic) -->
+  <nav class="rh-sketch-pro__stepper" aria-label="<%= tr('Estimate workflow steps') %>">
+    <a class="rh-sketch-pro__step"
+       href="/field/estimate?project=<%= _projectId %>&id=<%= _estimateId %>&tab=sketch<%= _rosSuffix %>"
+       <% if (_stepParam === 'sketch') { %>aria-current="step"<% } %>>
+      <%= tr('1. Sketch Floor Plan') %>
+    </a>
+    <a class="rh-sketch-pro__step"
+       href="/field/estimate?project=<%= _projectId %>&id=<%= _estimateId %>&tab=quantities<%= _rosSuffix %>"
+       <% if (_stepParam === 'quantities') { %>aria-current="step"<% } %>>
+      <%= tr('2. Review Quantities') %>
+    </a>
+    <a class="rh-sketch-pro__step rh-sketch-pro__step-next"
+       data-rh-action="next-estimate"
+       data-rh-navigate="true"
+       href="/field/estimate?project=<%= _projectId %>&id=<%= _estimateId %>&tab=estimate<%= _rosSuffix %>"
+       <% if (_stepParam === 'estimate') { %>aria-current="step"<% } %>>
+      <%= tr('3. Next: Estimate') %> &rarr;
+    </a>
+  </nav>
+
+  <!-- Single-Row Pinned Essential Toolbar (Canvas stays visible without scrolling) -->
+  <div class="rh-sketch-pro__toolbar" role="toolbar" aria-label="<%= tr('Essential sketch tools') %>">
+    <button type="button" class="rh-sketch-pro__btn rh-sketch-pro__btn--primary" data-rh-preset="bedroom"><%= tr('+ Room') %></button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-preset="kitchen"><%= tr('+ L-Kitchen') %></button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-preset="master_bath"><%= tr('+ Bath') %></button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-action="add-door"><%= tr('+ Door (3\'×6\'8")') %></button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-action="add-window"><%= tr('+ Window (36" sill)') %></button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-action="rotate-fixture"><%= tr('Rotate 90') %>&deg;</button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-action="upload-blueprint"><%= tr('Trace Blueprint') %></button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-action="calibrate-blueprint"><%= tr('Calibrate Scale') %></button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-action="import-scan"><%= tr('Import Scan') %></button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-action="pin-photo"><%= tr('Pin Photo') %></button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-action="print-report"><%= tr('Print / PDF') %></button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-action="save-sketch"><%= tr('Save Sketch') %></button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-action="undo"><%= tr('Undo') %></button>
+    <button type="button" class="rh-sketch-pro__btn" data-rh-action="redo"><%= tr('Redo') %></button>
+    <button type="button" class="rh-sketch-pro__btn rh-sketch-pro__btn--danger" data-rh-action="delete"><%= tr('Remove Selected') %></button>
+  </div>
+
+  <!-- Hidden Native File Pickers (Real Camera / Jobsite Photos & Blueprint Tracing Overlay) -->
+  <input type="file" accept="image/*" capture="environment" hidden data-rh-file="photo">
+  <input type="file" accept="image/*" hidden data-rh-file="blueprint">
+
+  <!-- Truthful Status Banner (always updates on Undo/Redo/Delete/Save/Resize/Calibrate) -->
+  <div class="rh-sketch-pro__status" role="status" aria-live="polite">
+    <span data-rh-status><%= tr('Ready to draw. Ortho, Grid Snap (6') %>&quot;<%= tr('), and Graph Paper are ON.') %></span>
+  </div>
+
+  <div class="rh-sketch-pro__workspace">
+    <div class="rh-sketch-pro__canvas-wrap" aria-label="<%= tr('Floor plan canvas') %>">
+      <!-- Live 2D SVG Floor Plan Stage (supports room drag, corner resize, fixture drag & 2-point calibration) -->
+      <div class="rh-sketch-pro__svg-stage" data-rh-svg-stage></div>
+
+      <!-- Floating Canvas Zoom Controls (never buried below Quantities) -->
+      <div class="rh-sketch-pro__zoom" role="group" aria-label="<%= tr('Zoom controls') %>">
+        <button type="button" class="rh-sketch-pro__btn" data-rh-action="zoom-out">&minus;</button>
+        <button type="button" class="rh-sketch-pro__btn" data-rh-action="zoom-fit"><%= tr('Fit') %></button>
+        <button type="button" class="rh-sketch-pro__btn" data-rh-action="zoom-in">+</button>
+      </div>
+    </div>
+
+    <!-- Docked Right Rail / Mobile Bottom Sheet (never covers walls being edited) -->
+    <aside class="rh-sketch-pro__rail" aria-label="<%= tr('Trade fixtures, mold tools, and scope assemblies') %>">
+      <div class="rh-sketch-pro__card">
+        <h3 class="rh-sketch-pro__card-title"><%= tr('Plumbing') %> &amp; <%= tr('Kitchen Fixtures') %></h3>
+        <div class="rh-sketch-pro__fixture-grid">
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="toilet"><span class="rh-sketch-pro__fixture-badge"><%= tr('WC') %></span><%= tr('Toilet') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="vanity_36"><span class="rh-sketch-pro__fixture-badge"><%= tr('VN') %></span><%= tr('Vanity 36') %>&quot;</button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="bathtub_60"><span class="rh-sketch-pro__fixture-badge"><%= tr('TB') %></span><%= tr('Bathtub') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="shower_48"><span class="rh-sketch-pro__fixture-badge"><%= tr('SH') %></span><%= tr('Shower') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="base_cabinet_lf"><span class="rh-sketch-pro__fixture-badge"><%= tr('BC') %></span><%= tr('Base Cabinets') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="kitchen_sink"><span class="rh-sketch-pro__fixture-badge"><%= tr('KS') %></span><%= tr('Kitchen Sink') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="range_stove"><span class="rh-sketch-pro__fixture-badge"><%= tr('RG') %></span><%= tr('Range / Stove') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="refrigerator"><span class="rh-sketch-pro__fixture-badge"><%= tr('RF') %></span><%= tr('Refrigerator') %></button>
+        </div>
+      </div>
+
+      <div class="rh-sketch-pro__card">
+        <h3 class="rh-sketch-pro__card-title"><%= tr('Structural, MEP') %> &amp; <%= tr('Mold Remediation') %></h3>
+        <div class="rh-sketch-pro__fixture-grid">
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="structural_beam"><span class="rh-sketch-pro__fixture-badge"><%= tr('BM') %></span><%= tr('Beam Span') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="elec_panel_200a"><span class="rh-sketch-pro__fixture-badge"><%= tr('EP') %></span><%= tr('200A Panel') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="air_handler"><span class="rh-sketch-pro__fixture-badge"><%= tr('AHU') %></span><%= tr('Air Handler') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="water_heater"><span class="rh-sketch-pro__fixture-badge"><%= tr('WH') %></span><%= tr('Water Heater') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="containment_barrier"><span class="rh-sketch-pro__fixture-badge"><%= tr('CON') %></span><%= tr('Containment') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="neg_air_hepa"><span class="rh-sketch-pro__fixture-badge"><%= tr('HEPA') %></span><%= tr('Neg Air / HEPA') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="dehumidifier_lgr"><span class="rh-sketch-pro__fixture-badge"><%= tr('DEH') %></span><%= tr('Dehumidifier') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-fixture="flood_cut_2ft"><span class="rh-sketch-pro__fixture-badge"><%= tr('FC2') %></span><%= tr('Flood Cut 2\'') %></button>
+        </div>
+      </div>
+
+      <div class="rh-sketch-pro__card">
+        <h3 class="rh-sketch-pro__card-title"><%= tr('1-Tap Scope Assemblies') %></h3>
+        <div class="rh-sketch-pro__fixture-grid">
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-assembly="flood_cut_2ft_pkg"><span class="rh-sketch-pro__fixture-badge"><%= tr('FC') %></span><%= tr('2\' Flood Cut') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-assembly="tub_to_shower_pkg"><span class="rh-sketch-pro__fixture-badge"><%= tr('TS') %></span><%= tr('Tub-to-Shower') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-assembly="kitchen_refresh_pkg"><span class="rh-sketch-pro__fixture-badge"><%= tr('KR') %></span><%= tr('Kitchen Refresh') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-assembly="mold_remediation_full_pkg"><span class="rh-sketch-pro__fixture-badge"><%= tr('MR') %></span><%= tr('Mold S520') %></button>
+          <button type="button" class="rh-sketch-pro__fixture-btn" data-rh-assembly="interior_repaint_pkg"><span class="rh-sketch-pro__fixture-badge"><%= tr('PT') %></span><%= tr('Room Repaint') %></button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <%- include('./est-quantities-next.ejs') %>
+</section>
+
+<script src="<%= asset('/static/field-sketch-pro-engine.js') %>" defer></script>
+<script src="<%= asset('/static/field-sketch-pro-canvas.js') %>" defer></script>
+<script src="<%= asset('/static/field-sketch-pro-interactions.js') %>" defer></script>
+<script src="<%= asset('/static/field-sketch-pro-ui.js') %>" defer></script>

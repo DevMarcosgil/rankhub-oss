@@ -1,0 +1,74 @@
+<link rel="stylesheet" href="<%= asset('/static/feature-switches.css') %>">
+<div class="feature-switches">
+  <div class="page-head">
+    <div class="head-main">
+      <a href="/settings/apps?project=<%= project.id %>"><%= tr('‹ Back to Apps') %></a>
+      <h1><%= tr('Feature switches') %></h1>
+      <p class="blurb"><%= tr('The page reloads with your saved settings. Each business keeps its own preferences when a workspace switch is off.') %></p>
+    </div>
+  </div>
+  <% if (projects.length > 1) { %>
+    <form method="get" action="/settings/feature-switches" class="business-pick">
+      <label for="business"><%= tr('Business') %></label>
+      <select id="business" name="project">
+        <% for (const p of projects) { %><option value="<%= p.id %>"<% if (p.id === project.id) { %> selected<% } %>><%= p.name %></option><% } %>
+      </select>
+      <button class="btn" type="submit"><%= tr('View') %></button>
+    </form>
+  <% } %>
+  <% for (const workspace of [false, true]) {
+       const prefix = workspace ? 'workspace-' : 'business-';
+       const action = workspace ? '/settings/feature-switches/workspace' : '/settings/feature-switches';
+  %>
+    <h2><%= workspace ? 'All businesses in ' + auth.workspace.name : 'Only ' + project.name %></h2>
+    <% if (workspace) { %><p><%= tr('Turning a switch off here hides it across this workspace, including new businesses. Turning it on respects each business’s own settings.') %></p><% } %>
+  <% const items = workspace ? workspaceSwitches : switches;
+     for (const item of items) { %>
+    <% if (item.delivery && item === items.find(row => row.delivery)) { %>
+      <h2><%= tr('Delivery and automation across this workspace') %></h2>
+      <p><%= tr('On allows eligible work to proceed. Server limits, approvals, consent and connection settings still apply. Off blocks new attempts, including jobs when they reach the queue worker. Requests already underway may finish. Blocked attempts won’t automatically replay.') %></p>
+    <% } %>
+    <section class="switch-row" id="<%= prefix + item.key %>" data-flag="<%= workspace ? prefix + item.key : item.key %>" data-state="<%= item.on ? 'on' : 'off' %>">
+      <div>
+        <h3 id="label-<%= prefix + item.key %>"><%= item.label %></h3>
+        <p id="help-<%= prefix + item.key %>"><%= item.description %></p>
+        <% if (item.key === 'crm_workflow_email' && item.on && !items.find(row => row.key === 'crm_outbound_email')?.on) { %>
+          <p class="switch-note"><%= tr('Delivery is paused by the CRM email switch above.') %></p>
+        <% } %>
+        <% if (item.reason) { %><p class="switch-note"><%= item.reason %></p>
+        <% } else if (!item.verified) { %><p class="switch-note"><%= tr('Turning this back on will require staging verification.') %></p><% } %>
+      </div>
+      <% if (item.reason) { %><strong><%= tr('Off') %></strong><% } else { %>
+        <form method="post" action="<%= action %>">
+          <input type="hidden" name="project" value="<%= project.id %>">
+          <input type="hidden" name="key" value="<%= item.key %>">
+          <input type="hidden" name="expected" value="<%= item.on ? '1' : '0' %>">
+          <input type="hidden" name="enabled" value="<%= item.on ? '0' : '1' %>">
+          <% if (item.delivery && !item.on) { %>
+            <label><input type="checkbox" name="confirm" value="1" required> <%= tr('Allow pending work to resume') %></label>
+          <% } %>
+          <button type="submit" role="switch" aria-checked="<%= item.on %>" aria-labelledby="label-<%= prefix + item.key %>" aria-describedby="help-<%= prefix + item.key %>">
+            <span aria-hidden="true"></span><%= item.delivery ? (item.on ? 'Allowed' : 'Paused') : (item.on ? 'On' : 'Off') %>
+          </button>
+        </form>
+      <% } %>
+    </section>
+  <% } %>
+  <% } %>
+  <details>
+    <summary><%= tr('Switch history') %></summary>
+    <% if (!history.length) { %><p><%= tr('No switches have changed here yet.') %></p><% } %>
+    <ol>
+    <% for (const row of history) { %>
+      <li><strong><%= row.label %> · <%= row.on ? 'On' : 'Off' %></strong>
+        <p><%= row.project_id === 0 ? 'All businesses' : project.name %> · <%= row.name || 'User #' + row.actor_id %> · <%= row.created_at.toISOString().slice(0,16).replace('T',' ') %> <%= tr('UTC') %></p>
+      </li>
+    <% } %>
+    </ol>
+  </details>
+  <details>
+    <summary><%= tr('Features managed separately') %></summary>
+    <p><%= tr('These features need a separate release review. This page cannot activate them.') %></p>
+    <dl><% for (const item of locked) { %><dt><%= item.label %></dt><dd><%= item.description %></dd><% } %></dl>
+  </details>
+</div>

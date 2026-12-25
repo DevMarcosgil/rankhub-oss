@@ -1,0 +1,40 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const list = x.punch_list; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<p class="muted"><%= tr('Each listing prep job sits on a property with its target list date. Steps copied from a template with "days before" (set in Field › Checklists) are dated back from that date and move with it. Nothing is sent.') %></p>
+<%- include('../partials/tables.ejs') %>
+<% if (list) { %>
+<p class="muted"><strong><%= list.job.job_code %></strong> · <%= list.job.property_name %> <%= tr('· list date') %> <%= list.job.list_on || 'not set' %> · <a href="/field/job?project=<%= pid %>&job=<%= list.job.id %>"><%= tr('Open the job') %></a></p>
+<% if (p.properties_edit && list.items.length) { %>
+<h2><%= tr('Triage a finding') %></h2>
+<form method="post" action="/pm/listing-prep" class="inputs" data-form="disposition">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="disposition"><input type="hidden" name="job" value="<%= list.job.id %>">
+  <label><%= tr('Step') %> <select name="item_id"><% list.items.forEach(i => { %><option value="<%= i.id %>"><%= i.text %></option><% }) %></select></label>
+  <label><%= tr('Disposition') %> <select name="disposition"><option value="">Not triaged</option><% x.dispositions.forEach(d => { %><option value="<%= d %>"><%= x.disposition_labels[d] %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Save') %></button>
+</form>
+<% } %>
+<% if (p.properties_edit && p.jobs_edit) { %>
+<form method="post" action="/pm/listing-prep" class="inputs" data-form="list-date">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="list-date"><input type="hidden" name="job_id" value="<%= list.job.id %>">
+  <label><%= tr('List date') %> <input type="date" name="list_on" value="<%= list.job.list_on || '' %>"></label>
+  <button class="btn-ghost" type="submit"><%= tr('Change the list date') %></button>
+</form>
+<% } %>
+<% } %>
+<% if (p.properties_edit && p.jobs_edit) { %>
+<h2><%= tr('Start listing prep') %></h2>
+<form method="post" action="/pm/listing-prep" class="inputs" data-form="start">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="start">
+  <label><%= tr('Property') %> <select name="property_id" required><% x.properties.forEach(pr => { %><option value="<%= pr.id %>"><%= pr.name %></option><% }) %></select></label>
+  <label><%= tr('Target list date') %> <input type="date" name="list_on" required></label>
+  <label><%= tr('Checklist') %> <select name="template_id"><option value="0">No checklist</option><% x.templates.forEach(t => { %><option value="<%= t.id %>" <%= t.id === x.prep_template_id ? 'selected' : '' %>><%= t.name %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Start listing prep') %></button>
+</form>
+<p class="muted"><%= tr('The job\'s customer is the property\'s seller (People, role seller), else its largest owner.') %></p>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

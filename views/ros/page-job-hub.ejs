@@ -1,0 +1,190 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s); %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Job Hub') }) %>
+<div class="ros-page" data-ros-page="job-hub" data-brand-key="<%= brandKey || 'default' %>">
+  <header class="ros-page-head ros-screen-header">
+    <div>
+      <h1><%= view.job.job_code ? `${view.job.job_code} — ` : '' %><%= view.job.title %></h1>
+      <p class="ros-sub"><%= view.job.customer.name %><% if (view.job.customer.address) { %> &middot; <%= view.job.customer.address %><% } %></p>
+    </div>
+    <div class="ros-head-actions">
+      <% const _canEdit = typeof canEditJobs === 'undefined' || canEditJobs !== false; %>
+      <% if (_canEdit && view.job.next_step && view.job.next_step.can_advance) {
+           const _nextStage = view.job.next_step.next_stage;
+           const _isSched = _nextStage === 'scheduled';
+           const _isPaid = _nextStage === 'paid';
+           const _nextAction = _isSched ? '/ros/schedule/assign' : (_isPaid ? `/ros/jobs/${jobId}/invoice` : `/ros/jobs/${jobId}/advance${qs}`); %>
+        <form method="<%= (_isSched || _isPaid) ? 'get' : 'post' %>" action="<%= _nextAction %>">
+          <input type="hidden" name="project" value="<%= projectId || '' %>">
+          <% if (_isSched) { %><input type="hidden" name="job_id" value="<%= jobId %>"><% } else if (!_isPaid) { %><input type="hidden" name="current_stage" value="<%= view.job.stage %>"><% } %>
+          <button type="submit" class="ros-btn ros-btn-primary"><%= ct("Next Step:") %> <%= ct(view.job.next_step.button_label) %></button>
+        </form>
+      <% } %>
+      <% if (_canEdit) { %>
+      <form method="post" action="/ros/jobs/<%= jobId %>/star<%= qs %>">
+        <input type="hidden" name="project" value="<%= projectId || '' %>">
+        <input type="hidden" name="starred" value="<%= view.job.starred ? '0' : '1' %>">
+        <button type="submit" class="ros-btn ros-btn-secondary"><%= tr(view.job.starred ? 'Starred' : 'Star Job') %></button>
+      </form>
+      <% } %>
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= jobId %><%= qs %>"><%= ct("Job Overview") %></a>
+    </div>
+  </header>
+
+  <% if (view.flash) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= tr(view.flash) %></div>
+  <% } %>
+  <% if (view.error) { %>
+    <div class="ros-alert-banner" role="alert"><%= tr(view.error) %></div>
+  <% } %>
+
+  <%- include('./ros-job-subnav.ejs', { jobId, projectId, qs, currentTool: 'hub' }) %>
+
+  <section class="ros-chip-row ros-journey-strip" aria-label="<%= ct("7-step job journey") %>">
+    <% (view.job.stages || []).forEach((st) => { %>
+      <span class="ros-chip <%= st.active ? 'is-active' : '' %>" <% if (st.active) { %>aria-current="true"<% } %>><%= tr(st.label) %></span>
+    <% }) %>
+  </section>
+
+  <section class="ros-contact-actions" aria-label="<%= ct("Quick contact and sketch actions") %>">
+    <% if (view.contact_links.call_href) { %>
+      <a class="ros-btn ros-btn-secondary" href="<%= view.contact_links.call_href %>"><%= ct("Call") %></a>
+    <% } else { %>
+      <span class="ros-btn ros-btn-secondary" aria-disabled="true"><%= ct("No Phone") %></span>
+    <% } %>
+    <% if (view.contact_links.sms_href) { %>
+      <a class="ros-btn ros-btn-secondary" href="<%= view.contact_links.sms_href %>"><%= ct("Text") %></a>
+    <% } else { %>
+      <span class="ros-btn ros-btn-secondary" aria-disabled="true"><%= ct("No Text") %></span>
+    <% } %>
+    <% if (view.contact_links.directions_href) { %>
+      <a class="ros-btn ros-btn-secondary" href="<%= view.contact_links.directions_href %>" target="_blank" rel="noopener"><%= ct("Directions") %></a>
+    <% } else { %>
+      <span class="ros-btn ros-btn-secondary" aria-disabled="true"><%= ct("No Address") %></span>
+    <% } %>
+    <% if (view.contact_links.price_work_href) { %>
+      <a class="ros-btn ros-btn-secondary" href="<%= view.contact_links.price_work_href %>"><%= ct("Price Work") %></a>
+    <% } %>
+  </section>
+
+  <section class="ros-kpi-grid" aria-label="<%= ct("Job money summary") %>">
+    <% if (view.job.money) { %>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct("Job Price") %></span>
+      <strong><%= view.job.money.quoted_display %></strong>
+    </div>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct("Paid So Far") %></span>
+      <strong><%= view.job.money.paid_display %></strong>
+    </div>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct("Balance Left") %></span>
+      <strong><%= view.job.money.owed_display %></strong>
+    </div>
+    <% } %>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct("Job Photos") %></span>
+      <strong><%= view.job.photos_count %></strong>
+    </div>
+  </section>
+
+  <section class="ros-section" aria-label="<%= ct("All 12 job tools") %>">
+    <h2><% if (typeof crewSpanish !== 'undefined' && crewSpanish) { %><%= ct("Job Tools & Field Steps") %><% } else { %><%= tr('Job Tools') %> &amp; <%= tr('Field Steps') %><% } %></h2>
+    <div class="ros-workflow-grid">
+      <% (view.workflow_tools || []).forEach((tool) => { %>
+        <a class="ros-card ros-workflow-tile" href="<%= tool.href %>">
+          <strong><%= ct(tool.label) %></strong>
+          <span class="ros-sub"><%= ct(tool.subtitle) %></span>
+        </a>
+      <% }) %>
+    </div>
+  </section>
+
+  <% if (view.job.proposals && view.job.proposals.length > 0) { %>
+    <section class="ros-card" aria-label="<%= ct("Proposals on this job") %>">
+      <h2><%= ct("Proposals") %></h2>
+      <% view.job.proposals.forEach((p) => { %>
+        <div class="ros-row-between">
+          <div>
+            <strong><%= p.title %></strong>
+            <span class="ros-sub"> &middot; <%= tr(p.amount_display) %> (<%= tr(String(p.status || '').replace(/_/g, ' ')) %>)</span>
+          </div>
+          <% if (p.can_approve) { %>
+            <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= jobId %>/sign<%= qs %>"><%= ct("Capture Signature") %></a>
+          <% } else if (view.contact_links.price_work_href) { %>
+            <a class="ros-btn ros-btn-secondary" href="<%= view.contact_links.price_work_href %>"><%= ct("Finish Pricing") %></a>
+          <% } %>
+        </div>
+      <% }) %>
+    </section>
+  <% } %>
+
+  <section class="ros-card" aria-label="<%= ct("Field notes") %>">
+    <h2><%= ct("Job Notes") %></h2>
+    <% if (view.notes_state && view.notes_state.degraded) { %>
+      <div class="ros-banner ros-banner-warn" role="status"><%= view.notes_state.error_message %></div>
+    <% } %>
+    <% if (_canEdit) { %>
+    <form class="ros-form-grid" method="post" action="/ros/jobs/<%= jobId %>/notes<%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>">
+      <label class="ros-field">
+        <span><%= ct("Add a Note from the Field") %></span>
+        <textarea class="ros-input" name="body" rows="3" maxlength="2000" required placeholder="<%= ct("Measurements, material color, homeowner request...") %>"></textarea>
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" class="ros-btn ros-btn-secondary"><%= ct("Save Note") %></button>
+      </div>
+    </form>
+    <% } %>
+    <% if (view.notebook_notes) { %>
+    <div class="ros-list" aria-label="<%= ct('Notes notebook') %>">
+      <p class="ros-sub"><%= ct('From the Notes notebook') %> (<%= view.notebook_notes.total %>) · <a href="/field/jobs/<%= jobId %>/notes?project=<%= projectId %>"><%= ct('Open Notes') %></a></p>
+      <% view.notebook_notes.notes.forEach((n) => { %>
+        <article class="ros-card">
+          <% if (n.title) { %><strong><%= n.title %></strong><% } %>
+          <p><%= n.body %></p>
+          <% if (n.updated_at) { %><span class="ros-meta"><%= fieldTime(n.updated_at) %> <%= tr('ET') %></span><% } %>
+        </article>
+      <% }) %>
+    </div>
+    <% } %>
+    <% if (view.job.notes && view.job.notes.length > 0) { %>
+      <div class="ros-list">
+        <% view.job.notes.forEach((n) => { %>
+          <article class="ros-card">
+            <p><%= n.body %></p>
+            <% if (n.created_at) { %><span class="ros-meta"><%= fieldTime(n.created_at) %> <%= tr('ET') %></span><% } %>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+
+  <% if (view.job_calls && view.job_calls.length > 0) { %>
+  <section class="ros-card" aria-label="<%= ct('Calls about this job') %>">
+    <h2><%= ct('Calls About This Job') %></h2>
+    <div class="ros-list">
+      <% view.job_calls.forEach((c) => { %>
+        <article class="ros-card">
+          <p><%= c.direction === 'inbound' ? ct('Incoming') : ct('Outgoing') %><% if (c.contact_name) { %> · <%= c.contact_name %><% } %><% if (c.disposition) { %> · <%= c.disposition %><% } %></p>
+          <% if (c.note) { %><p><%= c.note %></p><% } %>
+          <% if (c.called_at) { %><span class="ros-meta"><%= fieldTime(c.called_at) %> <%= tr('ET') %></span><% } %>
+        </article>
+      <% }) %>
+    </div>
+  </section>
+  <% } %>
+
+  <details class="ros-danger-zone" aria-label="<%= ct("Safe danger zone") %>">
+    <summary class="ros-danger-summary"><% if (typeof crewSpanish !== 'undefined' && crewSpanish) { %><%= ct("More Actions & Danger Zone") %><% } else { %><%= tr('More Actions') %> &amp; <%= tr('Danger Zone') %><% } %></summary>
+    <% if (view.job.danger_zone && view.job.danger_zone.allowed === false) { %>
+      <div class="ros-alert-banner" role="alert">
+        <%= typeof crewSpanish !== 'undefined' && crewSpanish && view.job.danger_zone.code === 'cannot_trash_paid_job' ? ct('This job has recorded payments or a paid invoice, so it cannot be trashed or archived.') : view.job.danger_zone.message || 'This job has recorded payments and cannot be moved to trash.' %>
+      </div>
+    <% } else { %>
+      <div class="ros-alert-banner" role="alert" data-ros-danger-alert hidden></div>
+      <p class="ros-sub"><%= (view.job.danger_zone && view.job.danger_zone.message) || 'Archiving hides this job from the active board while keeping your history safe.' %></p>
+      <a class="ros-danger-btn" href="/ros/jobs/<%= jobId %><%= qs %>"><%= ct("Manage Archive Status") %></a>
+    <% } %>
+  </details>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

@@ -1,0 +1,111 @@
+<% if (!classic) { %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<script defer src="<%= asset('/static/pm-owner-review.js') %>"></script>
+<% const base=pmUrl('owner-review');
+const money=v=>v==null?'—':(v<0?'−':'')+'$'+dollars(Math.abs(v)).replace(/\B(?=(\d{3})+\.)/g,',');
+const self=property?base+'&property='+property.id+'&month='+month:base;
+%>
+<div class="pmo" data-owner-review>
+  <a class="pmo-hide-print" href="<%= pmUrl('home') %>"><%= tr('‹ Property management') %></a>
+  <header class="pmo-top">
+    <div><p class="pmo-kicker"><%= project.name %> <%= tr('· Internal worksheet') %></p>
+      <h1><%= tr('Owner statement') %></h1></div>
+    <% if(result) { %>
+      <div class="pmo-actions pmo-hide-print">
+        <% if(saved && tools.has('distributions')){ %><a class="pmo-button" href="/pm/distributions?project=<%= projectId %>&amp;statement=<%= saved %>"><%= tr('Split by owner') %></a><% } %>
+        <% if(saved) { %><a class="pmo-button" href="<%= base+'&saved='+saved+'&format=csv' %>"><%= tr('Download CSV') %></a><% } %>
+        <button class="pmo-button" type="button" data-print-statement hidden><%= tr('Print statement') %></button>
+      </div>
+    <% } %>
+  </header>
+  <p><%= tr('This worksheet compares one property’s receipts and spending with its closing balance. It does not post entries, move money, send statements or complete a three-way trust reconciliation.') %></p>
+  <% if(!property) { %>
+    <section class="pmo-panel"><h2><%= tr('Choose a rental first') %></h2>
+      <p><a data-allow-classic="true" href="<%= pmUrl('properties') %>"><%= tr('Open Properties') %></a> <%= tr('to check your access or add a rental.') %></p></section>
+  <% } else { %>
+    <% if(!saved) { %>
+      <form action="/pm/owner-review" method="get" class="pmo-controls pmo-hide-print">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <label><%= tr('Property') %><select name="property">
+          <% for(const p of properties) { %><option value="<%= p.id %>" <%= p.id===property.id?'selected':'' %>><%= p.name %></option><% } %>
+        </select></label>
+        <label><%= tr('Month') %><input type="month" name="month" value="<%= month %>" required max="<%= latest %>"></label>
+        <button class="pmo-button"><%= tr('Load period') %></button>
+      </form>
+    <% } %>
+    <div id="result">
+    <% if(problem) { %><p class="pmo-alert" role="alert"><%= problem.message %></p><% } %>
+    <% if(result) { %>
+      <section class="pmo-panel" data-pm-result>
+        <p class="pmo-kicker"><%= saved?'Saved copy':'Preview' %> · <%= result.period_start %> <%= tr('to') %> <%= result.period_end %></p>
+        <h2><%= result.property_name %></h2>
+        <p><%= result.rent_source==='recorded'?'Recorded receipts less reversals':result.rent_source==='manual'?'Manually verified rent':'External input' %></p>
+        <% if(result.suggested_draw_cents==null) { %><p class="pmo-alert"><%= tr('Earlier calculation. A suggested payment may have reduced this balance. Verify the payment history before relying on it.') %></p><% } %>
+        <dl class="pmo-totals">
+          <% for(const [label,value] of statementItems(result)) { %>
+            <div><dt><%= label %></dt><dd><%= money(value) %></dd></div>
+          <% } %>
+        </dl>
+        <p class="<%= result.trust_reconciled?'pmo-good':'pmo-alert' %>"><b><%= comparison(result) %></b>.
+          <% if(result.actual_trust_balance_cents==null){ %><%= tr('Enter the bank figure to compare the two balances.') %>
+          <% } else if(!result.trust_reconciled){ %><%= tr('Check timing, reversals, fees and owner payments before sharing.') %>
+          <% } else { %><%= tr('The two figures agree. Verify transactions against the bank statement and ledgers.') %><% } %>
+        </p>
+        <% if(result.closing_balance_cents<result.reserve_hold_cents) { %><p class="pmo-alert"><%= tr('The expected closing balance is below the reserve.') %></p><% } %>
+        <% if(result.receipt_review?.excluded) { %><p class="pmo-alert"><%= tr('Excluded records to verify ·') %> <%= result.receipt_review.excluded %></p><% } %>
+        <% if(saved) { %>
+          <a class="pmo-hide-print" href="<%= self %>"><%= tr('Back to statement history') %></a>
+        <% } else if(rights.saveStatement && !(result.rent_source==='recorded' && result.receipt_review?.excluded)) { %>
+          <form method="post" class="pmo-hide-print" action="<%= base+'#result' %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="property" value="<%= property.id %>">
+            <input type="hidden" name="month" value="<%= month %>">
+            <% for(const [key,value] of Object.entries(form)) { %><input type="hidden" name="<%= key %>" value="<%= value %>"><% } %>
+            <input type="hidden" name="stamp" value="<%= stamp %>">
+            <p><%= tr('Save one permanent copy for these dates. To change a figure, edit below and preview again.') %></p>
+            <button class="pmo-button pmo-primary" name="action" value="save"><%= tr('Save reviewed copy') %></button>
+          </form>
+        <% } %>
+      </section>
+    <% } %>
+    </div>
+    <% if(!saved) { const t=report.totals; %>
+      <section class="pmo-panel pmo-hide-print">
+        <p class="pmo-kicker"><%= property.name %> · <%= month %><%= tr('-01 to') %> <%= report.filters.through %></p>
+        <h2><%= tr('Check the rent') %></h2>
+        <p><%= tr('Recorded receipts of') %> <%= money(t.received) %> <%= tr('less') %> <%= money(t.reversed) %> <%= tr('in reversals give') %> <strong><%= money(t.net) %></strong> <%= tr('in net rent. Deposits are separate.') %></p>
+        <% if(t.excluded || t.drafts || t.undated || t.net<0) { %>
+          <p class="pmo-alert"><%= tr('Check the rent report first. Excluded records ·') %> <%= t.excluded %><%= tr('. Drafts ·') %> <%= t.drafts %><%= tr('. Missing due dates ·') %> <%= t.undated %>.
+            <% if(t.excluded || t.net<0) { %><%= tr('Resolve these entries or use manually verified rent to save.') %><% } %></p>
+        <% } %>
+        <a href="<%= pmUrl('rent-review','&property='+property.id+'&month='+month) %>"><%= tr('Review rent and collections') %></a>
+        <form method="post" action="<%= base+'#result' %>" data-pm-preview>
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="property" value="<%= property.id %>">
+          <input type="hidden" name="month" value="<%= month %>">
+          <h2><%= tr('Enter the remaining figures') %></h2>
+          <p><%= tr('Use US dollars, except for the management fee percentage. Enter zero for amounts that do not apply.') %></p>
+          <div class="pmo-grid">
+            <label><%= tr('Rent source') %><select name="rentSource">
+              <option value="recorded" <%= form.rentSource==='recorded'?'selected':'' %>>Recorded net rent</option>
+              <option value="manual" <%= form.rentSource==='manual'?'selected':'' %>>Manually verified rent</option>
+            </select></label>
+            <% for(const [key,label,hint] of fields) { %>
+              <label><%= label %>
+                <input name="<%= key %>" inputmode="decimal" maxlength="16" value="<%= form[key] %>" <%= ['rent','actual'].includes(key)?'':'required' %>>
+                <small><%= hint %></small>
+              </label>
+            <% } %>
+          </div>
+          <button class="pmo-button pmo-primary" name="action" value="preview"><%= tr('Preview statement') %></button>
+          <% if(!rights.saveStatement) { %><p><%= tr('You can review this worksheet. Saving requires permission to edit money.') %></p><% } %>
+        </form>
+      </section>
+      <section class="pmo-panel pmo-hide-print"><h2><%= tr('Recent statements for') %> <%= property.name %></h2>
+        <% if(!history.length) { %><p><%= tr('Saved copies will appear here.') %></p><% } %>
+        <% for(const item of history) { %><a class="pmo-row" href="<%= base+'&saved='+item.id %>"><%= item.first_day %> <%= tr('to') %> <%= item.last_day %> <span><%= tr('View copy ›') %></span></a><% } %>
+      </section>
+    <% } %>
+  <% } %>
+</div>
+<% if (!classic) { %><%- include('../partials/ros-native-foot.ejs') %><% } %>

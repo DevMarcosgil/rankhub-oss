@@ -1,0 +1,46 @@
+<%- include('../partials/page-head.ejs') %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (vm.extra.reports.length) { const cadences = vm.extra.cadences || ['none', 'daily', 'weekly', 'monthly', 'quarterly']; %>
+<details class="panel">
+  <summary><%= tr('Change a schedule') %></summary>
+  <ul class="inline-list">
+    <% vm.extra.reports.forEach(r => { %><li>
+      <% if (r.locked) { %><span><%= r.name %></span> <span class="small muted"><%= tr('CRM money: the recipient and the email schedule need the money.view permission. Ask the workspace owner to change your role on Team.') %></span>
+      <% } else { %>
+      <form method="post" action="/reports/schedules" class="row" style="display:inline-flex;flex-wrap:wrap">
+        <input type="hidden" name="action" value="cadence"><input type="hidden" name="report_id" value="<%= r.id %>">
+        <span><%= r.name %></span>
+        <select name="schedule" aria-label="<%= tr('Schedule') %>"><% cadences.forEach(c => { %><option value="<%= c %>" <%= r.schedule === c ? 'selected' : '' %>><%= c %></option><% }) %></select>
+        <input type="email" name="recipient" value="<%= r.recipient || '' %>" placeholder="<%= tr('recipient') %>" aria-label="<%= tr('Recipient') %>">
+        <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+      </form>
+      <form method="post" action="/x/reports/<%= r.id %>/send" style="display:inline"><button class="link" type="submit"><%= tr('send now') %></button></form>
+      <% } %>
+    </li><% }) %>
+  </ul>
+</details>
+<% if (vm.extra.canPublish) { %>
+<details class="panel">
+  <summary><%= tr('Change several schedules at once') %></summary>
+  <form method="post" action="/reports/schedules" class="stack" style="margin-top:10px">
+    <input type="hidden" name="action" value="cadence-bulk">
+    <fieldset class="stack" style="border:0;padding:0;margin:0">
+      <legend class="small muted"><%= tr('Select reports') %></legend>
+      <% vm.extra.reports.forEach(r => { %>
+        <% if (!r.locked) { %><label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="report_ids" value="<%= r.id %>"> <%= r.name %> <span class="small muted">· <%= projects.find(p => p.id === r.project_id)?.name || '—' %></span></label><% } %>
+      <% }) %>
+    </fieldset>
+    <div class="row">
+      <label><%= tr('Schedule') %><select name="schedule"><% cadences.forEach(c => { %><option value="<%= c %>"><%= c %></option><% }) %></select></label>
+      <label><%= tr('Recipient') %><input type="email" name="recipient" placeholder="<%= tr('recipient (blank clears it)') %>"></label>
+      <button class="btn" type="submit"><%= tr('Update selected') %></button>
+    </div>
+    <p class="note"><%= tr('The chosen schedule and recipient are applied to each selected report. CRM reports that need money.view are skipped. A scheduled report may email its recipients when SMTP is configured.') %></p>
+  </form>
+</details>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

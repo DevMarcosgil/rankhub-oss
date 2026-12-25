@@ -1,0 +1,31 @@
+-- resumable
+-- Separate, one-use invitations for each party. Drawings live in Field's signature store.
+CREATE TABLE IF NOT EXISTS pm_lease_invitations (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  workspace_id INT NOT NULL,
+  project_id INT NOT NULL,
+  property_id BIGINT NOT NULL,
+  lease_id BIGINT NOT NULL,
+  lease_revision BIGINT NOT NULL,
+  party_id BIGINT NOT NULL,
+  contact_id BIGINT NOT NULL,
+  party_role VARCHAR(16) NOT NULL,
+  signer_name VARCHAR(120) NOT NULL,
+  document_id BIGINT NOT NULL,
+  document_name VARCHAR(255) NOT NULL,
+  document_sha256 CHAR(64) NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  created_by INT NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  expires_at DATETIME(3) NOT NULL,
+  downloaded_at DATETIME(3) NULL,
+  closed_at DATETIME(3) NULL,
+  revoked_by INT NULL,
+  signature_id BIGINT NULL,
+  consent_text VARCHAR(255) NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY pm_signature_token (token_hash),
+  KEY pm_signature_party (workspace_id, project_id, lease_id, party_id, status),
+  KEY pm_signature_scope (workspace_id, project_id, property_id, lease_id)
+) ENGINE=InnoDB;

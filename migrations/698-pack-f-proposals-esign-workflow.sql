@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS va_cover_proposals (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  workspace_id BIGINT UNSIGNED NOT NULL,
+  project_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  job_id BIGINT UNSIGNED NOT NULL,
+  template_key VARCHAR(64) NOT NULL DEFAULT 'interior_26_149_starter',
+  cover_style VARCHAR(32) NOT NULL DEFAULT 'cover_3_dark_navy_amber',
+  customer_token VARCHAR(96) NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'draft',
+  selected_tier VARCHAR(16) NULL,
+  signed_total_cents INT NULL,
+  signed_by_name VARCHAR(160) NULL,
+  signed_at TIMESTAMP NULL,
+  first_opened_at TIMESTAMP NULL,
+  nudge_draft_created TINYINT(1) NOT NULL DEFAULT 0,
+  takes_deposit TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_va_cover_prop_token (customer_token),
+  KEY idx_va_cover_prop_ws_job (workspace_id, job_id)
+) ENGINE=InnoDB;

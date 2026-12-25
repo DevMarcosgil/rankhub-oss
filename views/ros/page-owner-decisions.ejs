@@ -1,0 +1,57 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: title }) %>
+<%
+  const stamp = new Intl.DateTimeFormat('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
+    timeZone: 'America/New_York', timeZoneName: 'short',
+  });
+  const filters = [['pending', 'Waiting'], ['approved', 'Approved'], ['declined', 'Declined'], ['expired', 'Expired'], ['all', 'All']];
+%>
+<section class="ros-screen">
+  <h1 class="ros-h1"><%= title %></h1>
+  <nav class="ros-tab-strip ros-action-row" aria-label="<%= tr('Filter owner approvals') %>">
+    <% for (const [key, name] of filters) { %>
+      <a class="ros-tab-pill <%= key === view.filter ? 'is-active' : '' %>"
+         <% if (key === view.filter) { %>aria-current="page"<% } %>
+         href="/ros/approvals?project=<%= projectId %>&amp;status=<%= key %>"><%= name %></a>
+    <% } %>
+  </nav>
+  <% if (!view.rows.length) { %><p><%= tr('No requests match this filter.') %></p><% } %>
+  <div class="ros-card-stack">
+    <% for (const a of view.rows) { %>
+      <article class="ros-card" id="approval-<%= a.id %>">
+        <p class="ros-muted"><%= String(a.status || '').replace(/_/g, ' ') %> <%= tr('· Work order #') %><%= a.workOrderId %> · <%= String(a.orderStatus || '').replace(/_/g, ' ') %></p>
+        <h2 class="ros-card-title"><%= a.title %></h2>
+        <p><%= a.property || 'Property unavailable' %><% if (a.unit) { %> <%= tr('· Unit') %> <%= a.unit %><% } %></p>
+        <p><strong><%= a.amountLabel %> <%= tr('maximum') %></strong> · <%= a.owner || 'Owner unavailable' %></p>
+        <% if (a.requestedAt) { %><p class="ros-muted"><%= tr('Requested') %> <%= stamp.format(a.requestedAt) %></p><% } %>
+        <% if (a.decidedAt) { %>
+          <p><%= a.via === 'staff' ? 'Recorded by staff' : a.via === 'portal' ? 'Answered in the owner portal' : 'Answered' %> · <%= stamp.format(a.decidedAt) %></p>
+          <% if (a.note) { %><p><%= a.note %></p><% } %>
+        <% } else if (a.decision === 'pending' && view.canDecide && a.owner) { %>
+          <details>
+            <summary class="ros-btn ros-btn-secondary"><%= tr('Record owner’s answer') %></summary>
+            <p><%= tr('Only record the answer') %> <%= a.owner %> <%= tr('gave you. Approval allows dispatch. Declining cancels this work order. No message will be sent.') %></p>
+            <form class="ros-form-grid" method="post" action="/ros/approvals/<%= a.id %>/decide">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="revision" value="<%= a.revision %>">
+              <label class="ros-label"><%= tr('Owner’s answer') %>
+                <select class="ros-input" name="decision" required>
+                  <option value="">Choose an answer</option>
+                  <option value="approve">Approved up to <%= a.amountLabel %></option>
+                  <option value="decline">Declined — cancel this order</option>
+                </select>
+              </label>
+              <label class="ros-label"><%= tr('Note (optional)') %>
+                <textarea class="ros-input" name="note" rows="2" maxlength="500" placeholder="<%= tr('How did the owner reply?') %>"></textarea>
+              </label>
+              <button class="ros-btn ros-btn-primary" type="submit"><%= tr('Save owner’s answer') %></button>
+            </form>
+          </details>
+        <% } %>
+      </article>
+    <% } %>
+  </div>
+  <% if (view.rows.length === 500) { %><p><%= tr('Showing up to 500 requests. Select a status to narrow the list.') %></p><% } %>
+  <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/pm/approvals?project=<%= projectId %>&amp;status=<%= view.filter %>"><%= tr('Approval history') %> &amp; <%= tr('settings') %></a>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

@@ -1,0 +1,96 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/dashboards'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; const sel = x.selected; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<p class="blurb"><%= tr('Keep more than one dashboard: one for sales, one for the office, one for the owner. Each has its own widgets and its own access by role. Open one on the Dashboard page, then use Customize to add widgets, notes, titles, images and embedded pages.') %></p>
+<section class="panel">
+  <h3><%= tr('Your dashboards') %></h3>
+  <ul class="inline-list">
+    <% x.dashboards.forEach(d => { %>
+    <li>
+      <a href="/crm/dashboard?project=<%= pid %><%= d.id ? '&d=' + d.id : '' %>"><strong><%= d.name %></strong></a>
+      <span class="small muted"><%= d.named ? 'Access: ' + d.level + (d.canExport ? ', can export' : '') : 'Only you see this one' %></span>
+      <% if (d.named) { %> <a class="small" href="<%= base %>?project=<%= pid %>&d=<%= d.id %>"><%= tr('Settings') %></a><% } %>
+    </li>
+    <% }) %>
+  </ul>
+  <% if (x.canCreate) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="create-dashboard">
+    <label><%= tr('New dashboard') %><input name="name" required maxlength="80" placeholder="<%= tr('Sales team') %>"></label>
+    <button class="btn" type="submit"><%= tr('Create') %></button>
+  </form>
+  <% } else { %><p class="note"><%= tr('Your role can open dashboards but not create them.') %></p><% } %>
+</section>
+<% if (sel && sel.named) { %>
+<section class="panel">
+  <h3><%= sel.name %></h3>
+  <% if (sel.level === 'full') { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="rename-dashboard"><input type="hidden" name="d" value="<%= sel.id %>">
+    <label><%= tr('Name') %><input name="name" required maxlength="80" value="<%= sel.name %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Rename') %></button>
+  </form>
+  <h4><%= tr('Who can use it') %></h4>
+  <p class="small muted"><%= tr('The owner and admins always have full access. Full also lets a person share and delete it. Export is a separate tick.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-perms"><input type="hidden" name="d" value="<%= sel.id %>">
+    <% x.roles.forEach(role => { const p = (sel.perms || []).find(r => r.role === role) || { level: 'view', can_export: 0 }; %>
+    <fieldset class="row" style="gap:8px;border:0;padding:0">
+      <label><%= role[0].toUpperCase() + role.slice(1) %> <%= tr('access') %>
+        <select name="level_<%= role %>"><% x.levels.forEach(l => { %><option value="<%= l %>" <%= p.level === l ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+      <label><input type="checkbox" name="export_<%= role %>" <%= Number(p.can_export) === 1 ? 'checked' : '' %>> <%= tr('may export') %></label>
+    </fieldset>
+    <% }) %>
+    <button class="btn" type="submit"><%= tr('Save access') %></button>
+  </form>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="delete-dashboard"><input type="hidden" name="d" value="<%= sel.id %>">
+    <button class="btn-ghost" type="submit" onclick="return window.confirm('Delete this dashboard? Its widgets list, notes and settings go with it. Your data is not touched.')"><%= tr('Delete this dashboard') %></button>
+  </form>
+  <% } else { %><p class="note"><%= tr('You have') %> <%= sel.level %> <%= tr('access to this dashboard. Only someone with full access can rename it, change who can use it or delete it.') %></p><% } %>
+  <% if (x.copyOn && x.canCreate && (x.dashboards.find(d => d.id === sel.id) || {}).canExport) { %>
+  <h4><%= tr('Copy') %></h4>
+  <p class="small muted"><%= tr('A copy gets the same widgets, notes, settings and access by role. Its numbers come from the records of the project it is in; no records are copied.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="clone-dashboard"><input type="hidden" name="d" value="<%= sel.id %>">
+    <button class="btn-ghost" type="submit"><%= tr('Make a copy here') %></button>
+  </form>
+  <% if (x.canCopyOut && x.projects.length) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="copy-dashboard"><input type="hidden" name="d" value="<%= sel.id %>">
+    <label><%= tr('Copy to project') %><select name="target_project"><% x.projects.forEach(p => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Copy') %></button>
+  </form>
+  <p class="small muted"><%= tr('In another project the pipeline filter is left out, and widgets built on a custom record type or on saved metrics stay behind. The page says what was left out.') %></p>
+  <% } %>
+  <% } %>
+</section>
+<% } %>
+<% } %>
+<section class="card">
+  <h3><%= tr('Goals') %></h3>
+  <p class="small muted"><%= tr('Targets for a period, measured from your own records on the Dashboard Goals widget. Won value targets are in dollars here and stored in cents.') %></p>
+  <% if ((x.goals || []).length) { %>
+  <table class="rows">
+    <thead><tr><th><%= tr('Goal') %></th><th><%= tr('Period') %></th><th><%= tr('Target') %></th><th><%= tr('Actual') %></th><th><%= tr('Done') %></th><th><%= tr('Pace') %></th><th></th></tr></thead>
+    <tbody>
+    <% x.goals.forEach(g => { %>
+      <tr>
+        <td><%= g.label %></td>
+        <td><%= g.starts_on %> to <%= g.ends_on %></td>
+        <td><%= g.metric === 'won_value_cents' ? '$' + (g.target / 100).toLocaleString('en-US') : g.target %></td>
+        <td><%= g.metric === 'won_value_cents' ? '$' + (g.actual / 100).toLocaleString('en-US') : g.actual %></td>
+        <td><%= g.pct %>%</td>
+        <td><%= g.pace %></td>
+        <td><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="delete-goal"><input type="hidden" name="goal" value="<%= g.id %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Delete this goal?')"><%= tr('Delete') %></button></form></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } else { %><p class="note"><%= tr('No goals yet.') %></p><% } %>
+  <% if (x.canCreate) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="set-goal">
+    <label><%= tr('Metric') %><select name="metric"><% (x.goalMetrics || []).forEach(m => { %><option value="<%= m.key %>"><%= m.label %></option><% }) %></select></label>
+    <label><%= tr('Target') %><input type="number" name="target" min="1" step="1" required></label>
+    <label><%= tr('Period') %><select name="period_type"><option value="month"><%= tr('Month') %></option><option value="quarter"><%= tr('Quarter') %></option><option value="year"><%= tr('Year') %></option></select></label>
+    <button class="btn" type="submit"><%= tr('Add goal') %></button>
+  </form>
+  <% } %>
+</section>
+<%- include('../partials/tool-foot.ejs') %>

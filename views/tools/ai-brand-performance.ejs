@@ -1,0 +1,91 @@
+<%- include('../partials/page-head.ejs') %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% const x = vm.extra || {}; const isPrint = typeof printMode !== 'undefined' && printMode; const self = '/ai/brand-performance' + (project ? '?project=' + project.id : ''); %>
+<% if (x.generic && x.local) { const g = x.generic, l = x.local; const v = (n, suf) => n == null ? '—' : n + (suf || ''); %>
+<section class="panel">
+  <h3><%= tr('Generic prompts vs local prompts') %></h3>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th><%= tr('Measure') %></th><th class="num"><%= tr('Generic prompts') %></th><th class="num"><%= tr('Local prompts') %></th></tr></thead>
+      <tbody>
+        <tr><td><%= tr('Answers analysed') %></td><td class="num mono"><%= g.answers %></td><td class="num mono"><%= l.answers %></td></tr>
+        <tr><td><%= tr('Answers naming') %> <%= project.name %></td><td class="num mono"><%= v(g.ourAnswersPct, '%') %></td><td class="num mono"><%= v(l.ourAnswersPct, '%') %></td></tr>
+        <tr><td><%= tr('Share of voice (') %><%= project.name %>)</td><td class="num mono"><%= v(g.ourSov, '%') %></td><td class="num mono"><%= v(l.ourSov, '%') %></td></tr>
+        <tr><td><%= tr('Average mention position') %></td><td class="num mono"><%= v(g.ourAvgPos) %></td><td class="num mono"><%= v(l.ourAvgPos) %></td></tr>
+        <tr><td><%= tr('Favorable sentiment') %></td><td class="num mono"><%= v(g.ourFavorable, '%') %></td><td class="num mono"><%= v(l.ourFavorable, '%') %></td></tr>
+        <tr><td><%= tr('Brands named') %></td><td class="num mono"><%= g.rows.length %></td><td class="num mono"><%= l.rows.length %></td></tr>
+        <tr><td><%= tr('Top cited domain') %></td><td class="num mono"><%= g.cited[0] ? g.cited[0].domain + ' (' + g.cited[0].n + ')' : '—' %></td><td class="num mono"><%= l.cited[0] ? l.cited[0].domain + ' (' + l.cited[0].n + ')' : '—' %></td></tr>
+        <tr><td><%= tr('Answers classified by Claude') %></td><td class="num mono"><%= g.classified %></td><td class="num mono"><%= l.classified %></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note"><%= tr('A generic view can show no mentions while locale-specific prompts do; both sets run through the same engines.') %></p>
+</section>
+<% } %>
+<% if (x.reco) { %>
+<section class="panel">
+  <h3><%= tr('Recommendations') %></h3>
+  <p class="small" style="white-space:pre-wrap"><%= x.reco.body %></p>
+  <p class="note"><%= tr('Written by') %> <%= x.reco.model || 'Claude' %> <%= tr('on') %> <%= fmtLocal(x.reco.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %> <%= tr('from the numbers on this page only.') %></p>
+</section>
+<% } %>
+<% if (project && !isPrint) { %>
+<section class="panel">
+  <h3><%= tr('Local prompt set') %> <span class="count mono"><%= (x.localPrompts || []).filter(p => p.active).length %></span></h3>
+  <form method="post" action="<%= self %>" class="stack">
+    <input type="hidden" name="action" value="save-local">
+    <label><%= x.saved ? 'Saved local prompts, one per line (edit and save)' : 'Suggested local prompts (not saved yet): edit, then save' %><textarea name="local_prompts" rows="8"><%= x.localText %></textarea></label>
+    <p class="note"><%= tr('Suggested from') %> <%= x.suggestion.basis.cities.join(', ') || 'no cities' %><% if (x.suggestion.basis.zips.length) { %><%= tr('; ZIPs') %> <%= x.suggestion.basis.zips.join(', ') %><% } %><% if (x.suggestion.basis.counties.length) { %><%= tr('; counties') %> <%= x.suggestion.basis.counties.join(', ') %><% } %><%= tr('; service terms:') %> <%= x.suggestion.basis.vertical %><%= tr('. Set settings.service_areas (cities, zips, counties) and settings.service_terms on the project to change the suggestion.') %></p>
+    <button class="btn" type="submit"><%= tr('Save local prompts') %></button>
+  </form>
+</section>
+<section class="panel">
+  <h3><%= tr('Price before you run the local set') %></h3>
+  <% const qt = x.quote; %>
+  <% if (qt.lines.length) { %>
+  <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Engine') %></th><th class="num"><%= tr('Runs') %></th><% if (showPrices(auth)) { %><th class="num"><%= tr('Per run') %></th><th class="num"><%= tr('Total') %></th><% } %><th><%= tr('Basis') %></th></tr></thead><tbody>
+    <% qt.lines.forEach(ln => { %><tr><td><%= ln.engine %></td><td class="num mono"><%= ln.runs %></td><% if (showPrices(auth)) { %><td class="num mono">$<%= ln.per.toFixed(4) %></td><td class="num mono">$<%= ln.total.toFixed(4) %></td><% } %><td class="small muted"><%= ln.basis %></td></tr><% }) %>
+    <tr><td><strong><%= tr('Local set') %></strong></td><td class="num mono"><%= qt.runs %></td><% if (showPrices(auth)) { %><td></td><td class="num mono"><strong>$<%= qt.total.toFixed(4) %></strong></td><% } %><td class="small muted"><%= tr('Estimate; each stored run keeps the cost the provider reported.') %></td></tr>
+  </tbody></table></div>
+  <% } else { %><p class="small muted"><%= tr('No engine is ready, so nothing can be priced.') %></p><% } %>
+  <% (x.engineNeeds || []).forEach(n => { %><div class="needs-card"><strong><%= n.engine %><%= tr(': needs a key.') %></strong> <%= tr('Requires') %> <code><%= n.needs %></code>.</div><% }) %>
+  <form method="post" action="<%= self %>" class="row">
+    <input type="hidden" name="action" value="run-local">
+    <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="confirm" value="1"> <%= tr('I accept the run of') %> <%= qt.runs %> <%= tr('answers') %><%= priceHint(qt.total, auth) %></label>
+    <button class="btn" type="submit" <%= qt.runs ? '' : 'disabled' %>><%= tr('Run local prompts') %></button>
+  </form>
+</section>
+<section class="panel">
+  <h3><%= tr('Panel schedule (AISEO-062)') %></h3>
+  <p class="small"><%= tr('Run the saved local prompt set automatically every week so Share of Model is a trend, not a snapshot. Each scheduled run costs the quoted local-set price above. Off by default.') %></p>
+  <form method="post" action="<%= self %>" class="row">
+    <input type="hidden" name="action" value="save-panel">
+    <label style="flex-direction:row;gap:6px;align-items:center"><input type="radio" name="panel_schedule" value="off" <%= (x.panel && x.panel.schedule === 'weekly') ? '' : 'checked' %>> <%= tr('Off') %></label>
+    <label style="flex-direction:row;gap:6px;align-items:center"><input type="radio" name="panel_schedule" value="weekly" <%= (x.panel && x.panel.schedule === 'weekly') ? 'checked' : '' %>> <%= tr('Weekly') %></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save schedule') %></button>
+  </form>
+  <p class="note"><%= tr('Status:') %> <%= (x.panel && x.panel.schedule === 'weekly') ? 'weekly' : 'off' %><% if (x.panel && x.panel.lastLocalRun) { %> <%= tr('· last local-set run') %> <%= fmtLocal(x.panel.lastLocalRun, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %><% } else { %> <%= tr('· no local-set run yet') %><% } %><%= tr('. The named businesses in the local answers above are the AI local pack — the schedule keeps it current.') %></p>
+</section>
+<section class="panel">
+  <h3><%= tr('Claude classification and recommendations') %></h3>
+  <% if (x.claude) { %>
+  <form method="post" action="<%= self %>" class="row">
+    <input type="hidden" name="action" value="classify">
+    <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="confirm" value="1"> <%= tr('I accept classifying') %> <%= x.unclassified %> <%= tr('unclassified answer(s)') %><%= priceHint(Number(x.classifyPrice || 0), auth) %></label>
+    <button class="btn-ghost" type="submit" <%= x.unclassified ? '' : 'disabled' %>><%= tr('Classify with Claude') %></button>
+  </form>
+  <form method="post" action="<%= self %>" class="row">
+    <input type="hidden" name="action" value="recommend">
+    <button class="btn-ghost" type="submit"><%= tr('Write recommendations from these numbers (one Claude call') %><%= priceHint(0.01, auth, { bare: true, sep: ',', prefix: 'about' }) %>)</button>
+  </form>
+  <p class="note"><%= tr('Classification fills brands in order, sentiment per brand, categories and business drivers; up to 20 answers per press, saved, then read for free.') %></p>
+  <% } else { %>
+  <div class="needs-card"><strong><%= tr('Claude: needs a key.') %></strong> <%= tr('Requires') %> <code><%= tr('ANTHROPIC_API_KEY') %></code><%= tr('. Until then sentiment uses the documented word lexicon (labelled), and categories, drivers and recommendations stay empty.') %></div>
+  <% } %>
+</section>
+<% } %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

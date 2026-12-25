@@ -1,0 +1,44 @@
+<%# Customer portal of one job (/share/portal/<token>, round 12 BQ-22). Public: no street address, no customer name, no
+    amounts, no notes, no Job Log. Proposals and invoices open their own pages, which show their own numbers. %>
+<link rel="stylesheet" href="<%= asset('/static/skin-field.css') %>">
+<% const STATUS = { sent: 'Ready to review', viewed: 'Viewed', signed: 'Signed', declined: 'Declined', expired: 'Expired', issued: 'Open', partial: 'Partly paid', paid: 'Paid' };
+   const kb = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`; %>
+<section class="gp portal">
+  <header class="gp-head">
+    <p class="gp-brand"><%= brand %></p>
+    <h1><%= title %></h1>
+    <% if (job) { %><p class="gp-sub">Status: <strong><%= job.status || 'In progress' %></strong><% if (job.type) { %> &middot; <%= job.type %><% } %><% if (job.city) { %> &middot; <%= job.city %><% } %><% if (job.started) { %> &middot; started <%= job.started %><% } %><% if (job.finished) { %> &middot; finished <%= job.finished %><% } %></p><% } %>
+  </header>
+  <% if (typeof cover !== 'undefined' && cover) { /* r13-field: the job's cover photo (only when it is already shared) */ %><figure class="panel portal-cover"><img src="<%= cover.thumb_url %>" alt="Project cover photo" style="max-width:100%;height:auto"></figure><% } %>
+
+  <div class="panel">
+    <h2>Proposals</h2>
+    <% if (!proposals.length) { %><p class="muted">No proposals yet.</p><% } else { %><ul class="portal-list">
+    <% proposals.forEach(p => { %><li><a href="<%= p.url %>">Proposal <%= p.number %></a> <span class="chip"><%= STATUS[p.status] || p.status %></span><% if (p.signed) { %> <small class="muted">signed <%= p.signed %></small><% } else if (p.sent) { %> <small class="muted">sent <%= p.sent %></small><% } %></li><% }) %>
+    </ul><% } %>
+  </div>
+
+  <div class="panel">
+    <h2>Invoices</h2>
+    <% if (!invoices.length) { %><p class="muted">No invoices yet.</p><% } else { %><ul class="portal-list">
+    <% invoices.forEach(d => { %><li><a href="<%= d.url %>">Invoice <%= d.number %></a> <span class="chip"><%= STATUS[d.status] || d.status %></span><% if (d.due) { %> <small class="muted">due <%= d.due %></small><% } %></li><% }) %>
+    </ul><% } %>
+  </div>
+
+  <% if (typeof documents !== 'undefined' && documents) { %><div class="panel">
+    <h2>Documents</h2>
+    <% if (!documents.length) { %><p class="muted">No documents shared yet.</p><% } else { %><ul class="portal-list">
+    <% documents.forEach(d => { %><li><a href="<%= d.url %>" download><%= d.name %></a> <small class="muted"><%= kb(d.size_bytes) %></small></li><% }) %>
+    </ul><% } %>
+  </div><% } %>
+
+  <div class="panel">
+    <h2>Photos</h2>
+    <% if (!photos.length) { %><p class="muted">No photos shared yet.</p><% } else { %>
+    <div class="gp-grid"><% photos.forEach(p => { %><a href="<%= p.thumb_url %>" class="gp-card"><img src="<%= p.thumb_url %>" alt="Project photo" loading="lazy" style="max-width:100%;height:auto"></a><% }) %></div>
+    <% } %>
+  </div>
+  <%- include('../partials/portal-change-request.ejs') %>
+  <p class="muted"><small>This page is private to you. Ask <%= brand %> for a new link if it stops working.</small></p>
+</section>
+<style>.portal .portal-list { list-style: none; padding: 0; margin: 0; } .portal .portal-list li { padding: 6px 0; overflow-wrap: anywhere; } .portal h2 { font-size: 1.1rem; }</style>

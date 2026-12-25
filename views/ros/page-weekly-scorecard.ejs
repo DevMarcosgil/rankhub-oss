@@ -1,0 +1,196 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Weekly scorecard') }) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-weekly-scorecard.css') %>">
+<%
+  const { weeks, current, summary, metrics, actions } = data;
+  const recent = weeks[0];
+  const name = key => metrics.find(m=>m.key===key).label;
+  const dates = new Intl.DateTimeFormat('en-US',{ month:'short',day:'numeric',timeZone:'UTC' });
+  const short = day => dates.format(new Date(day+'T00:00:00Z'));
+  const value = (m,c) => describe(m.key,c.actual);
+  const status = (m,c) => results[c.result]+(c.manual?' · Entered':'');
+  const goalLine = (m,g) => g ? directions[g.direction]+' '+describe(m.key,g.threshold) : 'Set goal';
+  const nextMiss = data.attention.find(key=>key!==item.key);
+%>
+<div class="weekly" data-ros-page="weekly-scorecard">
+  <header class="wk-head">
+    <div>
+      <p class="wk-kicker"><%= data.project %> <%= tr('· Owner review') %></p>
+      <h1><%= tr('Weekly scorecard') %></h1>
+      <p><%= tr('Check the last full week, assign a next step for any miss and revisit open actions at the next meeting.') %></p>
+    </div>
+    <a class="wk-download" href="<%= url %>&amp;format=csv" download><%= tr('Download 13 weeks') %></a>
+  </header>
+  <nav class="wk-nav" aria-label="<%= tr('Weekly scorecard') %>">
+    <a href="#totals"><%= tr('Last week') %></a><a href="#trend"><%= tr('13-week history') %></a><a href="#measure"><%= tr('Edit a measure') %></a>
+    <a href="#actions"><%= tr('Follow-ups (') %><%= actions.length %>)</a><a href="#review"><%= tr('Meeting record') %></a>
+  </nav>
+  <section id="totals" class="wk-panel">
+    <div class="wk-spread">
+      <h2><%= short(recent.start) %> – <%= short(recent.end) %>, <%= recent.end.slice(0,4) %></h2>
+      <span><%= summary.configured %> <%= tr('of') %> <%= metrics.length %> <%= tr('goals set for this week') %></span>
+    </div>
+    <dl class="wk-summary">
+      <div class="wk-hit"><dt><%= tr('Met goal') %></dt><dd><%= summary.hits %></dd></div>
+      <div class="wk-miss"><dt><%= tr('Missed goal') %></dt><dd><%= summary.misses %></dd></div>
+      <div><dt><%= tr('Missing actual') %></dt><dd><%= summary.missing %></dd></div>
+      <div><dt><%= tr('No goal for actual') %></dt><dd><%= summary.unset %></dd></div>
+    </dl>
+    <% if (!summary.hits && !summary.misses) { %>
+      <p><%= tr('There are no scored measures for last week. Choose a measure to set a target or fill a data gap.') %></p>
+    <% } else if (data.attention.length) { %>
+      <h3><%= tr('Discuss these misses') %></h3>
+      <% for (const key of data.attention) { const missed = metrics.find(m=>m.key===key); const c = missed.cells[0]; %>
+        <a class="wk-missline" href="<%= link(key,c.week) %>">
+          <strong><%= missed.label %> · <%= value(missed,c) %></strong>
+          <span><%= goalLine(missed,c.goal) %> · <%= c.goal.owner %></span>
+          <span><%= missed.streak %> <%= tr('in a row ·') %> <%= c.action ? c.action.done ? 'Action closed' : 'Follow-up due '+c.action.due : 'Add an action' %></span>
+        </a>
+      <% } %>
+    <% } %>
+    <p><strong><%= summary.overdue %> <%= tr('overdue follow-ups.') %></strong> <a href="#actions"><%= tr('Review all open actions') %></a></p>
+  </section>
+  <section id="trend" class="wk-panel">
+    <h2><%= tr('13-week history') %></h2>
+    <p><%= tr('Choose any value to see its source, owner and goal for that week. Current progress is separate. Misses count only completed weeks with a goal and an actual.') %></p>
+    <div class="wk-scroll" tabindex="0" role="region" aria-label="<%= tr('Weekly comparison by measure') %>">
+      <table>
+        <caption><%= tr('Weeks start Monday · scroll for more') %></caption>
+        <thead>
+          <tr><th scope="col"><%= tr('Measure') %></th><th scope="col"><%= tr('Misses') %></th>
+            <% for (const w of [recent,current,...weeks.slice(1)]) { %>
+              <th scope="col" class="<%= w===current?'wk-now':'' %>"><%= w===current?'Current':w===recent?'Last week':'' %>
+              <time datetime="<%= w.start %>"><%= short(w.start) %></time></th>
+            <% } %>
+          </tr>
+        </thead>
+        <tbody>
+          <% for (const m of metrics) { %>
+            <tr>
+              <th scope="row">
+                <a href="<%= link(m.key,recent.start) %>"><%= m.label %></a>
+                <small><%= m.current.goal?.owner || 'Unassigned' %></small>
+              </th>
+              <td><span class="wk-score"><%= m.misses %> / <%= m.hits+m.misses %></span></td>
+              <% for (const c of [m.cells[0],m.current,...m.cells.slice(1)]) { %>
+                <td>
+                  <a class="wk-value wk-<%= c.result %>" href="<%= link(m.key,c.week) %>"
+                     aria-label="<%= m.label %> · <%= c.week %> · <%= value(m,c) %> · <%= status(m,c) %>"
+                     <%= item.key===m.key && c.week===cell.week ? 'aria-current=true' : '' %>>
+                    <strong><%= value(m,c) %></strong><small><%= status(m,c) %></small>
+                  </a>
+                </td>
+              <% } %>
+            </tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+    <details>
+      <summary><%= tr('How to read this scorecard') %></summary>
+      <p><%= tr('The owner under each measure is responsible this week. The fraction counts misses out of scored weeks. Weeks run Monday through Sunday in Eastern time.') %></p>
+      <p><%= tr('Counts stay blank before the first event in that source. Later weeks without activity count as zero. A missing denominator, unpriced work or absent time entries stays blank. Source corrections can change historical values.') %></p>
+      <p><%= tr('An entered value replaces the source only on this scorecard. Its original reading and explanation stay visible. No actions here send messages or change jobs, CRM records or payroll.') %></p>
+    </details>
+  </section>
+  <section id="measure" class="wk-panel">
+    <% if (error) { %><p role="alert" class="wk-alert"><%= error %></p><% } %>
+    <div class="wk-spread">
+      <h2><%= item.label %></h2>
+      <% if (nextMiss) { %><a href="<%= link(nextMiss,recent.start) %>"><%= tr('Review') %> <%= name(nextMiss).toLowerCase() %></a><% } %>
+    </div>
+    <form action="/ros/grow/scorecard#measure" method="get" class="wk-picker">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label><%= tr('Measure') %><select name="metric">
+        <% for (const m of metrics) { %><option value="<%= m.key %>" <%= item.key===m.key?'selected':'' %>><%= m.label %></option><% } %>
+      </select></label>
+      <label><%= tr('Week starting') %><select name="week">
+        <% for (const w of [current,...weeks]) { %><option value="<%= w.start %>" <%= w.start===cell.week?'selected':'' %>><%= w.start %><%= w===current?' · Current':'' %></option><% } %>
+      </select></label>
+      <button class="wk-alt"><%= tr('View week') %></button>
+    </form>
+    <div class="wk-selected wk-<%= cell.result %>">
+      <strong><%= cell.week %> · <%= results[cell.result] %></strong>
+      <dl class="wk-summary">
+        <div><dt><%= tr('Actual') %></dt><dd><%= value(item,cell) %></dd></div>
+        <div><dt><%= tr('Source') %></dt><dd><%= describe(item.key,cell.observed) %></dd></div>
+        <div><dt><%= tr('Goal') %></dt><dd><%= cell.goal ? goalLine(item,cell.goal) : '—' %></dd></div>
+        <div><dt><%= tr('Responsible') %></dt><dd><%= cell.goal?.owner || 'Unassigned' %></dd></div>
+      </dl>
+    </div>
+    <p><%= item.source %> <strong><%= cell.reason %></strong></p>
+    <% if (cell.manual) { %><p><strong><%= tr('Owner explanation') %></strong> · <%= cell.manual.why %></p><% } %>
+    <% if (cell.action) { %>
+      <p><strong><%= cell.action.done?'Closed':'Due '+cell.action.due %></strong> · <%= cell.action.owner %> · <%= cell.action.note %></p>
+      <% if (cell.action.resolution) { %><p><%= tr('Progress ·') %> <%= cell.action.resolution %></p><% } %>
+    <% } %>
+    <%- include('./weekly-edit.ejs') %>
+    <% if (item.history.length) { %>
+      <details>
+        <summary><%= tr('Change history ·') %> <%= item.history.length %></summary>
+        <ol class="wk-log">
+          <% for (const event of item.history) { %>
+            <li><strong><%= tr('Week of') %> <%= event.week %></strong> · <%= eventText(item.key,event) %>
+              <small><%= event.at.toISOString().slice(0,16).replace('T',' ') %> <%= tr('UTC · User #') %><%= event.by %></small>
+            </li>
+          <% } %>
+        </ol>
+      </details>
+    <% } %>
+  </section>
+  <section class="wk-panel" id="actions">
+    <div class="wk-spread"><h2><%= tr('Open follow-ups') %></h2><span><%= summary.overdue %> <%= tr('overdue') %></span></div>
+    <% if (!actions.length) { %><p><%= tr('No open actions. Select a measure to record the next step.') %></p><% } %>
+    <% for (const action of actions) { const m = metrics.find(x=>x.key===action.key); %>
+      <article class="wk-follow">
+        <h3><%= m.label %> · <%= action.owner %></h3>
+        <p><strong><%= action.overdue?'Overdue':'Due' %> · <%= action.due %></strong> <%= tr('· Week of') %> <%= action.week %></p>
+        <p><%= action.note %></p>
+        <% if (weeks.some(w=>w.start===action.week) || current.start===action.week) { %>
+          <a href="<%= link(m.key,action.week) %>"><%= tr('Review this measure') %></a>
+        <% } %>
+        <details>
+          <summary><%= tr('Record result') %></summary>
+          <form method="post" action="<%= url %>#measure">
+            <%- include('./weekly-inputs.ejs',{ actionName:'resolve',measure:m,start:action.week }) %>
+            <label><%= tr('What changed?') %><textarea name="note" required maxlength="500" rows="2"></textarea></label>
+            <button><%= tr('Resolve follow-up') %></button>
+          </form>
+        </details>
+      </article>
+    <% } %>
+  </section>
+  <section class="wk-panel" id="review">
+    <h2><%= tr('Meeting record') %></h2>
+    <% if (data.review.saved) { %>
+      <p><strong><%= tr('Week of') %> <%= recent.start %></strong> · <%= data.review.saved.note %></p>
+      <% if (data.review.changed) { %><p class="wk-alert"><%= tr('The scorecard changed since this review. The original numbers are preserved below.') %></p><% } %>
+    <% } else if (summary.hits+summary.misses) { %>
+      <p><%= tr('Keep a permanent copy of the latest completed week’s goals, scores and action owners. The live scorecard will still reflect later corrections.') %></p>
+      <form method="post" action="<%= url %>#measure">
+        <input type="hidden" name="action" value="review">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="week" value="<%= recent.start %>">
+        <input type="hidden" name="fingerprint" value="<%= data.review.fingerprint %>">
+        <label><%= tr('What did you decide for the coming week?') %><textarea required name="note" maxlength="800" rows="3"></textarea></label>
+        <button><%= tr('Record review for') %> <%= short(recent.start) %></button>
+      </form>
+    <% } else { %>
+      <p><%= tr('Set a goal and record an actual for at least one measure to save last week’s review.') %></p>
+    <% } %>
+    <% for (const record of data.review.archive) { %>
+      <details>
+        <summary><%= tr('Week of') %> <%= record.week %> <%= tr('· Original figures') %></summary>
+        <p><%= record.note %></p>
+        <ol class="wk-log">
+          <% for (const row of record.items) { %>
+            <li><strong><%= name(row.key) %> · <%= describe(row.key,row.actual) %></strong> · <%= results[row.result] %>
+              <% if (row.goal) { %><small><%= directions[row.goal.direction] %> <%= describe(row.key,row.goal.threshold) %> · <%= row.goal.owner %></small><% } %>
+              <% if (row.followup) { %><small><%= row.followup.owner %> · <%= row.followup.done?'Closed':'Due '+row.followup.due %></small><% } %>
+            </li>
+          <% } %>
+        </ol>
+      </details>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

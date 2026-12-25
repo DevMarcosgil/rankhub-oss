@@ -1,0 +1,219 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const view = x.view || {}; const pid = project ? project.id : ''; const here = '/grow/stock'; const items = view.items || []; const byKey = new Map(items.map(i => [i.key, i]));
+const money = (n) => n == null ? '—' : '$' + (BigInt(n) / 100n).toLocaleString('en-US') + '.' + String(BigInt(n) % 100n).padStart(2, '0');
+const inputMoney = (n) => money(n).replace(/[$,]/g, '');
+const names = { supplier: 'Supplier terms', draft: 'Draft', record: 'Order recorded', receive: 'Receipt', cancel: 'Cancelled remainder', reschedule: 'Delivery moved', issue: 'Issued', create: 'Opening count', count: 'Count', use: 'Reservation used', need: 'Requested', reserve: 'Reserved', release: 'Released', fill: 'Request reserved', restock: 'Restocked', profile: 'Availability', visit: 'Visit reservation' };
+const when = (v) => { const d = new Date(v); return isNaN(d) ? String(v || '') : d.toISOString().slice(0, 16).replace('T', ' '); }; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && view.summary) { %>
+<div class="panel">
+  <h3><%= tr('Stock room') %> — <%= view.name %></h3>
+  <p class="muted"><%= tr('Reserve supplies, check buying needs and log deliveries for the resource board.') %> <a href="/grow/resources?project=<%= pid %>"><%= tr('Resource board') %></a></p>
+  <p class="muted"><%= tr('For supplies tracked outside Books. No orders are sent, funds moved or accounting entries posted. Check purchase references, costs and taxes in your purchasing system.') %></p>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Reorder review') %></h3>
+  <p><strong><%= money(view.suggestedCostCents) %> <%= tr('suggested') %></strong> · <%= view.summary.suggestions %> <%= tr('proposals · 30 days through') %> <%= view.today %> <%= tr('UTC') %></p>
+  <% const priority = items.filter(i => i.suggested !== '0' || i.shortage !== '0' || i.late); %>
+  <% if (!priority.length) { %><p class="muted"><%= tr('No restock proposals or shortages right now.') %></p><% } %>
+  <% priority.forEach(item => { %>
+  <p><a href="#<%= item.key %>"><%= item.name %> · <%= item.sku %></a>
+    <% if (item.shortage !== '0') { %> · <strong><%= tr('Short') %> <%= item.shortage %> <%= item.unit %></strong><% } %>
+    <% if (item.late) { %> · <strong><%= item.late %> <%= tr('late') %></strong><% } %>
+    <% if (item.suggested !== '0') { %> · <strong><%= item.suggested %> <%= item.unit %> · <%= money(item.suggestedCostCents) %></strong>
+    <% } else if (!item.source) { %> · <%= tr('Set supplier terms') %><% } else if (item.paused) { %> · <%= tr('Paused') %><% } %></p>
+  <% }) %>
+  <details>
+    <summary><%= tr('Supplier costs and open balances') %></summary>
+    <p class="muted"><%= tr('On-hand estimates use current terms. Drafts and orders keep their original supplier and price. Taxes and delivery fees are excluded.') %></p>
+    <% if (view.unpriced) { %><p><%= view.unpriced %> <%= tr('supplies without a price are excluded.') %></p><% } %>
+    <table><thead><tr><th><%= tr('Supplier') %></th><th><%= tr('On hand') %></th><th><%= tr('Suggested') %></th><th><%= tr('Drafts') %></th><th><%= tr('Incoming') %></th><th><%= tr('Late') %></th></tr></thead>
+    <tbody><% (view.suppliers || []).forEach(s => { %><tr><td><%= s.name %></td><td><%= money(s.onHandCostCents) %></td><td><%= money(s.suggestedCostCents) %></td><td><%= money(s.draftCostCents) %></td><td><%= money(s.incomingCostCents) %></td><td><%= s.late || '' %></td></tr><% }) %></tbody></table>
+  </details>
+  <details>
+    <summary><%= tr('How do proposals work?') %></summary>
+    <p><%= tr('A shortage means physical stock cannot cover all reservations, open requests and the minimum. A proposal uses the average daily quantity issued or consumed in the last 30 calendar days. Zero-use days count. Counts and receipts stay out of the average.') %></p>
+    <p><%= tr('We add forecast demand during supplier lead time to the minimum and requests. If unreserved stock plus incoming orders is at or below that point, we target enough for another review period. We deduct existing drafts before rounding up to the minimum order and whole packs.') %></p>
+  </details>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Supplies') %></h3>
+  <details <%= items.length ? '' : 'open' %>>
+    <summary><%= tr('Add a supply') %></summary>
+    <form method="post" action="<%= here %>">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="action" value="create">
+      <label><%= tr('Supply name') %> <input name="name" maxlength="120" required></label>
+      <label><%= tr('SKU') %> <input name="sku" maxlength="64" required></label>
+      <label><%= tr('Unit') %> <input name="unit" maxlength="24" placeholder="<%= tr('Box, foot, gallon') %>" required></label>
+      <label><%= tr('On hand') %> <input name="quantity" value="0" inputmode="decimal" required></label>
+      <label><%= tr('Minimum stock') %> <input name="minimum" value="0" inputmode="decimal" required></label>
+      <button class="btn" type="submit"><%= tr('Add supply') %></button>
+    </form>
+  </details>
+  <% items.forEach(item => { const s = item.source; %>
+  <article id="<%= item.key %>">
+    <h4><%= item.name %> · <%= item.sku %> — <%= item.paused ? tr('Paused') : item.available + ' ' + item.unit + ' ' + tr('free') %></h4>
+    <p class="muted"><%= s ? s.supplier + ' · ' + (s.supplierSku || item.sku) + ' · ' + money(s.unitCostCents) + ' ' + tr('per') + ' ' + item.unit : tr('No supplier assigned') %></p>
+    <table><tbody>
+      <tr><th><%= tr('On hand') %></th><td><%= item.onHand %></td><th><%= tr('Minimum') %></th><td><%= item.minimum %></td><th><%= tr('Reserved') %></th><td><%= item.held %></td><th><%= tr('Requested') %></th><td><%= item.needed %></td><th><%= tr('Incoming') %></th><td><%= item.incoming %></td><th><%= tr('Used · 30 days') %></th><td><%= item.used %></td></tr>
+    </tbody></table>
+    <% if (item.overbooked) { %><p><strong><%= tr('Stock is below current holds. Review reservations or receive more stock.') %></strong></p><% } %>
+    <% if (s) { %>
+    <p><%= s.leadDays %> <%= tr('days to deliver · Review every') %> <%= s.reviewDays %> <%= tr('days · Pack of') %> <%= s.pack %> <%= tr('· Order at least') %> <%= s.minimumOrder %> <%= item.unit %></p>
+    <p><%= tr('Lead time demand') %> <%= item.leadDemand %> <%= tr('· Reorder point') %> <%= item.trigger %> <%= tr('· Target') %> <%= item.target %> <%= tr('· Drafted') %> <%= item.drafted %></p>
+    <p><%= tr('On hand at latest cost') %> <strong><%= money(item.onHandCostCents) %></strong> <%= tr('· Estimated arrival if ordered today') %> <%= item.estimatedArrival %></p>
+    <% } %>
+    <% (item.allocations || []).forEach(a => { %>
+    <div>
+      <p><strong><%= a.territory %> · <%= a.quantity %> <%= a.unit %></strong> — <%= a.status === 'needed' ? tr('Requested') : tr('Reserved') %><% if (a.note) { %> · <%= a.note %><% } %></p>
+      <% if (a.equipmentOnly) { %><p class="muted"><%= tr('Manage this hold in Equipment and parts. Check property status and access first.') %></p>
+      <% } else { %>
+      <form method="post" action="<%= here %>" class="inline">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="id" value="<%= a.id %>">
+        <% if (a.canFill) { %><button class="btn-ghost" type="submit" name="action" value="fill"><%= tr('Reserve request') %></button><% } %>
+        <% if (a.canUse) { %><button class="btn-ghost" type="submit" name="action" value="use"><%= tr('Use') %> <%= a.quantity %> <%= a.unit %></button><% } %>
+        <button class="btn-ghost" type="submit" name="action" value="release"><%= a.status === 'needed' ? tr('Cancel request') : tr('Release') %></button>
+      </form>
+      <% } %>
+    </div>
+    <% }) %>
+    <% if (s && !item.paused) { %>
+    <details>
+      <summary><%= tr('Draft replenishment') %><%= item.suggested !== '0' ? ' · ' + item.suggested + ' ' + item.unit + ' ' + tr('for') + ' ' + money(item.suggestedCostCents) : '' %></summary>
+      <% if (item.split) { %><p><strong><%= tr('Demand exceeds the single-order limit. Review this first batch and remaining needs separately.') %></strong></p><% } %>
+      <p class="muted"><%= tr('Lock this supplier and unit cost into a draft. Place any actual order separately.') %></p>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="key" value="<%= item.key %>">
+        <label><%= tr('Order quantity') %> <input name="quantity" value="<%= item.suggested === '0' ? '' : item.suggested %>" inputmode="decimal" required></label>
+        <button class="btn" type="submit" name="action" value="draft"><%= tr('Save draft') %></button>
+      </form>
+    </details>
+    <% } %>
+    <details>
+      <summary><%= s ? tr('Edit supplier terms') : tr('Set supplier terms') %></summary>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="key" value="<%= item.key %>">
+        <label><%= tr('Supplier') %> <input name="supplier" maxlength="100" value="<%= s ? s.supplier : '' %>" required></label>
+        <label><%= tr('Supplier SKU (optional)') %> <input name="supplierSku" maxlength="64" value="<%= s ? s.supplierSku : '' %>"></label>
+        <label><%= tr('USD per') %> <%= item.unit %> <input name="cost" inputmode="decimal" value="<%= s ? inputMoney(s.unitCostCents) : '' %>" required></label>
+        <label><%= tr('Lead time in days') %> <input name="leadDays" type="number" min="0" max="365" value="<%= s ? s.leadDays : '' %>" required></label>
+        <label><%= tr('Review period in days') %> <input name="reviewDays" type="number" min="1" max="365" value="<%= s ? s.reviewDays : 7 %>" required></label>
+        <label><%= tr('Quantity per pack') %> <input name="pack" value="<%= s ? s.pack : '1' %>" inputmode="decimal" required></label>
+        <label><%= tr('Minimum order') %> <input name="minimumOrder" value="<%= s ? s.minimumOrder : '0' %>" inputmode="decimal" required></label>
+        <button class="btn" type="submit" name="action" value="supplier"><%= tr('Save supplier') %></button>
+      </form>
+    </details>
+    <details>
+      <summary><%= tr('Reserve or request for a territory') %></summary>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="key" value="<%= item.key %>">
+        <label><%= tr('Territory') %> <input name="territory" maxlength="80" placeholder="<%= tr('City, ZIP or service area') %>" required></label>
+        <label><%= tr('Quantity') %> <input name="quantity" inputmode="decimal" required></label>
+        <label><%= tr('Purpose (optional)') %> <input name="note" maxlength="240"></label>
+        <label><%= tr('Allocation') %> <select name="action"><option value="reserve"><%= tr('Reserve from stock') %></option><option value="need"><%= tr('Request for later') %></option></select></label>
+        <button class="btn" type="submit"><%= tr('Save allocation') %></button>
+      </form>
+    </details>
+    <details>
+      <summary><%= tr('Issue unreserved supplies') %></summary>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="key" value="<%= item.key %>"><input type="hidden" name="action" value="issue">
+        <label><%= tr('Used quantity') %> <input name="quantity" inputmode="decimal" required></label>
+        <label><%= tr('Use or destination') %> <input name="reason" maxlength="240" required></label>
+        <button class="btn" type="submit"><%= tr('Record usage') %></button>
+      </form>
+    </details>
+    <details>
+      <summary><%= tr('Record physical count or change minimum') %></summary>
+      <p class="muted"><%= tr('Enter the total you counted including reserved units. Use the order receipt form for deliveries.') %></p>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="key" value="<%= item.key %>"><input type="hidden" name="action" value="count">
+        <label><%= tr('Counted quantity') %> <input name="quantity" value="<%= item.onHand %>" inputmode="decimal" required></label>
+        <label><%= tr('Minimum stock') %> <input name="minimum" value="<%= item.minimum %>" inputmode="decimal" required></label>
+        <label><%= tr('Reason') %> <input name="reason" maxlength="240" required></label>
+        <button class="btn" type="submit"><%= tr('Save count') %></button>
+      </form>
+    </details>
+  </article>
+  <% }) %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Drafts and deliveries') %></h3>
+  <p class="muted"><%= tr('Use one line per supply per external order. Record accepted quantities only. Damaged or missing units remain outstanding until replaced or cancelled.') %></p>
+  <% if (!(view.orders || []).length) { %><p class="muted"><%= tr('No open drafts or deliveries.') %></p><% } %>
+  <% (view.orders || []).forEach(order => { const draft = order.status === 'draft'; %>
+  <article id="order-<%= order.id %>">
+    <h4>#<%= order.id %> · <%= order.name %> — <%= order.late ? tr('Late') + ' · ' : '' %><%= order.status %></h4>
+    <p><%= order.supplier %> · <%= order.supplierSku || tr('No supplier SKU') %> · <%= order.quantity %> <%= order.unit %> × <%= money(order.unitCostCents) %> = <strong><%= money(order.totalCostCents) %></strong></p>
+    <% if (draft) { %>
+    <details>
+      <summary><%= tr('Record an order placed elsewhere') %></summary>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="orderId" value="<%= order.id %>">
+        <label><%= tr('External order reference') %> <input name="reference" maxlength="100" required></label>
+        <label><%= tr('Ordered on') %> <input type="date" name="orderedOn" value="<%= view.today %>" max="<%= view.today %>" required></label>
+        <label><%= tr('Expected delivery') %> <input type="date" name="expected" required></label>
+        <button class="btn" type="submit" name="action" value="record"><%= tr('Record order') %></button>
+      </form>
+    </details>
+    <% } else { %>
+    <p><%= order.reference %> <%= tr('· Ordered') %> <%= order.orderedOn %> <%= tr('· Due') %> <%= order.expected %></p>
+    <p><%= tr('Received') %> <%= order.received %> <%= order.unit %> <%= tr('· Remaining') %> <%= order.remaining %> <%= order.unit %> · <strong><%= money(order.openCostCents) %> <%= tr('outstanding') %></strong></p>
+    <details>
+      <summary><%= tr('Receive a delivery') %></summary>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="orderId" value="<%= order.id %>">
+        <label><%= tr('Accepted quantity') %> <input name="quantity" inputmode="decimal" required></label>
+        <label><%= tr('Unique receipt reference') %> <input name="reference" maxlength="100" required></label>
+        <label><%= tr('Received on') %> <input type="date" name="date" value="<%= view.today %>" min="<%= order.orderedOn %>" max="<%= view.today %>" required></label>
+        <button class="btn" type="submit" name="action" value="receive"><%= tr('Receive into stock') %></button>
+      </form>
+    </details>
+    <details>
+      <summary><%= tr('Update delivery date') %></summary>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="orderId" value="<%= order.id %>">
+        <label><%= tr('New expected date') %> <input type="date" name="expected" min="<%= order.orderedOn %>" required></label>
+        <label><%= tr('Reason') %> <input name="reason" maxlength="240" required></label>
+        <button class="btn" type="submit" name="action" value="reschedule"><%= tr('Update date') %></button>
+      </form>
+    </details>
+    <% } %>
+    <details>
+      <summary><%= draft ? tr('Cancel draft') : tr('Close undelivered balance') %></summary>
+      <p class="muted"><%= tr('Previously received quantities stay in stock. This does not notify the supplier.') %></p>
+      <form method="post" action="<%= here %>">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="revision" value="<%= view.revision %>"><input type="hidden" name="orderId" value="<%= order.id %>">
+        <label><%= tr('Reason') %> <input name="reason" maxlength="240" required></label>
+        <button class="btn-ghost" type="submit" name="action" value="cancel"><%= tr('Confirm cancellation') %></button>
+      </form>
+    </details>
+  </article>
+  <% }) %>
+  <% if ((view.closed || []).length) { %>
+  <details><summary><%= tr('Recently closed orders') %></summary>
+    <% view.closed.forEach(order => { %><p>#<%= order.id %> · <%= order.supplier %> · <%= order.reference || tr('Draft') %> · <%= order.name %> · <%= order.status %> <%= tr('· Received') %> <%= order.received %> <%= tr('of') %> <%= order.quantity %> <%= order.unit %> · <%= money(order.receivedCostCents) %></p><% }) %>
+  </details>
+  <% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Stock history') %></h3>
+  <% if (!(view.history || []).length) { %><p class="muted"><%= tr('No stock events here yet.') %></p><% } %>
+  <% (view.history || []).forEach(event => { const item = byKey.get(event.key); %>
+  <article>
+    <p><strong><%= tr(names[event.action] || event.action) %> · <%= item ? item.name : event.key %><%= event.orderId ? ' · ' + tr('Order') + ' #' + event.orderId : '' %></strong>
+    <% if (event.delta != null) { %> · <%= String(event.delta).startsWith('-') ? '' : '+' %><%= event.delta %> <%= item ? item.unit : '' %>
+    <% } else if (event.quantity) { %> · <%= event.quantity %> <%= item ? item.unit : '' %><% } %></p>
+    <p class="muted"><%= [event.territory, event.detail, event.reference, event.date, event.costCents != null ? money(event.costCents) : null].filter(Boolean).join(' · ') %></p>
+    <p class="muted"><%= tr('Revision') %> <%= event.revision %> <%= tr('· User #') %><%= event.actorId %> · <%= when(event.at) %> <%= tr('UTC') %></p>
+  </article>
+  <% }) %>
+  <% if (view.before) { %><p><a href="<%= here %>?project=<%= pid %>&amp;before=<%= view.before %>"><%= tr('Earlier activity →') %></a></p><% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

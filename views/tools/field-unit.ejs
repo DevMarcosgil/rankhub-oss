@@ -1,0 +1,87 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const u = x.unit;
+   const dollars = (c) => (c == null ? '' : (Number(c) / 100).toFixed(2)); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && u) { const edit = p.properties_edit && !u.property_archived; %>
+<h2><%= tr('Unit') %> <%= u.label %></h2>
+<p class="muted"><%= tr('On') %> <a href="/pm/property?project=<%= pid %>&id=<%= u.property_id %>"><%= u.property_name %></a> · <%= u.status %><%= u.beds == null ? '' : ' · ' + u.beds + ' bed' %><%= u.baths == null ? '' : ' · ' + u.baths + ' bath' %><%= u.sqft == null ? '' : ' · ' + u.sqft + ' sq ft' %><% if (!x.money_hidden && u.market_rent_cents != null) { %> <%= tr('· market rent $') %><%= dollars(u.market_rent_cents) %><% } %></p>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (x.expiring_documents) { %>
+<h2><%= tr('Expiring documents') %></h2>
+<% if (x.expiring_documents.length) { %>
+<ul><% x.expiring_documents.forEach(d => { %><li><strong><%= d.state_label %></strong>: <%= d.name %> (<%= d.doc_type_label %>, <%= d.expires_on %><%= tr(') on') %> <a href="/pm/lease?project=<%= pid %>&id=<%= d.lease_id %>"><%= tr('lease #') %><%= d.lease_id %></a></li><% }) %></ul>
+<% } else { %>
+<p class="muted"><%= tr('No lease or renters-insurance document of this unit\'s live lease expires within') %> <%= x.expiring_days %> <%= tr('days.') %></p>
+<% } %>
+<% if (edit && p.documents_edit && x.unit_documents.length) { %>
+<form method="post" action="/pm/unit" class="inputs" data-form="set-expiry">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="set-expiry"><input type="hidden" name="id" value="<%= u.id %>">
+  <label><%= tr('Document') %> <select name="document_id" required><% x.unit_documents.forEach(d => { %><option value="<%= d.id %>"><%= d.name %><%= d.doc_type ? ' (' + d.doc_type_label + (d.expires_on ? ', ' + d.expires_on : '') + ')' : '' %></option><% }) %></select></label>
+  <label><%= tr('Type') %> <select name="doc_type"><option value="">Keep current type</option><% x.doc_types.forEach(k => { %><option value="<%= k %>"><%= x.doc_type_labels[k] %></option><% }) %><option value="none">None (clears the type and the date)</option></select></label>
+  <label><%= tr('Expires on (blank keeps the current date)') %> <input type="date" name="expires_on"></label>
+  <label><input type="checkbox" name="clear_expiry" value="1"> <%= tr('Remove the expiry date') %></label>
+  <button class="btn" type="submit"><%= tr('Save type and expiry') %></button>
+</form>
+<% } %>
+<% } %>
+<% if (p.leases_edit) { %><p><a href="/pm/leases?project=<%= pid %>&unit_id=<%= u.id %>"><%= tr('Draft a lease on this unit') %></a></p><% } %>
+<h2><%= tr('Report a problem') %></h2>
+<% if (x.report_qr_svg) { %>
+<div class="qr"><%- x.report_qr_svg %></div>
+<p class="muted"><%= tr('Print this code for the unit. Scanning it opens the request form with this unit filled in:') %> <a href="<%= x.report_url %>"><%= x.report_url %></a></p>
+<% } else { %>
+<p class="muted"><%= tr('Set up the request form on') %> <a href="/pm/maintenance?project=<%= pid %>"><%= tr('Maintenance') %></a> <%= tr('to print this unit\'s Report a problem code.') %></p>
+<% } %>
+<% if (edit) { %>
+<% if (p.jobs_edit) { %>
+<h2><%= tr('Start a job on this unit') %></h2>
+<form method="post" action="/pm/unit" class="inputs" data-form="new-job">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="new-job"><input type="hidden" name="id" value="<%= u.id %>">
+  <label><%= tr('Type') %> <select name="type"><option value="">Default board</option><% x.types.forEach(t => { %><option value="<%= t %>"><%= t %></option><% }) %></select></label>
+  <label><%= tr('Customer') %> <select name="contact_id"><option value="">The largest owner</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <label><%= tr('What is needed') %> <textarea name="description" rows="2" maxlength="5000"></textarea></label>
+  <button class="btn" type="submit"><%= tr('Start job') %></button>
+</form>
+<h2><%= tr('Schedule an inspection') %></h2>
+<form method="post" action="/pm/unit" class="inputs" data-form="schedule-inspection">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="schedule-inspection"><input type="hidden" name="id" value="<%= u.id %>">
+  <label><%= tr('Kind') %> <select name="kind"><% x.inspection_kinds.forEach(k => { %><option value="<%= k %>"><%= x.inspection_kind_labels[k] %></option><% }) %></select></label>
+  <label><%= tr('Date') %> <input type="date" name="performed_on"></label>
+  <button class="btn" type="submit"><%= tr('Schedule') %></button>
+</form>
+<% if (x.open_turnover) { %>
+<p class="muted"><%= tr('Open turnover:') %> <a href="/pm/turns?project=<%= pid %>&id=<%= x.open_turnover.id %>">#<%= x.open_turnover.id %> · <%= x.open_turnover.status_label %></a></p>
+<% } else { %>
+<h2><%= tr('Open a turnover') %></h2>
+<p class="muted"><%= tr('Makes a Turn job on the Turn board in Notice and puts the unit on notice. Moving the card moves the unit status.') %></p>
+<form method="post" action="/pm/unit" class="inputs" data-form="open-turnover">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="open-turnover"><input type="hidden" name="id" value="<%= u.id %>">
+  <label><%= tr('Move-out') %> <input type="date" name="move_out_on" required></label>
+  <label><%= tr('Ready by') %> <input type="date" name="target_ready_on"></label>
+  <button class="btn" type="submit"><%= tr('Open turnover') %></button>
+</form>
+<% } %>
+<% } %>
+<h2><%= tr('Add a person') %></h2>
+<form method="post" action="/pm/unit" class="inputs" data-form="add-person">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="add-person"><input type="hidden" name="id" value="<%= u.id %>">
+  <label><%= tr('Contact') %> <select name="contact_id" required><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <label><%= tr('Role') %> <select name="role"><% x.person_roles.forEach(r => { %><option value="<%= r %>"><%= r %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Add person') %></button>
+</form>
+<h2><%= tr('Edit unit') %></h2>
+<form method="post" action="/pm/unit" class="inputs" data-form="update">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="update"><input type="hidden" name="id" value="<%= u.id %>"><input type="hidden" name="revision" value="<%= u.revision %>">
+  <label><%= tr('Unit') %> <input name="label" required maxlength="40" value="<%= u.label %>"></label>
+  <label><%= tr('Beds') %> <input name="beds" inputmode="numeric" maxlength="2" value="<%= u.beds == null ? '' : u.beds %>"></label>
+  <label><%= tr('Baths') %> <input name="baths" inputmode="decimal" maxlength="4" value="<%= u.baths == null ? '' : u.baths %>"></label>
+  <label><%= tr('Sq ft') %> <input name="sqft" inputmode="numeric" maxlength="8" value="<%= u.sqft == null ? '' : u.sqft %>"></label>
+  <% if (p.money_edit && p.money_view) { %><label><%= tr('Market rent ($)') %> <input name="market_rent" inputmode="decimal" value="<%= dollars(u.market_rent_cents) %>"></label><% } %>
+  <label><%= tr('Status') %> <select name="status"><% x.unit_statuses.forEach(k => { %><option value="<%= k %>" <%= k === u.status ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Save') %></button>
+</form>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

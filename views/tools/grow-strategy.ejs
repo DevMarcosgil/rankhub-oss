@@ -1,0 +1,123 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const v = x.view || {}; const vertical = x.vertical || 'services'; const track = x.track || (v.tracks || [])[0] || { plays: [] }; const selected = x.selected || (track.plays || [])[0] || {}; const areas = x.areas || []; const real = vertical === 'realty'; const paths = x.paths || {}; %>
+<% const money = (c) => c == null ? '—' : (Number(c) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' }); const earned = (p) => (v.earned || []).includes(p.id); const available = (p) => (v.available || []).includes(p.id); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (x.error) { %><p class="flash"><%= x.error %></p><% } %>
+<div class="panel">
+  <h3><%= tr('Strategy Turns') %></h3>
+  <p class="muted"><%= project ? project.name : '' %> · <%= v.season ? tr('Season') + ' ' + v.season : tr('New season') %> · <%= tr('Step-by-step market growth moves: choose role and target, reserve time and money, review results, unlock decisions.') %></p>
+  <p>
+    <a href="/grow/strategy?project=<%= pid %>&amp;vertical=services"><%= tr('Home services') %></a> ·
+    <a href="/grow/strategy?project=<%= pid %>&amp;vertical=realty"><%= tr('Real estate sales') %></a>
+  </p>
+  <table><tbody><tr>
+    <th><%= tr('Objective') %></th><td><%= tr(paths[v.aim] || v.aim || '') %></td>
+    <th><%= tr('Cash left') %></th><td><%= v.season ? money(v.cashLeft) : '—' %></td>
+    <th><%= tr('Hours left') %></th><td><%= v.season ? (v.hoursLeft / 100) + ' h' : '—' %></td>
+    <th><%= tr('Active moves') %></th><td><%= (v.active || []).length %> / 3</td>
+    <th><%= tr('Milestones') %></th><td><%= (v.earned || []).length %> / <%= (v.tracks || []).length * 5 %></td>
+  </tr></tbody></table>
+  <form method="post" action="/grow/strategy">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="vertical" value="<%= vertical %>">
+    <input type="hidden" name="revision" value="<%= v.revision %>">
+    <label><%= tr('Objective') %> <select name="aim"><% for (const [key, title] of Object.entries(paths)) { %><option value="<%= key %>" <%= v.aim === key ? 'selected' : '' %>><%= tr(title) %></option><% } %></select></label>
+    <label><%= tr('Total cash limit ($)') %> <input type="number" min="0" name="cash" value="<%= v.cash ? v.cash / 100 : '' %>" step=".01" required></label>
+    <label><%= tr('Total available hours') %> <input type="number" name="hours" value="<%= v.hours ? v.hours / 100 : '' %>" min=".01" step=".01" required></label>
+    <% if (v.season) { %><label><%= tr('Review note') %> <input name="reason" required maxlength="240"></label><% } %>
+    <button class="btn" name="action" value="allocate" type="submit"><%= v.season ? tr('Update limits') : tr('Start season') %></button>
+    <% if ((v.closed || []).length && !(v.active || []).length) { %><button class="btn-ghost" name="action" value="next" type="submit"><%= tr('Close season and start another') %></button><% } %>
+  </form>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Choose a role') %></h3>
+  <p>
+  <% for (const t of (v.tracks || [])) { %><a href="/grow/strategy?project=<%= pid %>&amp;vertical=<%= vertical %>&amp;track=<%= t.key %>"><%= tr(t.name) %></a> (<%= tr(t.role) %>) · <% } %>
+  </p>
+  <h4><%= tr(track.name || '') %> — <%= tr(track.role || '') %> · <%= tr(paths[track.aim] || '') %></h4>
+  <ol>
+  <% for (const p of (track.plays || [])) { const queued = (v.active || []).some((m) => m.play === p.id); %>
+    <li><a href="/grow/strategy?project=<%= pid %>&amp;vertical=<%= vertical %>&amp;track=<%= track.key %>&amp;play=<%= p.id %>"><%= tr(p.title) %></a>
+    — <%= earned(p) ? tr('Earned') : queued ? tr('In progress') : available(p) ? tr('Ready') : tr('Locked') %></li>
+  <% } %>
+  </ol>
+</div>
+
+<div class="panel">
+  <h3><%= tr(selected.title || '') %></h3>
+  <p class="muted"><%= tr(selected.mechanic || '') %> · <%= tr(track.role || '') %></p>
+  <p><%= tr(selected.description || '') %></p>
+  <% if (!available(selected)) { %>
+    <p class="muted"><%= tr('Complete the prerequisite moves to unlock this move.') %></p>
+  <% } else if (!v.season) { %>
+    <p class="muted"><%= tr('Set available time and money first.') %></p>
+  <% } else if ((v.active || []).length >= 3) { %>
+    <p class="muted"><%= tr('Review an active move to open a slot.') %></p>
+  <% } else { %>
+  <form method="post" action="/grow/strategy">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="vertical" value="<%= vertical %>">
+    <input type="hidden" name="action" value="queue"><input type="hidden" name="play" value="<%= selected.id %>"><input type="hidden" name="revision" value="<%= v.revision %>">
+    <label><%= tr('Responsible person') %> <input name="owner" required maxlength="80" placeholder="<%= tr(track.role || '') %>"></label>
+    <% if (real) { %><label><%= tr('Your own market label') %> <input name="market" maxlength="90"></label>
+    <% } else { %><label><%= tr('Territory') %> <select name="area"><option value=""><%= tr('Business-wide') %></option><% for (const a of areas) { %><option value="<%= a.id %>"><%= a.name %></option><% } %></select></label><% } %>
+    <label><%= tr('What will you do? Include a stop condition') %> <input required name="note" maxlength="240"></label>
+    <p><%= tr('Measure') %> <b><%= selected.metric %></b> · <%= tr('Aim') %> <%= selected.direction === 'up' ? tr('higher') : tr('lower') %>.</p>
+    <label><%= tr('Baseline') %> <input name="baseline" type="number" min="0" step="<%= selected.whole ? 1 : 0.01 %>" required></label>
+    <label><%= tr('Target') %> <input name="target" type="number" min="0" step="<%= selected.whole ? 1 : 0.01 %>" required></label>
+    <label><%= tr('Reserve cash ($)') %> <input name="cash" type="number" value="0" min="0" step=".01" required></label>
+    <label><%= tr('Reserve hours') %> <input name="hours" type="number" min=".01" step=".01" required></label>
+    <label><%= tr('Review in days') %> <input name="days" type="number" min="1" max="91" value="7" required></label>
+    <button class="btn" type="submit"><%= tr('Reserve this move') %></button>
+  </form>
+  <% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('In progress') %></h3>
+  <% if (!(v.active || []).length) { %><p class="muted"><%= tr('No active moves.') %></p><% } %>
+  <% for (const m of (v.active || [])) { %>
+  <article>
+    <h4><%= tr(m.title) %></h4>
+    <p class="muted"><%= m.market %> · <%= m.overdue ? tr('Overdue') : tr('Due') %> <%= m.due %> · <%= m.objective.owner %> · <%= money(m.cash) %> · <%= m.hours / 100 %> h</p>
+    <p><%= m.objective.note %></p>
+    <p><%= m.objective.metric %> · <%= tr('start') %> <%= m.objective.baseline / 100 %> → <%= tr('goal') %> <%= m.objective.target / 100 %></p>
+    <form method="post" action="/grow/strategy">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="vertical" value="<%= vertical %>">
+      <input type="hidden" name="id" value="<%= m.id %>"><input type="hidden" name="revision" value="<%= v.revision %>">
+      <label><%= tr('Measured result') %> <input name="actual" type="number" step="<%= m.objective.whole ? 1 : 0.01 %>" min="0"></label>
+      <label><%= tr('Actual cost ($)') %> <input name="cash" type="number" step=".01" min="0" required></label>
+      <label><%= tr('Actual hours') %> <input name="hours" type="number" step=".01" min="0" required></label>
+      <label><%= tr('Evidence or reason to stop') %> <input name="evidence" required maxlength="240"></label>
+      <button class="btn" name="action" value="resolve" type="submit"><%= tr('Review and finish') %></button>
+      <button class="btn-ghost" name="action" value="stop" type="submit"><%= tr('Stop early') %></button>
+    </form>
+  </article>
+  <% } %>
+  <% if ((v.closed || []).length) { %><h3><%= tr('Completed turns') %></h3><% } %>
+  <% for (const m of (v.closed || [])) { %>
+  <article>
+    <h4><%= tr(m.title) %></h4>
+    <p class="muted"><%= m.finished %> · <%= m.earned ? tr('Earned') : (m.result && m.result.stopped) ? tr('Stopped') : tr('Below target') %></p>
+    <p><%= m.result ? m.result.evidence : '' %></p>
+    <form method="post" action="/grow/strategy">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="vertical" value="<%= vertical %>">
+      <input type="hidden" name="action" value="correct"><input type="hidden" name="id" value="<%= m.id %>"><input type="hidden" name="revision" value="<%= v.revision %>">
+      <label><%= tr('Measured result') %> <input name="actual" type="number" step="0.01" min="0" value="<%= m.result && m.result.actual != null ? m.result.actual / 100 : '' %>"></label>
+      <label><%= tr('Actual cost ($)') %> <input name="cash" type="number" step=".01" min="0" required value="<%= m.result ? m.result.cash / 100 : '' %>"></label>
+      <label><%= tr('Actual hours') %> <input name="hours" type="number" step=".01" min="0" required value="<%= m.result ? m.result.hours / 100 : '' %>"></label>
+      <label><%= tr('Evidence') %> <input name="evidence" required maxlength="240" value="<%= m.result ? m.result.evidence : '' %>"></label>
+      <label><%= tr('Reason for correction') %> <input name="reason" required maxlength="240"></label>
+      <button class="btn-ghost" type="submit"><%= tr('Correct result') %></button>
+    </form>
+  </article>
+  <% } %>
+  <% if ((x.past || []).length || (x.history || []).length) { %>
+  <h3><%= tr('Prior seasons and decisions') %></h3>
+  <% for (const p of (x.past || [])) { %><p><a href="/ros/grow/strategy?project=<%= pid %>&amp;vertical=<%= vertical %>&amp;archive=<%= p.season %>" download><%= tr('Season') %> <%= p.season %> <%= tr('evidence') %></a> · <%= p.wins %> <%= tr('successful moves of') %> <%= p.turns %> · <%= tr('Last review') %> <%= p.ended %></p><% } %>
+  <% for (const e of (x.history || [])) { %><p><%= e.day %> · <%= e.action %> · <%= e.reason %></p><% } %>
+  <% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

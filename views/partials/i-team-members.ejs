@@ -1,0 +1,33 @@
+<%# Lane I (2026-10-30): people search, status/role filter, seat usage, several invitations at once. Logic: src/field/settings-i.js. All values escaped. %>
+<% const I = x.i; if (I) { const h = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}"><input type="hidden" name="tab" value="members">`; %>
+<% if (I.many) { %>
+<div class="panel" id="invite-many-links">
+  <h3><%= tr('Invitation links') %></h3>
+  <p><%= tr('Copy each link and send it yourself. RankHub sends nothing. Each works once and the page does not show them again.') %></p>
+  <% I.many.invited.forEach(function (m) { %><p><strong><%= m.email %></strong><br><input class="mono" readonly value="<%= m.link %>" onclick="this.select()" style="width:100%" aria-label="Invitation link for <%= m.email %>"></p><% }) %>
+  <% I.many.refused.forEach(function (m) { %><p class="muted"><%= m.email %>: <%= m.error %></p><% }) %>
+</div>
+<% } %>
+<div class="panel" id="people">
+  <h3><%= tr('People') %> <span class="chip"><%= I.members.length %></span>
+    <% if (I.seats.cap) { %><span class="chip" title="<%= tr('Active members plus pending invitations') %>"><%= I.seats.used %> <%= tr('of') %> <%= I.seats.cap %> <%= tr('seats') %></span><% } else { %><span class="chip"><%= tr('No seat cap') %></span><% } %></h3>
+  <form method="get" action="/field/team" class="inputs row"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="members">
+    <label><%= tr('Search') %><input name="q" value="<%= I.filter.q %>" placeholder="<%= tr('name, email, phone, title') %>"></label>
+    <label><%= tr('Status') %><select name="status"><option value="">any</option><option value="active"<%= I.filter.status === 'active' ? ' selected' : '' %>>active</option><option value="deactivated"<%= I.filter.status === 'deactivated' ? ' selected' : '' %>>deactivated</option></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Filter') %></button>
+  </form>
+  <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Title') %></th><th><%= tr('Phone') %></th><th><%= tr('Role') %></th><th><%= tr('Status') %></th></tr></thead><tbody>
+  <% I.members.forEach(function (m) { %><tr><td><%= m.name || m.email %></td><td><%= m.job_title || '—' %></td><td class="mono"><%= m.phone || '—' %></td><td><%= m.field_role_name || m.workspace_role %></td><td><%= m.status %></td></tr><% }) %>
+  <% if (!I.members.length) { %><tr><td colspan="5" class="empty-row"><%= tr('No one matches.') %></td></tr><% } %>
+  </tbody></table></div>
+  <% if (x.can_admin) { %>
+  <h4><%= tr('Invite several people') %></h4>
+  <form method="post" action="/field/team" class="inputs"><%- h('invite-many') %>
+    <label><%= tr('Email addresses') %><textarea name="emails" rows="3" required placeholder="one@example.com, two@example.com"></textarea></label>
+    <label><%= tr('Workspace role') %><select name="workspace_role"><% x.workspace_roles.forEach(function (r) { %><option value="<%= r %>"<%= r === 'member' ? ' selected' : '' %>><%= r %></option><% }) %></select></label>
+    <label><%= tr('Field role') %><select name="field_role_id"><option value="">none (workspace default)</option><% x.roles.forEach(function (r) { %><option value="<%= r.id %>"><%= r.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Make invitation links') %></button>
+  </form>
+  <% } %>
+</div>
+<% } %>

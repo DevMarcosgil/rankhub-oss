@@ -1,0 +1,128 @@
+<% if (typeof facilityCardEditorEnabled !== 'undefined' && facilityCardEditorEnabled) { %>
+<%
+  const _rules = Array.isArray(facilityRules) ? facilityRules : [];
+  const _contacts = Array.isArray(crmContacts) ? crmContacts : [];
+  const _frequencies = (typeof facilityFrequencies !== 'undefined' && Array.isArray(facilityFrequencies) && facilityFrequencies.length)
+    ? facilityFrequencies
+    : [
+        { value: 'monthly', label: 'Monthly' },
+        { value: 'quarterly', label: 'Quarterly' },
+        { value: 'semiannual', label: 'Semi-Annual' },
+        { value: 'yearly', label: 'Yearly' },
+      ];
+%>
+<section class="card fce-panel" id="facility-card-editor" data-project-id="<%= project?.id || '' %>">
+  <header class="fce-head">
+    <div>
+      <h2><%= tr('Maintenance Task Card Editor') %></h2>
+      <p class="muted"><%= tr('Create, edit, or deactivate scheduled maintenance rules for this facility. Assignees come from this project\'s CRM contacts.') %></p>
+    </div>
+    <button type="button" class="btn btn-primary" data-fce-action="new"><%= tr('New Card') %></button>
+  </header>
+
+  <div class="fce-status" data-fce-status role="status" aria-live="polite"></div>
+
+  <div class="fce-table-wrap">
+    <table class="table fce-table">
+      <thead>
+        <tr>
+          <th><%= tr('Title') %></th>
+          <th><%= tr('Instructions') %></th>
+          <th><%= tr('Frequency / Due Months') %></th>
+          <th><%= tr('Assignee') %></th>
+          <th><%= tr('Status') %></th>
+          <th><%= tr('Actions') %></th>
+        </tr>
+      </thead>
+      <tbody data-fce-list>
+        <% if (_rules.length === 0) { %>
+          <tr><td colspan="6" class="muted"><%= tr('No maintenance task cards configured for this project yet.') %></td></tr>
+        <% } else { %>
+          <% for (const r of _rules) { %>
+            <tr
+              data-fce-row
+              data-rule-id="<%= r.rule_id || r.id %>"
+              data-template-id="<%= r.job_template_id || '' %>"
+              data-sf-code="<%= r.sf_code || '' %>"
+              data-title="<%= r.title || '' %>"
+              data-instructions="<%= r.instructions || '' %>"
+              data-frequency="<%= r.frequency || 'yearly' %>"
+              data-due-months="<%= Array.isArray(r.due_months) ? r.due_months.join(',') : '' %>"
+              data-contact-id="<%= r.contact_id || '' %>"
+              data-active="<%= Number(r.active) ? '1' : '0' %>"
+            >
+              <td><strong><%= r.title %></strong></td>
+              <td><%= r.instructions || '—' %></td>
+              <td><%= r.frequency || '—' %> <% if (Array.isArray(r.due_months) && r.due_months.length) { %>(<%= r.due_months.join(', ') %>)<% } %></td>
+              <td><%= r.assignee_name || 'Unassigned' %></td>
+              <td><%= Number(r.active) ? 'Active' : 'Inactive' %></td>
+              <td>
+                <button type="button" class="btn-link" data-fce-action="edit" data-rule-id="<%= r.rule_id || r.id %>"><%= tr('Edit') %></button>
+                <button type="button" class="btn-link danger" data-fce-action="delete" data-rule-id="<%= r.rule_id || r.id %>"><%= tr('Delete') %></button>
+              </td>
+            </tr>
+          <% } %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+
+  <form class="fce-form" data-fce-form hidden>
+    <h3 data-fce-form-heading><%= tr('Create Maintenance Card') %></h3>
+    <input type="hidden" name="rule_id" value="">
+    <input type="hidden" name="project_id" value="<%= project?.id || '' %>">
+    <input type="hidden" name="job_template_id" value="">
+
+    <label class="field">
+      <span><%= tr('Title *') %></span>
+      <input type="text" name="title" maxlength="160" required>
+    </label>
+
+    <label class="field">
+      <span><%= tr('Instructions (stored on backing job template)') %></span>
+      <textarea name="instructions" rows="3" maxlength="5000"></textarea>
+    </label>
+
+    <div class="fce-row">
+      <label class="field">
+        <span><%= tr('Frequency *') %></span>
+        <select name="frequency" required>
+          <% for (const f of _frequencies) { %>
+            <option value="<%= f.value %>"><%= f.label %></option>
+          <% } %>
+        </select>
+      </label>
+
+      <label class="field">
+        <span><%= tr('Assignee (Project CRM Contacts)') %></span>
+        <select name="contact_id">
+          <option value="">Unassigned</option>
+          <% for (const c of _contacts) { %>
+            <option value="<%= c.id %>"><%= c.name %></option>
+          <% } %>
+        </select>
+      </label>
+    </div>
+
+    <fieldset class="fce-months">
+      <legend><%= tr('Due Months') %></legend>
+      <% const _months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; %>
+      <% _months.forEach((label, idx) => { %>
+        <label class="fce-month-chip">
+          <input type="checkbox" name="due_months" value="<%= idx + 1 %>"> <%= label %>
+        </label>
+      <% }) %>
+    </fieldset>
+
+    <label class="field fce-active-toggle">
+      <input type="checkbox" name="active" value="1" checked> <%= tr('Active') %>
+    </label>
+
+    <div class="fce-form-actions">
+      <button type="submit" class="btn btn-primary"><%= tr('Save Card') %></button>
+      <button type="button" class="btn" data-fce-action="cancel"><%= tr('Cancel') %></button>
+    </div>
+  </form>
+</section>
+<script src="<%= asset('/static/facility-card-editor.js') %>" defer></script>
+<% } %>

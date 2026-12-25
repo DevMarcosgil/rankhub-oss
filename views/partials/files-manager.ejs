@@ -1,0 +1,40 @@
+<%# lane F (RX-w2-38/40/41): thumbnails, select boxes, the selection bar (move to a folder or a new folder, remove) and the preview dialog. Locals: x, pid, DE. %>
+<% if (x.documents.length) { %>
+<div class="panel" id="file-grid">
+  <h3><%= tr('Select and preview') %> <span class="chip"><%= x.documents.length %></span></h3>
+  <form method="post" action="/field/documents" id="bulk-form">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <% if (DE) { %>
+    <div class="row" data-bulk-bar hidden>
+      <strong data-bulk-count><%= tr('0 files selected') %></strong>
+      <button type="button" class="btn-ghost" data-bulk-clear><%= tr('Unselect all') %></button>
+      <label><%= tr('Move to') %><select name="folder_id"><option value="">Top level</option><% x.folders.forEach(f => { %><option value="<%= f.id %>"><%= f.path %></option><% }) %></select></label>
+      <label><%= tr('or a new folder') %><input name="new_folder" maxlength="120" placeholder="<%= tr('Folder name') %>"></label>
+      <button class="btn" type="submit" name="action" value="bulk-move-documents"><%= tr('Move') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="bulk-archive-documents" onclick="return window.confirm('Remove the selected files? They are archived, not erased.')"><%= tr('Remove') %></button>
+    </div>
+    <% } %>
+    <ul class="file-grid" style="list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px">
+      <% x.documents.forEach(d => { const pv = x.previews.find(p => p.id === d.id); %>
+      <li style="border:1px solid var(--line,#ddd);border-radius:8px;padding:8px">
+        <% if (DE && !d.archived_at) { %><label><input type="checkbox" data-doc-box name="document_ids" value="<%= d.id %>" aria-label="Select <%= d.name %>"> <small><%= tr('Select') %></small></label><br><% } %>
+        <% if (pv && pv.thumb) { %><a href="<%= pv.src %>" data-preview-open="<%= d.id %>"><img src="<%= pv.thumb %>" alt="<%= d.name %>" loading="lazy" width="150" height="100" style="object-fit:<%= pv.kind === 'pdf' ? 'contain' : 'cover' %>;width:100%;height:100px;border-radius:4px"></a>
+        <% } else if (pv) { %><a href="<%= pv.src %>" data-preview-open="<%= d.id %>"><%= tr('Preview PDF') %></a><br>
+        <% } %>
+        <small><a href="<%= d.download_url %>"><%= d.name %></a><br><span class="muted"><%= d.size_label %></span></small>
+      </li>
+      <% }) %>
+    </ul>
+  </form>
+</div>
+<dialog data-preview style="max-width:min(960px,96vw);width:100%">
+  <div class="row"><strong data-preview-title></strong>
+    <button type="button" class="btn-ghost" data-preview-prev aria-label="<%= tr('Previous file') %>"><%= tr('Previous') %></button>
+    <button type="button" class="btn-ghost" data-preview-next aria-label="<%= tr('Next file') %>"><%= tr('Next') %></button>
+    <a class="btn-ghost" data-preview-download href="#"><%= tr('Download') %></a>
+    <button type="button" class="btn" data-preview-close><%= tr('Close') %></button></div>
+  <div data-preview-stage style="min-height:50vh"></div>
+</dialog>
+<script type="application/json" data-preview-items><%- JSON.stringify(x.previews).replace(/</g, '\\u003c') %></script>
+<% } %>
+<script src="<%= asset('/static/field-files.js') %>" defer></script>

@@ -1,0 +1,214 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: sections[work].title + ' · Business journey' }) %>
+<link rel="stylesheet" href="<%= asset('/static/business-journey.css') %>">
+<%
+const t = view.transition;
+const section = sections[work];
+const base = '/ros/grow/journey?project=' + projectId;
+const path = key => base + '&work=' + key;
+const money = value => value == null ? '—' : (value/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
+const runway = n => n == null ? 'No drawdown' : n + ' months';
+const rows = t[work];
+const options = f => {
+  if (f.values) return f.values;
+  if (f.type==='procedure') return view.procedures.map(p=>[p.id,p.title+' · v'+p.version]);
+  if (f.type==='duty') return t.duty.filter(d=>d.training!=='Retired').map(d=>[d.id,d.title+' · '+d.lead]);
+  if (f.type==='document') return t.document.map(d=>[d.id,d.title+' · '+(d.checked?'Current':'Review needed')]);
+  if (f.type==='offer') return t.offer.map(o=>[o.id,o.title+' · '+o.state]);
+};
+const pair = (label,value) => { %><div><dt><%= label %></dt><dd><%= value %></dd></div><% };
+const form = entry => {
+  const retry = error && draft.kind===work && String(draft.entry_id||'')===String(entry?.id||'');
+%>
+  <details class="jy-row" <%- entry?'':'id="add-record"' %> <%= retry || !rows.length || (!entry && work==='obligation' && prefill.offerId) ? 'open' : '' %>>
+    <summary><%= entry?'Update':'Add' %> <%= section.singular %></summary>
+    <form class="jy-transition-form" action="<%= path(work) %>" method="post">
+      <input type="hidden" name="revision" value="<%= retry ? draft.revision : view.revision %>">
+      <input type="hidden" name="action" value="transition">
+      <input type="hidden" name="kind" value="<%= work %>">
+      <input type="hidden" name="entry_id" value="<%= entry?.id || '' %>">
+      <% if (retry) { %><p role="alert"><%= error %></p><% } %>
+      <small><%= tr('Required unless marked optional or conditional. Enter money in USD with no commas. Use zero for none.') %></small>
+      <div class="jy-pair">
+        <% for (const field of section.fields) {
+          const { key,label,type,optional } = field;
+          const choices = options(field);
+          const raw = retry ? draft[key] : entry ? entry[key] : work==='obligation' ? prefill[key] : '';
+          const value = !retry && typeof raw === "number" && type==='money' ? (raw/100).toFixed(2) : raw ?? '';
+        %>
+          <label><%= label %><%= optional ? ' (if applicable)' : '' %>
+            <% if (choices) { %>
+              <select name="<%= key %>" <%= optional ? '' : 'required' %>>
+                <option value=""><%= optional?'None':'Choose…' %></option>
+                <% for (const [id,name] of choices) { %>
+                  <option value="<%= id %>" <%= String(id)===String(value)?'selected':'' %>><%= name %></option>
+                <% } %>
+              </select>
+            <% } else { %>
+              <input name="<%= key %>" value="<%= value %>" <%= optional?'':'required' %>
+                type="<%= type==='date'?'date':type==='integer'?'number':'text' %>"
+                <% if (type==='money') { %> inputmode="decimal" pattern="[0-9]{1,10}([.][0-9]{1,2})?" <% } %>
+                <% if (type==='date' && !['due','review','payDate','start'].includes(key)) { %> max="<%= t.today %>" <% } %>
+                <% if (type==='integer') { %> min="<%= key==='hours'?1:0 %>" max="<%= key==='hours'?720:key==='stress'?100:999999 %>" <% } %>
+                maxlength="<%= key==='title'?100:300 %>">
+            <% } %>
+          </label>
+        <% } %>
+      </div>
+      <button type="submit"><%= tr('Save') %> <%= section.singular %></button>
+    </form>
+  </details>
+<% };
+const counted = (n,singular) => n + ' ' + singular + (n===1?'':'s');
+const explain = {
+  ramp:[counted(t.ramp.length,'role')+' tracked','Assign responsibilities','duty'],
+  duty:[t.covered+' / '+t.total+' covered','Test the handoff','drill'],
+  drill:[counted(t.drill.length,'drill')+' recorded','Check assignments','duty'],
+  plan:[t.plan[0]?.route || 'No plan yet','Compare offers','offer'],
+  document:[t.verified+' / '+t.readiness.length+' topics current','Check buyer requests','obligation'],
+  offer:[counted(t.offer.length,'offer')+' recorded','Track commitments','obligation'],
+  obligation:[t.outstanding+' still open','Check agreed terms','offer'],
+}[work];
+%>
+<div class="journey">
+  <% if (error) { %><p role="alert"><%= error %> <%= tr('Changes were not saved.') %> <a href="<%= path(work) %>"><%= tr('Reload the latest version') %></a></p><% }
+     else if (saved) { %><p role="status"><%= tr('Changes saved.') %></p><% } %>
+  <header class="jy-intro">
+    <div><span class="jy-kicker"><%= tr('Business journey ·') %> <%= view.project %></span>
+      <h1><%= section.title %></h1><p><%= section.hint %></p>
+    </div>
+    <div class="jy-next"><strong><%= explain[0] %></strong><a href="<%= path(explain[2]) %>"><%= explain[1] %> →</a></div>
+  </header>
+  <%- include('../partials/business-transition-nav.ejs') %>
+  <p><%= tr('Private owner records ·') %> <%= t.today %> <%= tr('UTC. Keep personal details, links, passwords and private files out of these fields. No money, access or ownership changes here.') %></p>
+  <% if (work==='document') { %>
+    <section class="jy-box"><h2><%= tr('Buyer checklist') %></h2>
+      <p><%= tr('Track each document separately. Board sign-off stays independent of this index.') %></p>
+      <% for (const item of t.readiness) { %>
+        <details class="jy-row"><summary><%= item.title %>
+          <span class="jy-status <%= item.checked?'done':item.count?'blocked':'' %>"><%= item.checked?'Current':item.count?'Review':'Missing' %> · <%= item.count %></span></summary>
+          <p><%= item.prompt %></p>
+          <% for (const doc of rows.filter(d=>d.topic===item.key)) { %><p><a href="#record-<%= doc.id %>"><%= doc.title %></a> · <%= doc.state %></p><% } %>
+        </details>
+      <% } %>
+    </section>
+  <% } %>
+  <% if (work==='offer' && rows.length) { %>
+    <section class="jy-box"><h2><%= tr('Compare before taxes') %></h2>
+      <p><%= tr('Cash now excludes debt, fees and all delayed proceeds. Maximum assumes every payment clears in full. Neither amount accounts for taxes, timing or financing risk.') %></p>
+      <% if (!t.plan.length) { %><p><a href="<%= path('plan') %>"><%= tr('Set a minimum cash target') %></a> <%= tr('to compare shortfalls.') %></p><% } %>
+      <div class="jy-offers" role="region" aria-label="<%= tr('Offer comparison') %>" tabindex="0">
+        <table><thead><tr><th><%= tr('Buyer') %></th><th><%= tr('Status') %></th><th><%= tr('Price') %></th><th><%= tr('Cash now') %></th><th><%= tr('Above target') %></th><th><%= tr('Maximum') %></th></tr></thead>
+        <tbody><% for (const bid of [...rows].sort((a,b)=>b.immediate-a.immediate)) { %>
+          <tr><th scope="row"><a href="#record-<%= bid.id %>"><%= bid.title %></a></th><td><%= bid.state %></td>
+            <td><%= money(bid.price) %></td><td><strong><%= money(bid.immediate) %></strong></td>
+            <td class="<%= bid.gap<0?'jy-negative':'' %>"><%= money(bid.gap) %></td><td><%= money(bid.maximum) %></td></tr>
+        <% } %></tbody></table>
+      </div>
+    </section>
+  <% } %>
+  <% if (work==='obligation') { %>
+    <p><%= tr('Use Disclosure for external access already granted to a verified record. Set its expiry as the due date. Mark it complete after revoking access in your repository and confirming the result here. No files or permissions are shared by this tool.') %></p>
+    <% for (const task of rows.filter(o=>o.revoke)) { %>
+      <p role="alert"><a href="#record-<%= task.id %>"><%= tr('Check revocation ·') %> <%= task.title %></a> <%= tr('· Access expires or the record or buyer changed.') %></p>
+    <% } %>
+  <% } %>
+  <% if (work==='duty') { %><p><a href="<%= base %>#procedures"><%= tr('Manage written procedures') %></a> <%= tr('· Recheck coverage after any assignment or procedure change.') %></p><% } %>
+  <% if (work==='drill' && !t.total) { %>
+    <section class="jy-box"><p><a href="<%= path('duty') %>"><%= tr('Assign a responsibility') %></a> <%= tr('before recording a drill.') %></p></section>
+  <% } else if (work==='obligation' && !t.offer.length) { %>
+    <section class="jy-box"><p><a href="<%= path('offer') %>"><%= tr('Add an offer') %></a> <%= tr('to track commitments for a specific buyer.') %></p></section>
+  <% } else if (work!=='plan' || !rows.length) { %>
+    <section class="jy-box"><% form(null); %></section>
+  <% } %>
+  <% for (const entry of rows) {
+    const due = t.actions.find(a=>a.kind===work && a.id===entry.id);
+    const linked = work==='drill' ? t.duty.find(d=>d.id===entry.dutyId) : null;
+  %>
+    <article class="jy-box" id="record-<%= entry.id %>">
+      <span class="jy-kicker">#<%= entry.id %> · <%= entry.state || entry.training || entry.result || 'Owner scenario' %></span>
+      <h2><%= entry.title || entry.route || linked?.title %></h2>
+      <% if (due) { %><p><span class="jy-status <%= due.overdue?'blocked':'' %>"><%= due.overdue?'Overdue · ':'' %><%= due.date %></span> <%= due.title %></p><% } %>
+      <% if (work==='ramp') { %>
+        <p><strong><%= entry.lead %></strong> · <%= entry.sample %></p>
+        <p><%= entry.rubric %></p>
+        <% if (entry.finding) { %><p><%= entry.observed %> · <%= entry.reviewer %> · <%= entry.finding %></p><% } %>
+        <div class="jy-pair">
+          <section><h3><%= tr('Training month') %></h3>
+            <dl><% pair('Jobs after training time',entry.jobs); pair('First-month contribution after costs',money(entry.firstMonth));
+              pair('First payroll',entry.paidOn ? 'Confirmed '+entry.paidOn : entry.payDate);
+              pair('First payroll and setup funding gap',money(entry.cashGap)); %></dl>
+          </section>
+          <section><h3><%= tr('At full capacity') %></h3>
+            <dl><% pair('Break-even jobs per month',entry.breakEven); pair('Jobs within available demand',entry.ongoingJobs);
+              pair('Ongoing monthly surplus',money(entry.ongoing)); %></dl>
+          </section>
+        </div>
+        <p><%= tr('Capacity is limited by paid demand and whole jobs that fit the hours. Payroll timing appears separately from monthly costs. Record payroll in your payroll system.') %></p>
+      <% } else if (work==='duty') { %>
+        <p><strong><%= entry.lead %></strong> <%= tr('· Backup') %> <%= entry.backup %> · <%= entry.hours %> <%= tr('hours') %></p>
+        <p><%= entry.authority %> · <%= entry.quality %></p>
+        <% if (entry.latest) { %><p><a href="<%= path('drill') %>#record-<%= entry.latest %>"><%= tr('View latest drill') %></a></p><% } %>
+      <% } else if (work==='drill') { %>
+        <p><%= entry.date %> · <%= entry.hours %> <%= tr('hours ·') %> <%= entry.calls %> <%= tr('interventions ·') %> <%= entry.note %></p>
+        <% if (entry.correction) { %><p><%= tr('Retest by') %> <%= entry.due %> · <%= entry.correction %></p><% } %>
+        <% if (entry.assignment !== linked?.revision) { %><small><%= tr('Recorded for an earlier assignment') %></small><% } %>
+      <% } else if (work==='plan') { %>
+        <p><%= entry.rationale %></p>
+        <div class="jy-pair">
+          <section><h3><%= tr('After delegation') %></h3>
+            <dl><% pair('Monthly break-even collections',money(entry.spending)); pair('Monthly surplus',money(entry.base));
+            pair('Annualized surplus',money(entry.annual)); pair('Time to reserve',runway(entry.baseMonths)); %></dl>
+          </section>
+          <section><h3><%= tr('Collections down') %> <%= entry.stress %>%</h3>
+            <dl><% pair('Cash above reserve',money(entry.free)); pair('Monthly surplus',money(entry.downside));
+              pair('Gap to reserve at month three',money(entry.gap90)); pair('Time to reserve',runway(entry.months)); %></dl>
+          </section>
+        </div>
+        <p><strong><%= tr('Cash target at closing ·') %> <%= money(entry.floor) %></strong></p>
+        <p><%= tr('Assumes constant monthly flows, with no new borrowing or owner distributions. Time to reserve rounds down to tenths of a month. Check accounts and timing with your adviser.') %></p>
+      <% } else if (work==='document') { %>
+        <p><%= entry.owner %> · <%= entry.reference || 'Reference pending' %> · <%= entry.restriction || 'Confirm disclosure limits' %></p>
+        <% if (entry.reviewed) { %><p><%= tr('Reviewed by') %> <%= entry.reviewer %> · <%= entry.reviewed %></p><% } %>
+      <% } else if (work==='offer') { %>
+        <p><%= entry.conditions %></p>
+        <dl><% if (t.plan[0]?.asking != null) pair('Above asking price',money(entry.price-t.plan[0].asking));
+          pair('Cash at closing',money(entry.immediate)); pair('Maximum net before taxes',money(entry.maximum));
+          if (entry.settled) { pair('Settled on',entry.settled); pair('Closing variance',money(entry.variance)); pair('Collected including later receipts',money(entry.collected)); }
+          pair('Escrow to schedule',money(entry.remaining.escrow)); pair('Seller note to schedule',money(entry.remaining.note));
+          pair('Earnout to schedule',money(entry.remaining.earnout)); %></dl>
+        <details class="jy-row" <%= ['Signed','Settled'].includes(entry.state)?'open':'' %>><summary><%= tr('Closing and handover checklist') %></summary>
+          <p><%= tr('Consider these commitments with your adviser. Add only those in your agreement. Each link opens a new draft.') %></p>
+          <% for (const type of ['Consent','Buyer request','Disclosure','Access transfer','Customer transition','Training','Warranty','Support','Escrow','Seller note','Earnout']) {
+            const matching = t.obligation.filter(o=>o.offerId===entry.id && o.type===type);
+            const key = {Escrow:'escrow','Seller note':'note',Earnout:'earnout'}[type];
+            if (key && !entry[key] && !matching.length) continue; %>
+            <p><a href="<%= path('obligation') %>&amp;bid=<%= entry.id %>&amp;task=<%= encodeURIComponent(type) %>#add-record">+ <%= type %></a>
+              <% for (const task of matching) { %>
+                · <a href="<%= path('obligation') %>#record-<%= task.id %>"><%= task.title %> (<%= task.state %>)</a>
+              <% } %>
+            </p>
+          <% } %>
+        </details>
+      <% } else if (work==='obligation') { %>
+        <p><a href="<%= path('offer') %>#record-<%= entry.offerId %>"><%= t.offer.find(o=>o.id===entry.offerId)?.title %></a> · <%= entry.type %> · <%= entry.lead %></p>
+        <% if (entry.type==='Disclosure') { %>
+          <p><a href="<%= path('document') %>#record-<%= entry.documentId %>"><%= tr('Reference #') %><%= entry.documentId %> <%= tr('· Revision') %> <%= entry.documentRevision %></a> <%= tr('· Access from') %> <%= entry.granted %> <%= tr('to') %> <%= entry.due %></p>
+        <% } %>
+        <% if (entry.amount) { %><p><%= tr('Expected') %> <%= money(entry.amount) %> <%= tr('· Received') %> <%= money(entry.received) %> <%= tr('· Difference') %> <%= money(entry.received == null ? null : entry.received-entry.amount) %></p><% } %>
+        <p><%= entry.completed || '' %> <%= entry.confirmation || '' %></p>
+      <% } %>
+      <% if (work!=='drill') form(entry); %>
+      <details class="jy-row">
+        <summary><%= tr('Record history ·') %> <%= 1 + entry.previous.length %></summary>
+        <% for (const v of [entry,...entry.previous]) { %>
+          <h3><%= tr('Revision') %> <%= v.revision %> · <%= v.at.toISOString().slice(0,16).replace('T',' ') %> <%= tr('UTC · User #') %><%= v.actor %></h3>
+          <dl><% for (const f of section.fields) {
+            const val = v[f.key];
+            if (val != null) pair(f.label,f.type==='money'?money(val):f.values?.find(([k])=>k===val)?.[1]||val);
+          } %></dl>
+        <% } %>
+      </details>
+    </article>
+  <% } %>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

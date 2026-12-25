@@ -1,0 +1,17 @@
+<%# r13-crm GHL #19: soft-deleted contacts, owner/admin restore %>
+<section class="panel" data-restore-tab>
+  <h3><% if (x.restoreRun) { %><%= tr('Bulk contact delete run #') %><%= x.restoreRun.id %><% } else { %><%= tr('Deleted contacts') %><% } %> <span class="count mono"><%= (x.deleted || []).length %></span></h3>
+  <p class="note"><%= tr('Contacts deleted from this project. Restore brings back the contact record and logs the action. It does not bring back a cleared email address, deleted tasks or documents, or reopen related records.') %></p>
+  <% if (x.bulkRestoreOn) { %><p><a href="<%= base %>?project=<%= pid %>&amp;tab=bulk#bulk-history"><%= tr('Bulk run history') %></a><% if (x.restoreRun || x.restoreRunError) { %> · <a href="<%= base %>?project=<%= pid %>&amp;tab=restore"><%= tr('All deleted contacts') %></a><% } %></p><% } %>
+  <% if (!x.canManage) { %><p class="note"><%= tr('Only an owner or admin can see and restore deleted contacts.') %></p>
+  <% } else if (x.restoreRunError) { %><p class="note"><%= x.restoreRunError.message %></p>
+  <% } else if (x.restoreRun && !x.restoreRun.tracked) { %><p class="note"><%= tr('Contact membership was not recorded for this run. Use All deleted contacts and verify each record before restoring.') %></p>
+  <% } else if (!(x.deleted || []).length) { %><p class="note"><%= x.restoreRun ? 'No contacts are still deleted from this run.' : 'No deleted contacts.' %></p>
+  <% } else { %>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th><%= tr('Contact') %></th><th><%= tr('Phone') %></th><th><%= tr('Company') %></th><th><%= tr('Deleted') %></th><th><%= tr('By') %></th><th></th></tr></thead>
+    <tbody><% x.deleted.forEach(c => { %><tr><td><%= c.name %></td><td class="mono"><%= c.phone || '' %></td><td><%= c.company || '' %></td><td class="mono"><%= fmt(c.deleted_at, 'date') %></td><td><%= c.deleted_by_name || '' %></td>
+      <td><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="restore-contact"><% if (x.restoreRun?.tracked) { %><input type="hidden" name="tab" value="restore"><input type="hidden" name="bulk_run" value="<%= x.restoreRun.id %>"><% } %><input type="hidden" name="contact_id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form></td></tr><% }) %></tbody>
+  </table></div>
+  <% } %>
+</section>

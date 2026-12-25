@@ -1,0 +1,44 @@
+<%# Lane I (2026-10-30): standard roles, grouped permission toggles, reset to defaults, role colour and description, members from the role card. %>
+<% const I = x.i; if (I && x.can_admin) { const h = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}"><input type="hidden" name="tab" value="roles">`;
+   const aliases = { 'company admin': 'company admin', 'general staff': 'general staff', 'sales rep': 'sales representative', 'sales representative': 'sales representative', 'production manager': 'production manager', 'office admin': 'office admin', 'field tech': 'field technician', 'field technician': 'field technician' };
+   const canon = function (n) { const k = String(n || '').trim().toLowerCase(); return aliases[k] || k; };
+   const savedFor = function (name) { const want = canon(name); return (x.roles || []).find(function (r) { return canon(r.name) === want; }) || null; }; %>
+<div class="panel" id="role-tools">
+  <h3><%= tr('Standard roles') %></h3>
+  <p class="muted"><%= tr('Six standard roles:') %> <%= I.standard.join(', ') %><%= tr('. Adding them never changes a role you already have. Each card lists the permission groups, Reset all to defaults, and Manage members.') %></p>
+  <form method="post" action="/field/team" class="row"><%- h('seed-standard') %><button class="btn" type="submit"><%= tr('Add the standard roles') %></button></form>
+</div>
+<% (I.standard_roles || []).forEach(function (preset) { if (savedFor(preset.name)) return; %>
+<div class="panel role-card" id="standard-<%= preset.name.replace(/\s+/g, '-').toLowerCase() %>">
+  <h3><%= preset.name %></h3>
+  <p class="muted"><%= preset.description %></p>
+  <p><%= tr('Permission groups:') %> <% preset.groups.forEach(function (g) { %><span class="chip"><%= g.label %>: <%= g.state %></span> <% }) %></p>
+  <p class="muted"><%= tr('Add the standard roles to turn these groups on and off, reset them, and manage members. Reset all to defaults puts the role back to the permissions above.') %></p>
+  <fieldset><legend><%= tr('Manage members') %></legend><p class="muted"><%= tr('Nobody is in') %> <%= preset.name %> <%= tr('until the role is added.') %></p></fieldset>
+</div>
+<% }) %>
+<% x.roles.forEach(function (r) { const d = I.role_details[r.id] || { people: [] }; %>
+<div class="panel role-card" id="role-<%= r.id %>">
+  <h3><span style="display:inline-block;width:.8em;height:.8em;border-radius:50%;background:<%= /^#[0-9a-fA-F]{6}$/.test(d.color || '') ? d.color : '#9aa5ab' %>"></span> <%= r.name %></h3>
+  <% if (d.description) { %><p class="muted"><%= d.description %></p><% } %>
+  <div class="row">
+  <% (I.groups[r.id] || []).forEach(function (g) { %>
+    <form method="post" action="/field/team" class="inline"><%- h('role-group') %><input type="hidden" name="role_id" value="<%= r.id %>"><input type="hidden" name="group" value="<%= g.key %>"><input type="hidden" name="on" value="<%= g.state === 'all' ? '0' : '1' %>">
+      <button class="btn-ghost" type="submit" aria-pressed="<%= g.state === 'all' %>" title="<%= g.keys.join(', ') %>"><%= g.label %>: <%= g.state === 'all' ? 'all' : g.state === 'some' ? 'some' : 'off' %></button></form>
+  <% }) %>
+  </div>
+  <form method="post" action="/field/team" class="row" onsubmit="return window.confirm('Put this role back to its default permissions?')"><%- h('reset-role') %><input type="hidden" name="role_id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Reset all to defaults') %></button></form>
+  <form method="post" action="/field/team" class="inputs"><%- h('role-look') %><input type="hidden" name="role_id" value="<%= r.id %>">
+    <label><%= tr('Colour') %><input name="color" value="<%= d.color || '' %>" placeholder="#1f7a8c" maxlength="7"></label>
+    <label><%= tr('Description') %><input name="description" value="<%= d.description || '' %>" maxlength="255"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save look') %></button>
+  </form>
+  <form method="post" action="/field/team" class="inputs"><%- h('role-members') %><input type="hidden" name="role_id" value="<%= r.id %>">
+    <fieldset><legend><%= tr('Manage members (') %><%= d.people.length %>)</legend>
+    <% I.members.filter(function (m) { return m.workspace_role !== 'owner' && m.status === 'active'; }).forEach(function (m) { %><label class="row"><input type="checkbox" name="user_ids" value="<%= m.id %>"<%= d.people.some(function (p) { return p.id === m.id; }) ? ' checked' : '' %>> <%= m.name || m.email %></label><% }) %>
+    </fieldset>
+    <button class="btn-ghost" type="submit"><%= tr('Save members') %></button>
+  </form>
+</div>
+<% }) %>
+<% } %>

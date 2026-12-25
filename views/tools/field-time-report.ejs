@@ -1,0 +1,52 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = c => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const hl = m => (Number(m || 0) / 60).toFixed(2).replace(/\.?0+$/, '') + 'h';
+   const href = (extra = {}) => { const p = new URLSearchParams({ project: String(pid) }); if (x.range) { p.set('from', x.range.from); p.set('to', x.range.to); } if (x.worker) p.set('worker', x.worker); if (x.job) p.set('job', x.job); for (const [k, v] of Object.entries(extra)) p.set(k, v); return '/field/time-report?' + p.toString(); }; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { const t = x.totals; const M = !x.money_hidden; /* field-permissions-enforce: money.view */ %>
+<nav class="subtabs" aria-label="<%= tr('Time pages') %>"><a href="/field/timesheets?project=<%= pid %>"><%= tr('Week') %></a><a class="active" href="/field/time-report?project=<%= pid %>"><%= tr('Time report') %></a><a href="/field/timesheets?project=<%= pid %>#reminders"><%= tr('Reminders') %></a></nav>
+<%- include('../partials/kpis.ejs') %>
+<div class="panel">
+  <h3><%= tr('Time report') %> <%= x.range.from %> <%= tr('to') %> <%= x.range.to %> <small class="muted"><%= x.range.days %> <%= tr('days') %></small></h3>
+  <form class="inputs" method="get" action="/field/time-report">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('From') %><input type="date" name="from" value="<%= x.range.from %>"></label>
+    <label><%= tr('To') %><input type="date" name="to" value="<%= x.range.to %>"></label>
+    <label><%= tr('Worker') %><select name="worker"><option value="">All</option><% x.workers.forEach(wk => { %><option value="<%= wk.id %>" <%= String(x.worker) === String(wk.id) ? 'selected' : '' %>><%= wk.name %><%= wk.active ? '' : ' (deactivated)' %></option><% }) %></select></label>
+    <label><%= tr('Job') %><select name="job"><option value="">All</option><% x.jobs.forEach(j => { %><option value="<%= j.id %>" <%= String(x.job) === String(j.id) ? 'selected' : '' %>><%= j.job_code %> · <%= j.status %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Show') %></button>
+  </form>
+  <p class="muted"><%= x.note %></p>
+  <% if (!M) { %><p class="muted"><%= x.money_note %></p><% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('By worker') %> <span class="chip"><%= x.by_worker.length %></span> <a class="btn-ghost" href="<%= href({ format: 'csv', table: '0' }) %>" title="<%= tr('Worker, hours, minutes, rate, labor cost, entries, Job IDs. No customer data.') %>"><%= tr('Export CSV') %></a></h3>
+  <% if (!x.by_worker.length) { %><p class="muted"><%= tr('No stopped time entries in this range.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Worker') %></th><th><%= tr('Hours') %></th><% if (M) { %><th><%= tr('Rate') %></th><th><%= tr('Labor cost') %></th><% } %><th><%= tr('Entries') %></th><th><%= tr('Jobs') %></th></tr></thead><tbody>
+  <% x.by_worker.forEach(w => { %><tr><td><strong><%= w.worker_name %></strong></td><td class="mono"><%= w.hours_label %></td><% if (M) { %><td class="mono"><%= w.hourly_rate_cents == null ? 'no rate' : money(w.hourly_rate_cents) + '/h' %></td><td class="mono"><%= w.cost_cents == null ? '—' : money(w.cost_cents) %></td><% } %><td class="mono"><%= w.entries %></td><td><small class="mono"><%= w.jobs.join(', ') %></small></td></tr><% }) %>
+  </tbody><tfoot><tr><th><%= tr('Total') %></th><th class="mono"><%= t.hours_label %></th><% if (M) { %><th></th><th class="mono"><%= money(t.cost_cents) %></th><% } %><th class="mono"><%= t.entries %></th><th class="muted"><%= M && t.unrated_minutes ? hl(t.unrated_minutes) + ' without a rate' : '' %></th></tr></tfoot></table>
+  <% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('By job') %> <span class="chip"><%= x.by_job.length %></span> <a class="btn-ghost" href="<%= href({ format: 'csv', table: '1' }) %>"><%= tr('Export CSV') %></a></h3>
+  <% if (!x.by_job.length) { %><p class="muted"><%= tr('Nothing yet.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Job') %></th><th><%= tr('Status') %></th><th><%= tr('Hours') %></th><% if (M) { %><th><%= tr('Labor cost') %></th><% } %><th><%= tr('Entries') %></th><th><%= tr('Workers') %></th></tr></thead><tbody>
+  <% x.by_job.forEach(jb => { %><tr><td><a class="mono" href="/field/job?project=<%= pid %>&job=<%= jb.job_id %>&tab=time"><%= jb.job_code %></a></td><td><%= jb.job_status %></td><td class="mono"><%= jb.hours_label %></td><% if (M) { %><td class="mono"><%= money(jb.cost_cents) %><%= jb.unrated_minutes ? ' *' : '' %></td><% } %><td class="mono"><%= jb.entries %></td><td><small><%= jb.workers.join(', ') %></small></td></tr><% }) %>
+  </tbody></table>
+  <% if (M && x.by_job.some(jb => jb.unrated_minutes)) { %><p class="muted"><%= tr('* some minutes by a worker without a rate: hours count, cost does not.') %></p><% } %>
+  <% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('By week') %> <span class="chip"><%= x.by_week.length %></span> <a class="btn-ghost" href="<%= href({ format: 'csv', table: '2' }) %>"><%= tr('Export CSV') %></a></h3>
+  <% if (!x.by_week.length) { %><p class="muted"><%= tr('Nothing yet.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Week of') %></th><th><%= tr('Hours') %></th><% if (M) { %><th><%= tr('Labor cost') %></th><% } %><th><%= tr('Entries') %></th><th><%= tr('Workers') %></th><th><%= tr('Jobs') %></th><th></th></tr></thead><tbody>
+  <% x.by_week.forEach(wk => { %><tr><td class="mono"><%= wk.week_start %> – <%= wk.week_end %></td><td class="mono"><%= wk.hours_label %></td><% if (M) { %><td class="mono"><%= money(wk.cost_cents) %></td><% } %><td class="mono"><%= wk.entries %></td><td class="mono"><%= wk.workers %></td><td class="mono"><%= wk.jobs %></td><td><a class="btn-ghost" href="/field/timesheets?project=<%= pid %>&week=<%= wk.week_start %>"><%= tr('Open week') %></a></td></tr><% }) %>
+  </tbody></table>
+  <% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

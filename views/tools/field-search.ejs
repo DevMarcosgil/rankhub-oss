@@ -1,0 +1,61 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <form class="inputs" method="get" action="/field/search" role="search" data-recent-cookie="<%= x.recent_cookie %>">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Search') %><input type="search" name="q" value="<%= x.q %>" placeholder="<%= tr('Job ID, name, phone, address, task, invoice #, file name, supplier') %>" autofocus data-search-focus></label>
+    <% const md = x.mode || { types: [], match: 'contains', tag: '', status: '', all: [] }; %>
+    <label><%= tr('Match') %><select name="match"><option value="contains" <%= md.match === 'contains' ? 'selected' : '' %>>Contains</option><option value="starts" <%= md.match === 'starts' ? 'selected' : '' %>>Starts with</option><option value="exact" <%= md.match === 'exact' ? 'selected' : '' %>>Exact</option></select></label>
+    <label><%= tr('Contact tag') %><input name="tag" value="<%= md.tag %>" maxlength="50" placeholder="<%= tr('any') %>"></label>
+    <label><%= tr('Contact status') %><input name="status" value="<%= md.status %>" maxlength="40" placeholder="<%= tr('any (lead, customer)') %>"></label>
+    <fieldset class="search-types"><legend><%= tr('Look in') %></legend><% md.all.forEach(t => { %><label class="check"><input type="checkbox" name="types" value="<%= t %>" <%= !md.types.length || md.types.includes(t) ? 'checked' : '' %>> <%= t %></label><% }) %></fieldset>
+    <button class="btn" type="submit"><%= tr('Search') %></button>
+  </form>
+  <p class="note"><%= tr('Press') %> <kbd>/</kbd> <%= tr('on any page with a search box to jump to it.') %></p>
+</div>
+<% if (x.q) { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (!x.total) { %><p class="panel"><%= tr('Nothing matches "') %><%= x.q %>".</p><% } %>
+<% if (x.jobs.length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Jobs') %> <span class="count mono"><%= x.jobs.length %></span></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Job ID') %></th><th><%= tr('Customer') %></th><th><%= tr('Address') %></th><th><%= tr('Status') %></th></tr></thead>
+  <tbody><% x.jobs.forEach(j => { %><tr data-search-result="jobs-<%= j.id %>"><td><a class="mono" href="/field/job?project=<%= pid %>&job=<%= j.id %>"><%= j.job_code %></a></td><td><%= j.customer_name || '' %></td><td><%= j.address %></td><td><%= j.status %></td></tr><% }) %></tbody>
+</table></div></section><% } %>
+<% if (x.contacts.length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Contacts') %> <span class="count mono"><%= x.contacts.length %></span></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Name') %></th><th><%= tr('Phone') %></th><th><%= tr('Email') %></th><th><%= tr('City') %></th></tr></thead>
+  <tbody><% x.contacts.forEach(c => { %><tr data-search-result="contacts-<%= c.id %>"><td><a href="/crm/contacts?project=<%= pid %>&contact=<%= c.id %>"><%= c.name %></a></td><td><%= c.phone || c.phone_mobile %></td><td><%= c.email || '' %></td><td><%= [c.city, c.state].filter(Boolean).join(', ') %></td></tr><% }) %></tbody>
+</table></div></section><% } %>
+<% if (x.tasks.length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Tasks') %> <span class="count mono"><%= x.tasks.length %></span></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Task') %></th><th><%= tr('Contact') %></th><th><%= tr('Job') %></th><th><%= tr('Due') %></th><th><%= tr('Status') %></th></tr></thead>
+  <tbody><% x.tasks.forEach(t => { %><tr data-search-result="tasks-<%= t.id %>"><td><a href="/crm/tasks?project=<%= pid %>&amp;task=<%= t.id %>"><%= t.title %></a></td><td><% if (t.contact_id) { %><a href="/crm/contacts?project=<%= pid %>&contact=<%= t.contact_id %>"><%= t.contact_name %></a><% } %></td><td><% if (t.job_id) { %><a class="mono" href="/field/job?project=<%= pid %>&job=<%= t.job_id %>&tab=tasks"><%= t.job_code %></a><% } %></td><td class="mono"><%= t.due_at ? fmt(t.due_at, 'date') : '' %></td><td><%= t.completed_at ? 'Done' : 'Open' %></td></tr><% }) %></tbody>
+</table></div></section><% } %>
+<%# BQ-33 (r11-jobs): photos, deals and invoices %>
+<% if ((x.photos || []).length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Photos') %> <span class="count mono"><%= x.photos.length %></span></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Caption') %></th><th><%= tr('Stage') %></th><th><%= tr('Job') %></th></tr></thead>
+  <tbody><% x.photos.forEach(p => { %><tr data-search-result="photos-<%= p.id %>"><td><%= p.caption || '(no caption)' %></td><td><%= p.stage %></td><td><% if (p.job_id) { %><a class="mono" href="/field/job?project=<%= pid %>&job=<%= p.job_id %>&tab=photos"><%= p.job_code %></a><% } else { %><span class="muted"><%= tr('Needs job') %></span><% } %></td></tr><% }) %></tbody>
+</table></div></section><% } %>
+<% if ((x.opportunities || []).length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Deals') %> <span class="count mono"><%= x.opportunities.length %></span></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Deal') %></th><th><%= tr('Contact') %></th><th><%= tr('Stage') %></th><% if (!x.money_hidden) { %><th><%= tr('Amount') %></th><% } %></tr></thead>
+  <tbody><% x.opportunities.forEach(o => { %><tr data-search-result="opportunities-<%= o.id %>"><td><a href="/crm/opportunities?project=<%= pid %>&opportunity=<%= o.id %>"><%= o.title %></a></td><td><%= o.contact_name || '' %></td><td><%= o.stage_name || o.status || '' %></td><% if (!x.money_hidden) { %><td class="mono"><%= o.amount_cents == null ? '' : '$' + (Number(o.amount_cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }) %></td><% } %></tr><% }) %></tbody>
+</table></div></section><% } %>
+<% if ((x.documents || []).length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Documents') %> <span class="count mono"><%= x.documents.length %></span></h3></div>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('File') %></th><th><%= tr('Job') %></th></tr></thead><tbody>
+    <% x.documents.forEach(d => { %><tr data-search-result="documents-<%= d.id %>"><td><a href="/field/documents/<%= d.id %>/download?project=<%= pid %>"><%= d.name %></a></td><td><% if (d.job_id) { %><a href="/field/job?project=<%= pid %>&job=<%= d.job_id %>&tab=documents"><%= d.job_code %></a><% } %></td></tr><% }) %>
+  </tbody></table></div></section><% } %>
+<% if ((x.catalog || []).length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Catalog') %> <span class="count mono"><%= x.catalog.length %></span></h3></div>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Item') %></th><th><%= tr('Supplier') %></th></tr></thead><tbody>
+    <% x.catalog.forEach(it => { %><tr data-search-result="catalog-<%= it.id %>"><td><a href="/field/catalog?project=<%= pid %>&item=<%= it.id %>"><%= it.name %></a></td><td><%= it.supplier || '' %></td></tr><% }) %>
+  </tbody></table></div></section><% } %>
+<% if ((x.invoices || []).length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Invoices') %> <span class="count mono"><%= x.invoices.length %></span></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Number') %></th><th><%= tr('Kind') %></th><th><%= tr('Job') %></th><% if (!x.money_hidden) { %><th><%= tr('Total') %></th><% } %></tr></thead>
+  <tbody><% x.invoices.forEach(i => { %><tr data-search-result="<%= i.source %>-<%= i.id %>"><td class="mono"><% if (i.source === 'invoice') { %><a href="/field/payments?project=<%= pid %>&tab=invoices&doc=<%= i.id %>"><%= i.number %></a><% } else { %><%= i.number %><% } %></td><td><%= i.kind === 'receivable' ? 'A/R line' : 'Invoice' %></td><td><% if (i.job_id) { %><a class="mono" href="/field/job?project=<%= pid %>&job=<%= i.job_id %>"><%= i.job_code %></a><% } %></td><% if (!x.money_hidden) { %><td class="mono"><%= i.total_cents == null ? '' : '$' + (Number(i.total_cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }) %></td><% } %></tr><% }) %></tbody>
+</table></div></section><% } %>
+<% if ((x.calls || []).length) { %><section class="table-block"><div class="table-head"><h3><%= tr('Latest calls') %> <span class="count mono"><%= x.calls.length %></span></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('When') %></th><th><%= tr('Who') %></th><th><%= tr('Direction') %></th><th><%= tr('Length') %></th><th><%= tr('Note') %></th></tr></thead>
+  <tbody><% x.calls.forEach(cl => { %><tr><td class="mono"><%= cl.called_at ? String(cl.called_at).slice(0, 16).replace('T', ' ') : '' %></td><td><a href="/crm/phone?project=<%= pid %>&tab=calls"><%= cl.contact_name || cl.contact_phone || 'Unknown caller' %></a></td><td><%= cl.direction || '' %></td><td class="mono"><%= cl.duration_sec ? Math.round(Number(cl.duration_sec) / 60) + ' min' : '' %></td><td><%= cl.note || '' %></td></tr><% }) %></tbody>
+</table></div></section><% } %>
+<% } %>
+<% } %>
+<script src="<%= asset('/static/crm-contacts.js') %>" defer></script>
+<%- include('../partials/tool-foot.ejs') %>

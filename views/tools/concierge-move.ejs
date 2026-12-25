@@ -1,0 +1,67 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { const m = x.move; const provider = x.side === 'provider'; const p = x.perms || {}; const rev = '<input type="hidden" name="move_id" value="' + m.id + '"><input type="hidden" name="revision" value="' + m.revision + '">'; %>
+<div class="panel" data-move="head">
+  <p class="muted"><%= provider ? 'Referred by ' + (m.cobrand_name || x.from_project) : 'You referred this move to ' + x.to_project %></p>
+  <h2><%= m.address %><%= m.city ? ', ' + m.city : '' %> <%= m.state || '' %> <%= m.zip || '' %></h2>
+  <p><span class="chip"><%= m.client_role %></span> <span class="chip"><%= m.status %></span><% if (m.escalated_at) { %> <span class="chip chip-bad"><%= tr('escalated') %></span> <small><%= m.escalated_reason %></small><% } %></p>
+  <ol class="stepper" aria-label="<%= tr('Stage') %>"><% x.stages.forEach(s => { %><li class="<%= s.key === m.stage ? 'current' : '' %>"<%= s.key === m.stage ? ' aria-current=step' : '' %>><%= s.label %></li><% }) %></ol>
+  <% if (provider && m.job_id) { %><p><a href="/field/job?project=<%= pid %>&job=<%= m.job_id %>"><%= tr('Open the job') %></a></p><% } %>
+</div>
+<% if (m.status === 'open') { %>
+<div class="panel" data-move="dates">
+  <h3><%= tr('Dates') %></h3>
+  <form method="post" action="/concierge/move" class="inputs"><%- hidden %><%- rev %><input type="hidden" name="action" value="dates">
+    <% Object.entries(x.date_labels).forEach(([k, label]) => { %><label><%= label %> <input type="date" name="<%= k %>" value="<%= m[k] || '' %>"></label><% }) %>
+    <button class="btn-ghost" type="submit"><%= tr('Save dates') %></button>
+  </form>
+</div>
+<% if (provider && p.jobs_edit) { %>
+<div class="panel" data-move="provider">
+  <h3><%= tr('Stage and owner') %></h3>
+  <form method="post" action="/concierge/move" class="row"><%- hidden %><%- rev %><input type="hidden" name="action" value="stage">
+    <select name="stage" aria-label="<%= tr('Stage') %>"><% x.stages.forEach(s => { %><option value="<%= s.key %>" <%= s.key === m.stage ? 'selected' : '' %>><%= s.label %></option><% }) %></select>
+    <button class="btn-ghost" type="submit"><%= tr('Set stage') %></button>
+  </form>
+  <form method="post" action="/concierge/move" class="row"><%- hidden %><%- rev %><input type="hidden" name="action" value="assign">
+    <select name="assignee_user_id" aria-label="<%= tr('Assignee') %>"><option value="">Nobody</option><% (x.members || []).forEach(u => { %><option value="<%= u.id %>" <%= Number(u.id) === m.assignee_user_id ? 'selected' : '' %>><%= u.name || u.email %></option><% }) %></select>
+    <button class="btn-ghost" type="submit"><%= tr('Assign') %></button>
+  </form>
+</div>
+<% } %>
+<div class="panel" data-move="file-request">
+  <h3><%= tr('Ask for repairs') %></h3>
+  <form method="post" action="/concierge/move" class="inputs"><%- hidden %><input type="hidden" name="move_id" value="<%= m.id %>"><input type="hidden" name="action" value="file-request">
+    <label><%= tr('Kind') %> <select name="kind"><option value="single">One repair</option><option value="multi">Several repairs</option><% if (provider) { %><option value="inspection">From an inspection report</option><% } %></select></label>
+    <label><%= tr('Title') %> <input name="title" required maxlength="160"></label>
+    <label><%= tr('Repairs, one per line (for several)') %> <textarea name="items" rows="3"></textarea></label>
+    <label><%= tr('Details') %> <textarea name="description" rows="2" maxlength="5000"></textarea></label>
+    <label><%= tr('Urgency') %> <select name="urgency"><option value="normal">Normal</option><option value="emergency">Emergency</option></select></label>
+    <% if (provider && x.documents && x.documents.length) { %><label><%= tr('Inspection report') %> <select name="document_id"><option value="">None</option><% x.documents.forEach(d => { %><option value="<%= d.id %>"><%= d.name %></option><% }) %></select></label><% } %>
+    <button class="btn" type="submit"><%= tr('File request') %></button>
+  </form>
+</div>
+<% } %>
+<div class="panel" data-move="requests">
+  <h3><%= tr('Requests') %> <span class="count mono"><%= x.requests.length %></span></h3>
+  <% if (!x.requests.length) { %><p class="muted"><%= tr('No request yet.') %></p><% } %>
+  <% x.requests.forEach(r => { const its = x.items.filter(i => i.request_id === r.id); %>
+  <div class="card"><strong><% if (provider) { %><a href="/concierge/request?project=<%= pid %>&id=<%= r.id %>"><%= r.title %></a><% } else { %><%= r.title %><% } %></strong> <span class="chip"><%= r.status %></span><% if (r.urgency === 'emergency') { %> <span class="chip chip-bad"><%= tr('emergency') %></span><% } %>
+    <ul class="home-list"><% its.forEach(i => { %><li><%= i.text %> <small class="muted"><%= i.status %></small></li><% }) %></ul></div>
+  <% }) %>
+</div>
+<% if (m.status === 'open') { %>
+<div class="panel" data-move="escalate">
+  <form method="post" action="/concierge/move" class="row"><%- hidden %><%- rev %><input type="hidden" name="action" value="escalate"><input name="reason" maxlength="300" placeholder="<%= tr('What is stuck') %>" aria-label="<%= tr('Reason') %>" required><button class="btn-ghost" type="submit"><%= tr('Escalate') %></button></form>
+  <% if (provider && m.escalated_at) { %><form method="post" action="/concierge/move" class="row"><%- hidden %><%- rev %><input type="hidden" name="action" value="escalate"><input type="hidden" name="clear" value="1"><button class="btn-ghost" type="submit"><%= tr('Clear the escalation') %></button></form><% } %>
+  <% if (provider || !m.job_id) { %><form method="post" action="/concierge/move" class="row" onsubmit="return window.confirm('Cancel this move? Draft work orders are cancelled; dispatched ones stay for you to call off.')"><%- hidden %><%- rev %><input type="hidden" name="action" value="cancel"><input name="reason" maxlength="300" placeholder="<%= tr('Why (optional)') %>" aria-label="<%= tr('Why') %>"><button class="btn-ghost" type="submit"><%= tr('Cancel the move') %></button></form><% } %>
+</div>
+<% } %>
+<div class="panel" data-move="log">
+  <h3><%= tr('Log') %></h3>
+  <ul class="home-list"><% x.log.forEach(l => { %><li><small class="muted mono"><%= new Date(l.created_at).toISOString().slice(0, 16).replace('T', ' ') %></small> <%= l.text %></li><% }) %></ul>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

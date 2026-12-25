@@ -1,0 +1,113 @@
+<% const dt = typeof tr === 'function' ? tr : (x => x); const money = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const qty = m => (Number(m) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }); const day = v => v ? (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10) : ''; const usDay = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day(v)); return m ? Number(m[2]) + '/' + Number(m[3]) + '/' + m[1] : ''; }; %>
+<% if (!doc) { %>
+<section class="card doc">
+  <h1><%= dt('Document unavailable') %></h1><p class="muted"><%= dt('This link is not valid.') %></p>
+</section>
+<% } else {
+  /* Branded documents (2026-10-05): the company header like our bid PDFs. `brand` comes from src/crm/doc-brand.js
+     (project payment settings + snapshot, project domain, workspace logo/colour, contact name, checks payable to);
+     its colour is a validated #rrggbb. */
+  const c = (doc.snapshot || {}).customer || doc.contact || {};
+  const br = (typeof brand !== 'undefined' && brand) || { name: ((doc.snapshot || {}).business || {}).name || '', color: '#1f3a5f', payable_to: '', job: null };
+  const L = br.labels || {}; /* W6.1 D-A6-026: this project's own words for the paper */
+  const label = L[doc.kind] || dt(({ invoice: 'Invoice', estimate: 'Estimate', credit: 'Credit memo' })[doc.kind] || 'Document');
+  const contact = [br.contact_name, br.phone, br.email, br.website].filter(Boolean);
+  const logoPos = br.logo_position || 'left';
+  const logo = logoPos === 'none' ? '' : (br.logo || (typeof branding !== 'undefined' && branding && branding.logo) || '');
+  const taxWord = L.tax_id || dt('Tax ID'); %>
+<link rel="stylesheet" href="<%= asset('/static/pay-w61.css') %>">
+<article class="docb" style="--doc-brand: <%= br.color %>" aria-label="<%= label %> <%= doc.number %>">
+  <header class="docb-head">
+    <div class="docb-co">
+      <% if (logo && logoPos !== 'right') { %><img class="doc-logo docb-logo" src="<%= logo %>" alt="<%= br.name || 'Logo' %>"><% } %>
+      <div>
+        <div class="docb-name"><%= br.name %></div>
+        <% if (contact.length) { %><div class="docb-contact"><%= contact.join(' · ') %></div><% } %>
+        <% if (br.address) { %><div class="docb-contact"><%= br.address %></div><% } %>
+        <% if (br.tax_id) { %><div class="docb-contact"><%= taxWord %>: <%= br.tax_id %></div><% } %>
+      </div>
+    </div>
+    <% if (logo && logoPos === 'right') { %><img class="doc-logo docb-logo w61-logo-right" src="<%= logo %>" alt="<%= br.name || 'Logo' %>"><% } %>
+    <h1 class="docb-type"><%= label %><span class="sr-only"> <%= doc.number %></span></h1>
+  </header>
+
+  <div class="docb-parties">
+    <div class="docb-billed">
+      <div class="docb-label"><%= L.billed_to || dt('Billed to') %></div>
+      <div class="docb-customer"><%= c.name %></div>
+      <% if (c.company) { %><div><%= c.company %></div><% } %>
+      <% if (c.tax_id) { %><div><%= taxWord %>: <%= c.tax_id %></div><% } %>
+      <% if (c.email || c.phone) { %><div><%= [c.email, c.phone].filter(Boolean).join(' · ') %></div><% } %>
+      <% if (br.job && br.job.address) { %><div><%= dt('Project Location:') %> <%= br.job.address %></div><% } %>
+    </div>
+    <dl class="docb-meta">
+      <dt><%= dt('{label} No.', { label }) %></dt><dd><%= doc.number %></dd>
+      <% if (doc.issue_date) { %><dt><%= dt('{label} Date', { label }) %></dt><dd><%= usDay(doc.issue_date) %></dd><% } %>
+      <% if (doc.kind === 'invoice' && doc.due_date) { %><dt><%= L.due_date || dt('Due Date') %></dt><dd><%= usDay(doc.due_date) %></dd><% } %>
+      <% if (doc.title) { %><dt><%= dt('Project') %></dt><dd><%= doc.title %></dd><% } %>
+      <% if (br.job && br.job.code) { %><dt><%= dt('Job') %></dt><dd><%= br.job.code %></dd><% } %>
+      <dt><%= dt('Status') %></dt><dd><%= dt(doc.status) %></dd>
+    </dl>
+  </div>
+
+  <% if (error) { %><p class="error"><%= error %></p><% } %>
+  <% if (doc.notes) { %><h2 class="docb-h"><%= dt('Project overview') %></h2><p class="docb-text"><%= doc.notes %></p><% } %>
+  <% if (doc.scope && doc.scope.length) { /* 145: scope bullets as on our bids, bold heading before the colon */ %><h2 class="docb-h"><%= dt('Scope of work') %></h2>
+  <ul class="docb-scope"><% doc.scope.forEach(s => { %><li><% if (s.heading) { %><strong><%= s.heading %>:</strong> <% } %><%= s.text %></li><% }) %></ul><% } %>
+
+  <h2 class="docb-h"><%= dt('Line items') %></h2>
+  <table class="docb-table"><thead><tr><th><%= dt('Description') %></th><th class="num"><%= dt('Qty') %></th><th><%= dt('Unit') %></th><th class="num"><%= dt('Price') %></th><th class="num"><%= dt('Amount') %></th></tr></thead>
+    <tbody><% const leftOut = (l) => Number(l.is_optional) === 1 && Number(l.optional_selected) !== 1; /* lane A D-A1-148: a left-out optional item is listed below, not here */ %><% doc.lines.filter(l => !leftOut(l)).forEach(l => { %><tr><td data-l="<%= dt('Description') %>"><%= l.description %><% if (Number(l.is_optional) === 1) { %> <span class="muted"><%= dt('(optional, included)') %></span><% } %><% if (l.image_product_id && doc.public_token) { %><br><img class="w61-thumb" src="/d/<%= doc.public_token %>/img/<%= l.image_product_id %>" alt="<%= l.description %>" loading="lazy" width="64" height="64"><% } %></td><td class="num" data-l="<%= dt('Qty') %>"><%= qty(l.quantity_milli) %></td><td data-l="<%= dt('Unit') %>"><%= l.unit %></td><td class="num" data-l="<%= dt('Price') %>"><%= money(l.unit_price_cents) %></td><td class="num" data-l="<%= dt('Amount') %>"><%= money(l.line_total_cents) %></td></tr><% }) %></tbody>
+  </table>
+
+  <% const optLines = doc.lines.filter(l => Number(l.is_optional) === 1); if (optLines.length) { const canChoose = typeof optionsOn !== 'undefined' && optionsOn && doc.kind === 'estimate' && doc.status === 'sent' && doc.public_token; /* lane A D-A1-148 */ %>
+  <h2 class="docb-h"><%= dt('Optional items') %></h2>
+  <% if (canChoose) { %><div data-options-form><p class="muted"><%= dt('Tick the items you want, then update the total. You can change this until you accept the estimate.') %></p>
+    <ul class="docb-scope"><% optLines.forEach(l => { %><li><label><input type="checkbox" form="doc-accept" name="option_<%= l.id %>" value="1" <%= Number(l.optional_selected) === 1 ? 'checked' : '' %>> <%= l.description %>: <%= money(l.line_total_cents) %></label></li><% }) %></ul>
+    <button class="btn-ghost" type="submit" form="doc-accept" formaction="/d/<%= doc.public_token %>/options"><%= dt('Update my total') %></button></div>
+  <% } else { %><ul class="docb-scope"><% optLines.forEach(l => { %><li><%= l.description %>: <%= money(l.line_total_cents) %> <span class="muted"><%= dt(Number(l.optional_selected) === 1 ? '(included)' : '(not included)') %></span></li><% }) %></ul><% } %>
+  <% } %>
+
+  <dl class="docb-totals">
+    <dt><%= dt('Subtotal') %></dt><dd><%= money(doc.subtotal_cents) %></dd>
+    <% if (Number(doc.discount_cents)) { %><dt><%= doc.coupon_code ? dt('Discount (coupon {code})', { code: doc.coupon_code }) : dt('Discount') %></dt><dd>-<%= money(doc.discount_cents) %></dd><% } %>
+    <% if (Number(doc.roofr_fee_cents)) { %><dt><%= doc.roofr_fee_label %></dt><dd><%= money(doc.roofr_fee_cents) %></dd><% } %>
+    <dt><%= dt(Number(doc.tax_inclusive) ? 'Includes tax' : 'Tax') %> (<%= (doc.tax_rate_bp / 100).toFixed(2) %>%)</dt><dd><%= money(doc.tax_cents) %></dd>
+    <dt class="docb-total"><%= dt('Total') %></dt><dd class="docb-total"><%= money(doc.total_cents) %></dd>
+    <% if (doc.kind === 'invoice') { %><dt><%= dt('Paid') %></dt><dd><%= money(doc.paid_cents) %></dd><% if (Number(doc.credited_cents)) { %><dt><%= dt('Credits applied') %></dt><dd>-<%= money(doc.credited_cents) %></dd><% } %><dt class="docb-strong"><%= L.balance_due || dt('Balance due') %></dt><dd class="docb-strong"><%= money(doc.balance_cents) %></dd><% } %>
+  </dl>
+
+  <% if (typeof financing !== 'undefined' && financing.length) { /* 109: display-only financing (JN-090, JN-122) */ %>
+  <div class="panel doc-financing">
+    <h3><%= dt('Payment options') %></h3>
+    <ul><% financing.forEach(f => { %><li><strong><%= f.label %>:</strong> <%= dt('as low as {amount} a month for {months} months at {apr}% APR', { amount: money(f.monthly_cents), months: f.months, apr: (f.apr_bp / 100).toFixed(2) }) %></li><% }) %></ul>
+    <p class="muted"><%= dt('Estimate only, figured from this total. It is not an offer of credit and no application is made here; actual terms depend on the lender\'s approval.') %></p>
+  </div>
+  <% } %>
+  <% if (doc.kind === 'estimate' && doc.status === 'sent') { %>
+  <div class="row docb-actions">
+    <form id="doc-accept" method="post" action="/d/<%= doc.public_token %>"><input type="hidden" name="answer" value="accepted"><% if (typeof optionsOn !== 'undefined' && optionsOn && doc.lines.some(l => Number(l.is_optional) === 1)) { %><input type="hidden" name="options_present" value="1"><% } %><button class="btn" type="submit"><%= dt('Accept estimate') %></button></form>
+    <form method="post" action="/d/<%= doc.public_token %>"><input type="hidden" name="answer" value="declined"><button class="btn-ghost" type="submit"><%= dt('Decline') %></button></form>
+  </div>
+  <% } %>
+
+  <% if (doc.gallery && doc.gallery.length && doc.public_token) { /* W6.1 GHLD-15: the pictures of the products on this document */ %><h2 class="docb-h"><%= dt('Gallery') %></h2>
+  <div class="w61-gallery"><% doc.gallery.forEach(g => { %><figure><img src="/d/<%= doc.public_token %>/img/<%= g.product_id %>" alt="<%= g.caption %>" loading="lazy"><figcaption><%= g.caption %></figcaption></figure><% }) %></div><% } %>
+  <% if (doc.attachments && doc.attachments.length && doc.public_token) { /* W6.1 GHL-142: files the business attached */ %><h2 class="docb-h"><%= dt('Attachments') %></h2>
+  <ul class="w61-files"><% doc.attachments.forEach(f => { %><li><a href="/d/<%= doc.public_token %>/files/<%= f.id %>" download><%= f.filename %></a> <span class="muted"><%= (Number(f.bytes) / 1024).toFixed(0) %> KB</span></li><% }) %></ul><% } %>
+  <% if (doc.exclusions) { %><h2 class="docb-h"><%= dt('Exclusions') %></h2><p class="docb-text"><%= doc.exclusions %></p><% } %>
+  <% if (doc.payment_schedule) { %><h2 class="docb-h"><%= dt('Payments') %></h2><p class="docb-text"><%= doc.payment_schedule %></p><% } %>
+  <h2 class="docb-h"><%= dt('Terms and conditions') %></h2>
+  <% if (doc.terms) { %><p class="docb-text"><%= doc.terms %></p><% } %>
+  <% if (br.payable_to) { %><p class="docb-payable"><%= br.payable_to %></p><% } %>
+  <% if (doc.kind === 'invoice' && doc.balance_cents > 0 && doc.status !== 'void' && typeof payOnline !== 'undefined' && payOnline) { %>
+  <form method="post" action="/d/<%= doc.public_token %>/pay" class="row docb-actions"><input type="hidden" name="request_key" value="<%= (typeof payKey !== 'undefined' && payKey) || '' %>"><label><%= dt('Gift card code (optional)') %><input name="gift_code" maxlength="20" autocomplete="off" style="text-transform:uppercase"></label><button class="btn" type="submit"><%= dt('Pay {amount} online', { amount: money(doc.balance_cents) }) %></button></form>
+  <p class="muted"><%= dt('You will go to the payment page of our card processor. This page never sees your card number.') %></p>
+  <% } else if (doc.kind === 'invoice' && doc.balance_cents > 0 && doc.status !== 'void') { %><p class="muted"><%= dt('Online payment is not available. Please pay by the method agreed with ') %><%= br.name || dt('the business') %>.</p><% } else { %><p class="muted"><%= dt('This document does not take card details or collect payment online.') %></p><% } %>
+
+  <% if (doc.specs && doc.specs.length) { /* 145: product information, the spec sheets this document cites */ %><h2 class="docb-h"><%= dt('Product information') %></h2>
+  <ul class="docb-specs"><% doc.specs.forEach(sp => { %><li><strong><%= sp.name %></strong><%= sp.manufacturer ? ' · ' + sp.manufacturer : '' %><%= sp.size ? ' · ' + sp.size : '' %><% if (sp.spec_line) { %>: <%= sp.spec_line %><% } %><% if (sp.url) { %> <a href="<%= sp.url %>" target="_blank" rel="noopener"><%= dt('spec sheet') %></a><% } %></li><% }) %></ul><% } %>
+  <footer class="docb-foot"><%= [br.name].concat(contact).filter(Boolean).join(' · ') %></footer>
+  <p class="muted docb-pdf"><a href="/d/<%= doc.public_token %>?format=pdf"><%= dt('Download PDF') %></a> <%= dt('or use your browser\'s Print command.') %></p>
+</article>
+<% } %>

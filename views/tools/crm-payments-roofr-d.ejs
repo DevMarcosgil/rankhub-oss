@@ -1,0 +1,115 @@
+<%# views/tools/crm-payments-roofr-d.ejs — invoice editor pieces for Roofr re-audit row RF-11 (lane D, migration 325):
+    the item grid priced from cost and margin (both catalogs searchable), the customer totals card with a named discount
+    and an adjusted subtotal, payment requests apart from recorded payments, memo and footer, and the QuickBooks link
+    state. Included from crm-payments.ejs with { part: 'invoice', x, d, base, pid, hidden, money, dollars, day, draft }.
+    Our own words and layout. public/invoice-lines.js wires the grid; every form posts without it. %>
+<% if (part === 'invoice') { const inv = x.invoice; const pct = bp => (Number(bp || 0) / 100).toFixed(2).replace(/\.?0+$/, ''); const rule = inv.profit_type === 'markup' ? 'Markup' : 'Margin'; %>
+<section class="panel invoice-items" id="invoice-items-<%= d.id %>">
+  <h4><%= tr('Invoice items') %></h4>
+  <p class="note"><%= tr('Each item is priced from its unit cost and') %> <%= rule.toLowerCase() %>: <% if (inv.profit_type === 'markup') { %><%= tr('line total = cost x qty x (1 + markup)') %><% } else { %><%= tr('line total = cost x qty / (1 - margin)') %><% } %><%= tr('. Items without a cost keep their unit price. Cost and profit are office figures; the customer sees item, quantity and line total.') %></p>
+  <% if (draft && x.canEdit) { %>
+  <form method="post" action="<%= base %>" class="inputs row"><%- hidden %><input type="hidden" name="action" value="set-profit-type"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="revision" value="<%= d.revision %>">
+    <label><%= tr('Profit rule') %><select name="profit_type"><option value="margin" <%= inv.profit_type === 'margin' ? 'selected' : '' %>>Margin (share of the price)</option><option value="markup" <%= inv.profit_type === 'markup' ? 'selected' : '' %>>Markup (share of the cost)</option></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Apply rule to every item') %></button></form>
+  <div class="il-search" data-search="<%= base %>?project=<%= pid %>&format=json&action=invoice-item-search&document_id=<%= d.id %>" data-grid="invoice-grid-<%= d.id %>">
+    <label class="wide"><%= tr('Add from a catalog') %><input type="search" class="il-q" maxlength="60" autocomplete="off" placeholder="<%= tr('Search the Field catalog (cost) and CRM products (list price); a pick adds a row') %>"></label>
+    <ul class="inline-list il-results" aria-live="polite"></ul>
+  </div>
+  <form method="post" action="<%= base %>" class="inputs" id="invoice-grid-<%= d.id %>" data-profit="<%= inv.profit_type %>"><%- hidden %><input type="hidden" name="action" value="save-invoice-lines"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="revision" value="<%= d.revision %>">
+    <table class="data il-grid"><thead><tr><th><input type="checkbox" class="il-all" aria-label="<%= tr('Select every item') %>"></th><th><%= tr('Item') %></th><th><%= tr('Description') %></th><th class="num"><%= tr('Unit cost ($)') %></th><th class="num"><%= tr('Qty') %></th><th class="num"><%= rule %> %</th><th class="num"><%= tr('Line total') %></th><th><%= tr('Customer sees') %></th></tr></thead>
+      <tbody class="il-rows"><% inv.lines.forEach((l, i) => { const f = l.figures; %><tr class="il-row" data-row="<%= i %>">
+        <td><input type="checkbox" class="il-pick" aria-label="Select item <%= i + 1 %>"><input type="hidden" name="line_id_<%= i %>" value="<%= l.id %>"><input type="hidden" name="line_delete_<%= i %>" value="0" class="il-del"><input type="hidden" name="line_catalog_<%= i %>" value="<%= l.catalog_item_id || '' %>"><input type="hidden" name="line_source_<%= i %>" value="<%= l.catalog_source || '' %>"></td>
+        <td><input name="line_name_<%= i %>" value="<%= l.description %>" maxlength="500" required class="il-name" placeholder="<%= tr('Item name') %>"></td>
+        <td><input name="line_detail_<%= i %>" value="<%= l.detail || '' %>" maxlength="1000" placeholder="<%= tr('shown under the item') %>"></td>
+        <td class="num"><input name="line_cost_<%= i %>" value="<%= f.costed ? dollars(f.cost_cents) : '' %>" inputmode="decimal" class="il-cost" style="width:7em" placeholder="<%= f.costed ? '' : 'no cost' %>"><% if (!f.costed) { %><input type="hidden" name="line_price_<%= i %>" value="<%= dollars(l.unit_price_cents) %>" class="il-price"><% } %></td>
+        <td class="num"><input name="line_qty_<%= i %>" value="<%= (f.quantity_centi / 100).toFixed(2).replace(/\.?0+$/, '') %>" inputmode="decimal" class="il-qty" style="width:5em"></td>
+        <td class="num"><input name="line_profit_<%= i %>" value="<%= f.costed ? pct(f.profit_bp) : '' %>" inputmode="decimal" class="il-profit" style="width:5em"></td>
+        <td class="num il-total" data-cents="<%= f.sub_total_cents %>"><%= money(f.sub_total_cents) %></td>
+        <td><label><input type="checkbox" name="line_visible_<%= i %>" value="1" <%= f.visible ? 'checked' : '' %>> <%= tr('show') %></label></td></tr><% }) %>
+      <% if (!inv.lines.length) { %><tr class="il-empty"><td colspan="8" class="empty-row"><%= tr('No items yet. Add a row or pick one from a catalog.') %></td></tr><% } %></tbody>
+      <tfoot><tr><td colspan="8"><button type="button" class="btn-ghost il-add"><%= tr('Add row') %></button> <button type="button" class="btn-ghost il-remove" data-confirm="Remove the selected items from this invoice? They cannot be brought back."><%= tr('Delete selected') %></button> <button class="btn" type="submit"><%= tr('Save items') %></button></td></tr></tfoot></table>
+    <template class="il-template"><tr class="il-row"><td><input type="checkbox" class="il-pick" aria-label="<%= tr('Select new item') %>"><input type="hidden" name="line_id_" value=""><input type="hidden" name="line_delete_" value="0" class="il-del"><input type="hidden" name="line_catalog_" value="" class="il-catalog"><input type="hidden" name="line_source_" value="" class="il-source"></td>
+      <td><input name="line_name_" maxlength="500" required class="il-name" placeholder="<%= tr('Item name') %>"></td><td><input name="line_detail_" maxlength="1000" placeholder="<%= tr('shown under the item') %>"></td>
+      <td class="num"><input name="line_cost_" inputmode="decimal" class="il-cost" style="width:7em"></td><td class="num"><input name="line_qty_" value="1" inputmode="decimal" class="il-qty" style="width:5em"></td><td class="num"><input name="line_profit_" inputmode="decimal" class="il-profit" style="width:5em"></td>
+      <td class="num il-total" data-cents="0">$0.00</td><td><label><input type="checkbox" name="line_visible_" value="1" checked> <%= tr('show') %></label></td></tr></template>
+  </form>
+  <% } else { %>
+  <table class="data"><thead><tr><th><%= tr('Item') %></th><th><%= tr('Description') %></th><th class="num"><%= tr('Unit cost') %></th><th class="num"><%= tr('Qty') %></th><th class="num"><%= rule %> %</th><th class="num"><%= tr('Line total') %></th><th><%= tr('Customer sees') %></th></tr></thead>
+    <tbody><% if (!inv.lines.length) { %><tr><td colspan="7" class="empty-row"><%= tr('No items.') %></td></tr><% } %><% inv.lines.forEach(l => { const f = l.figures; %><tr><td><%= l.description %></td><td><%= l.detail || '' %></td><td class="num"><%= f.costed ? money(f.cost_cents) : '—' %></td><td class="num"><%= (f.quantity_centi / 100).toFixed(2).replace(/\.?0+$/, '') %></td><td class="num"><%= f.costed ? pct(f.profit_bp) + '%' : '—' %></td><td class="num"><%= money(f.sub_total_cents) %></td><td><%= f.visible ? 'yes' : 'hidden' %></td></tr><% }) %></tbody></table>
+  <% } %>
+  <% if (inv.profit.price_cents) { %><p class="note"><%= tr('Office view, not printed: cost') %> <%= money(inv.profit.cost_cents) %> <%= tr('· price') %> <%= money(inv.profit.price_cents) %> <%= tr('· gross profit') %> <%= money(inv.profit.profit_cents) %><%= inv.profit.margin_bp != null ? ' (' + pct(inv.profit.margin_bp) + '% margin)' : '' %> <%= tr('on the costed items.') %></p><% } %>
+</section>
+
+<section class="panel customer-totals">
+  <h4><%= tr('What the customer is billed') %></h4>
+  <% const t = inv.totals; %>
+  <table class="data"><tbody>
+    <tr><td><%= tr('Subtotal') %><%= t.adjusted ? ' (adjusted)' : '' %></td><td class="num"><%= money(t.subtotal_cents) %></td></tr>
+    <% if (t.discount_cents) { %><tr><td><%= tr('Discount') %><%= t.discount_name ? ': ' + t.discount_name : '' %><%= t.discount_kind === 'percent' ? ' (' + pct(t.discount_rate_bp) + '%)' : '' %></td><td class="num">-<%= money(t.discount_cents) %></td></tr><% } %>
+    <% if (Number(d.roofr_fee_cents)) { %><tr><td><%= d.roofr_fee_label %></td><td class="num"><%= money(d.roofr_fee_cents) %></td></tr><% } %>
+    <tr><td><%= tr('Sales tax (') %><%= pct(t.tax_rate_bp) %>%)</td><td class="num"><%= money(t.tax_cents) %></td></tr>
+    <tr><td><strong><%= tr('Total') %></strong></td><td class="num"><strong><%= money(t.total_cents) %></strong></td></tr>
+    <tr><td><%= tr('Paid') %></td><td class="num"><%= money(t.paid_cents) %></td></tr><% if (t.credited_cents) { %><tr><td><%= tr('Credits applied') %></td><td class="num">-<%= money(t.credited_cents) %></td></tr><% } %>
+    <tr><td><strong><%= tr('Balance due') %></strong></td><td class="num"><strong><%= money(t.balance_cents) %></strong></td></tr></tbody></table>
+  <% if (draft && x.canEdit) { %>
+  <details class="panel"><summary><%= t.discount_cents ? 'Change the discount' : 'Add discount' %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="set-discount"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="revision" value="<%= d.revision %>">
+      <label><%= tr('Discount name (the customer sees it)') %><input name="discount_name" value="<%= t.discount_name %>" maxlength="<%= inv.max_discount_name %>" placeholder="<%= tr('Spring special') %>" style="width:16em"></label>
+      <label><input type="radio" name="discount_kind" value="percent" <%= t.discount_kind === 'percent' ? 'checked' : '' %>> <%= tr('By percent') %></label><label><input type="radio" name="discount_kind" value="value" <%= t.discount_kind !== 'percent' ? 'checked' : '' %>> <%= tr('By amount') %></label>
+      <label><%= tr('Percent') %><input name="discount_percent" value="<%= t.discount_kind === 'percent' ? pct(t.discount_rate_bp) : '' %>" inputmode="decimal" style="width:5em"></label>
+      <label><%= tr('Amount ($)') %><input name="discount_value" value="<%= t.discount_kind !== 'percent' && t.discount_cents ? dollars(t.discount_cents) : '' %>" inputmode="decimal" style="width:8em"></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save discount') %></button></form>
+    <% if (t.discount_cents) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="set-discount"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="discount_kind" value="none"><button class="link" type="submit"><%= tr('Remove the discount') %></button></form><% } %>
+  </details>
+  <details class="panel"><summary><%= t.adjusted ? 'Change the adjusted subtotal' : 'Adjust the subtotal' %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="set-adjusted-total"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="revision" value="<%= d.revision %>">
+      <label><%= tr('Subtotal the customer is billed ($)') %><input name="adjusted_subtotal" value="<%= t.adjusted ? dollars(d.adjusted_subtotal_cents) : '' %>" inputmode="decimal" style="width:9em" placeholder="<%= tr('blank = from the items') %>"></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save') %></button> <span class="note"><%= tr('The items keep their own figures; discount and tax follow this subtotal.') %></span></form>
+  </details>
+  <% } %>
+</section>
+
+<section class="panel payment-requests">
+  <h4><%= tr('Payment requests') %></h4>
+  <% const rs = x.requestSummary || {}; %>
+  <p class="note"><%= tr('A request is what you ask the customer for; a recorded payment is money received. Requested') %> <%= money(rs.requested_cents || 0) %> <%= tr('· settled') %> <%= money(rs.settled_cents || 0) %> <%= tr('· not yet requested') %> <%= money(rs.unrequested_cents || 0) %> <%= tr('· balance due') %> <%= money(rs.balance_cents || 0) %>.</p>
+  <% if (x.paymentReady && !x.paymentReady.ready) { %><p class="flash" role="status"><%= tr('Before a payment can be recorded this invoice still needs') %> <%= x.paymentReady.missing.join(' and ') %>.</p><% } %>
+  <% if (!(x.requests || []).length) { %><p class="empty-row"><%= tr('No payment requests yet.') %></p><% } else { %>
+  <table class="data"><thead><tr><th><%= tr('Request') %></th><th><%= tr('Type') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Due') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+    <% x.requests.forEach(r => { %><tr><td><%= r.label %></td><td><%= r.kind === 'percent' ? pct(r.percent_bp) + '% of total' : r.kind === 'fixed' ? 'fixed amount' : 'remainder' %></td><td class="num"><%= money(r.resolved_cents) %></td><td><%= r.due_date || '—' %></td><td><span class="chip chip-muted"><%= r.status %></span></td>
+      <td><% if (r.status === 'requested' && x.canEdit) { %>
+        <% if (['issued', 'partial'].includes(d.status) && x.paymentReady && x.paymentReady.ready && r.resolved_cents > 0) { %><details><summary><%= tr('Record payment') %></summary><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="record-request-payment"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="request_id" value="<%= r.id %>"><input type="hidden" name="request_key" value="<%= x.requestKey %>">
+          <span class="note"><%= money(r.resolved_cents) %></span><label><%= tr('Method') %><select name="method"><% x.methods.forEach(m => { %><option><%= m %></option><% }) %></select></label><label><%= tr('Reference') %><input name="reference" maxlength="120" placeholder="<%= tr('check #1042') %>"></label><label><%= tr('Received on') %><input type="date" name="received_on"></label><button class="btn" type="submit"><%= tr('Record') %> <%= money(r.resolved_cents) %></button></form></details><% } %>
+        <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="update-payment-request"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="request_id" value="<%= r.id %>"><label><%= tr('Due') %><input type="date" name="due_date" value="<%= r.due_date || '' %>"></label><label><%= tr('Label') %><input name="label" value="<%= r.label %>" maxlength="120"></label><button class="btn-ghost" type="submit"><%= tr('Update') %></button></form>
+        <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="cancel-payment-request"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="request_id" value="<%= r.id %>"><button class="link" type="submit"><%= tr('Cancel request') %></button></form>
+      <% } else if (r.payment_id) { %><span class="note"><%= tr('payment #') %><%= r.payment_id %></span><% } %></td></tr><% }) %></tbody></table>
+  <% } %>
+  <% if (x.canEdit && !['void', 'paid'].includes(d.status)) { %>
+  <details class="panel"><summary><%= tr('Add payment request') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="add-payment-request"><input type="hidden" name="document_id" value="<%= d.id %>">
+      <label><input type="radio" name="kind" value="percent" checked> <%= tr('Percent of the total') %></label><label><input type="radio" name="kind" value="fixed"> <%= tr('Fixed amount') %></label><label><input type="radio" name="kind" value="remainder"> <%= tr('Whatever is left') %></label>
+      <label><%= tr('Percent') %><input name="percent" inputmode="decimal" style="width:5em" placeholder="30"></label><label><%= tr('Amount ($)') %><input name="amount" inputmode="decimal" style="width:8em"></label>
+      <label><%= tr('Due') %><input type="date" name="due_date"></label><label><%= tr('Label (the customer sees it)') %><input name="label" maxlength="120" placeholder="<%= tr('Deposit') %>"></label>
+      <button class="btn-ghost" type="submit"><%= tr('Add request') %></button> <span class="note"><%= tr('Nothing is sent; this records what was asked for.') %></span></form>
+  </details>
+  <% } %>
+</section>
+
+<section class="panel invoice-text">
+  <h4><%= tr('Memo and footer') %></h4>
+  <% if (x.canEdit && d.status !== 'void') { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-invoice-text"><input type="hidden" name="document_id" value="<%= d.id %>">
+    <label class="wide"><%= tr('Memo (printed above the items; left off when empty)') %> <small class="muted il-count" data-for="memo"></small><textarea name="memo" rows="3" maxlength="<%= inv.max_text %>" class="il-text"><%= inv.memo %></textarea></label>
+    <label class="wide"><%= tr('Footer (printed at the bottom; left off when empty)') %> <small class="muted il-count" data-for="footer"></small><textarea name="footer" rows="3" maxlength="<%= inv.max_text %>" class="il-text"><%= inv.footer %></textarea></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save memo and footer') %></button> <span class="note"><%= inv.max_text.toLocaleString('en-US') %> <%= tr('characters each.') %></span></form>
+  <% } else { %><p class="note"><%= inv.memo || inv.footer ? (inv.memo ? 'Memo: ' + inv.memo : '') + (inv.footer ? ' Footer: ' + inv.footer : '') : 'No memo or footer.' %></p><% } %>
+</section>
+
+<section class="panel quickbooks-link">
+  <h4><%= tr('QuickBooks') %></h4>
+  <% const qb = x.quickbooks || {}; %>
+  <p class="note"><span class="chip chip-muted"><%= qb.status === 'not_connected' ? 'not connected' : qb.status === 'linked' ? 'linked' : qb.status === 'outdated' ? 'changed since sync' : qb.status === 'error' ? 'needs attention' : 'never synced' %></span>
+    <%= qb.message %><% if (qb.quickbooks_id) { %> <%= tr('QuickBooks id') %> <span class="mono"><%= qb.quickbooks_id %></span>.<% } %><% if ((qb.outdated_fields || []).length) { %> <%= tr('Changed since the last sync:') %> <%= qb.outdated_fields.join(', ') %>.<% } %><% if (qb.last_sync_at) { %> <%= tr('Last sync') %> <span class="mono"><%= day(qb.last_sync_at) %></span>.<% } %></p>
+  <% if (x.canEdit) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="quickbooks-sync"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="btn-ghost" type="submit"><%= tr('Check QuickBooks link') %></button> <span class="note"><%= tr('Reports the link state; nothing is sent while QuickBooks is not connected.') %></span></form><% } %>
+</section>
+<% } %>

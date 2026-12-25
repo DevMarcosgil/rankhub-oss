@@ -1,0 +1,49 @@
+<% const money = v => '$' + (Number(v) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const sm = v => (v < 0 ? '-' : '+') + money(Math.abs(v));
+   const when = v => v ? new Date(v).toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' }) + ' ET' : ''; %>
+<style>
+  .prop { max-width: 860px; margin: 0 auto; }
+  .prop .cover, .prop .sign, .prop .block { background: var(--surface); border: 1px solid var(--line); border-radius: var(--card-radius); padding: 18px; }
+  .prop .block { margin-top: 16px; } .prop .sign { margin-top: 16px; }
+  .prop h1 { margin: 4px 0; } .prop h2 { margin: 0 0 8px; font-size: 17px; } .prop .muted { color: var(--muted); }
+  .prop .error { color: var(--bad); background: var(--bad-soft); border: 1px solid var(--bad-line); padding: 8px 12px; border-radius: var(--radius); }
+  .prop .status { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--neutral-soft); font-size: 13px; }
+  .prop .status.signed { background: var(--good-soft); color: var(--good); } .prop .status.declined { background: var(--bad-soft); color: var(--bad); }
+  .prop table { width: 100%; font-size: 14px; border-collapse: collapse; margin-top: 10px; }
+  .prop td, .prop th { padding: 5px 0; border-top: 1px solid var(--line); text-align: left; } .prop .num { text-align: right; white-space: nowrap; } .prop tr.tot td { font-weight: 700; } .prop tr.co-section th { padding-top: 12px; font-size: 14px; } .prop tr.co-subtotal td { font-weight: 600; }
+  .prop canvas { width: 100%; max-width: 600px; height: 200px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface); touch-action: none; display: block; }
+  .prop .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .prop input[type=text], .prop input[type=email] { width: 100%; max-width: 420px; padding: 8px; border: 1px solid var(--line-2); border-radius: var(--radius); font: inherit; }
+  .prop .terms { white-space: pre-wrap; }
+  @media (max-width: 640px) { .prop .cover, .prop .sign, .prop .block { padding: 12px; } }
+</style>
+<section class="prop">
+<% if (!c) { %>
+  <div class="cover"><h1>Change order unavailable</h1><p class="muted">This link is not valid, or the change order has not been shared yet.</p></div>
+<% } else { const b = c.business || {}; %>
+  <div class="cover">
+    <span class="status <%= c.status %>"><%= c.status === 'sent' ? 'Awaiting your signature' : c.status === 'signed' ? 'Signed' : 'Declined' %></span>
+    <h1>Change order #<%= c.number %></h1>
+    <p>On proposal <%= c.proposal_number %> (<%= c.option_label %>) · <strong><%= b.name || 'Your contractor' %></strong><% if (c.job.address) { %> · <%= c.job.address %><% } %></p>
+    <% if (c.status === 'signed') { %><p class="muted">Signed <%= when(c.signed_at) %>. <a href="/c/<%= c.public_token %>/change-order.pdf">Download the signed PDF</a>.</p><% } %>
+    <% if (error) { %><p class="error"><%= error %></p><% } %>
+    <p class="terms"><%= c.description %></p>
+    <table><thead><tr><th>Change</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead><tbody>
+    <% if (c.grouped) { c.groups.forEach(g => { %>
+    <tr class="co-section"><th colspan="4"><%= g.name %><% if (g.tax_rate_bp != null) { %> · Tax <%= (g.tax_rate_bp / 100).toFixed(2) %>%<% } %></th></tr>
+    <% g.lines.forEach(l => { %><tr><td><%= l.description %><% if (l.taxable) { %> <small class="muted">taxable</small><% } %></td><td class="num"><%= l.qty %> <%= l.unit %></td><td class="num"><%= sm(l.unit_price_cents) %></td><td class="num"><%= sm(l.line_total_cents) %></td></tr><% }) %>
+    <tr class="co-subtotal"><td colspan="3">Subtotal, <%= g.name %></td><td class="num"><%= sm(g.subtotal_cents) %></td></tr>
+    <% }) } else { c.lines.forEach(l => { %><tr><td><%= l.description %></td><td class="num"><%= l.qty %> <%= l.unit %></td><td class="num"><%= sm(l.unit_price_cents) %></td><td class="num"><%= sm(l.line_total_cents) %></td></tr><% }) } %>
+    </tbody><tfoot>
+      <% const taxes = (c.tax_breakdown || [{ rate_bp: c.tax_rate_bp, tax_cents: c.tax_cents }]).filter(t => t.rate_bp || t.tax_cents); if (taxes.length) { %>
+      <tr><td colspan="3"><%= c.grouped ? 'All sections' : 'Subtotal' %></td><td class="num"><%= sm(c.subtotal_cents) %></td></tr>
+      <% taxes.forEach(t => { %><tr><td colspan="3">Sales tax (<%= (t.rate_bp / 100).toFixed(2) %>%)</td><td class="num"><%= sm(t.tax_cents) %></td></tr><% }) } %>
+      <tr><td colspan="3">Signed proposal total</td><td class="num"><%= money(c.original_total_cents) %></td></tr>
+      <tr><td colspan="3">This change order</td><td class="num"><%= sm(c.delta_cents) %></td></tr>
+      <tr class="tot"><td colspan="3">New total</td><td class="num"><%= money(c.new_total_cents) %></td></tr>
+    </tfoot></table>
+    <p class="muted">No online payment: this page does not collect a deposit or card details. <a href="/c/<%= c.public_token %>/change-order.pdf">Download as PDF</a>.</p>
+  </div>
+  <% if (c.can_sign) { %><%- include('_signpad.ejs', { signUrl: '/c/' + c.public_token + '/sign', hash: c.pdf_sha256, needsOption: false, what: 'this change order' }) %><% } %>
+<% } %>
+</section>

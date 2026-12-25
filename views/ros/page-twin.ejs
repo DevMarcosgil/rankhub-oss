@@ -1,0 +1,162 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('AI Twin studio') }) %>
+<link rel="stylesheet" href="<%= asset('/static/twin-studio.css') %>">
+<script defer src="<%= asset('/static/twin-studio.js') %>"></script>
+<%
+const suffix = '?project=' + projectId;
+const home = base + suffix;
+const upload = base + '/upload' + suffix;
+const labels = { draft: 'Draft', submitting: 'Submitting', rendering: 'Rendering', failed: 'Check provider', review: 'Ready for review', approved: 'Approved' };
+%>
+<section class="twin" data-ros-page="twin">
+  <header>
+    <p class="ros-eyebrow"><%= tr('Grow ·') %> <%= view.name %></p>
+    <h1><%= tr('AI Twin studio') %></h1>
+    <p><%= tr('Turn a job story into a full video and a short clip. Only you can review and approve them here.') %></p>
+    <a href="#library"><%= tr('Go to video library ↓') %></a>
+  </header>
+  <noscript><%= tr('Turn on JavaScript for private file uploads.') %></noscript>
+  <div class="twin-create">
+    <div>
+      <details class="ros-card">
+        <summary><%= tr('Presenter ·') %> <%= view.profile ? 'Owner enrolled' : 'Mascot available' %></summary>
+        <% if (!view.profile) { %>
+          <p><%= tr('Use a mascot without recording yourself. Each workspace can enroll one owner, tied to the business selected here.') %></p>
+          <form method="post" action="<%= upload %>" enctype="multipart/form-data">
+            <input type="hidden" name="action" value="setup">
+            <label><%= tr('Face the camera · MP4 or MOV, 12 MB') %><input type="file" name="clip" accept="video/mp4,video/quicktime" required></label>
+            <label><%= tr('Second clip (optional) · 12 MB') %><input type="file" name="extra" accept="video/mp4,video/quicktime"></label>
+            <label><%= tr('Voice · MP3, M4A or WAV, 5 MB') %><input type="file" name="voice" accept="audio/mpeg,audio/mp4,audio/wav" required></label>
+            <p class="ros-muted"><%= tr('Your samples stay encrypted here until removal. Verify your own avatar and voice separately with HeyGen and ElevenLabs before rendering.') %></p>
+            <label class="twin-check"><input type="checkbox" name="consent" value="yes" required><%= tr('I am the adult owner. These recordings contain only me. I consent to storing them for my own AI presenter.') %></label>
+            <button class="ros-btn ros-btn-secondary"><%= tr('Enroll my presenter') %></button>
+          </form>
+        <% } else { %>
+          <p><%= tr('Private samples saved on') %> <%= view.profile.consented_at.toISOString().slice(0, 10) %><%= tr('. Enrollment #') %><%= view.profile.id %>.</p>
+          <p><%= view.costs.owner ? 'Your verified presenter is connected.' : 'Provider verification is pending. You can still import finished media.' %></p>
+          <details><summary><%= tr('Remove my presenter') %></summary>
+            <form method="post" action="<%= home %>">
+              <input type="hidden" name="action" value="revoke">
+              <input type="hidden" name="profile" value="<%= view.profile.id %>">
+              <label class="twin-check"><input type="checkbox" name="confirm" value="yes" required><%= tr('Revoke consent and delete my local samples and all owner videos and drafts. Mascot videos stay.') %></label>
+              <p class="ros-muted"><%= tr('Remove any copies at providers separately. Requests already sent may still finish and incur charges.') %></p>
+              <button class="ros-btn ros-btn-danger"><%= tr('Remove presenter and videos') %></button>
+            </form>
+          </details>
+        <% } %>
+      </details>
+      <details class="ros-card">
+        <summary><%= tr('Starter briefs') %></summary>
+        <p><%= tr('Pick an idea and give the brief to your own AI. Check its facts before pasting your script.') %></p>
+        <% for (const starter of starters) { %>
+          <details><summary><%= starter.title %></summary>
+            <p><%= starter.note %></p>
+            <a href="<%= base + '/brief' + suffix + '&starter=' + starter.id %>" download><%= tr('Download this brief') %></a>
+          </details>
+        <% } %>
+        <a class="ros-btn ros-btn-secondary" href="<%= base + '/brief' + suffix %>" download><%= tr('Download all briefs') %></a>
+      </details>
+    </div>
+    <details class="ros-card" <%= !view.films.length ? 'open' : '' %>>
+      <summary><%= tr('New video') %></summary>
+      <%- include('twin-editor.ejs', { film: {}, home, view }) %>
+    </details>
+  </div>
+  <section id="library">
+    <h2><%= tr('Video library') %></h2>
+    <p class="ros-muted"><%= tr('Up to 512 MB of private media per studio. Download approved work before deleting it.') %></p>
+    <form class="twin-search" method="get" action="<%= base %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="search" name="q" aria-label="<%= tr('Search titles') %>" maxlength="100" placeholder="<%= tr('Search titles') %>" value="<%= view.search %>">
+      <select name="status" aria-label="<%= tr('Video status') %>">
+        <option value="">All stages</option>
+        <% for (const [key, text] of Object.entries(labels)) { %><option value="<%= key %>" <%= view.filter === key ? 'selected' : '' %>><%= text %></option><% } %>
+      </select>
+      <button type="submit" class="ros-btn ros-btn-secondary"><%= tr('Filter') %></button>
+      <a href="<%= home %>"><%= tr('Reset') %></a>
+    </form>
+    <% if (!view.films.length) { %><p><%= view.search || view.filter ? 'No matches. Try a different title or stage.' : 'Your first video will appear here when you save a draft.' %></p><% } %>
+    <% for (const film of view.films) {
+      const media = base + '/' + film.id + '/';
+      const approved = film.status === 'approved';
+      const cost = view.costs[film.presenter];
+      const controls = [];
+      if (film.status === 'review') {
+        controls.push(['approve', 'Approve package', 'I reviewed both videos, the thumbnail and the caption. I have permission to share them.']);
+        controls.push(['reject', 'Return to draft', 'Remove the current media so I can revise the script.']);
+      }
+      if (approved) controls.push(['unapprove', 'Withdraw approval', 'Move this package back into review.']);
+      controls.push(['remove', 'Delete video', 'Permanently remove this local draft and its files. Provider requests already sent may still finish.']);
+    %>
+      <article class="ros-card">
+        <div class="twin-row"><h3><%= film.title %></h3><span><%= labels[film.status] %></span></div>
+        <p class="ros-muted"><%= film.presenter === 'owner' ? 'Owner twin' : 'Mascot' %> · <%= film.created_at.toISOString().slice(0, 10) %></p>
+        <details><summary><%= tr('Spoken words') %></summary><p><%= film.script %></p><strong><%= tr('Short version') %></strong><p><%= film.short_script %></p></details>
+        <label><%= tr('Caption and disclosure') %><textarea readonly rows="4"><%= film.shareText %></textarea></label>
+        <% if (film.status === 'draft') { %>
+          <details><summary><%= tr('Edit draft') %></summary><%- include('twin-editor.ejs', { film, home, view }) %></details>
+          <% if (cost) { %>
+            <form method="post" action="<%= home %>">
+              <input type="hidden" name="action" value="render">
+              <input type="hidden" name="id" value="<%= film.id %>">
+              <input type="hidden" name="revision" value="<%= film.revision %>">
+              <input type="hidden" name="maxCents" value="<%= cost %>">
+              <label class="twin-check"><input type="checkbox" name="confirm" value="yes" required><%= tr('Send these scripts to ElevenLabs and audio to HeyGen. Reserve $') %><%= (cost / 100).toFixed(2) %> <%= tr('from this workspace’s budget until the invoices are verified.') %></label>
+              <button class="ros-btn ros-btn-primary"><%= tr('Render both videos') %></button>
+            </form>
+          <% } else { %><p><%= tr('Rendering is off for this presenter. You can import a finished package.') %></p><% } %>
+        <% } %>
+        <% if (film.status === 'failed' || film.status === 'submitting') { %>
+          <p><%= tr('Check the provider before submitting anything again. A charge may be pending.') %></p>
+        <% } %>
+        <% if (['draft', 'failed'].includes(film.status)) { %>
+          <details><summary><%= tr('Import a finished package') %></summary>
+            <form method="post" action="<%= upload %>" enctype="multipart/form-data">
+              <input type="hidden" name="action" value="import">
+              <input type="hidden" name="id" value="<%= film.id %>">
+              <input type="hidden" name="revision" value="<%= film.revision %>">
+              <label><%= tr('Full MP4 · 16 MB') %><input type="file" name="movie" accept="video/mp4" required></label>
+              <label><%= tr('Short MP4 · 10 MB') %><input type="file" name="short" accept="video/mp4" required></label>
+              <label><%= tr('Thumbnail · JPEG or PNG, 2 MB') %><input type="file" name="poster" accept="image/jpeg,image/png" required></label>
+              <button class="ros-btn ros-btn-secondary"><%= tr('Save for review') %></button>
+            </form>
+          </details>
+        <% } else if (film.status === 'rendering') { %>
+          <form method="post" action="<%= home %>">
+            <input type="hidden" name="action" value="refresh">
+            <input type="hidden" name="id" value="<%= film.id %>">
+            <input type="hidden" name="revision" value="<%= film.revision %>">
+            <button class="ros-btn ros-btn-secondary"><%= tr('Check render status') %></button>
+          </form>
+        <% } else if (film.status === 'review' || approved) { %>
+          <div class="twin-media">
+            <video controls preload="none" playsinline aria-label="<%= tr('Full video') %>" poster="<%= media + 'poster' + suffix %>" src="<%= media + 'movie' + suffix %>"></video>
+            <video controls preload="none" playsinline aria-label="<%= tr('Short video') %>" src="<%= media + 'short' + suffix %>"></video>
+          </div>
+          <% if (approved) { %>
+            <p><%= tr('Approved') %> <%= film.approved_at.toISOString().slice(0,10) %><%= tr('. Nothing was posted. Include the disclosure above when sharing.') %></p>
+            <div class="twin-row">
+              <a download href="<%= media + 'caption' + suffix + '&revision=' + film.revision %>"><%= tr('Download caption and disclosure') %></a>
+              <% for (const [key, label] of [['movie','Full video'],['short','Short clip'],['poster','Thumbnail']]) { %>
+                <a download href="<%= media + key + suffix + '&download=1' %>"><%= label %> ↓</a>
+              <% } %>
+            </div>
+          <% } %>
+        <% } %>
+        <% for (const [action, label, confirmation] of controls) { %>
+          <details>
+            <summary><%= label %></summary>
+            <form method="post" action="<%= home %>">
+              <input type="hidden" name="action" value="<%= action %>">
+              <input type="hidden" name="id" value="<%= film.id %>">
+              <input type="hidden" name="revision" value="<%= film.revision %>">
+              <label class="twin-check"><input type="checkbox" name="confirm" value="yes" required><%= confirmation %></label>
+              <button class="ros-btn <%= action === 'remove' ? 'ros-btn-danger' : 'ros-btn-primary' %>"><%= label %></button>
+            </form>
+          </details>
+        <% } %>
+      </article>
+    <% } %>
+    <% if (view.next) { %><a href="<%= home + '&before=' + view.next + '&q=' + encodeURIComponent(view.search) + '&status=' + view.filter %>"><%= tr('Older videos →') %></a><% } %>
+  </section>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

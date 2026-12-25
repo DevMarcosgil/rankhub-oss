@@ -1,0 +1,120 @@
+<link rel="stylesheet" href="<%= asset('/static/platform-support.css') %>">
+<%
+  const stamp = date => date.toISOString().slice(0,16).replace('T',' ') + ' UTC';
+  const { results, more, workspace, apps, subscriptions, grant, visits, events, next } = model;
+  const labels = { allow: 'Grant access', pause: 'Pause access', reset: 'Return to billing' };
+  const actions = { allow: 'Granted access', pause: 'Paused access', reset: 'Restored billing rules', search: 'Searched customers', inspect: 'Viewed workspace' };
+  const supportActions = { 'security.support.grant': 'Access granted', 'security.support.revoke': 'Grant revoked', 'security.support.enter': 'Support visit started' };
+%>
+<div class="platform-support">
+  <a href="/settings/security"><%= tr('‹ Security') %></a>
+  <header>
+    <h1><%= tr('Platform support') %></h1>
+    <p><%= tr('Customer searches, workspace views and access changes appear in the audit log.') %></p>
+  </header>
+  <form class="platform-search" method="post" action="/account/platform/search">
+    <label><%= tr('Find a customer') %>
+      <input type="search" name="search" required minlength="3" maxlength="191" placeholder="<%= tr('Business, owner or full email') %>" autocomplete="off">
+    </label>
+    <button type="submit" class="btn primary"><%= tr('Search') %></button>
+  </form>
+  <% if (results) { %>
+    <h2><%= tr('Matching workspaces') %></h2>
+    <% if (!results.length) { %><p><%= tr('No match. Try the business name or the owner’s full email.') %></p><% } %>
+    <ul class="platform-list">
+      <% for (const result of results) { %>
+        <li><a href="/account/platform?workspace_id=<%= result.id %>"><%= result.name %> · #<%= result.id %></a><span><%= result.plan %></span></li>
+      <% } %>
+    </ul>
+    <% if (more) { %><p><%= tr('Showing the first 20. Enter a longer name to narrow the list.') %></p><% } %>
+  <% } %>
+  <% if (workspace) { %>
+    <section class="platform-customer">
+      <h2><%= workspace.name %></h2>
+      <p><%= tr('Workspace #') %><%= workspace.id %> · <strong><%= workspace.plan %></strong> <%= tr('plan') %></p>
+      <% if (subscriptions.length) { %>
+        <ul><% for (const sub of subscriptions) { %>
+          <li><%= sub.provider %> · <%= sub.plan %> · <%= sub.status %><%= sub.current_period_end ? ' · Period ends ' + stamp(sub.current_period_end) : '' %></li>
+        <% } %></ul>
+      <% } else { %><p><%= tr('No subscription on record.') %></p><% } %>
+      <h3><%= tr('Support visit') %></h3>
+      <% if (grant) { %>
+        <p><%= tr('This customer approved') %> <strong><%= grant.level %></strong> <%= tr('access until') %> <%= stamp(grant.expires_at) %><%= tr('. Entering switches you into their workspace.') %></p>
+        <form method="post" action="/account/support-access/enter">
+          <input type="hidden" name="workspace_id" value="<%= workspace.id %>">
+          <button class="btn" type="submit"><%= tr('Enter as') %> <%= grant.level %></button>
+        </form>
+      <% } else { %>
+        <p><%= tr('No active grant for this login. The customer can grant support access in Settings → Security.') %></p>
+      <% } %>
+      <% if (visits.length) { %>
+        <details><summary><%= tr('Recent support activity') %></summary>
+          <ul><% for (const entry of visits) { %>
+            <li><%= supportActions[entry.action] %> <%= tr('· User #') %><%= entry.actor_id %> · <%= stamp(entry.created_at) %></li>
+          <% } %></ul>
+        </details>
+      <% } %>
+    </section>
+    <h2><%= tr('App access') %></h2>
+    <p><%= tr('A temporary change affects everyone in this workspace. Billing continues unchanged. When the timer ends, the latest billing decision applies.') %></p>
+    <section class="platform-apps">
+      <% for (const item of apps) { %>
+        <article id="app-<%= item.key %>" data-app="<%= item.key %>" data-effective="<%= item.enabled ? 'on' : 'off' %>">
+          <header><h3><%= item.label %></h3><strong><%= item.enabled ? 'On' : 'Off' %></strong></header>
+          <p><%= item.source || 'No subscription' %> · <%= item.status.replace('_',' ') %></p>
+          <% if (item.billingLock) { %>
+            <p class="platform-exception"><%= tr('Billing lock ·') %> <%= item.billingLock.replace('_',' ') %><%= tr('. Resolve billing before granting access.') %></p>
+          <% } %>
+          <% if (item.decision) { %>
+            <p class="platform-exception"><%= item.decision === 'allow' ? (item.billingLock ? 'Grant blocked by billing' : 'Temporary access') : 'Access paused' %> <%= tr('until') %> <%= stamp(item.expiresAt) %></p>
+          <% } %>
+          <details>
+            <summary><%= tr('Change') %> <%= item.label %> <%= tr('access') %></summary>
+            <form method="post" action="/account/platform/access" class="platform-change">
+              <input type="hidden" name="workspace_id" value="<%= workspace.id %>">
+              <input type="hidden" name="app" value="<%= item.key %>">
+              <input type="hidden" name="revision" value="<%= item.revision %>">
+              <label><%= tr('Change') %>
+                <select name="decision" required>
+                  <option value="">Choose a change</option>
+                  <% for (const key of ['reset','allow','pause']) { if ((key === 'allow' && item.billingLock) || key === (item.decision || 'reset')) continue; %>
+                    <option value="<%= key %>"><%= labels[key] %></option>
+                  <% } %>
+                </select>
+              </label>
+              <label><%= tr('Duration for grant or pause') %>
+                <select name="hours"><% for (const n of durations) { %>
+                  <option value="<%= n %>"><%= n %> <%= n === 1 ? 'hour' : 'hours' %></option>
+                <% } %></select>
+              </label>
+              <label><%= tr('Reason or ticket number') %>
+                <input name="reason" minlength="5" maxlength="160" required placeholder="<%= tr('Leave out private details') %>" autocomplete="off">
+              </label>
+              <label class="platform-confirm"><input type="checkbox" name="confirm" value="1" required> <%= tr('Apply to') %> <%= workspace.name %> · #<%= workspace.id %></label>
+              <button type="submit" class="btn primary"><%= tr('Update') %> <%= item.label %></button>
+            </form>
+          </details>
+        </article>
+      <% } %>
+    </section>
+  <% } %>
+  <header class="platform-log-head">
+    <h2><%= tr('Audit log') %></h2>
+    <% if (workspace) { %><a href="/account/platform"><%= tr('All workspaces') %></a><% } %>
+  </header>
+  <p><%= workspace ? 'Activity for ' + workspace.name : 'Activity by your platform team' %> <%= tr('· newest first') %></p>
+  <% if (!events.length) { %><p><%= tr('No recorded activity yet.') %></p><% } %>
+  <ol class="platform-list">
+    <% for (const e of events) { %>
+      <li>
+        <div>
+          <strong><%= actions[e.action] %><%= e.app ? ' · ' + e.app : '' %></strong>
+          <% if (e.target_workspace_id) { %><a href="/account/platform?workspace_id=<%= e.target_workspace_id %>">#<%= e.target_workspace_id %></a><% } %>
+          <% if (e.reason) { %><p><%= e.reason %><%= e.expires_at ? ' · until ' + stamp(e.expires_at) : '' %></p><% } %>
+        </div>
+        <span><%= tr('User #') %><%= e.actor_id %> · <%= stamp(e.created_at) %></span>
+      </li>
+    <% } %>
+  </ol>
+  <% if (next) { %><a class="btn" href="/account/platform?before=<%= next %><%= workspace ? '&workspace_id=' + workspace.id : '' %>"><%= tr('Older events') %></a><% } %>
+</div>

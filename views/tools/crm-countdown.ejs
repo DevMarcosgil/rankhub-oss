@@ -1,0 +1,52 @@
+<%# GHL parity lane 12 (296): Countdown Timers. Handler: src/tools/crm-email-lane12.js, store: src/crm/countdown.js, image: src/crm/countdown-gif.js. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/countdown-timers'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const local = (v, tz) => { if (!v) return ''; try { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(v)).filter(z => z.type !== 'literal').map(z => [z.type, z.value])); return p.year + '-' + p.month + '-' + p.day + 'T' + p.hour + ':' + p.minute; } catch (e) { return ''; } };
+   const dur = m => (m % 1440 === 0 ? (m / 1440) + ' day(s)' : m % 60 === 0 ? (m / 60) + ' hour(s)' : m + ' min'); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (x.canManage && (x.adding || x.editing)) { const t = x.editing || x.prefill || {}; %>
+<section class="panel" data-timer-form><h3><%= x.editing ? 'Edit timer' : 'New timer' %></h3>
+  <% if (!x.editing && x.templates && x.templates.length) { %><p class="note" data-timer-templates><%= tr('Start from a ready-made timer (it only fills this form; nothing is saved until you press Save):') %> <% x.templates.forEach((tp, i) => { %><%= i ? ' | ' : '' %><a href="<%= base %>?project=<%= pid %>&amp;add=1&amp;template=<%= tp.key %>"><%= tp.label %></a><% }) %></p><% } %>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-timer"><% if (x.editing) { %><input type="hidden" name="timer_id" value="<%= t.id %>"><% } %>
+    <label><%= tr('Name') %><input name="name" required maxlength="80" value="<%= t.name || '' %>" placeholder="<%= tr('Spring offer') %>"></label>
+    <label><%= tr('Type') %><select name="kind"><% Object.entries(x.kindLabels).forEach(([k, label]) => { %><option value="<%= k %>" <%= (t.kind || 'fixed') === k ? 'selected' : '' %>><%= label %></option><% }) %></select></label>
+    <p class="note"><%= tr('Fixed date: everyone counts down to the same moment. Time from first view: each person gets their own clock that starts the first time they open the email or page (a "24 hours from now" offer). Repeats: counts down to the next time of day, or weekday and time, every time it comes round.') %></p>
+    <label><%= tr('Time zone') %><input name="tz" maxlength="40" value="<%= t.tz || 'America/New_York' %>"></label>
+    <label><%= tr('Ends at (fixed date)') %><input type="datetime-local" name="ends_at" value="<%= t.kind === 'fixed' ? local(t.ends_at, t.tz) : '' %>"></label>
+    <label><%= tr('Minutes from first view (1 to 129600)') %><input name="duration_min" inputmode="numeric" style="width:9em" value="<%= t.duration_min || '' %>" placeholder="1440"></label>
+    <label><%= tr('Repeats every') %><select name="recur_unit"><option value="day" <%= t.recur_unit !== 'week' ? 'selected' : '' %>>day</option><option value="week" <%= t.recur_unit === 'week' ? 'selected' : '' %>>week</option></select></label>
+    <label><%= tr('Time of day (HH:MM, 24-hour)') %><input name="recur_time" maxlength="5" style="width:6em" value="<%= t.recur_time || '' %>" placeholder="17:00"></label>
+    <label><%= tr('Weekday for a weekly timer (0 Sunday to 6 Saturday)') %><input name="recur_dow" inputmode="numeric" style="width:5em" value="<%= t.recur_dow == null ? '' : t.recur_dow %>"></label>
+    <label><%= tr('Image width (200-600)') %><input name="width" inputmode="numeric" style="width:7em" value="<%= t.width || 480 %>"></label>
+    <label><%= tr('Background colour') %><input name="bg_color" maxlength="7" style="width:8em" value="<%= t.bg_color || '#1f2937' %>"></label>
+    <label><%= tr('Number colour') %><input name="text_color" maxlength="7" style="width:8em" value="<%= t.text_color || '#ffffff' %>"></label>
+    <label><%= tr('Label colour') %><input name="label_color" maxlength="7" style="width:8em" value="<%= t.label_color || '#9ca3af' %>"></label>
+    <label><input type="checkbox" name="show_days" value="1" <%= t.id === undefined || t.show_days ? 'checked' : '' %>> <%= tr('Show days') %></label>
+    <label><%= tr('Text when it ends (letters and numbers, up to 24)') %><input name="expired_text" maxlength="24" value="<%= t.expired_text || 'Offer ended' %>"></label>
+    <button class="btn" type="submit"><%= tr('Save timer') %></button>
+  </form>
+</section>
+<% } %>
+<% if (!x.timers.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: x.showArchived ? 'No archived timers' : "Time's not ticking yet", hint: 'Create a timer, then add it to an email as a Countdown timer block, or paste its code into a page.', primary: x.canManage && !x.showArchived ? { label: '+ New timer', href: base + '?project=' + pid + '&add=1' } : null, secondary: null } }) %>
+<% } else { %>
+<% x.timers.forEach(t => { %>
+<section class="panel" data-timer="<%= t.id %>">
+  <h3><a href="<%= base %>?project=<%= pid %>&edit=<%= t.id %>"><%= t.name %></a> <span class="chip chip-muted"><%= t.kind_label %></span></h3>
+  <p><%= t.kind === 'fixed' ? 'Ends ' + local(t.ends_at, t.tz).replace('T', ' ') + ' (' + t.tz + ')' : t.kind === 'duration' ? dur(t.duration_min) + ' after each person first sees it' : 'Every ' + (t.recur_unit === 'week' ? 'week (weekday ' + t.recur_dow + ')' : 'day') + ' at ' + t.recur_time + ' (' + t.tz + ')' %>.</p>
+  <p><img src="/cd/<%= t.token %>.gif" alt="<%= tr('Preview of the countdown') %>" width="<%= Math.min(t.width, 480) %>" style="max-width:100%;height:auto;border-radius:6px"></p>
+  <details><summary><%= tr('Add it to an email or a page') %></summary>
+    <p class="note"><%= tr('In an email: open a draft campaign and add a "Countdown timer" block. On a page, paste either line. Both read this same timer, so an email and a page always agree.') %></p>
+    <label><%= tr('Image') %><textarea readonly rows="2" style="width:100%"><%= t.snippets.image %></textarea></label>
+    <label><%= tr('Live text on a page') %><textarea readonly rows="2" style="width:100%"><%= t.snippets.script %></textarea></label>
+  </details>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="archive-timer"><input type="hidden" name="timer_id" value="<%= t.id %>"><input type="hidden" name="archived" value="<%= x.showArchived ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= x.showArchived ? 'Restore' : 'Archive' %></button></form><% } %>
+</section>
+<% }) %>
+<p class="note"><%= tr('A timer that has ended shows its "ended" text. Archiving keeps the image working for emails already sent.') %></p>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

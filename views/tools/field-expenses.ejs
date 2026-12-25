@@ -1,0 +1,22 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = c => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const d = v => v ? new Date(v).toISOString().slice(0, 10) : ''; %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <form class="inputs" method="get" action="/field/expenses">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Search') %><input type="search" name="search" value="<%= x.search %>"></label>
+    <button class="btn" type="submit"><%= tr('Show') %></button>
+  </form>
+  <% if (!x.expenses.length) { %><p class="muted"><%= tr('No company expenses yet. Accounts Payable rows with a blank Job ID, or a Job ID that matches no job, land here when you') %> <a href="/field/import?project=<%= pid %>&tab=ap"><%= tr('import the A/P tab') %></a>.</p><% } else { %>
+  <table><thead><tr><th><%= tr('Invoice Date') %></th><th><%= tr('Invoice or Check #') %></th><th><%= tr('Supplier') %></th><th title="<%= tr('What the sheet\'s Job ID column held') %>"><%= tr('Payee / note') %></th><th><%= tr('Amount Owed') %></th><th><%= tr('Source') %></th><% if (x.can_edit) { %><th></th><% } %></tr></thead><tbody>
+  <% x.expenses.forEach(e => { %><tr id="expense-<%= e.id %>">
+    <td><%= d(e.invoice_date) %></td><td class="mono"><%= e.invoice_no %></td><td><%= e.supplier %></td><td><%= e.payee %></td><td class="mono"><%= money(e.amount_cents) %></td><td><%= e.source %></td><% if (x.can_edit) { %><td><form method="post" action="/field/expenses?project=<%= pid %><%= x.search ? '&search=' + encodeURIComponent(x.search) : '' %>" onsubmit="return window.confirm('Delete this expense? Its Books entry is reversed.')"><input type="hidden" name="action" value="remove-expense"><input type="hidden" name="id" value="<%= e.id %>"><button class="link" type="submit"><%= tr('Delete') %></button></form></td><% } %></tr><% }) %>
+  </tbody><tfoot><tr><th colspan="4"><%= tr('Total (') %><%= x.count %>)</th><th class="mono"><%= money(x.total_cents) %></th><th></th><% if (x.can_edit) { %><th></th><% } %></tr></tfoot></table>
+  <% } %>
+  <p class="muted"><%= tr('Company expenses are bills tied to no job. They are not part of any job\'s costs, gross profit or the Job Board open value.') %></p>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

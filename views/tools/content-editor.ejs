@@ -1,0 +1,164 @@
+<%- include('../partials/page-head.ejs') %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && vm.message) { %><p class="note"><%= vm.message %></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<% const x = vm.extra || {}; %>
+<% if (tool.slug === 'article-generator') { %>
+<section class="panel">
+  <h3><%= tr('Draft options') %></h3>
+  <form method="get" action="/content/article-generator" class="stack">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <input type="hidden" name="run" value="1">
+    <input type="hidden" name="location" value="<%= input.location %>">
+    <div class="row">
+      <label><%= tr('Target keyword') %><input type="text" name="keyword" value="<%= input.keyword %>" placeholder="<%= tr('flat roof repair lexington ky') %>" required></label>
+      <label><%= tr('Words') %><input type="number" name="words" min="300" max="2500" step="100" value="<%= (query && query.words) || 900 %>"></label>
+      <label><%= tr('Audience') %><input type="text" name="audience" value="<%= (query && query.audience) || 'homeowners and property managers' %>"></label>
+      <label><%= tr('Tone') %><input type="text" name="tone" value="<%= (query && query.tone) || 'plain, practical, local' %>"></label>
+    </div>
+    <label><%= tr('Notes for the writer (facts you want included; nothing else is invented)') %><textarea name="notes" rows="3" maxlength="1500"><%= (query && query.notes) || '' %></textarea></label>
+    <button class="btn" type="submit" <%= x.claude ? '' : 'disabled' %>><%= tr('Generate draft') %></button>
+  </form>
+</section>
+<% } %>
+<% if (tool.slug === 'brief-generator') { const pf = x.prefill; %>
+<section class="panel">
+  <h3><%= tr('Start from a page') %></h3>
+  <form method="get" action="/content/brief-generator" class="row">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <input type="hidden" name="location" value="<%= input.location %>">
+    <label><%= tr('Page URL') %><input type="url" name="url" value="<%= input.url %>" placeholder="https://acmeroofing.example/flat-roof-repair"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Suggest keyword') %></button>
+    <span class="note"><%= tr('Reads the page\'s H1 or title. No paid call until you press Run.') %></span>
+  </form>
+  <% if (pf && pf.keyword) { %>
+  <form method="get" action="/content/brief-generator" class="row" style="margin-top:8px">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <input type="hidden" name="location" value="<%= input.location %>">
+    <input type="hidden" name="url" value="<%= pf.url %>">
+    <input type="hidden" name="run" value="1">
+    <label><%= tr('Target keyword (suggested)') %><input type="text" name="keyword" value="<%= pf.keyword %>" required></label>
+    <button class="btn" type="submit"><%= tr('Run brief') %></button>
+    <span class="note"><%= tr('Page title:') %> <%= pf.title || '—' %><% if (pf.h1) { %> · H1: <%= pf.h1 %><% } %></span>
+  </form>
+  <% } %>
+</section>
+<% } %>
+<% if (tool.slug === 'brief-generator' && x.picker) { const pk = x.picker; %>
+<section class="panel">
+  <h3><%= tr('Competitor articles') %></h3>
+  <form method="get" action="/content/brief-generator" class="stack">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <input type="hidden" name="keyword" value="<%= input.keyword %>">
+    <input type="hidden" name="location" value="<%= input.location %>">
+    <input type="hidden" name="run" value="1">
+    <% if (pk.secondaryFetched) { %><input type="hidden" name="kw" value="1"><% } %>
+    <ul style="list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:4px">
+      <% pk.organic.forEach(o => { %>
+      <li><label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="pick" value="<%= o.rank %>" <%= o.checked ? 'checked' : '' %>> <span class="mono">#<%= o.rank %></span> <%= o.title %> <span class="muted mono"><%= o.domain %></span></label></li>
+      <% }) %>
+    </ul>
+    <div class="row">
+      <label><%= tr('Add an article (URL)') %><input type="url" name="add_url" value="<%= pk.addUrl %>" placeholder="https://example.com/guide"></label>
+      <button class="btn-ghost" type="submit" name="step" value="structure"><%= tr('Show structure') %></button>
+      <button class="btn" type="submit" name="step" value="outline" <%= x.claude ? '' : 'disabled' %>><%= tr('Write outline from this') %></button>
+    </div>
+    <p class="note"><%= tr('Structure reads each chosen page\'s H1-H3 now (free, a plain fetch, up to 6 pages). The outline is one Claude call') %><%= x.claude ? '' : ' and needs ANTHROPIC_API_KEY' %>.</p>
+  </form>
+  <% if (!pk.secondaryFetched) { %>
+  <p class="row"><a class="btn-ghost" href="<%= pk.kwHref %>"><%= tr('Fetch secondary keywords') %></a> <span class="note"><%= tr('One DataForSEO Labs keyword_ideas call') %><%= showPrices(auth) ? ', about $0.02 (cached 30 days, $0 if the Topic Finder already ran this keyword)' : ' (cached 30 days; free if the Topic Finder already ran this keyword)' %>.</span></p>
+  <% } %>
+</section>
+<% } %>
+<% if (tool.slug === 'my-content' && x.kinds) { %>
+<p class="note"><%= tr('Filter:') %> <a href="/content/my-content"><%= tr('all') %></a> <% x.kinds.forEach(k => { %>· <a href="/content/my-content?kind=<%= k %>"><%= k %></a> <% }) %></p>
+<% if (typeof printMode === 'undefined' || !printMode) { %>
+<details class="panel">
+  <summary><strong><%= tr('New document') %></strong></summary>
+  <form method="post" action="/content/my-content" class="stack" id="content-save-form">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <input type="hidden" name="action" value="create">
+    <div class="row">
+      <label><%= tr('Title') %><input type="text" name="new_title" maxlength="255" placeholder="<%= tr('Flat roof repair page rewrite') %>" required></label>
+      <label><%= tr('Kind') %><select name="new_kind"><% x.kinds.forEach(k => { %><option value="<%= k %>" <%= k === 'draft' ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+    </div>
+    <label><%= tr('Text (optional)') %><textarea name="body" rows="6" style="font-family: var(--mono); font-size: 12px;"></textarea></label>
+    <div class="row"><button class="btn" type="submit"><%= tr('Create') %></button><span class="note"><%= tr('Saved to My Content; it opens in the editor.') %></span></div>
+  </form>
+</details>
+<% } %>
+<% } %>
+<% if (x.doc) { const d = x.doc; %>
+<section class="panel stack">
+  <h3><span class="badge muted"><%= d.kind %></span> <%= d.title %></h3>
+  <p class="note"><%= tr('Saved') %> <%= fmtLocal(d.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %> <%= tr('· doc #') %><%= d.id %><% if (d.meta && d.meta.model) { %> · <%= d.meta.model %><% } %><% if (d.meta && d.meta.usage) { %> <%= tr('· tokens') %> <%= d.meta.usage.input %> <%= tr('in /') %> <%= d.meta.usage.output %> <%= tr('out') %><% } %></p>
+  <% if (x.editable) { %>
+  <form method="post" action="/content/my-content" class="stack" data-content-live-editor data-save-field="action" data-save-value="autosave" data-save-url="/content/my-content?format=json" data-autosave-enabled="1" data-preview-target="content-live-preview" data-status-target="content-save-status" data-title-field="seo_title">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <input type="hidden" name="action" value="save"><input type="hidden" name="doc_id" value="<%= d.id %>">
+    <% if (d.kind === 'brief' || d.kind === 'draft' || d.kind === 'writing') { const m = d.meta || {}; %>
+    <div class="row">
+      <label style="flex:1 1 320px"><%= tr('SEO title') %><input type="text" name="seo_title" value="<%= m.seo_title || '' %>" maxlength="300" data-count="cnt-title" data-min="30" data-max="60" data-editor-input></label>
+      <span id="cnt-title" class="small"></span>
+    </div>
+    <div class="row">
+      <label style="flex:1 1 320px"><%= tr('Meta description') %><textarea name="meta_description" rows="2" maxlength="500" data-count="cnt-meta" data-min="50" data-max="160" data-editor-input><%= m.meta_description || '' %></textarea></label>
+      <span id="cnt-meta" class="small"></span>
+    </div>
+    <% } %>
+    <div class="row" role="toolbar" aria-label="<%= tr('Draft formatting') %>">
+      <button class="btn-ghost" type="button" data-format="h2"><%= tr('Heading') %></button>
+      <button class="btn-ghost" type="button" data-format="bold"><strong>B</strong></button>
+      <button class="btn-ghost" type="button" data-format="italic"><em>I</em></button>
+      <button class="btn-ghost" type="button" data-format="link"><%= tr('Link') %></button>
+      <button class="btn-ghost" type="button" data-format="list"><%= tr('Bullets') %></button>
+    </div>
+    <textarea id="content-editor-body" name="body" rows="24" data-editor-body data-editor-input style="font-family: var(--mono); font-size: 12px;"><%= d.body %></textarea>
+    <div class="row"><button class="btn" id="content-manual-save" data-manual-save type="submit"><%= tr('Save changes') %></button><span id="content-save-status" class="muted small" role="status" aria-live="polite"><%= tr('Changes save automatically after a short pause. Save changes creates a version checkpoint.') %></span></div>
+  </form>
+  <details class="panel" open><summary><strong><%= tr('Live preview') %></strong></summary><div id="content-live-preview" data-title="<%= d.meta && d.meta.seo_title || d.title %>" style="max-height:560px;overflow:auto;padding:12px 0"></div></details>
+  <% } else { %>
+  <textarea rows="24" readonly style="font-family: var(--mono); font-size: 12px;"><%= d.body %></textarea>
+  <% } %>
+  <div class="row">
+    <a class="btn-ghost" href="/content/repurpose?run=0&doc=<%= d.id %>"><%= tr('Repurpose this') %></a>
+    <a class="btn-ghost" href="/content/my-content?doc=<%= d.id %>"><%= tr('Permalink') %></a>
+    <% if (x.editable) { %><form method="post" action="/content/my-content" onsubmit="return window.confirm('Delete this document and its version history?')"><% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %><input type="hidden" name="action" value="delete"><input type="hidden" name="doc_id" value="<%= d.id %>"><button class="link danger" type="submit"><%= tr('Delete') %></button></form><% } %>
+  </div>
+  <% if (x.publish) { %><%- include('./content-publish.ejs', { doc: d, publish: x.publish }) %><% } %>
+</section>
+<% } %>
+<% if (x.viewVersion && x.doc) { const v = x.viewVersion; %>
+<section class="panel stack">
+  <h3><%= tr('Version #') %><%= v.id %> <%= tr('of doc #') %><%= x.doc.id %></h3>
+  <p class="note"><%= tr('Saved') %> <%= fmtLocal(v.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %> · <%= v.words %> <%= tr('words') %><% if (v.note) { %> · <%= v.note %><% } %></p>
+  <textarea rows="14" readonly style="font-family: var(--mono); font-size: 12px;"><%= v.body %></textarea>
+  <form method="post" action="/content/my-content" class="row">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <input type="hidden" name="action" value="restore"><input type="hidden" name="doc_id" value="<%= x.doc.id %>"><input type="hidden" name="version" value="<%= v.id %>">
+    <button class="btn-ghost" type="submit"><%= tr('Restore this version') %></button><span class="muted small"><%= tr('The current text is versioned first.') %></span>
+  </form>
+</section>
+<% } %>
+<script>
+(function () {
+  document.querySelectorAll('[data-count]').forEach(function (el) {
+    var out = document.getElementById(el.getAttribute('data-count'));
+    var min = Number(el.getAttribute('data-min')), max = Number(el.getAttribute('data-max'));
+    if (!out) return;
+    function update() {
+      var n = el.value.length;
+      var ok = n >= min && n <= max;
+      out.textContent = n + ' characters · optimal ' + min + '-' + max + (n === 0 ? '' : ok ? ' · ok' : n < min ? ' · too short' : ' · too long');
+      out.className = 'small badge ' + (n === 0 ? 'muted' : ok ? 'good' : 'warn');
+    }
+    el.addEventListener('input', update);
+    update();
+  });
+})();
+</script>
+<script src="<%= asset('/static/content-live-editor.js') %>" defer></script>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

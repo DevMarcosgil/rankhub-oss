@@ -1,0 +1,41 @@
+<%# lane F (RX-w2-25, 26, 27): contacts by type with the filter, the columns, row actions and the CSV and Excel exports. Locals: x, base, pid, hidden. %>
+<section class="panel">
+  <form method="get" action="<%= base %>" class="row">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="people">
+    <label><%= tr('Type') %><select name="type"><option value="">All types</option><% x.peopleTypes.system.concat(x.peopleTypes.custom).forEach(t => { %><option <%= x.peopleFilter.type === t ? 'selected' : '' %>><%= t %></option><% }) %></select></label>
+    <label><%= tr('Search') %><input name="search" value="<%= x.peopleFilter.search %>" placeholder="<%= tr('Name, email or phone') %>" maxlength="160"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Filter') %></button>
+    <a class="btn-ghost" href="/crm/export/contacts.xls?project=<%= pid %>&type=<%= encodeURIComponent(x.peopleFilter.type) %>&search=<%= encodeURIComponent(x.peopleFilter.search) %>"><%= tr('Export Excel') %></a>
+    <a class="btn-ghost" href="/crm/export/contacts-typed.csv?project=<%= pid %>&type=<%= encodeURIComponent(x.peopleFilter.type) %>&search=<%= encodeURIComponent(x.peopleFilter.search) %>"><%= tr('Export CSV') %></a>
+  </form>
+  <% if (!x.people.length) { %><p class="note"><%= tr('No contacts match.') %></p><% } else { %>
+  <% if (x.contactExportColumns?.length) { %>
+    <details>
+      <summary class="pill-btn"><%= tr('Export selected contacts') %></summary>
+      <form id="contact-picked-export" method="get" action="/crm/export/contacts-picked.csv" class="inputs">
+        <input type="hidden" name="project" value="<%= pid %>">
+        <input type="hidden" name="type" value="<%= x.peopleFilter.type %>">
+        <input type="hidden" name="search" value="<%= x.peopleFilter.search %>">
+        <input type="hidden" name="selected" value="1">
+        <p class="note" id="contact-picked-export-help"><%= tr('Tick the contacts in the table below and choose which fields to include. Only selected contacts are downloaded.') %></p>
+        <fieldset>
+          <legend><%= tr('CSV fields') %></legend>
+          <div class="col-picker"><% x.contactExportColumns.forEach(({ key, label }) => { %>
+            <label><input type="checkbox" name="cols" value="<%= key %>"<%= key === 'name' ? ' checked' : '' %>> <%= label %></label>
+          <% }) %></div>
+        </fieldset>
+        <button class="btn-ghost" type="submit" aria-describedby="contact-picked-export-help"><%= tr('Download selected CSV') %></button>
+      </form>
+    </details>
+  <% } %>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><% if (x.contactExportColumns?.length) { %><th scope="col"><%= tr('Export') %></th><% } %><% x.listColumns.forEach(col => { %><th><%= col[1] %></th><% }) %><th><%= tr('Actions') %></th></tr></thead>
+    <tbody><% x.people.forEach(c => { %><tr>
+      <% if (x.contactExportColumns?.length) { %><td><input type="checkbox" name="ids" value="<%= c.id %>" form="contact-picked-export" aria-label="Select <%= c.name || [c.first_name, c.last_name].filter(Boolean).join(' ') || 'contact ' + c.id %> for CSV export"></td><% } %>
+      <td><%= c.first_name %></td><td><%= c.last_name %></td><td><%= c.type %></td><td><%= c.label_role || '' %></td><td><%= c.email || '' %></td><td><%= c.phone_text %></td>
+      <td><% if (c.latest_job_id) { %><a class="mono" href="/field/job?project=<%= pid %>&job=<%= c.latest_job_id %>"><%= c.latest_job_code %></a><% } %></td><td><%= fmt(c.created_at, 'date') %></td>
+      <td><% x.rowActions(c, base + '?project=' + pid).forEach(a => { %><a class="link" href="<%= a.href %>"><%= a.label %></a> <% }) %></td>
+    </tr><% }) %></tbody>
+  </table></div>
+  <% } %>
+</section>

@@ -1,0 +1,91 @@
+<%# ROS Today — day view (2026-12-19 redesign, ROS_HOME_CENTER flag).
+    Morning Pulse, today's schedule, due tasks, calls to return. No money or
+    pipeline duplication (that lives on Home), no game cards. Data: the
+    deterministic Today view model (vm) plus todayCenter (src/ros/home-center.js
+    loadTodayCenterData) for due tasks and unreturned calls. %>
+<link rel="stylesheet" href="<%= asset('/static/ros-home-center.css') %>">
+<div class="rhc-today">
+  <header class="rhc-hdr">
+    <div class="rhc-hdr-top">
+      <div>
+        <div class="rhc-biz"><%= tr('Today') %></div>
+        <div class="rhc-biz-sub"><%= vm.active_project_name %></div>
+      </div>
+    </div>
+    <p class="rhc-pulse"><%= new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'America/New_York' }) %></p>
+  </header>
+
+  <div class="rhc-content">
+    <% if (typeof setupBanner !== "undefined" && setupBanner) { %>
+    <div class="rhc-card" data-setup-banner>
+      <div class="rhc-attn-title"><%= tr("Finish setting up") %></div>
+      <div class="rhc-attn-sub"><%= setupBanner.fresh ? tr("Welcome to RankHub. A few quick steps and your business is ready to run.") : tr("Setup is {handled} of {total} handled. Next: {label}.", setupBanner) %></div>
+      <p><a class="rhc-sec-link" href="/ros/setup/<%= setupBanner.next %><%= project && project.id ? "?project=" + encodeURIComponent(String(project.id)) : "" %>"><%= tr("Continue setup") %></a></p>
+    </div>
+    <% } else if (typeof setupCta !== "undefined" && setupCta) { %>
+    <div class="rhc-card" data-setup-banner>
+      <div class="rhc-attn-title"><%= tr("Get started") %></div>
+      <div class="rhc-attn-sub"><%= tr("Set up your business and add your first job -- every step can be skipped.") %></div>
+      <p><a class="rhc-sec-link" href="/ros/setup<%= project && project.id ? "?project=" + encodeURIComponent(String(project.id)) : "" %>"><%= tr("Start setup") %></a></p>
+    </div>
+    <% } %>
+    <% if (vm.showWorkLog) { %><%- include('morning-pulse.ejs', { pulse: vm.pulse, showLog: true, pid: project.id }) %><% } -%>
+
+    <div class="rhc-sec-head"><span class="rhc-sec-label"><%= tr("Today's Schedule") %></span></div>
+    <div class="rhc-card">
+      <% if (!vm.scheduled_today.length) { %>
+        <div class="rhc-empty">
+          <div class="rhc-attn-title"><%= tr('Nothing on the schedule today.') %></div>
+          <div class="rhc-attn-sub"><%= tr('No jobs booked. The day is yours to aim.') %></div>
+        </div>
+      <% } else { %>
+        <% vm.scheduled_today.forEach(function(s) { %>
+          <a class="rhc-attn-row" href="<%= s.url %>">
+            <span class="rhc-attn-body">
+              <span class="rhc-attn-title"><%= s.title %></span>
+            </span>
+            <span class="rhc-attn-sub"><%= s.time_label %></span>
+          </a>
+        <% }); %>
+      <% } %>
+    </div>
+
+    <div class="rhc-sec-head">
+      <span class="rhc-sec-label"><%= tr('Due Tasks') %></span>
+      <a class="rhc-sec-link" href="/ros/tasks"><%= tr('All tasks') %> →</a>
+    </div>
+    <div class="rhc-card">
+      <% if (!todayCenter.dueTasks.length) { %>
+        <div class="rhc-empty"><div class="rhc-attn-title"><%= tr('No tasks due.') %></div></div>
+      <% } else { %>
+        <% todayCenter.dueTasks.forEach(function(t) { %>
+          <a class="rhc-attn-row" href="<%= t.href %>">
+            <span class="rhc-check" aria-hidden="true"></span>
+            <span class="rhc-attn-body">
+              <span class="rhc-attn-title"><%= t.title %></span>
+              <span class="rhc-attn-sub"><%= t.dueLabel %><% if (t.source) { %> · <%= t.source %><% } %></span>
+            </span>
+          </a>
+        <% }); %>
+      <% } %>
+    </div>
+
+    <div class="rhc-sec-head"><span class="rhc-sec-label"><%= tr('Calls') %></span></div>
+    <div class="rhc-card">
+      <% if (!todayCenter.calls.count) { %>
+        <div class="rhc-empty"><div class="rhc-attn-title"><%= tr('No calls waiting.') %></div></div>
+      <% } else { %>
+        <div class="rhc-empty"><div class="rhc-attn-title"><%= todayCenter.calls.count %> <%= tr('unreturned') %> <%= todayCenter.calls.count === 1 ? tr('call') : tr('calls') %></div></div>
+        <% todayCenter.calls.items.forEach(function(c) { %>
+          <div class="rhc-attn-row">
+            <span class="rhc-attn-body">
+              <span class="rhc-attn-title"><%= c.label %></span>
+              <span class="rhc-attn-sub"><%= c.sub %></span>
+            </span>
+            <% if (c.tel) { %><a class="rhc-attn-action" href="tel:<%= c.tel %>"><%= tr('Call back') %></a><% } %>
+          </div>
+        <% }); %>
+      <% } %>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,176 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-equipment.css') %>">
+<% const href=property?base+'&property='+property.id:base;
+const labels={register:'Registered',draft:'Work order drafted',plan:'Schedule updated',service:'Service recorded',retire:'Retired',
+  detach:'Order detached',reserve:'Reserved',need:'Requested',release:'Released',use:'Used',fill:'Request filled'}; %>
+<div class="pmo pme" data-equipment>
+  <div class="pmo-top">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <% if(machine){ %><a href="<%= href %>"><%= tr('Property register') %></a><% } %>
+    <% if(property){ %><a href="<%= base %>"><%= tr('All properties') %></a><% } %>
+  </div>
+  <p class="pmo-kicker"><%= project.name %> · <%= property?property.name:'All properties' %></p>
+  <% if(!machine){ %>
+    <h1><%= tr('Equipment and parts') %></h1>
+    <% if(!properties.length){ %>
+      <p><%= tr('Add a property to start tracking maintenance.') %></p>
+      <a class="pmo-button" data-allow-classic="true" href="/pm/properties?project=<%= projectId %>#add-property"><%= tr('Add property') %></a>
+    <% } else { %>
+      <p><%= tr('Choose a property to register equipment. Open an item to schedule service, draft a work order and manage parts.') %></p>
+      <form method="get" action="/pm/equipment" class="pmo-controls">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <label><%= tr('Property') %><select name="property">
+          <% for(const p of properties){ %><option value="<%= p.id %>" <%= property?.id===p.id?'selected':'' %>><%= p.name %></option><% } %>
+        </select></label>
+        <button class="pmo-button pmo-primary"><%= tr('Open property') %></button>
+      </form>
+      <% if(property){ %>
+        <details class="pmo-panel" <%= rows.length?'':'open' %>>
+          <summary><%= tr('Register equipment at') %> <%= property.name %></summary>
+          <form method="post" action="<%= href %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="property" value="<%= property.id %>">
+            <div class="pmo-grid">
+              <label><%= tr('Equipment name') %><input name="name" maxlength="140" required placeholder="<%= tr('Air handler') %>"></label>
+              <label><%= tr('Unique property tag') %><input name="reference" maxlength="80" required placeholder="<%= tr('AH-01') %>"></label>
+              <label><%= tr('Unit') %><select name="unit"><option value=""><%= tr('Common area') %></option>
+                <% for(const u of units){ %><option value="<%= u.id %>"><%= u.label %></option><% } %>
+              </select></label>
+              <label><%= tr('Location') %><input name="location" maxlength="160"></label>
+              <label><%= tr('Model or serial number') %><input name="model" maxlength="140"></label>
+              <label><%= tr('Maintenance task') %><input name="task" maxlength="500" required placeholder="<%= tr('Replace filter') %>"></label>
+              <label><%= tr('First service date') %><input type="date" name="due" required></label>
+              <label><%= tr('Months between visits') %><input type="number" name="months" min="1" max="12" value="3" required></label>
+            </div>
+            <button class="pmo-button pmo-primary" name="action" value="register"><%= tr('Add to register') %></button>
+          </form>
+        </details>
+      <% } %>
+      <% const groups=[['Due now',rows.filter(r=>!r.retired_at&&r.due<=today)],['Next 30 days',rows.filter(r=>!r.retired_at&&r.due>today&&r.due<=upcoming)],
+        ['Later',rows.filter(r=>!r.retired_at&&r.due>upcoming)],['Retired',rows.filter(r=>r.retired_at)]];
+      for(const [heading,list] of groups){ if(!list.length&&heading!=='Due now') continue; %>
+        <section class="pmo-panel pmo-list">
+          <h3><%= heading %> · <%= list.length %></h3>
+          <% if(!list.length){ %><p><%= tr('No service due today or overdue.') %></p><% } %>
+          <% for(const row of list){ %>
+            <a class="pmo-row" href="<%= base+'&property='+row.property_id+'&asset='+row.id %>">
+              <span><b><%= row.name %> · <%= row.asset_tag %></b>
+                <small><%= row.property %> · <%= row.unit||'Common area' %></small><small><%= row.task %></small>
+              </span><span><%= row.retired_at?'Retired':row.due %>
+                <% if(row.work_order_id){ %><small><%= tr('Order #') %><%= row.work_order_id %></small><% } %>
+              </span>
+            </a>
+          <% } %>
+        </section>
+      <% } %>
+    <% } %>
+  <% } else { %>
+    <h1><%= machine.name %> · <%= machine.asset_tag %></h1>
+    <p><%= [machine.unit||'Common area',machine.location,machine.model].filter(Boolean).join(' · ') %></p>
+    <% if(saved){ %><p role="status" class="pmo-good"><%= tr('Equipment record saved.') %></p><% } %>
+    <% if(machine.retired_at){ %><p><%= tr('Retired') %> <%= fmtDate(machine.retired_at) %></p>
+    <% } else { %>
+      <section class="pmo-panel">
+        <h2><%= machine.task %></h2>
+        <p class="<%= machine.due<today?'pmo-alert':'pmo-good' %>"><%= tr('Due') %> <%= machine.due %> <%= tr('· Repeats') %> <%= machine.cadence_months %> <%= tr('month(s) after service.') %></p>
+        <% if(!machine.work_order_id){ %>
+          <p><%= tr('Choose the person responsible for this maintenance job. This does not change ownership or contact a crew.') %></p>
+          <form method="get" action="/pm/equipment#job-contact" id="job-contact">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="property" value="<%= property.id %>">
+            <input type="hidden" name="asset" value="<%= machine.id %>">
+            <label><%= tr('Find a contact by name or #number') %>
+              <input type="search" name="findContact" maxlength="160" value="<%= findContact %>">
+            </label>
+            <button class="pmo-button"><%= tr('Find contact') %></button>
+            <% if(findContact){ %><a href="<%= href+'&asset='+machine.id+'#job-contact' %>"><%= tr('Clear search') %></a><% } %>
+          </form>
+          <% if(moreContacts){ %><p role="status"><%= tr('Showing the first 50 matches. Narrow the search or use a contact number.') %></p>
+          <% }else if(findContact&&!contacts.length){ %><p role="status"><%= tr('No matches. Try part of the name or clear your search.') %></p><% } %>
+          <form method="post" action="<%= href %>">
+            <%- include('equipment-fields.ejs') %>
+            <input type="hidden" name="ownerShown" value="<%= owner?.id||'' %>">
+            <% if(contacts.length||owner&&!findContact){ %>
+              <label><%= tr('Job contact') %>
+                <select name="contact_id" <%= owner&&!findContact?'':'required' %>>
+                  <option value=""><%= owner&&!findContact?'Individual owner · '+owner.name+' · #'+owner.id:'Choose a contact' %></option>
+                  <% for(const c of contacts){ %><option value="<%= c.id %>"><%= c.name %> · #<%= c.id %></option><% } %>
+                </select>
+              </label>
+              <% if(!owner){ %><small><%= tr('For a company-owned property, choose its representative.') %></small><% } %>
+              <button class="pmo-button pmo-primary" name="action" value="draft"><%= tr('Draft work order') %></button>
+            <% } else if(!findContact){ %>
+              <p><%= tr('Add a customer to this business first, then return here to choose them as the job contact.') %></p>
+            <% } %>
+            <a class="pmo-button" data-allow-classic="true" href="/pm/property?project=<%= projectId %>&amp;id=<%= property.id %>#owners"><%= tr('Check owner') %></a>
+          </form>
+        <% } else { %>
+          <% if(order){ %>
+            <a class="pmo-button pmo-primary" data-allow-classic="true" href="/field/work-orders?project=<%= projectId %>&amp;wo=<%= order.id %>"><%= tr('Order #') %><%= order.id %> · <%= order.status %></a>
+            <% if(!['done','canceled','declined'].includes(order.status)){ %><p><%= tr('Mark the work order done in Field before recording service here.') %></p><% } %>
+          <% } %>
+          <% if(!order||['canceled','declined'].includes(order.status)){ %>
+            <p><%= tr('Release any outstanding parts before detaching this order. Detaching keeps its history.') %></p>
+            <form method="post" action="<%= href %>">
+              <%- include('equipment-fields.ejs') %>
+              <label><%= tr('Reason for detaching order #') %><%= machine.work_order_id %><input name="summary" required maxlength="500"></label>
+              <button class="pmo-button" name="action" value="detach"><%= tr('Detach unavailable order') %></button>
+            </form>
+          <% } %>
+        <% } %>
+      </section>
+      <% if(room){ %><%- include('equipment-parts.ejs',{href}) %><% } else if(machine.work_order_id&&!stock){ %>
+        <p><%= tr('To reserve parts, ask the business owner to open this equipment record with Field and financial access.') %></p>
+      <% } %>
+      <% if(!machine.work_order_id||order?.status==='done'){ %>
+        <section class="pmo-panel">
+          <h2><%= tr('Record completed service') %></h2>
+          <p><%= tr('Use or release every part hold before closing. The next target will follow the actual service date.') %></p>
+          <form method="post" action="<%= href %>">
+            <%- include('equipment-fields.ejs') %>
+            <div class="pmo-grid">
+              <label><%= tr('Service date') %><input type="date" name="date" max="<%= today %>" value="<%= today %>" required></label>
+              <label><%= tr('Technician or vendor') %><input name="vendor" maxlength="160"></label>
+              <label><%= tr('Work performed') %><input name="summary" required maxlength="500"></label>
+            </div>
+            <button class="pmo-button pmo-primary" name="action" value="service"><%= tr('Save service and next due date') %></button>
+          </form>
+        </section>
+      <% } %>
+      <% if(!machine.work_order_id){ %>
+        <details class="pmo-panel">
+          <summary><%= tr('Change the service plan') %></summary>
+          <form method="post" action="<%= href %>">
+            <%- include('equipment-fields.ejs') %>
+            <div class="pmo-grid">
+              <label><%= tr('Task') %><input name="task" value="<%= machine.task %>" maxlength="500" required></label>
+              <label><%= tr('Next due') %><input type="date" name="due" value="<%= machine.due %>" required></label>
+              <label><%= tr('Months between visits') %><input type="number" name="months" min="1" max="12" value="<%= machine.cadence_months %>" required></label>
+            </div>
+            <button class="pmo-button" name="action" value="plan"><%= tr('Save plan') %></button>
+          </form>
+        </details>
+        <details class="pmo-panel">
+          <summary><%= tr('Retire this item') %></summary>
+          <form method="post" action="<%= href %>">
+            <%- include('equipment-fields.ejs') %>
+            <label><%= tr('Reason') %><input name="summary" required maxlength="500"></label>
+            <button class="pmo-button" name="action" value="retire"><%= tr('Retire and keep history') %></button>
+          </form>
+        </details>
+      <% } %>
+    <% } %>
+    <section class="pmo-panel">
+      <h2><%= tr('Service history') %></h2>
+      <% for(const e of events){ %>
+        <p><b><%= fmtDate(e.event_date) %> · <%= labels[e.action] %></b> · <%= e.summary %>
+          <small><%= [e.vendor,e.work_order_id?'Order #'+e.work_order_id:'','Staff #'+e.actor_id].filter(Boolean).join(' · ') %></small></p>
+      <% } %>
+      <% for(const p of parts){ if(!p.closed_at) continue; %>
+        <p><%= p.name %> · <%= fmtQty(p.quantity_milli) %> <%= p.unit %> · <%= p.status %> <%= tr('· Order #') %><%= p.work_order_id %></p>
+      <% } %>
+    </section>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

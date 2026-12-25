@@ -1,0 +1,46 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const f = x.filters || {}; const base = toolPath(toolkit.key, tool.slug);
+   const keep = Object.assign({}, query || {}); delete keep.format; delete keep.table; %>
+<% if (x.countries && x.countries.length) { %>
+<div class="row" style="margin-bottom:10px">
+  <% x.countries.forEach(c => { const qs = new URLSearchParams(Object.assign({}, keep, { location: String(c.code) })); %>
+    <a class="chip <%= c.active ? 'chip-accent' : '' %>" href="<%= base %>?<%= qs.toString() %>"><%= c.iso %> <%= c.count == null ? '—' : fmt(c.count, 'int') %></a>
+  <% }) %>
+  <% if (x.countries.some(c => !c.fetched)) { %><span class="muted small"><%= tr('— = not fetched (press Run)') %></span><% } %>
+</div>
+<% } %>
+<% if ((x.tab || 'positions') === 'positions') { const sdOn = query && query.filter === 'pos4-20'; const sdQs = new URLSearchParams(Object.assign({}, keep, { tab: 'positions', filter: 'pos4-20' })); const allQs = new URLSearchParams(Object.assign({}, keep, { tab: 'positions' })); allQs.delete('filter'); %>
+<div class="row" style="margin-bottom:8px">
+  <a class="chip <%= sdOn ? '' : 'chip-accent' %>" href="<%= base %>?<%= allQs.toString() %>"><%= tr('All keywords') %></a>
+  <a class="chip <%= sdOn ? 'chip-accent' : '' %>" href="<%= base %>?<%= sdQs.toString() %>"><%= tr('Striking distance (positions 4-20, volume ≥ 50, by URL)') %></a>
+</div>
+<% } %>
+<% if ((x.tab || 'positions') === 'positions' && !(query && query.filter === 'pos4-20')) { %>
+<form class="inputs" method="get" action="<%= base %>">
+  <% ['domain', 'location', 'device', 'range', 'project'].forEach(k => { if (keep[k] != null) { %><input type="hidden" name="<%= k %>" value="<%= keep[k] %>"><% } }) %>
+  <input type="hidden" name="tab" value="positions">
+  <label><%= tr('Show') %><select name="match"><option value="all" <%= f.match === 'all' ? 'selected' : '' %>>All positions</option><option value="organic" <%= f.match === 'organic' ? 'selected' : '' %>>Organic</option><option value="features" <%= f.match === 'features' ? 'selected' : '' %>>SERP features</option></select></label>
+  <label><%= tr('Positions') %><select name="pos"><option value="">Any</option><% ['top3', '4-10', '11-20', '21-50', '51-100'].forEach(b => { %><option value="<%= b %>" <%= f.pos === b ? 'selected' : '' %>><%= b %></option><% }) %></select></label>
+  <label><%= tr('Intent') %><select name="intent"><option value="">Any</option><% ['informational', 'navigational', 'commercial', 'transactional'].forEach(b => { %><option value="<%= b %>" <%= f.intent === b ? 'selected' : '' %>><%= b %></option><% }) %></select></label>
+  <label><%= tr('Include words') %><input type="text" name="include" value="<%= f.include || '' %>" placeholder="<%= tr('roof, repair') %>"></label>
+  <label><%= tr('Exclude words') %><input type="text" name="exclude" value="<%= f.exclude || '' %>" placeholder="<%= tr('jobs') %>"></label>
+  <label><%= tr('Min volume') %><input type="text" name="vmin" value="<%= f.vmin || '' %>" style="min-width:70px;width:80px"></label>
+  <label><%= tr('Min KD') %><input type="text" name="kdmin" value="<%= f.kdmin || '' %>" style="min-width:60px;width:70px"></label>
+  <button class="btn" type="submit"><%= tr('Filter') %></button>
+</form>
+<% } %>
+<% if ((x.tab) === 'changes') { const kind = (query && query.kind) || ''; %>
+<nav class="subtabs" aria-label="<%= tr('Change type') %>">
+  <% [['', 'All'], ['new', 'New'], ['improved', 'Improved'], ['declined', 'Declined'], ['lost', 'Lost']].forEach(([k, l]) => { const qs = new URLSearchParams(Object.assign({}, keep, { tab: 'changes' })); if (k) qs.set('kind', k); else qs.delete('kind'); %>
+    <a class="<%= kind === k ? 'active' : '' %>" href="<%= base %>?<%= qs.toString() %>"><%= l %></a>
+  <% }) %>
+</nav>
+<% } %>
+<% if ((x.tab) === 'competitors') { const qs = new URLSearchParams(Object.assign({}, keep, { tab: 'competitors', giants: x.giants ? '0' : '1' })); %>
+<p class="note"><a class="btn-ghost" href="<%= base %>?<%= qs.toString() %>"><%= x.giants ? 'Hide sites over 1M keywords' : 'Show sites over 1M keywords' %></a></p>
+<% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

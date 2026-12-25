@@ -1,0 +1,66 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = c => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (x.perms && !x.perms.money_edit) { %><p class="muted"><%= tr('Starting a proposal needs the "money.edit" permission. Ask the workspace owner to change your role on Team.') %></p><% } else { %>
+<div class="panel roofr" id="new-proposal">
+  <h3><%= tr('New proposal') %></h3>
+  <form method="post" action="/field/proposals" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="create-proposal">
+    <%# Roofr lane L3 (RX-w3-14): the picker searches the server (job number, customer, address; 2+ characters, up to 20 jobs) and "New job" makes the job in place through the board's create path. Script: public/field-proposal-job-picker.js. %>
+    <label><%= tr('Find a job') %><input type="search" id="job-filter" placeholder="<%= tr('Job number, customer or address') %>" autocomplete="off" aria-describedby="job-pick-note"> <% if (x.perms && x.perms.jobs_edit) { %><button type="button" class="btn" id="job-new-btn" aria-expanded="false" aria-controls="job-new-box" style="min-height:24px"><%= tr('New job') %></button><% } %></label>
+    <p class="muted" id="job-pick-note" role="status" aria-live="polite"></p>
+    <label><%= tr('Job') %><select name="job_id" id="job-pick" required onchange="location.href='/field/proposals?project=<%= pid %>&job=' + this.value"><option value="">Pick a job</option><% x.jobs.forEach(j => { %><option value="<%= j.id %>" <%= Number(x.job) === j.id ? 'selected' : '' %>><%= j.job_code %> · <%= j.customer_name %> · <%= j.status %></option><% }) %></select></label>
+    <label><%= tr('Template') %><select name="template_id"><option value="">No template — start blank</option><% x.templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %> (<%= t.roof_kind %>)<%= t.no_cost_count ? ' · ' + t.no_cost_count + ' item(s) without a cost' : '' %></option><% }) %></select></label>
+    <label><%= tr('Measure') %><select name="measure_id"><option value="">No measure ("each" items and overrides only)</option><% (x.measures || []).forEach(m => { %><option value="<%= m.id %>">#<%= m.id %> · <%= m.source %> · <%= m.status %><%= m.squares ? ' · ' + m.squares + ' sq' : '' %><%= m.predominant_pitch ? ' · ' + m.predominant_pitch : '' %></option><% }) %></select></label>
+    <label><%= tr('Sales tax % charged to the customer (project default from Payments settings; blank or 0 = no tax line)') %><input name="tax_pct" value="<%= x.default_tax_bp ? (x.default_tax_bp / 100).toFixed(2) : '' %>" inputmode="decimal" placeholder="0"></label>
+    <button class="btn" type="submit" <%= x.job ? '' : 'disabled' %>><%= tr('Create draft') %></button>
+  </form>
+  <% if (x.perms && x.perms.jobs_edit) { %>
+  <div id="job-new-box" hidden class="inputs" data-project="<%= pid %>">
+    <h4><%= tr('New job') %></h4>
+    <label><%= tr('Customer name (required)') %><input id="job-new-name" maxlength="160" autocomplete="off"></label>
+    <label><%= tr('Phone') %><input id="job-new-phone" maxlength="40" inputmode="tel" autocomplete="off"></label>
+    <label><%= tr('Email') %><input id="job-new-email" maxlength="254" inputmode="email" autocomplete="off"></label>
+    <label><%= tr('Address') %><input id="job-new-address" maxlength="255" autocomplete="off"></label>
+    <button type="button" class="btn" id="job-new-save"><%= tr('Create job and select it') %></button> <button type="button" class="btn" id="job-new-cancel"><%= tr('Cancel') %></button>
+    <p class="muted" id="job-new-msg" role="status" aria-live="polite"></p>
+  </div>
+  <% } %>
+  <script src="<%= asset('/static/field-proposal-job-picker.js') %>" defer></script>
+  <p class="muted"><%= tr('Pick the job first to list its measures. Creating a draft sends nothing; you copy the link once it is ready.') %> <a href="/field/templates?project=<%= pid %>"><%= tr('Templates') %></a> · <a href="/field/catalog?project=<%= pid %>"><%= tr('Catalog') %></a></p>
+</div>
+<%# r13 CC #85: AI proposal draft. GET shows the estimate only; Claude runs on the POST Run. %>
+<% const ai = x.ai; if (ai) { %>
+<div class="panel roofr r13-ai-draft">
+  <h3><%= tr('AI draft') %></h3>
+  <p class="muted"><%= tr('Claude drafts the scope text and picks line items from your catalog, using the measure and the photos you tick. The result is a draft for you to review. A line priced from the catalog uses the template\'s Good rate; a line with no catalog match has no price until you price it. Prices are never invented and nothing is sent to the customer.') %></p>
+  <% if (!ai.configured) { %><p class="muted"><%= tr('Claude is not configured on this server (ANTHROPIC_API_KEY), so there is no AI draft. Drafts are never faked.') %></p>
+  <% } else if (!ai.job) { %><p class="muted"><%= tr('Pick a job above first.') %></p>
+  <% } else { %>
+  <form method="post" action="/field/proposals" class="inputs" data-walkthrough data-note-kind="proposal" data-job="<%= ai.job %>" data-scope="<%= typeof auth !== 'undefined' && auth?.workspace?.id && auth?.user?.id ? [auth.workspace.id, auth.user.id, pid].join('.') : '' %>">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="ai-draft"><input type="hidden" name="job_id" value="<%= ai.job %>">
+    <label><%= tr('Rates and terms from template') %><select name="template_id" required><% ai.templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label>
+    <label><%= tr('Measure') %><select name="measure_id"><option value="">No measure</option><% (x.measures || []).forEach(m => { %><option value="<%= m.id %>">#<%= m.id %> · <%= m.status %><%= m.squares ? ' · ' + m.squares + ' sq' : '' %></option><% }) %></select></label>
+    <label><%= tr('Scope notes for the draft') %> <span class="muted"><%= tr('(optional)') %></span><textarea name="transcript" rows="3" maxlength="4000"></textarea></label>
+    <button type="button" class="btn-ghost" data-walkthrough-dictate aria-pressed="false" hidden><%= tr('Dictate scope notes') %></button>
+    <p class="muted" data-walkthrough-status role="status"></p>
+    <% if (ai.photos.length) { %><fieldset class="r13-ai-photos"><legend><%= tr('Photos (up to 3 are sent as images, the rest as captions)') %></legend><% ai.photos.slice(0, 12).forEach(ph => { %><label class="chk"><input type="checkbox" name="photo_id" value="<%= ph.id %>"> #<%= ph.id %> <%= ph.stage ? '[' + ph.stage + '] ' : '' %><%= ph.caption || '(no caption)' %></label><% }) %></fieldset><% } else { %><p class="muted"><%= tr('No photos on this job.') %></p><% } %>
+    <button class="btn" type="submit" <%= ai.templates.length ? '' : 'disabled' %>><%= tr('Run AI draft') %><%= ai.price_hint %></button>
+  </form>
+  <% if (ai.runs.length) { %><p class="muted"><%= tr('Recent runs:') %> <%= ai.runs.slice(0, 5).map(r => `#${r.id} ${r.status}${r.proposal_id ? ' → draft #' + r.proposal_id : ''}${ai.show_price && r.cost_usd != null ? ' $' + r.cost_usd.toFixed(4) : ''}`).join(' · ') %></p><% } %>
+  <% } %>
+</div>
+<% } %>
+<% } %>
+<% if (x.perms?.money_edit && x.quoteFollowupPolicy) { %>
+  <%- include('../partials/field-quote-followup-policy.ejs', { quoteFollowupPolicy: x.quoteFollowupPolicy, quoteFollowupAction: '/field/proposals/followup-policy?project=' + pid }) %>
+<% } %>
+<%- include('../partials/field-proposals-list.ejs', { x, pid, money }) %>
+<% } %>
+
+<%- include('../partials/tool-foot.ejs') %>
+
+<script defer src="<%= asset('/static/field-walkthrough.js') %>"></script>

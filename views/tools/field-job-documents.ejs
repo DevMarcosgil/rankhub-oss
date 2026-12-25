@@ -1,0 +1,64 @@
+<%# Job page, Documents tab (documents lane, 2026-10-04). Included by field-job.ejs with { x, pid, j, hidden }. %>
+<% const D = x.documents || { folders: [], documents: [], templates: [], access: [], types: [], max_mb: 25, merge_fields: [] };
+   const tabBase = `/field/job?project=${pid}&job=${j.id}&tab=documents`;
+   const DE = !x.perms || x.perms.documents_edit; /* field-permissions-enforce: forms only with documents.edit */ %>
+<section class="field-documents">
+<div class="panel">
+  <h3><%= tr('Folders') %> <span class="chip"><%= D.folders.length %></span></h3>
+  <p class="row">
+    <a class="<%= !D.folder ? 'chip chip-accent' : 'chip' %>" href="<%= tabBase %>"><%= tr('All files') %></a>
+    <% D.folders.forEach(f => { %><a class="<%= String(D.folder) === String(f.id) ? 'chip chip-accent' : 'chip' %>" href="<%= tabBase %>&folder=<%= f.id %>"><%= f.path %> (<%= f.files %>)</a><% }) %>
+    <a class="chip" href="/field/job-files?project=<%= pid %>&job=<%= j.id %>" title="<%= tr('The job\'s photo and document folders, including the company\'s default folders') %>"><%= tr('Job files folders') %></a>
+    <a class="chip" href="<%= tabBase %><%= D.archived ? '' : '&archived=1' %>"><%= D.archived ? 'Show live' : 'Show archived' %></a>
+  </p>
+  <% if (DE && D.folder) { const f = D.folders.find(x => String(x.id) === String(D.folder)); if (f) { %>
+  <form method="post" action="/field/job" class="row"><%- hidden('rename-folder') %><input type="hidden" name="folder_id" value="<%= f.id %>"><input name="name" value="<%= f.name %>" maxlength="120" aria-label="<%= tr('Folder name') %>"><button class="btn-ghost" type="submit"><%= tr('Rename folder') %></button></form>
+  <form method="post" action="/field/job" class="row" data-rh-confirm="Remove this empty folder?"><%- hidden('remove-folder') %><input type="hidden" name="folder_id" value="<%= f.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove folder') %></button></form>
+  <% } } %>
+  <% if (DE) { %><form method="post" action="/field/job" class="inputs"><%- hidden('create-folder') %>
+    <label><%= tr('New folder') %><input name="name" required maxlength="120" placeholder="<%= tr('Permits') %>"></label>
+    <label><%= tr('Inside') %><select name="parent_id"><option value="">Top level</option><% D.folders.filter(f => f.depth < 2).forEach(f => { %><option value="<%= f.id %>"><%= f.path %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Add folder') %></button>
+  </form><% } %>
+</div>
+
+<div class="panel">
+  <h3><%= D.archived ? 'Archived documents' : 'Documents' %> <span class="chip"><%= D.documents.length %></span></h3>
+  <%# lane E (RX-w1-40): type filter, search and sort %>
+  <form method="get" action="/field/job" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job" value="<%= j.id %>"><input type="hidden" name="tab" value="documents">
+    <label><%= tr('Search') %><input type="search" name="fq" value="<%= (x.file_filter || {}).q || '' %>" placeholder="<%= tr('File name') %>"></label>
+    <label><%= tr('Type') %><select name="ftype"><option value="">All files</option><% Object.entries(x.file_types || {}).forEach(([k, l]) => { %><option value="<%= k %>" <%= (x.file_filter || {}).type === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label><%= tr('Sort') %><select name="fsort"><% Object.entries(x.file_sorts || {}).forEach(([k, l]) => { %><option value="<%= k %>" <%= (x.file_filter || {}).sort === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Apply') %></button>
+  </form>
+  <%- include('field-documents-table.ejs', { rows: D.documents, folders: D.folders, post: '/field/job', hidden, pid, access: D.access, archived: D.archived, showJob: false, is_owner: D.is_owner, can_edit: DE }) %>
+</div>
+
+<% if (!DE) { %><div class="panel"><p class="muted"><%= tr('Your role can open documents but not add or change them (documents.edit).') %></p></div><% } else { %>
+<div class="panel">
+  <h3><%= tr('Upload') %></h3>
+  <form method="post" action="/field/job" enctype="multipart/form-data" class="inputs"><%- hidden('upload-document') %>
+    <label><%= tr('Files') %><input type="file" name="file" multiple required accept="<%= D.types.map(t => '.' + t).join(',') %>"></label>
+    <label><%= tr('Folder') %><select name="folder_id"><option value="">Top level</option><% D.folders.forEach(f => { %><option value="<%= f.id %>" <%= String(D.folder) === String(f.id) ? 'selected' : '' %>><%= f.path %></option><% }) %></select></label>
+    <label><%= tr('Who may open it') %><select name="access"><% D.access.forEach(a => { %><option value="<%= a %>" <%= a === 'owner' && !D.is_owner ? 'disabled' : '' %>><%= a === 'owner' ? 'owner only' : a %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Upload') %></button>
+  </form>
+  <p class="muted"><%= tr('Up to') %> <%= D.max_mb %> <%= tr('MB each:') %> <%= D.types.join(', ') %><%= tr('. Files are stored by content (the same file twice takes no extra space) and copied to Google Drive under') %> <span class="mono"><%= j.job_code %><%= tr('/Documents') %></span> <%= tr('when the workspace\'s Google connector is on.') %></p>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Generate from a template') %></h3>
+  <% if (!D.templates.length) { %><p class="muted"><%= tr('No document templates yet.') %> <a href="/field/documents?project=<%= pid %>"><%= tr('Create one on Documents') %></a>; merge fields such as {{job.code}}, {{customer.name}}, {{job.address}} and {{today}} fill in from this job.</p><% } else { %>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('generate-document') %>
+    <label><%= tr('Template') %><select name="template_id" required><% D.templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label>
+    <%- include('../partials/field-document-questions.ejs', { templates: D.templates }) %>
+    <% if (D.usesForm) { %><label><%= tr('Submitted form') %><select name="form_fill_id"><option value="">None</option><% D.submittedForms.forEach(f => { %><option value="<%= f.id %>"><%= f.name %> · submission #<%= f.id %></option><% }) %></select></label><% } %>
+    <label><%= tr('Format') %><select name="output"><option value="md">Markdown (.md)</option><option value="html">HTML (.html)</option></select></label>
+    <label><%= tr('Folder') %><select name="folder_id"><option value="">Top level</option><% D.folders.forEach(f => { %><option value="<%= f.id %>"><%= f.path %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Generate') %></button>
+  </form>
+  <p class="muted"><%= tr('Merge fields:') %> <%= D.merge_fields.map(([k]) => '{{' + k + '}}').join(' ') %><%= tr('. Templates are edited on') %> <a href="/field/documents?project=<%= pid %>"><%= tr('Documents') %></a>.</p>
+  <% } %>
+</div>
+<% } /* end documents.edit */ %>
+</section>

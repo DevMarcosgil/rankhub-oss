@@ -1,0 +1,187 @@
+<%# W6.1 (GHL parity 6.1): panels on the invoice and estimate editor, the Layout and reminders tab, and product pictures. Our own words.
+    locals: part, x, d (the open document or null), base, pid, hidden, money, dollars. Every form posts to the Payments page; nothing here sends or charges by itself. %>
+<% const canEdit = !!x.canEdit; const canManage = !!x.canManage; const fdate = (v) => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 16).replace('T', ' ') : ''); %>
+<% if (part === 'doc' && d) { const isInv = d.kind === 'invoice'; const open = isInv && ['issued', 'partial'].includes(d.status); const draftInv = isInv && d.status === 'draft'; const live = d.status !== 'draft' && d.status !== 'void'; %>
+<link rel="stylesheet" href="<%= asset('/static/pay-w61.css') %>">
+<% const R = x.w61Result; if (R && R.public_path) { %><section class="panel w61-panel" role="status"><h3><%= tr('New link (shown once)') %></h3><p class="note"><%= tr('Copy it now for') %> <%= R.email %><%= tr('. It cannot be shown again.') %></p><input readonly value="<%= R.public_path %>" aria-label="<%= tr('Recipient link') %>" onfocus="this.select()" style="width:100%"></section><% } %>
+<% if (R && R.mode === 'form' && R.url) { %><section class="panel w61-panel" role="status"><h3><%= tr('Card page') %></h3><p class="note"><%= tr('Open this on your screen, read it out or text it. The customer types the card on the processor\'s own page. RankHub never receives the number.') %></p><p><a class="btn" href="<%= R.url %>" target="_blank" rel="noopener noreferrer"><%= tr('Open the card page') %></a></p></section><% } %>
+<% if (R && R.mode === 'saved' && R.charged) { %><section class="panel w61-panel" role="status"><h3><%= tr('Card charged') %></h3><p class="note"><%= tr('The saved card was charged through the processor. The payment appears on the invoice when the processor confirms it.') %></p></section><% } %>
+<% if (R && R.lines && R.document_id) { %><section class="panel w61-panel"><h3><%= tr('Merge fields: what will print') %></h3><ul class="inline-list"><% R.lines.forEach(l => { %><li><%= l.description %></li><% }) %></ul><% if (R.notes) { %><p class="note"><%= R.notes %></p><% } %></section><% } %>
+
+<% if (d.kind !== 'credit' && d.status !== 'void') { %>
+<section class="panel w61-panel" aria-label="<%= tr('Files') %>">
+  <h3><%= tr('Files') %> <span class="count mono"><%= (d.attachments || []).length %></span></h3>
+  <% if (!(d.attachments || []).length) { %><p class="note"><%= tr('No files yet. Attached files show on the customer\'s page for this') %> <%= d.kind %>.</p><% } else { %>
+  <ul class="inline-list"><% d.attachments.forEach(f => { %><li><a href="/crm/doc-files/<%= f.id %>?project=<%= pid %>" download><%= f.filename %></a> <span class="mono"><%= (Number(f.bytes) / 1024).toFixed(0) %> <%= tr('KB') %></span>
+    <% if (canEdit) { %><form method="post" action="<%= base %>" style="display:inline" onsubmit="return window.confirm('Remove this file from the <%= d.kind %>?')"><%- hidden %><input type="hidden" name="action" value="remove-doc-file"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="file_id" value="<%= f.id %>"><button class="link danger" type="submit"><%= tr('Remove') %></button></form><% } %></li><% }) %></ul><% } %>
+  <% if (canEdit && x.fileLimits) { %><form method="post" action="/crm/doc-files" enctype="multipart/form-data" class="w61-row"><%- hidden %><input type="hidden" name="document_id" value="<%= d.id %>">
+    <label><%= tr('Attach a file') %><input type="file" name="file" required></label><button class="btn" type="submit"><%= tr('Attach') %></button></form>
+  <p class="note"><%= tr('PDF, pictures, Word, Excel, PowerPoint, text. Up to') %> <%= x.fileLimits.mb %> <%= tr('MB each and') %> <%= x.fileLimits.count %> <%= tr('files per document. The email is plain text, so the customer opens files from their page.') %></p><% } %>
+</section>
+<% } %>
+
+<% if (d.status !== 'void' && ['estimate', 'invoice'].includes(d.kind) && canEdit) { const dealsOf = (x.opportunities || []).filter(o => Number(o.contact_id) === Number(d.contact_id)); %>
+<section class="panel w61-panel" aria-label="<%= tr('Deal') %>">
+  <h3><%= tr('Deal') %></h3>
+  <form method="post" action="<%= base %>" class="w61-row"><%- hidden %><input type="hidden" name="action" value="link-deal"><input type="hidden" name="document_id" value="<%= d.id %>">
+    <label><%= tr('Linked deal') %><select name="opportunity_id"><option value="">No deal</option><% dealsOf.forEach(o => { %><option value="<%= o.id %>" <%= Number(d.opportunity_id) === Number(o.id) ? 'selected' : '' %>><%= o.title %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save') %></button></form>
+  <% if (!dealsOf.length) { %><p class="note"><%= tr('This customer has no deals yet.') %></p><% } %>
+</section>
+<% } %>
+
+<% if (draftInv && canEdit) { %>
+<section class="panel w61-panel" aria-label="<%= tr('Tip') %>">
+  <h3><%= tr('Tip') %></h3>
+  <form method="post" action="<%= base %>" class="w61-row"><%- hidden %><input type="hidden" name="action" value="set-tip"><input type="hidden" name="document_id" value="<%= d.id %>">
+    <label><%= tr('Tip percent of the lines') %><input name="tip_percent" inputmode="decimal" style="width:6em" placeholder="15"></label>
+    <label><%= tr('or a dollar amount') %><input name="tip_amount" inputmode="decimal" style="width:8em" placeholder="25.00"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save tip') %></button></form>
+  <% if ((d.lines || []).some(l => Number(l.is_tip))) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="set-tip"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="clear" value="1"><button class="link danger" type="submit"><%= tr('Remove the tip') %></button></form><% } %>
+  <p class="note"><%= tr('The tip is a line without tax, so it is part of the total and is never discounted. A percent is worked out once, from the lines as they are now.') %></p>
+</section>
+<% } %>
+
+<% if (d.status === 'draft' && canEdit && ['estimate', 'invoice'].includes(d.kind)) { %>
+<section class="panel w61-panel" aria-label="<%= tr('Merge fields') %>">
+  <h3><%= tr('Merge fields') %></h3>
+  <p class="note">Type {{contact.first_name}}, {{contact.name}}, {{custom.some_key}}, {{location.name}} and the other merge fields in a line, the notes or the terms. They are filled in, once, when the <%= d.kind %> <%= tr('is sent. Quantities may have up to three decimals (2.5 squares).') %></p>
+  <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="preview-merge"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="btn-ghost" type="submit"><%= tr('Preview what will print') %></button></form>
+</section>
+<% } %>
+
+<% if (live && ['estimate', 'invoice'].includes(d.kind)) { %>
+<section class="panel w61-panel" aria-label="<%= tr('Recipients') %>">
+  <h3><%= tr('Recipients') %> <span class="count mono"><%= (x.recipients || []).length %></span></h3>
+  <% if (!(x.recipients || []).length) { %><p class="note"><%= tr('Only the customer\'s own link exists. Add other people (a spouse, an adjuster, a property manager) to give each their own link and see who opened it and who answered.') %></p><% } else { %>
+  <table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Email') %></th><th><%= tr('Opened') %></th><th><%= tr('Answer') %></th><th></th></tr></thead><tbody><% x.recipients.forEach(r => { %><tr><td><%= r.name %></td><td><%= r.email %></td><td><%= r.viewed_at ? fdate(r.viewed_at) + ' (' + r.view_count + ')' : 'Not yet' %></td><td><%= r.answer ? r.answer + ' ' + fdate(r.answered_at) : '' %></td>
+    <td><% if (canEdit) { %><form method="post" action="<%= base %>" onsubmit="return window.confirm('Remove this recipient? Their link stops working.')"><%- hidden %><input type="hidden" name="action" value="remove-recipient"><input type="hidden" name="recipient_id" value="<%= r.id %>"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="link danger" type="submit"><%= tr('Remove') %></button></form><% } %></td></tr><% }) %></tbody></table><% } %>
+  <% if (canEdit) { %><form method="post" action="<%= base %>" class="w61-row"><%- hidden %><input type="hidden" name="action" value="add-recipient"><input type="hidden" name="document_id" value="<%= d.id %>">
+    <label><%= tr('Name') %><input name="name" maxlength="160"></label><label><%= tr('Email') %><input type="email" name="email" required maxlength="254"></label><button class="btn" type="submit"><%= tr('Add and make their link') %></button></form>
+  <p class="note"><%= tr('Nothing is emailed from here. The link is shown once; copy it and send it yourself, or use your own email. Up to') %> <%= x.fileLimits ? x.fileLimits.recipients : 10 %> <%= tr('people.') %></p><% } %>
+</section>
+<% } %>
+
+<% if (open && canEdit) { %>
+<section class="panel w61-panel" aria-label="<%= tr('Send this invoice') %>">
+  <h3><%= tr('Send this invoice') %></h3>
+  <form method="post" action="<%= base %>" class="w61-row"><%- hidden %><input type="hidden" name="action" value="send-invoice"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="confirm" value="1">
+    <label><%= tr('By') %><select name="channel"><option value="email">Email</option><option value="sms">Text</option><option value="both">Email and text</option></select></label>
+    <button class="btn" type="submit" onclick="return window.confirm('Write this message to the customer? While sending is off it is only a draft.')"><%= tr('Write the message') %></button></form>
+  <p class="note"><%= tr('Uses your "when the invoice is sent" message from Layout and reminders. While Outbound email is off in Settings it is a draft in the customer\'s conversation, and a text is always a draft.') %></p>
+  <form method="post" action="<%= base %>" class="w61-row"><%- hidden %><input type="hidden" name="action" value="toggle-reminders"><input type="hidden" name="document_id" value="<%= d.id %>">
+    <label><input type="checkbox" name="reminders_off" value="1" <%= Number(d.reminders_off) ? 'checked' : '' %>> <%= tr('No automatic reminders for this invoice') %></label><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form>
+</section>
+<section class="panel w61-panel" aria-label="<%= tr('Charge by phone') %>">
+  <h3><%= tr('Charge a card now') %></h3>
+  <% const ph = x.phone || { gateway: { ready: false }, cards: [] }; if (!ph.gateway.ready) { %><p class="note"><%= tr('Not available yet:') %> <%= ph.gateway.reason || 'online payments are not switched on' %>.</p><% } else { %>
+  <% if (canEdit) { %>
+  <% if ((ph.cards || []).length) { %><form method="post" action="<%= base %>" class="w61-row" onsubmit="return window.confirm('Charge the saved card now?')"><%- hidden %><input type="hidden" name="action" value="phone-charge"><input type="hidden" name="mode" value="saved"><input type="hidden" name="confirm" value="1"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="request_key" value="<%= x.requestKey %>">
+    <label><%= tr('Saved card') %><select name="method_id"><% ph.cards.forEach(c => { %><option value="<%= c.id %>"><%= c.brand %> ending <%= c.last4 %><%= Number(c.is_default) ? ' (default)' : '' %></option><% }) %></select></label>
+    <label><%= tr('Amount ($, blank = the balance)') %><input name="amount" inputmode="decimal" style="width:8em"></label><button class="btn" type="submit"><%= tr('Charge saved card') %></button></form><% } %>
+  <form method="post" action="<%= base %>" class="w61-row"><%- hidden %><input type="hidden" name="action" value="phone-charge"><input type="hidden" name="mode" value="form"><input type="hidden" name="confirm" value="1"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="request_key" value="<%= x.requestKey %>">
+    <label><%= tr('Amount ($, blank = the balance)') %><input name="amount" inputmode="decimal" style="width:8em"></label><button class="btn-ghost" type="submit"><%= tr('Open the secure card page') %></button></form>
+  <p class="note"><%= tr('The card number is typed on the processor\'s own page only. RankHub does not receive, store or log it.') %></p><% } %>
+  <% } %>
+</section>
+<section class="panel w61-panel" aria-label="<%= tr('Change this invoice') %>">
+  <h3><%= tr('Change this invoice') %></h3>
+  <p class="note"><%= tr('Edit the lines or the tax rate after a payment. Everything already paid stays on the invoice (') %><%= money(d.paid_cents) %> <%= tr('paid') %><%= Number(d.credited_cents || 0) ? ', ' + money(d.credited_cents) + ' credited' : '' %><%= tr('); the total cannot go below it. Every change is written to the history.') %></p>
+  <% if (canEdit) { %><form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="revise-invoice"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="revision" value="<%= d.revision %>">
+    <table class="data"><thead><tr><th><%= tr('Description') %></th><th class="num"><%= tr('Qty') %></th><th><%= tr('Unit') %></th><th class="num"><%= tr('Price ($)') %></th><th><%= tr('Tax') %></th><th><%= tr('Remove') %></th></tr></thead><tbody>
+    <% d.lines.forEach((l, i) => { %><tr><td><input type="hidden" name="line_id_<%= i %>" value="<%= l.id %>"><input name="line_desc_<%= i %>" value="<%= l.description %>" maxlength="500" required aria-label="<%= tr('Description') %>"></td>
+      <td class="num"><input name="line_qty_<%= i %>" value="<%= (Number(l.quantity_milli) / 1000) %>" inputmode="decimal" style="width:6em" aria-label="<%= tr('Quantity') %>"></td>
+      <td><select name="line_unit_<%= i %>" aria-label="<%= tr('Unit') %>"><% x.units.forEach(u => { %><option <%= l.unit === u ? 'selected' : '' %>><%= u %></option><% }) %></select></td>
+      <td class="num"><input name="line_price_<%= i %>" value="<%= dollars(l.unit_price_cents) %>" inputmode="decimal" style="width:8em" aria-label="<%= tr('Price') %>"></td>
+      <td><input type="checkbox" name="line_taxable_<%= i %>" value="1" <%= Number(l.taxable) ? 'checked' : '' %> aria-label="<%= tr('Taxable') %>"></td><td><input type="checkbox" name="line_remove_<%= i %>" value="1" aria-label="<%= tr('Remove this line') %>"></td></tr><% }) %>
+    <% const n = d.lines.length; %><tr><td><input type="hidden" name="line_id_<%= n %>" value=""><input name="line_desc_<%= n %>" maxlength="500" placeholder="<%= tr('Add a line') %>" aria-label="<%= tr('New line description') %>"></td><td class="num"><input name="line_qty_<%= n %>" value="1" inputmode="decimal" style="width:6em"></td>
+      <td><select name="line_unit_<%= n %>"><% x.units.forEach(u => { %><option><%= u %></option><% }) %></select></td><td class="num"><input name="line_price_<%= n %>" inputmode="decimal" style="width:8em"></td><td><input type="checkbox" name="line_taxable_<%= n %>" value="1" checked></td><td></td></tr>
+    </tbody></table>
+    <div class="w61-row"><label><%= tr('Tax rate (%)') %><input name="tax_rate" value="<%= (Number(d.tax_rate_bp) / 100).toFixed(2) %>" inputmode="decimal" style="width:6em"></label>
+      <label class="wide"><%= tr('Why is it changing?') %><input name="reason" required minlength="3" maxlength="300" placeholder="<%= tr('Customer added a gutter run') %>"></label>
+      <button class="btn" type="submit" onclick="return window.confirm('Save this change to the issued invoice? What was paid stays.')"><%= tr('Save the change') %></button></div>
+    <p class="note"><%= tr('Tick Remove to drop a line; a new line without a description is skipped. An invoice keeps at least one line. Lines made from Field time or cost cannot be removed here.') %></p>
+  </form><% } %>
+  <% if ((x.revisions || []).length) { %><h4><%= tr('History') %></h4><table class="data"><thead><tr><th>#</th><th><%= tr('When') %></th><th><%= tr('Why') %></th><th class="num"><%= tr('Total before') %></th><th class="num"><%= tr('Total after') %></th><th class="num"><%= tr('Paid then') %></th></tr></thead><tbody>
+    <% x.revisions.forEach(r => { %><tr><td><%= r.revision_no %></td><td><%= fdate(r.created_at) %></td><td><%= r.reason %></td><td class="num"><%= money(r.total_before_cents) %></td><td class="num"><%= money(r.total_after_cents) %></td><td class="num"><%= money(r.paid_cents) %></td></tr><% }) %></tbody></table><% } %>
+</section>
+<% } else if (isInv && (x.revisions || []).length) { %>
+<section class="panel w61-panel"><h3><%= tr('History') %></h3><table class="data"><thead><tr><th>#</th><th><%= tr('When') %></th><th><%= tr('Why') %></th><th class="num"><%= tr('Total before') %></th><th class="num"><%= tr('Total after') %></th></tr></thead><tbody>
+  <% x.revisions.forEach(r => { %><tr><td><%= r.revision_no %></td><td><%= fdate(r.created_at) %></td><td><%= r.reason %></td><td class="num"><%= money(r.total_before_cents) %></td><td class="num"><%= money(r.total_after_cents) %></td></tr><% }) %></tbody></table></section>
+<% } %>
+
+<% if (['estimate', 'invoice'].includes(d.kind) && canEdit && d.contact) { %>
+<section class="panel w61-panel" aria-label="<%= tr('Client tax ID') %>">
+  <form method="post" action="<%= base %>" class="w61-row"><%- hidden %><input type="hidden" name="action" value="save-contact-tax-id"><input type="hidden" name="contact_id" value="<%= d.contact_id %>"><input type="hidden" name="document_id" value="<%= d.id %>">
+    <label><%= tr('Client tax ID for') %> <%= d.contact.name %><input name="tax_id" value="<%= d.contact.tax_id || '' %>" maxlength="40" placeholder="<%= tr('EIN, VAT or other number') %>"></label><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form>
+  <p class="note"><%= tr('Prints on this customer\'s papers sent from now on. Papers already sent keep what they had.') %></p>
+</section>
+<% } %>
+<% } %>
+
+<% if (part === 'tab-docs') { const lay = x.layout || { labels: {}, logo_position: 'left', color: '' }; %>
+<link rel="stylesheet" href="<%= asset('/static/pay-w61.css') %>">
+<section class="panel w61-panel"><h3><%= tr('Invoice layout and words') %></h3>
+  <% if (!canManage) { %><p class="note"><%= tr('Only an owner or admin can change these.') %></p><% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-layout">
+    <% Object.entries(x.layoutDefaults).forEach(([k, v]) => { %><label><%= v %> <%= tr('is called') %><input name="label_<%= k %>" maxlength="24" value="<%= lay.labels[k] || '' %>" placeholder="<%= v %>"></label><% }) %>
+    <label><%= tr('Logo place') %><select name="logo_position"><% x.logoPositions.forEach(p => { %><option value="<%= p %>" <%= lay.logo_position === p ? 'selected' : '' %>><%= p === 'none' ? 'Hide the logo' : p === 'right' ? 'Right of the header' : 'Left of the company name' %></option><% }) %></select></label>
+    <label><%= tr('Colour (hex, blank = the workspace colour)') %><input name="color" maxlength="7" value="<%= lay.color || '' %>" placeholder="#1f3a5f" style="width:8em"></label>
+    <button class="btn" type="submit" <%= canManage ? '' : 'disabled' %>><%= tr('Save layout') %></button></form>
+  <p class="note"><%= tr('These words and this colour print on the customer\'s page and PDF for every invoice, estimate and credit. Leave a box empty to keep the standard word. The business tax ID is on the Settings tab.') %></p>
+</section>
+
+<section class="panel w61-panel"><h3><%= tr('Invoice messages and reminders') %></h3>
+  <p class="note"><%= tr('The "when the invoice is sent" message is used by Send this invoice. The others go once per invoice: before the due date, on it, or after it while it is still open. Fill-ins you can type:') %> <%= x.ruleVars.map(v => '{' + v + '}').join(' ') %><%= tr('. Nothing is sent while Outbound email is off: each is a draft in the customer\'s conversation, and a text is always a draft.') %></p>
+  <% if (!x.rules.length) { %><p class="note"><%= tr('No messages yet. Without one, Send this invoice uses a standard message and no reminders go out.') %></p><% } else { %>
+  <table class="data"><thead><tr><th><%= tr('When') %></th><th><%= tr('By') %></th><th><%= tr('Message') %></th><th></th></tr></thead><tbody><% x.rules.forEach(r => { %><tr><td><%= x.ruleKinds[r.kind] %><%= Number(r.days) ? ': ' + r.days + ' day' + (Number(r.days) === 1 ? '' : 's') : '' %><%= Number(r.enabled) ? '' : ' (off)' %></td><td><%= r.channel === 'sms' ? 'Text' : 'Email' %></td><td><%= r.channel === 'email' ? r.subject + ' | ' : '' %><%= String(r.body).slice(0, 120) %></td>
+    <td><% if (canManage) { %><details><summary><%= tr('Edit') %></summary><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-reminder-rule"><input type="hidden" name="rule_id" value="<%= r.id %>">
+      <label><%= tr('When') %><select name="kind"><% Object.entries(x.ruleKinds).forEach(([k, v]) => { %><option value="<%= k %>" <%= r.kind === k ? 'selected' : '' %>><%= v %></option><% }) %></select></label><label><%= tr('Days') %><input name="days" value="<%= r.days %>" inputmode="numeric" style="width:5em"></label>
+      <label><%= tr('By') %><select name="channel"><option value="email" <%= r.channel === 'email' ? 'selected' : '' %>>Email</option><option value="sms" <%= r.channel === 'sms' ? 'selected' : '' %>>Text</option></select></label>
+      <label><%= tr('Subject (email)') %><input name="subject" maxlength="200" value="<%= r.subject %>"></label><label class="wide"><%= tr('Message') %><textarea name="body" rows="4" maxlength="2000" required><%= r.body %></textarea></label>
+      <label><input type="checkbox" name="enabled" value="1" <%= Number(r.enabled) ? 'checked' : '' %>> <%= tr('On') %></label><button class="btn" type="submit"><%= tr('Save') %></button></form>
+      <form method="post" action="<%= base %>" onsubmit="return window.confirm('Delete this message?')"><%- hidden %><input type="hidden" name="action" value="delete-reminder-rule"><input type="hidden" name="rule_id" value="<%= r.id %>"><button class="link danger" type="submit"><%= tr('Delete') %></button></form></details><% } %></td></tr><% }) %></tbody></table><% } %>
+  <% if (canManage) { %><details <%= x.rules.length ? '' : 'open' %>><summary><%= tr('Add a message or reminder') %></summary><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-reminder-rule">
+    <label><%= tr('When') %><select name="kind"><% Object.entries(x.ruleKinds).forEach(([k, v]) => { %><option value="<%= k %>"><%= v %></option><% }) %></select></label><label><%= tr('Days (before or after only)') %><input name="days" inputmode="numeric" style="width:5em" placeholder="3"></label>
+    <label><%= tr('By') %><select name="channel"><option value="email">Email</option><option value="sms">Text</option></select></label>
+    <label><%= tr('Subject (email)') %><input name="subject" maxlength="200" value="<%= x.ruleDefaults.before.subject %>"></label>
+    <label class="wide"><%= tr('Message (a text is up to 320 characters)') %><textarea name="body" rows="4" maxlength="2000" required><%= x.ruleDefaults.before.body %></textarea></label>
+    <input type="hidden" name="enabled" value="1"><button class="btn" type="submit"><%= tr('Add') %></button></form></details><% } %>
+</section>
+
+<section class="panel w61-panel"><h3><%= tr('Deals') %></h3>
+  <form method="post" action="<%= base %>" class="w61-row"><%- hidden %><input type="hidden" name="action" value="save-auto-link">
+    <label><input type="checkbox" name="auto_link_deal" value="1" <%= x.autoLink ? 'checked' : '' %> <%= canManage ? '' : 'disabled' %>> <%= tr('Link a new invoice or estimate to the customer\'s deal when they have exactly one open deal') %></label><button class="btn-ghost" type="submit" <%= canManage ? '' : 'disabled' %>><%= tr('Save') %></button></form>
+</section>
+
+<section class="panel w61-panel"><h3><%= tr('Products inside contracts') %></h3>
+  <p class="note"><%= tr('Give a contract template one-time and recurring products. When a contract made from it is signed, an invoice for them is made and issued. Paying it starts each recurring product\'s subscription (needs online payments on and a saved card).') %></p>
+  <form method="get" action="<%= base %>" class="w61-row"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="docs">
+    <label><%= tr('Contract template') %><select name="contract_template"><option value="">Choose</option><% x.contractTemplates.forEach(t => { %><option value="<%= t.id %>" <%= Number(x.contractTemplateId) === Number(t.id) ? 'selected' : '' %>><%= t.name %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Open') %></button></form>
+  <% if (x.contractTemplateId && canManage) { const items = x.contractItems || []; %>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-contract-items"><input type="hidden" name="template_id" value="<%= x.contractTemplateId %>">
+    <% for (let i = 0; i < 5; i++) { const it = items[i] || {}; %><div class="w61-row">
+      <label><%= tr('Product') %><select name="item_product_<%= i %>"><option value="">None</option><% x.products.forEach(p => { %><option value="<%= p.id %>" <%= Number(it.product_id) === Number(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label>
+      <label><%= tr('Price') %><select name="item_price_<%= i %>"><option value="">The product's price</option><% x.prices.forEach(pr => { %><option value="<%= pr.id %>" <%= Number(it.price_id) === Number(pr.id) ? 'selected' : '' %>><%= (x.products.find(p => Number(p.id) === Number(pr.product_id)) || {}).name || '' %> <%= pr.label || '' %> <%= money(pr.amount_cents) %><%= pr.kind === 'recurring' ? ' every ' + pr.interval_unit : '' %></option><% }) %></select></label>
+      <label><%= tr('Quantity') %><input name="item_qty_<%= i %>" value="<%= it.quantity_milli ? Number(it.quantity_milli) / 1000 : 1 %>" inputmode="decimal" style="width:5em"></label></div><% } %>
+    <button class="btn" type="submit"><%= tr('Save products') %></button></form><% } %>
+</section>
+
+<section class="panel w61-panel"><h3><%= tr('Payment roles') %></h3>
+  <p class="note"><%= tr('Six separate permissions: orders, subscriptions, transactions, taxes, products, settings. Give them on Team (Field, Team, roles). A role that holds none of them works as before; one that holds any gets only those parts. Presets:') %></p>
+  <ul class="inline-list"><% x.payPresets.forEach(p => { %><li><strong><%= p.name %></strong>: <span class="mono"><%= p.permissions.filter(k => k.startsWith('pay.')).join(', ') || 'none' %></span></li><% }) %></ul>
+  <% if (canManage) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="add-pay-roles"><button class="btn-ghost" type="submit"><%= tr('Add the preset roles') %></button></form><% } %>
+</section>
+<% } %>
+
+<% if (part === 'product-images') { %>
+<link rel="stylesheet" href="<%= asset('/static/pay-w61.css') %>">
+<section class="panel w61-panel"><h3><%= tr('Product pictures') %></h3>
+  <p class="note"><%= tr('A picture shows under the line on a customer\'s estimate or invoice page and in its gallery. PNG, JPG, GIF or WebP, up to 5 MB.') %></p>
+  <% if (!x.products.length) { %><p class="note"><%= tr('Add a product first.') %></p><% } else { %><table class="data"><thead><tr><th><%= tr('Product') %></th><th><%= tr('Picture') %></th><th></th></tr></thead><tbody>
+  <% x.products.forEach(p => { const has = x.productImages && x.productImages.has(Number(p.id)); %><tr><td><%= p.name %></td>
+    <td><% if (has) { %><img class="w61-thumb" src="/crm/doc-files/product/<%= p.id %>?project=<%= pid %>" alt="<%= p.name %>" loading="lazy" width="64" height="64"><% } else { %><span class="muted"><%= tr('None') %></span><% } %></td>
+    <td><% if (canEdit) { %><form method="post" action="/crm/doc-files/product" enctype="multipart/form-data" class="w61-row"><%- hidden %><input type="hidden" name="product_id" value="<%= p.id %>"><input type="file" name="file" accept="image/png,image/jpeg,image/gif,image/webp" required aria-label="Picture for <%= p.name %>"><button class="btn-ghost" type="submit"><%= has ? 'Replace' : 'Add' %></button></form>
+      <% if (has) { %><form method="post" action="<%= base %>" onsubmit="return window.confirm('Remove this picture?')"><%- hidden %><input type="hidden" name="action" value="remove-product-image"><input type="hidden" name="product_id" value="<%= p.id %>"><button class="link danger" type="submit"><%= tr('Remove') %></button></form><% } %><% } %></td></tr><% }) %></tbody></table><% } %>
+</section>
+<% } %>

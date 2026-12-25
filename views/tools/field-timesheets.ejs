@@ -1,0 +1,119 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = c => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const hl = m => (Number(m || 0) / 60).toFixed(2).replace(/\.?0+$/, '') + 'h'; const cell = m => m ? hl(m) : '';
+   const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+   const weekHref = (week, extra = {}) => { const p = new URLSearchParams({ project: String(pid), week }); if (x.worker) p.set('worker', x.worker); if (x.job) p.set('job', x.job); for (const [k, v] of Object.entries(extra)) p.set(k, v); return '/field/timesheets?' + p.toString(); }; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %><nav class="subtabs" aria-label="<%= tr('Time pages') %>"><a class="active" href="/field/timesheets?project=<%= pid %>"><%= tr('Week') %></a><a href="/field/time-report?project=<%= pid %>"><%= tr('Time report') %></a><a href="#reminders"><%= tr('Reminders') %><% if (x.unread_notices) { %> <span class="count mono"><%= x.unread_notices %></span><% } %></a></nav><% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { const w = x.week; const t = x.totals; const M = !x.money_hidden; const TE = !x.perms || x.perms.time_edit; /* field-permissions-enforce: money.view, time.edit */ const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">${x.week && query && query.week ? `<input type="hidden" name="week" value="${query.week}">` : ''}`; %>
+<div class="panel">
+  <h3><%= tr('Week of') %> <%= w.start %> <%= tr('to') %> <%= w.end %>
+    <a class="btn-ghost" href="<%= weekHref(w.prev) %>" aria-label="<%= tr('Previous week') %>"><%= tr('‹ Prev') %></a>
+    <a class="btn-ghost" href="<%= weekHref(x.today) %>"><%= tr('This week') %></a>
+    <a class="btn-ghost" href="<%= weekHref(w.next) %>" aria-label="<%= tr('Next week') %>"><%= tr('Next ›') %></a>
+    <a class="btn-ghost" href="<%= weekHref(w.start, { format: 'csv', table: '0' }) %>" title="<%= tr('Worker, Job ID, date, start, end, minutes, break, note. No customer data.') %>"><%= tr('Export CSV') %></a>
+  </h3>
+  <form class="inputs" method="get" action="/field/timesheets">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="week" value="<%= w.start %>">
+    <label><%= tr('Worker') %><select name="worker"><option value="">All</option><% x.workers.forEach(wk => { %><option value="<%= wk.id %>" <%= String(x.worker) === String(wk.id) ? 'selected' : '' %>><%= wk.name %><%= wk.active ? '' : ' (deactivated)' %></option><% }) %></select></label>
+    <label><%= tr('Job') %><select name="job"><option value="">All</option><% x.jobs.forEach(j => { %><option value="<%= j.id %>" <%= String(x.job) === String(j.id) ? 'selected' : '' %>><%= j.job_code %> · <%= j.status %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Show') %></button>
+  </form>
+  <%# r11-jobs BUG-024: week approval. An approved week is locked: no add, edit or remove inside it until reopened. %>
+  <% const canApprove = !x.perms || (x.perms.time_edit && x.perms.jobs_edit); %>
+  <div class="row" data-week-approval="<%= x.approval ? 'locked' : 'open' %>">
+    <% if (x.approval) { %><span class="chip chip-accent"><%= tr('Approved and locked') %></span> <small class="muted"><%= tr('by') %> <%= x.approval.approved_by || 'someone' %><%= x.approval.note ? ' · ' + x.approval.note : '' %></small>
+      <% if (canApprove) { %><form method="post" action="/field/timesheets" class="row"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="reopen-week"><input type="hidden" name="week" value="<%= w.start %>"><button class="btn-ghost" type="submit"><%= tr('Reopen week') %></button></form><% } %>
+    <% } else if (canApprove) { %><form method="post" action="/field/timesheets" class="row"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="approve-week"><input type="hidden" name="week" value="<%= w.start %>"><input name="note" maxlength="500" placeholder="<%= tr('Note (optional)') %>" aria-label="<%= tr('Approval note') %>"><button class="btn" type="submit"><%= tr('Approve week') %></button></form>
+      <small class="muted"><%= tr('Approving locks this week\'s time: no adding, editing or removing until it is reopened.') %></small>
+    <% } %>
+  </div>
+  <% if (!x.rows.length) { %><p class="muted"><%= tr('No time in this week') %><%= x.worker || x.job ? ' for that filter' : '' %><%= tr('. Timers start on a job\'s') %> <strong><%= tr('Time') %></strong> <%= tr('tab.') %></p><% } else { %>
+  <table class="timesheet"><thead><tr><th><%= tr('Worker') %></th><% w.days.forEach((d, i) => { %><th class="mono" title="<%= d %>"><%= DOW[i] %> <small><%= d.slice(5) %></small></th><% }) %><th><%= tr('Total') %></th><% if (M) { %><th><%= tr('Labor cost') %></th><% } %><th><%= tr('Jobs') %></th></tr></thead><tbody>
+  <% x.rows.forEach(r => { %><tr>
+    <td><strong><%= r.worker_name %></strong><% if (r.running) { %> <span class="chip chip-accent" title="<%= tr('Running timer') %>">●</span><% } %><% if (M) { %><br><small class="muted"><%= r.hourly_rate_cents == null ? 'no rate' : money(r.hourly_rate_cents) + '/h' %></small><% } %></td>
+    <% w.days.forEach(d => { %><td class="mono"><%= cell(r.days[d]) %></td><% }) %>
+    <td class="mono"><strong><%= r.hours_label %></strong></td><% if (M) { %><td class="mono"><%= r.cost_cents == null ? '—' : money(r.cost_cents) %></td><% } %>
+    <td><small class="mono"><%= r.jobs.join(', ') %></small></td>
+  </tr><% }) %>
+  </tbody><tfoot><tr><th><%= tr('Total') %></th><% w.days.forEach(d => { %><th class="mono"><%= cell(t.by_day[d]) %></th><% }) %><th class="mono"><%= t.hours_label %></th><% if (M) { %><th class="mono"><%= money(t.cost_cents) %></th><% } %><th class="muted"><%= M && t.unrated_minutes ? hl(t.unrated_minutes) + ' without a rate' : '' %></th></tr></tfoot></table>
+  <% } %>
+  <% if (!M) { %><p class="muted"><%= x.money_note %></p><% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Entries this week') %> <span class="chip"><%= x.entries.length %></span></h3>
+  <% if (!x.entries.length) { %><p class="muted"><%= tr('Nothing yet.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Worker') %></th><th><%= tr('Job') %></th><th><%= tr('Date') %></th><th><%= tr('Start–End (ET)') %></th><th><%= tr('Break') %></th><th><%= tr('Time') %></th><% if (M) { %><th><%= tr('Labor cost') %></th><% } %><th><%= tr('Note') %></th></tr></thead><tbody>
+  <% x.entries.forEach(e => { %><tr class="<%= e.running ? 'time-running' : '' %>">
+    <td><%= e.worker_name %></td><td><a class="mono time-entry-job" href="/field/job?project=<%= pid %>&job=<%= e.job_id %>&tab=time"><%= e.job_code %></a></td><td class="mono"><%= e.date %></td>
+    <td class="mono"><%= e.start_et %>–<%= e.running ? 'running' : e.end_et %></td><td class="mono"><%= e.break_minutes ? e.break_minutes + ' min' : '—' %></td>
+    <td class="mono"><%= e.running ? hl(e.elapsed_minutes) + ' so far' : hl(e.minutes) %></td><% if (M) { %><td class="mono"><%= e.cost_cents == null ? '—' : money(e.cost_cents) %></td><% } %><td><%= e.note %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <p class="muted"><%= tr('Entries are added, stopped and removed on each job\'s Time tab (the link in the Job column). Running timers are listed but not counted until they stop.') %></p>
+  <% } %>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Workers') %> <span class="chip"><%= x.workers.filter(wk => wk.active).length %></span></h3>
+  <% if (!x.workers.length) { %><p class="muted"><%= tr('No workers yet. Add the crew below; a worker needs no login. Add an hourly rate to see labor cost.') %></p><% } else { %>
+  <% if (!TE) { %><table><thead><tr><th><%= tr('Worker') %></th><% if (M) { %><th><%= tr('Hourly rate') %></th><% } %><th><%= tr('Login') %></th></tr></thead><tbody>
+  <% x.workers.forEach(wk => { %><tr class="<%= wk.active ? '' : 'muted' %>"><td><%= wk.name %><% if (!wk.active) { %> <span class="chip"><%= tr('deactivated') %></span><% } %><% if (wk.running) { %> <span class="chip chip-accent" title="<%= tr('Running timer') %>">●</span><% } %></td><% if (M) { %><td class="mono"><%= wk.hourly_rate_cents == null ? '—' : money(wk.hourly_rate_cents) + '/h' %></td><% } %><td><small class="muted"><%= wk.user_email || '—' %></small></td></tr><% }) %>
+  </tbody></table>
+  <% } else { %>
+  <table><thead><tr><th><%= tr('Worker') %></th><th><%= tr('Hourly rate') %></th><th><%= tr('Login') %></th><th></th></tr></thead><tbody>
+  <% x.workers.forEach(wk => { %><tr class="<%= wk.active ? '' : 'muted' %>">
+    <td><form method="post" action="/field/timesheets" class="row"><%- hidden('update-worker') %><input type="hidden" name="worker_id" value="<%= wk.id %>">
+      <input name="name" value="<%= wk.name %>" maxlength="120" required aria-label="<%= tr('Worker name') %>"><% if (!wk.active) { %> <span class="chip"><%= tr('deactivated') %></span><% } %><% if (wk.running) { %> <span class="chip chip-accent" title="<%= tr('Running timer') %>">●</span><% } %></td>
+    <td><input name="rate" value="<%= wk.hourly_rate_cents == null ? '' : (wk.hourly_rate_cents / 100).toFixed(2) %>" inputmode="decimal" placeholder="25.00" size="8" aria-label="<%= tr('Hourly rate in dollars') %>"> <button class="btn-ghost" type="submit"><%= tr('Save') %></button></form></td>
+    <td><small class="muted"><%= wk.user_email || '—' %></small></td>
+    <td><% if (wk.active) { %><form method="post" action="/field/timesheets" class="row" onsubmit="return window.confirm('Deactivate this worker? Their time stays on every job and timesheet; they just leave the Start timer list.')"><%- hidden('deactivate-worker') %><input type="hidden" name="worker_id" value="<%= wk.id %>"><button class="btn-ghost" type="submit"><%= tr('Deactivate') %></button></form>
+      <% } else { %><form method="post" action="/field/timesheets" class="row"><%- hidden('restore-worker') %><input type="hidden" name="worker_id" value="<%= wk.id %>"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form><% } %><%# r12-jobs BUG-057: delete a worker nothing points at; the server refuses with the reason otherwise %><form method="post" action="/field/timesheets" class="row" onsubmit="return window.confirm('Delete this worker for good? Only a worker with no time, commissions, work orders or assignments can be deleted; otherwise Deactivate.')"><%- hidden('delete-worker') %><input type="hidden" name="worker_id" value="<%= wk.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } } %>
+  <% if (TE) { %><form method="post" action="/field/timesheets" class="inputs"><%- hidden('add-worker') %>
+    <label><%= tr('New worker') %><input name="name" required maxlength="120" placeholder="<%= tr('Crew member') %>"></label>
+    <label><%= tr('Hourly rate ($)') %><input name="rate" inputmode="decimal" placeholder="<%= tr('optional') %>"></label>
+    <button class="btn" type="submit"><%= tr('Add worker') %></button>
+  </form><% } %>
+  <p class="muted"><%= tr('The rate is what the worker costs per hour; labor cost on a job is tracked minutes times this rate. Leave it blank and the hours still count, the cost shows as a dash. Job Costing is never changed by anything here.') %></p>
+</div>
+
+<%# 097: time reminders (in-app notices only) and the notices they wrote %>
+<% const reminders = x.reminders || []; const notices = x.notices || []; const days = x.days || ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']; const rlabel = x.reminder_labels || {}; %>
+<div class="panel" id="reminders">
+  <h3><%= tr('Time reminders') %> <span class="chip"><%= reminders.filter(r => r.enabled).length %></span></h3>
+  <% if (!reminders.length) { %><p class="muted"><%= tr('No reminders yet. A reminder writes a notice in the app at the time you pick: who is still on the clock, who has no time logged today, or the week\'s total to review. Nothing is emailed or texted; sending is off by design.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Reminder') %></th><th><%= tr('Time (ET)') %></th><th><%= tr('Days') %></th><th><%= tr('Worker') %></th><th><%= tr('Last fired') %></th><th></th></tr></thead><tbody>
+  <% reminders.forEach(r => { %><tr class="<%= r.enabled ? '' : 'muted' %>">
+    <td><strong><%= r.label %></strong><% if (!r.enabled) { %> <span class="chip"><%= tr('paused') %></span><% } %></td>
+    <td class="mono"><%= r.at_time %></td><td class="mono"><%= r.days_list.join(' ') %></td><td><%= r.worker_name || 'every worker' %></td><td class="mono"><%= r.last_fired_et || '—' %></td>
+    <td><% if (TE) { %><form method="post" action="/field/timesheets" class="row"><%- hidden('update-reminder') %><input type="hidden" name="reminder_id" value="<%= r.id %>"><input type="hidden" name="enabled" value="<%= r.enabled ? 0 : 1 %>"><button class="btn-ghost" type="submit"><%= r.enabled ? 'Pause' : 'Resume' %></button></form>
+      <form method="post" action="/field/timesheets" class="row" onsubmit="return window.confirm('Remove this reminder? Notices it already wrote stay.')"><%- hidden('remove-reminder') %><input type="hidden" name="reminder_id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <% if (TE) { %><form method="post" action="/field/timesheets" class="inputs"><%- hidden('add-reminder') %>
+    <label><%= tr('Reminder') %><select name="kind"><% (x.reminder_kinds || []).forEach(k => { %><option value="<%= k %>"><%= rlabel[k] || k %></option><% }) %></select></label>
+    <label><%= tr('Time (ET)') %><input type="time" name="at_time" value="17:30" required></label>
+    <fieldset class="row"><legend><%= tr('Days') %></legend><% days.forEach(d => { %><label><input type="checkbox" name="days" value="<%= d %>" <%= ['sat', 'sun'].includes(d) ? '' : 'checked' %>> <%= d %></label><% }) %></fieldset>
+    <label><%= tr('Worker') %><select name="worker_id"><option value="">Every worker</option><% x.workers.filter(wk => wk.active).forEach(wk => { %><option value="<%= wk.id %>"><%= wk.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Add reminder') %></button>
+  </form><% } %>
+  <p class="muted"><%= tr('Clock out: lists every timer still running at that time. Forgot to clock in: lists active workers with no time that day. Submit the week: the week\'s hours to review and export. Each fires once per scheduled day on the jobs worker and writes a notice below; it never sends an email or a text.') %></p>
+</div>
+<div class="panel" id="notices">
+  <h3><%= tr('Notices') %> <span class="chip <%= x.unread_notices ? 'chip-accent' : '' %>"><%= x.unread_notices || 0 %> <%= tr('unread') %></span>
+    <% if (x.unread_notices) { %><form method="post" action="/field/timesheets" class="row"><%- hidden('mark-notices') %><button class="btn-ghost" type="submit"><%= tr('Mark all read') %></button></form><% } %></h3>
+  <% if (!notices.length) { %><p class="muted"><%= tr('No notices yet.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('When (ET)') %></th><th><%= tr('Notice') %></th><th></th></tr></thead><tbody>
+  <% notices.forEach(n => { %><tr class="<%= n.read ? 'muted' : '' %>"><td class="mono"><%= n.created_et %></td><td><%= n.text %></td><td><% if (n.href) { %><a class="btn-ghost" href="<%= n.href %>"><%= tr('Open') %></a><% } %></td></tr><% }) %>
+  </tbody></table>
+  <% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

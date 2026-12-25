@@ -1,0 +1,105 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { const ib = x.inbox; const gp = x.gphotos || {}; const cur = ib.folder; %>
+<% if (vm.flash) { %><p class="flash" role="status"><%= vm.flash %></p><% } %>
+<div id="pi-root" class="pi" data-project="<%= pid %>" data-folder="<%= cur ? cur.id : '' %>" data-can-file="<%= x.can_file ? 1 : 0 %>" data-next="<%= ib.next || '' %>" data-page-size="<%= ib.page_size %>">
+
+<section class="panel pi-add" data-pi-drop>
+  <div class="pi-add-main">
+    <strong class="pi-add-title"><%= tr('Add photos to the inbox') %></strong>
+    <p class="muted small"><%= tr('Drop photos or a whole folder here, or pick them. They upload into one folder, unfiled, and you sort them onto jobs below while the rest keep uploading.') %></p>
+    <div class="pi-add-actions">
+      <label class="btn"><%= tr('Choose photos') %><input type="file" multiple accept="image/*,video/*,.heic,.heif" data-pi-files hidden></label>
+      <label class="btn-ghost pi-d-only"><%= tr('Choose a folder') %><input type="file" multiple webkitdirectory data-pi-dir hidden></label>
+      <% if (gp.configured) { %><button type="button" class="btn-ghost" data-gphotos-start data-project="<%= pid %>" data-next="/field/photo-inbox?project=<%= pid %>"><span aria-hidden="true">⬇</span> <%= tr('From Google Photos') %></button><% } %>
+    </div>
+    <details class="pi-opts"><summary><%= tr('Upload options') %></summary>
+      <label><%= tr('Folder name') %><input data-pi-name maxlength="120" placeholder="Upload <%= new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' }) %>"></label>
+      <fieldset class="pi-quality"><legend><%= tr('Size') %></legend>
+        <label><input type="radio" name="pi-quality" value="high" checked> <%= tr('High (1920 px, fast, saves space)') %></label>
+        <label><input type="radio" name="pi-quality" value="original"> <%= tr('Original files (full size)') %></label>
+      </fieldset>
+      <% if (gp.connected) { %><p class="muted small"><%= tr('Google Photos is connected for your login.') %> <button type="button" class="link-btn" data-gphotos-disconnect data-project="<%= pid %>"><%= tr('Disconnect') %></button></p><% } %>
+    </details>
+  </div>
+  <div class="pi-progress" data-pi-progress hidden>
+    <div class="pi-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-pi-meter></span></div>
+    <p class="small" data-pi-progress-text role="status" aria-live="polite"></p>
+    <div class="pi-progress-actions"><button type="button" class="btn-ghost" data-pi-retry hidden><%= tr('Retry failed') %></button><button type="button" class="btn-ghost" data-pi-stop hidden><%= tr('Stop') %></button></div>
+    <ul class="pi-fails small" data-pi-fails></ul>
+  </div>
+  <% if (gp.start) { %><p class="pi-gp-ready" role="status"><%= tr('Google Photos is connected.') %> <button type="button" class="btn" data-gphotos-start data-project="<%= pid %>" data-next="/field/photo-inbox?project=<%= pid %>"><%= tr('Open Google Photos and pick') %></button></p><% } %>
+  <div class="pi-gp-status small" data-gphotos-status role="status" aria-live="polite" hidden></div>
+  <div class="pi-dropzone" aria-hidden="true"><%= tr('Drop to upload') %></div>
+</section>
+
+<nav class="pi-folders" aria-label="<%= tr('Folders') %>">
+  <a class="pi-folder <%= cur ? '' : 'active' %>" href="/field/photo-inbox?project=<%= pid %>" <%= cur ? '' : 'aria-current=page' %>><%= tr('All unfiled') %> <span class="chip" data-pi-unfiled><%= ib.unfiled %></span></a>
+  <% ib.folders.forEach(f => { %><a class="pi-folder <%= cur && cur.id === f.id ? 'active' : '' %> <%= f.unfiled ? '' : 'done' %>" href="/field/photo-inbox?project=<%= pid %>&folder=<%= f.id %>" <%= cur && cur.id === f.id ? 'aria-current=page' : '' %>><%= f.source === 'gphotos' ? 'Google · ' : '' %><%= f.name %> <span class="chip" title="<%= f.unfiled %> unfiled of <%= f.total %>"><%= f.unfiled %><span class="muted">/<%= f.total %></span></span></a><% }) %>
+</nav>
+
+<div class="pi-tools">
+  <% if (cur) { %>
+  <form class="pi-rename" data-pi-rename data-id="<%= cur.id %>"><label class="sr-only" for="pi-rename-in"><%= tr('Folder name') %></label><input id="pi-rename-in" value="<%= cur.name %>" maxlength="120"><button class="btn-ghost" type="submit"><%= tr('Rename') %></button></form>
+  <% } %>
+  <span class="muted small"><%= ib.items.length %> <%= tr('shown') %><%= ib.next ? ' (more below)' : '' %> <%= tr('· tap photos to select, Shift-click for a range') %></span>
+  <span class="pi-tools-right">
+    <button type="button" class="btn-ghost" data-pi-all><%= tr('Select all shown') %></button>
+    <% if (x.can_file) { %><button type="button" class="btn-ghost" data-pi-autofile title="<%= tr('Files each photo whose GPS sits inside exactly one job\'s circle. You see the plan first.') %>"><%= tr('Auto-file by GPS') %></button><% } %>
+    <% if (cur && x.can_file) { %><button type="button" class="btn-ghost" data-pi-archive data-id="<%= cur.id %>"><%= tr('Hide folder') %></button><% } %>
+  </span>
+</div>
+
+<% if (!ib.items.length) { %><p class="panel muted pi-empty" data-pi-empty><%= cur ? 'Every photo in this folder is filed to a job.' : 'Nothing unfiled. Add photos above, or take them with the Camera and pick "Needs job".' %></p><% } %>
+<div class="pi-days" data-pi-days>
+  <% ib.days.forEach(d => { %>
+  <section class="pi-day" data-day="<%= d.day %>">
+    <h3 class="pi-day-head"><label><input type="checkbox" data-pi-day aria-label="Select every photo from <%= d.day %>"> <span data-pi-day-label><%= d.day === 'Undated' ? 'No date' : new Date(d.day + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) %></span></label> <span class="chip" data-pi-day-count><%= d.items.length %></span></h3>
+    <div class="pi-grid">
+      <% d.items.forEach(p => { %><div class="pi-tile" data-id="<%= p.id %>" <% if (p.lat != null) { %>data-lat="<%= p.lat %>" data-lng="<%= p.lng %>"<% } %> role="checkbox" aria-checked="false" tabindex="0" aria-label="<%= p.original_name || ('Photo ' + p.id) %>">
+        <% if (p.has_thumb) { %><img loading="lazy" alt="" src="<%= p.thumb_url %>"><% } else { %><span class="pi-nothumb"><%= p.kind %></span><% } %>
+        <span class="pi-check" aria-hidden="true"></span>
+        <% if (p.kind === 'video') { %><span class="pi-badge"><%= tr('video') %></span><% } %>
+        <span class="pi-sug" data-pi-sug hidden></span>
+        <a class="pi-open" href="/field/photo?project=<%= pid %>&id=<%= p.id %>&from=inbox" aria-label="Open photo <%= p.id %>" title="<%= tr('Open') %>">⤢</a>
+      </div><% }) %>
+    </div>
+  </section>
+  <% }) %>
+</div>
+<% if (ib.next) { %><p><button type="button" class="btn-ghost" data-pi-more><%= tr('Load older photos') %></button></p><% } %>
+
+<div class="pi-bar" data-pi-bar hidden>
+  <div class="pi-bar-inner">
+    <span class="pi-count"><strong data-pi-count>0</strong> <%= tr('selected') %></span>
+    <% if (x.can_file) { %>
+    <div class="pi-picker" data-pi-picker>
+      <label class="sr-only" for="pi-job-in"><%= tr('Job') %></label>
+      <input id="pi-job-in" type="search" autocomplete="off" placeholder="<%= tr('File to job: type a Job ID, name or street') %>" role="combobox" aria-expanded="false" aria-controls="pi-job-list" aria-autocomplete="list" data-pi-job-in>
+      <ul id="pi-job-list" class="pi-job-list" role="listbox" data-pi-job-list hidden></ul>
+    </div>
+    <label class="pi-stage"><%= tr('As') %><select data-pi-stage><option value="">Keep stage</option><% ib.stages.forEach(s => { %><option value="<%= s %>"><%= s.charAt(0).toUpperCase() + s.slice(1) %></option><% }) %></select></label>
+    <button type="button" class="btn" data-pi-file disabled><%= tr('File') %></button>
+    <% } else { %><span class="muted small"><%= tr('Filing photos to jobs needs the "jobs.edit" permission.') %></span><% } %>
+    <button type="button" class="btn-ghost" data-pi-clear><%= tr('Clear') %></button>
+  </div>
+  <p class="pi-bar-msg small" data-pi-msg role="status" aria-live="polite"></p>
+</div>
+
+<div class="pi-toast" data-pi-toast role="status" aria-live="polite" hidden></div>
+
+<dialog class="pi-dialog" data-pi-autofile-dialog aria-labelledby="pi-af-title">
+  <h3 id="pi-af-title"><%= tr('Auto-file by GPS') %></h3>
+  <div data-pi-af-body><p class="muted"><%= tr('Checking locations...') %></p></div>
+  <p class="pi-dialog-actions"><button type="button" class="btn" data-pi-af-apply hidden><%= tr('File them') %></button> <button type="button" class="btn-ghost" data-pi-af-close><%= tr('Close') %></button></p>
+</dialog>
+
+<script type="application/json" id="pi-jobs"><%- JSON.stringify(ib.jobs).replace(/</g, '\\u003c') %></script>
+</div>
+<script src="<%= asset('/static/camera-core.js') %>"></script>
+<script src="<%= asset('/static/photo-exif.js') %>"></script>
+<script src="<%= asset('/static/gphotos-picker.js') %>" defer></script>
+<script src="<%= asset('/static/photo-inbox.js') %>" defer></script>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

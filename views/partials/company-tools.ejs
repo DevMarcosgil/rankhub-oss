@@ -1,0 +1,66 @@
+<%# W1.3 S-056 filters, D-A1-033 sort / columns / search across fields, D-A1-034 company lists with sharing, S-055 CSV import with preview. locals: x, base, pid, hidden %>
+<% const f = x.filters || {}; %>
+<div class="panel">
+  <% if (x.filterError) { %><p class="flash flash-error" role="alert"><%= x.filterError %></p><% } %>
+  <form class="co-filters" method="get" action="<%= base %>">
+    <%- hidden %><% if (x.activeList) { %><input type="hidden" name="list" value="<%= x.activeList.id %>"><% } %>
+    <label><%= tr('Search') %><input type="search" name="search" value="<%= f.search || '' %>" placeholder="<%= tr('Name, website, phone, address or any field') %>"></label>
+    <label><%= tr('Owner') %><select name="owner"><option value=""><%= tr('Anyone') %></option><option value="none" <%= f.owner === 'none' ? 'selected' : '' %>><%= tr('Unassigned') %></option><% (x.owners || []).forEach(m => { %><option value="<%= m.id %>" <%= String(f.owner) === String(m.id) ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select></label>
+    <label><%= tr('Has tag') %><input name="tags_all" list="co-tag-list" value="<%= (f.tags_all || []).join(',') %>" placeholder="<%= tr('tag') %>"></label>
+    <label><%= tr('Without tag') %><input name="tags_none" list="co-tag-list" value="<%= (f.tags_none || []).join(',') %>" placeholder="<%= tr('tag') %>"></label>
+    <datalist id="co-tag-list"><% (x.tagChoices || []).forEach(t => { %><option value="<%= t.tag %>"><% }) %></datalist>
+    <label><%= tr('Added from') %><input type="date" name="created_from" value="<%= f.created_from || '' %>"></label>
+    <label><%= tr('Added to') %><input type="date" name="created_to" value="<%= f.created_to || '' %>"></label>
+    <% if ((x.fieldChoices || []).length) { %>
+    <label><%= tr('Field') %><select name="field_key"><option value=""><%= tr('Any field') %></option><% x.fieldChoices.forEach(c => { %><option value="<%= c.key.slice(3) %>" <%= f.field_key === c.key.slice(3) ? 'selected' : '' %>><%= c.label %></option><% }) %></select></label>
+    <label>Is<select name="field_op"><% [['eq', 'equal to'], ['contains', 'containing'], ['not_empty', 'filled in'], ['empty', 'empty']].forEach(([v, l]) => { %><option value="<%= v %>" <%= f.field_op === v ? 'selected' : '' %>><%= tr(l) %></option><% }) %></select></label>
+    <label>Value<input name="field_value" value="<%= f.field_value || '' %>"></label>
+    <% } %>
+    <label><%= tr('Sort by') %><select name="sort"><% [['name', 'Company'], ['website', 'Website'], ['phone', 'Phone'], ['contacts', 'Contacts'], ['owner', 'Owner'], ['added', 'Added'], ...(x.fieldChoices || []).map(c => [c.key, c.label])].forEach(([v, l]) => { %><option value="<%= v %>" <%= x.sort === v ? 'selected' : '' %>><%= tr(l) %></option><% }) %></select></label>
+    <label>Order<select name="dir"><option value="asc" <%= x.dir === 'asc' ? 'selected' : '' %>>A to Z</option><option value="desc" <%= x.dir === 'desc' ? 'selected' : '' %>>Z to A</option></select></label>
+    <label><input type="checkbox" name="archived" value="1" <%= f.archived ? 'checked' : '' %>> Archived</label>
+    <button class="btn-ghost" type="submit">Apply</button>
+    <a class="btn-ghost" href="<%= base %>?project=<%= pid %>">Clear</a>
+  </form>
+</div>
+<details class="panel" id="company-lists" <%= x.activeList ? 'open' : '' %>><summary><%= tr('Company lists') %><%= x.activeList ? ': ' + x.activeList.name : '' %></summary>
+  <% if ((x.lists || []).length) { %><p class="w13-row"><% x.lists.forEach(l => { %><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&amp;list=<%= l.id %>" <%= x.activeList && x.activeList.id === l.id ? 'aria-current=true' : '' %>><%= l.name %><% if (l.share !== 'private') { %> <span class="chip chip-muted"><%= l.share === 'edit' ? tr('shared, can edit') : tr('shared') %></span><% } %></a><% }) %></p><% } else { %><p class="note"><%= tr('No saved lists yet. Set the filters and sort above, then save them here.') %></p><% } %>
+  <form method="post" action="<%= base %>" class="w13-row">
+    <%- hidden %><input type="hidden" name="action" value="save-company-list">
+    <% if (x.activeList && x.activeList.can_edit) { %><input type="hidden" name="list_id" value="<%= x.activeList.id %>"><% } %>
+    <% for (const k of ['search', 'owner', 'created_from', 'created_to', 'field_key', 'field_op', 'field_value']) { if (f[k]) { %><input type="hidden" name="<%= k %>" value="<%= f[k] %>"><% } } %>
+    <% if ((f.tags_all || []).length) { %><input type="hidden" name="tags_all" value="<%= f.tags_all.join(',') %>"><% } %><% if ((f.tags_none || []).length) { %><input type="hidden" name="tags_none" value="<%= f.tags_none.join(',') %>"><% } %><% if (f.archived) { %><input type="hidden" name="archived" value="1"><% } %>
+    <input type="hidden" name="sort" value="<%= x.sort %>"><input type="hidden" name="dir" value="<%= x.dir %>"><% (x.columns || []).forEach(c => { %><input type="hidden" name="columns" value="<%= c %>"><% }) %>
+    <label><%= tr('List name') %><input name="name" required maxlength="80" value="<%= x.activeList && x.activeList.can_edit ? x.activeList.name : '' %>"></label>
+    <label><%= tr('Shared with') %><select name="share"><% [['private', 'Only me'], ['view', 'Everyone: can view'], ['edit', 'Everyone: can edit']].forEach(([v, l]) => { %><option value="<%= v %>" <%= x.activeList && x.activeList.share === v ? 'selected' : '' %>><%= tr(l) %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= x.activeList && x.activeList.can_edit ? 'Update this list' : 'Save as a new list' %></button>
+  </form>
+  <% if (x.activeList && (x.canManage || x.activeList.mine)) { %>
+  <form method="post" action="<%= base %>" onsubmit="return window.confirm('Delete this company list? The companies stay.')"><%- hidden %><input type="hidden" name="action" value="delete-company-list"><input type="hidden" name="list_id" value="<%= x.activeList.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete this list') %></button></form>
+  <% } %>
+</details>
+<details class="panel" id="company-columns"><summary>Columns</summary>
+  <form method="post" action="<%= base %>" class="stack">
+    <%- hidden %><input type="hidden" name="action" value="save-company-columns">
+    <div class="card-fields-grid" role="group" aria-label="<%= tr('Columns') %>"><% [...(x.columnChoices || []).map(([k, l]) => ({ key: k, label: l })), ...(x.fieldChoices || [])].forEach(c => { %><label><input type="checkbox" name="columns" value="<%= c.key %>" <%= (x.columns || []).includes(c.key) ? 'checked' : '' %>> <%= c.label %></label><% }) %></div>
+    <div class="w13-row"><button class="btn" type="submit"><%= tr('Save columns') %></button><button class="btn-ghost" type="submit" name="reset" value="1"><%= tr('Back to default') %></button></div>
+  </form>
+</details>
+<details class="panel co-import" id="company-import" <%= x.importPreview ? 'open' : '' %>><summary><%= tr('Import companies from a CSV') %></summary>
+  <% if (x.importPreview) { const pv = x.importPreview; %>
+  <h4>Preview <span class="note"><%= tr('nothing is saved yet') %></span></h4>
+  <p class="mono">Create <%= pv.counts.create %> · Update <%= pv.counts.update %> · Unchanged <%= pv.counts.unchanged %> · Duplicates <%= pv.counts.duplicate %> · Skipped <%= pv.counts.skipped %> · Rejected <%= pv.counts.rejected %></p>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Row</th><th>Company</th><th>Result</th><th>Why</th></tr></thead><tbody><% pv.rows.forEach(r => { %><tr><td class="mono"><%= r.row %></td><td><%= r.name %></td><td><%= r.disposition %></td><td><%= r.reason %></td></tr><% }) %></tbody></table></div>
+  <form method="post" action="<%= base %>" class="w13-row"><%- hidden %><input type="hidden" name="action" value="company-import-apply"><input type="hidden" name="batch_id" value="<%= pv.id %>"><input type="hidden" name="confirm" value="1"><button class="btn" type="submit"><%= tr('Apply this import') %></button></form>
+  <% } %>
+  <form method="post" action="<%= base %>" class="stack">
+    <%- hidden %><input type="hidden" name="action" value="company-import-preview">
+    <div class="w13-row">
+      <label><%= tr('What to do') %><select name="mode"><option value="create"><%= tr('Create new companies only') %></option><option value="update"><%= tr('Update existing companies only') %></option><option value="create_update"><%= tr('Create new and update existing') %></option></select></label>
+      <label><input type="checkbox" name="update_empty" value="1"> <%= tr('Empty cells clear what is saved') %></label>
+    </div>
+    <label><%= tr('CSV text (a header row, then one company per row; columns: name, website, phone, address, owner (a member\'s email), tags)') %><textarea name="csv" rows="6" required placeholder="<%= tr('name,website,phone&#10;Example Roofing,example.com,555-0100') %>"></textarea></label>
+    <p class="note"><%= tr('Existing companies are matched by website, then by name. Up to 2,000 rows.') %></p>
+    <button class="btn-ghost" type="submit"><%= tr('Preview the import') %></button>
+  </form>
+</details>

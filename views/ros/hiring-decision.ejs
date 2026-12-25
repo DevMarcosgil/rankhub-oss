@@ -1,0 +1,93 @@
+<section class="hp-panel" id="decision">
+  <p class="hp-kicker"><%= tr('Owner record') %></p>
+  <h2><%= tr('Staffing decision') %></h2>
+  <% if (!plan.choice) { %>
+    <% if (estimate.observed.months[0].month <= live.date.slice(0,7)) { %>
+      <p><%= tr('This period has started.') %> <a href="<%= planUrl %>&amp;edit=1"><%= tr('Update the forecast') %></a> <%= tr('before recording a decision.') %></p>
+    <% } else { %>
+      <p><%= tr('Choose your own direction and document the reason. Saving creates a private checklist and history. No one is contacted.') %></p>
+      <form method="post" action="<%= planUrl %>" class="hp-form">
+        <input type="hidden" name="action" value="decide">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="plan" value="<%= plan.id %>">
+        <input type="hidden" name="version" value="<%= plan.version %>">
+        <div class="hp-grid">
+          <label><%= tr('Decision') %><select name="choice" required>
+            <option value="">Choose an option</option>
+            <% for (const key of Object.keys(choices)) { %><option value="<%= key %>"><%= optionName(key) %></option><% } %>
+          </select></label>
+          <label><%= tr('Review date') %><input type="date" name="review" min="<%= live.date %>" value="<%= reviewDate %>" required></label>
+        </div>
+        <label><%= tr('Why this decision?') %><textarea name="why" required maxlength="800" rows="3"></textarea></label>
+        <button class="hp-button"><%= tr('Record decision') %></button>
+      </form>
+    <% } %>
+  <% } else { %>
+    <h3><%= optionName(plan.choice) %></h3>
+    <p><%= plan.why %></p>
+    <p><strong><%= plan.outcome ? 'Closed' : plan.review < live.date ? 'Review overdue' : 'Review due' %> · <%= plan.review %></strong></p>
+    <% const completed = plan.steps.filter(s => s.done).length; %>
+    <h3><%= completed %> <%= tr('of') %> <%= plan.steps.length %> <%= tr('milestones complete') %></h3>
+    <ol class="hp-checks">
+      <% for (const [index, item] of plan.steps.entries()) { %>
+        <li>
+          <div><strong><%= item.title %></strong>
+            <p><%= item.due %> · <%= item.done ? 'Completed' : plan.outcome ? 'Closed incomplete' : item.due < live.date ? 'Overdue' : 'Open' %></p>
+          </div>
+          <% if (!plan.outcome) { %>
+            <form action="<%= planUrl %>" method="post">
+              <input type="hidden" name="action" value="milestone">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="plan" value="<%= plan.id %>">
+              <input type="hidden" name="version" value="<%= plan.version %>">
+              <input type="hidden" name="index" value="<%= index %>">
+              <input type="hidden" name="done" value="<%= item.done ? 0 : 1 %>">
+              <button class="hp-outline" aria-label="<%= item.done ? 'Reopen' : 'Complete' %> <%= item.title %>"><%= item.done ? 'Reopen' : 'Complete' %></button>
+            </form>
+          <% } %>
+        </li>
+      <% } %>
+    </ol>
+    <% if (plan.outcome) { const outcome = plan.outcome; %>
+      <h3><%= tr('Recorded outcome') %></h3>
+      <p><%= outcome.why %></p>
+      <p><%= outcome.month ? month(estimate.observed.months[outcome.month-1].month) : 'Early review' %> ·
+        <%= money(outcome.cash) %> <%= tr('cash ·') %> <%= outcome.hours %> <%= tr('hours delivered.') %></p>
+      <% if (outcome.month) { %><p><%= tr('Difference from forecast ·') %> <%= money(outcome.variance) %> <%= tr('cash ·') %> <%= hours(outcome.timeVariance) %> <%= tr('delivered') %></p><% } %>
+    <% } else { %>
+      <% if (workforce?.skill && !workforce.stopped) { %>
+        <p><a href="#workforce"><%= tr('Close recruiting') %></a> <%= tr('before saving actuals. Employee training will stay available.') %></p>
+      <% } else { %>
+      <details>
+        <summary><%= tr('Record actual results and close this decision') %></summary>
+        <p><%= tr('Choose a completed month for a comparison. An early review records figures without a comparison. Closing locks this decision and any remaining milestones.') %></p>
+        <form method="post" action="<%= planUrl %>" class="hp-form">
+          <input type="hidden" name="action" value="outcome">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="plan" value="<%= plan.id %>">
+          <input type="hidden" name="version" value="<%= plan.version %>">
+          <label><%= tr('Month reviewed') %><select name="month" required>
+            <option value="">Choose a month</option>
+            <% for (const [i,row] of estimate.observed.months.entries()) { if (row.month < live.date.slice(0,7)) { %>
+              <option value="<%= i+1 %>"><%= month(row.month) %></option>
+            <% } } %>
+            <option value="0">Early review</option>
+          </select></label>
+          <div class="hp-grid">
+            <label><%= tr('Ending cash ($)') %><input name="actual_cash" type="number" step="0.01" min="0" required inputmode="decimal"></label>
+            <label><%= tr('Delivery hours') %><input name="actual_hours" type="number" step="1" min="0" required inputmode="numeric"></label>
+          </div>
+          <label><%= tr('What happened?') %><textarea name="why" maxlength="800" rows="3" required></textarea></label>
+          <button class="hp-button"><%= tr('Save results and close') %></button>
+        </form>
+      </details>
+      <% } %>
+    <% } %>
+    <details>
+      <summary><%= tr('Decision history ·') %> <%= plan.history.length %></summary>
+      <ol><% for (const entry of plan.history) { %>
+        <li><time><%= entry.at.toISOString().slice(0,16).replace('T',' ') %> <%= tr('UTC') %></time> · <% if (entry.applicant) { %><%= tr('Reference #') %><%= entry.applicant %> · <% } %><%= entry.note %></li>
+      <% } %></ol>
+    </details>
+  <% } %>
+</section>

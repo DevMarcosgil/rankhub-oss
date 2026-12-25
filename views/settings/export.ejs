@@ -1,0 +1,28 @@
+<div class="page-head"><div><p class="crumbs"><%= tr('Settings') %></p><h1><%= tr('Data export') %></h1><p class="blurb"><%= tr('One ZIP of your workspace data: a CSV per table, a manifest of your photos and documents, and the small files themselves.') %></p></div></div>
+<%# R5b (migration 261). Logic: src/account-export.js, routes: src/routes/account-export.js. Every value is escaped. %>
+<% if (message) { %><p class="flash"><%= message %></p><% } %>
+<% if (error) { %><p class="error"><%= error %></p><% } %>
+<% if (!isOwner) { %>
+<section class="panel narrow"><p><%= tr('Only the workspace owner can export the account data. Ask the owner to do it from this page.') %></p></section>
+<% } else { %>
+<section class="panel narrow">
+  <h3><%= tr('Export everything') %></h3>
+  <p><%= tr('The export is built in the background. When it is ready you get a notification here and an email with a download link; the link and the file expire after') %> <%= ttlHours %> <%= tr('hours.') %></p>
+  <p class="muted"><%= tr('Left out on purpose: passwords and hashes, API keys, sign-in and share-link tokens, 2FA secrets, webhook secrets, connection credentials and other workspaces\' data. Files over 256 KB are listed in the manifest with their Drive link instead of being copied.') %></p>
+  <form method="post" action="/settings/export"><button class="btn" type="submit"><%= tr('Start an export') %></button></form>
+</section>
+<section class="panel">
+  <h3><%= tr('Recent exports') %></h3>
+  <% if (!exports.length) { %><p class="muted"><%= tr('No exports yet.') %></p><% } else { %>
+  <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Requested') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Size') %></th><th><%= tr('Expires') %></th><th></th></tr></thead><tbody>
+    <% exports.forEach(function (e) { %>
+    <tr><td><%= e.created_at instanceof Date ? e.created_at.toISOString().slice(0, 16).replace('T', ' ') : e.created_at %></td>
+      <td><%= e.status %><% if (e.error) { %> <small class="muted"><%= e.error %></small><% } %></td>
+      <td class="num"><%= e.bytes == null ? '' : (e.bytes / 1048576).toFixed(1) + ' MB' %></td>
+      <td><%= e.expires_at instanceof Date ? e.expires_at.toISOString().slice(0, 16).replace('T', ' ') : (e.expires_at || '') %></td>
+      <td><% if (e.status === 'ready') { %><form method="post" action="/settings/export/<%= e.id %>/download"><button class="btn-ghost" type="submit"><%= tr('Download') %></button></form><% } %></td></tr>
+    <% }) %>
+  </tbody></table></div>
+  <% } %>
+</section>
+<% } %>

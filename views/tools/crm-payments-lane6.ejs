@@ -1,0 +1,137 @@
+<%# GHL parity lane 6 (migrations 272-273): price catalog, coupons, gift cards, recurring invoice schedules. Included by
+    crm-payments.ejs with { part, x, d, base, pid, hidden, money, dollars }. Our own words and layout; nothing here charges anyone. %>
+<% const { part, x, d, base, pid, hidden, money, dollars } = locals;
+   const day = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : '');
+   const every = p => (p.kind === 'recurring' ? ' · every ' + (Number(p.interval_count) > 1 ? p.interval_count + ' ' + p.interval_unit + 's' : p.interval_unit) : '');
+   const cstate = { active: 'Active', scheduled: 'Scheduled', expired: 'Expired', archived: 'Archived' }; %>
+
+<% if (part === 'doc-coupon') { %>
+  <%# A coupon on a draft estimate or invoice. The discount comes off the subtotal with any typed discount, then tax is figured. %>
+  <details class="panel" <%= d.coupon_id ? 'open' : '' %>><summary><%= tr('Coupon') %><% if (d.coupon_id) { %>: <strong><%= d.coupon_code %></strong> -<%= money(d.coupon_discount_cents) %><% } else { %> <%= tr('(none applied)') %><% } %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="apply-coupon"><input type="hidden" name="document_id" value="<%= d.id %>">
+      <label><%= tr('Coupon code') %><input name="code" maxlength="32" required placeholder="<%= tr('SPRING10') %>" autocomplete="off" style="text-transform:uppercase"></label>
+      <button class="btn-ghost" type="submit"><%= d.coupon_id ? 'Swap coupon' : 'Apply coupon' %></button></form>
+    <% if (d.coupon_id) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="remove-coupon"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove coupon') %></button></form><% } %>
+    <p class="note"><%= tr('A coupon and a typed discount both come off the subtotal, then tax is figured on what is left. Removing the coupon, or voiding or deleting this document, gives the use back.') %></p>
+  </details>
+
+<% } else if (part === 'doc-gift') { %>
+  <details class="panel"><summary><%= tr('Pay with a gift card') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="redeem-gift-card"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="request_key" value="<%= x.requestKey %>">
+      <label><%= tr('Gift card code') %><input name="code" maxlength="20" required placeholder="<%= tr('ABCD-EFGH-JKMN') %>" autocomplete="off" style="text-transform:uppercase"></label>
+      <label><%= tr('Amount ($)') %><input name="amount" value="<%= dollars(d.balance_cents) %>" inputmode="decimal" required style="width:9em"></label>
+      <button class="btn" type="submit"><%= tr('Redeem') %></button></form>
+    <p class="note"><%= tr('Takes the amount off the card and records it as a payment on this invoice (method giftcard). Reversing that payment puts the money back on the card.') %></p>
+  </details>
+
+<% } else if (part === 'product-prices') { %>
+  <% const byProduct = new Map(); (x.prices || []).forEach(p => { const k = String(p.product_id); byProduct.set(k, [...(byProduct.get(k) || []), p]); }); %>
+  <section class="panel"><h3><%= tr('Prices') %></h3>
+    <p class="note"><%= tr('A product can carry several prices, one-time or recurring. Pick one when you add a line: it copies the amount, so changing a price never changes a document already made.') %></p>
+    <% if (x.canEdit && x.products.length) { %>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-price">
+      <label><%= tr('Product') %><select name="product_id"><% x.products.forEach(p => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %></select></label>
+      <label><%= tr('Price name') %><input name="label" maxlength="80" placeholder="<%= tr('Monthly plan') %>"></label>
+      <label><%= tr('Type') %><select name="kind"><option value="one_time">One-time</option><option value="recurring">Recurring</option></select></label>
+      <label><%= tr('Amount ($)') %><input name="amount" required inputmode="decimal" style="width:8em"></label>
+      <label><%= tr('Compare-at ($)') %><input name="compare_at" inputmode="decimal" style="width:8em"></label>
+      <label><%= tr('Your cost ($, optional)') %><input name="cost" inputmode="decimal" style="width:8em"></label>
+      <label><%= tr('Every') %><input name="interval_count" value="1" inputmode="numeric" style="width:4em"></label>
+      <label><%= tr('Period') %><select name="interval_unit"><option value="week">weeks</option><option value="month" selected>months</option><option value="year">years</option></select></label>
+      <button class="btn" type="submit"><%= tr('Add price') %></button></form>
+    <p class="note"><%= tr('Every and Period apply to recurring prices only.') %></p>
+    <% } %>
+    <% if (!(x.prices || []).length) { %><p class="note"><%= tr('No prices yet.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Product') %></th><th><%= tr('Price name') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Type') %></th><% if (x.canEdit) { %><th></th><% } %></tr></thead>
+      <tbody><% x.products.forEach(pr => { (byProduct.get(String(pr.id)) || []).forEach(p => { %><tr><td><%= pr.name %></td><td><%= p.label || '-' %></td><td class="num mono"><%= money(p.amount_cents) %><% if (p.compare_at_cents != null) { %> <s class="note"><%= money(p.compare_at_cents) %></s><% } %><% if (p.cost_cents != null) { %> <span class="note"><%= tr('cost') %> <%= money(p.cost_cents) %><%= p.margin_text ? ' � margin ' + p.margin_text : '' %></span><% } %></td><td><%= p.kind === 'recurring' ? 'Recurring' + every(p) : 'One-time' %></td>
+        <% if (x.canEdit) { %><td><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="save-price"><input type="hidden" name="price_id" value="<%= p.id %>"><input type="hidden" name="product_id" value="<%= p.product_id %>"><input type="hidden" name="label" value="<%= p.label %>"><input type="hidden" name="kind" value="<%= p.kind %>"><input type="hidden" name="amount" value="<%= dollars(p.amount_cents) %>"><% if (p.compare_at_cents != null) { %><input type="hidden" name="compare_at" value="<%= dollars(p.compare_at_cents) %>"><% } %><input type="hidden" name="interval_unit" value="<%= p.interval_unit || '' %>"><input type="hidden" name="interval_count" value="<%= p.interval_count %>"><input type="hidden" name="archived" value="1"><button class="btn-ghost" type="submit"><%= tr('Archive') %></button></form></td><% } %></tr><% }) }) %></tbody></table></div>
+    <% } %>
+  </section>
+
+<% } else if (part === 'tab-coupons') { const ec = x.editCoupon || null; %>
+  <details class="panel" <%= x.adding || ec || !(x.coupons || []).length ? 'open' : '' %>><summary><%= ec ? 'Edit coupon' : 'Add a coupon' %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-coupon"><% if (ec) { %><input type="hidden" name="coupon_id" value="<%= ec.id %>"><% } %>
+      <label><%= tr('Name') %><input name="name" required maxlength="80" value="<%= ec ? ec.name : '' %>" placeholder="<%= tr('Spring 10% off') %>"></label>
+      <label><%= tr('Code (blank makes one)') %><input name="code" maxlength="32" value="<%= ec ? ec.code : '' %>" style="text-transform:uppercase"></label>
+      <label><%= tr('Type') %><select name="kind"><option value="percent" <%= !ec || ec.kind === 'percent' ? 'selected' : '' %>>Percent off</option><option value="fixed" <%= ec && ec.kind === 'fixed' ? 'selected' : '' %>>Fixed amount off</option></select></label>
+      <label><%= tr('Percent off') %><input name="percent" inputmode="decimal" style="width:6em" value="<%= ec && ec.percent_bp ? (ec.percent_bp / 100).toFixed(2) : '' %>"></label>
+      <label><%= tr('Amount off ($)') %><input name="amount" inputmode="decimal" style="width:8em" value="<%= ec && ec.kind === 'fixed' ? dollars(ec.amount_cents) : '' %>"></label>
+      <label><%= tr('Starts') %><input type="date" name="starts_on" value="<%= ec ? day(ec.starts_on) : '' %>"></label>
+      <label><%= tr('Last day') %><input type="date" name="ends_on" value="<%= ec ? day(ec.ends_on) : '' %>"></label>
+      <label><%= tr('Use limit (blank = none)') %><input name="max_redemptions" inputmode="numeric" style="width:6em" value="<%= ec && ec.max_redemptions != null ? ec.max_redemptions : '' %>"></label>
+      <label><input type="checkbox" name="once_per_customer" value="1" <%= ec && Number(ec.once_per_customer) ? 'checked' : '' %>> <%= tr('Once per customer') %></label>
+      <% if ((x.products || []).length) { %><label class="wide"><%= tr('Only these products (hold Ctrl to pick several, none = every line)') %><select name="product_ids" multiple size="5"><% x.products.forEach(p => { %><option value="<%= p.id %>" <%= ec && ec.product_ids && ec.product_ids.includes(Number(p.id)) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label><% } %>
+      <% if ((x.prices || []).length) { const pname = Object.fromEntries((x.products || []).map(p => [String(p.id), p.name])); %><label class="wide"><%= tr('Only these prices or variants (also optional; a line counts when its product or its price is picked)') %><select name="price_ids" multiple size="5"><% x.prices.forEach(pr => { %><option value="<%= pr.id %>" <%= ec && ec.price_ids && ec.price_ids.includes(Number(pr.id)) ? 'selected' : '' %>><%= [pname[String(pr.product_id)], pr.label].filter(Boolean).join(' - ') || ('Price #' + pr.id) %> (<%= money(pr.amount_cents) %>)</option><% }) %></select></label><% } %>
+      <% if (ec) { %><label><input type="checkbox" name="archived" value="1" <%= ec.archived_at ? 'checked' : '' %>> <%= tr('Archived') %></label><% } %>
+      <button class="btn" type="submit"><%= ec ? 'Save changes' : 'Save coupon' %></button><% if (ec) { %> <a href="<%= base %>?project=<%= pid %>&tab=coupons"><%= tr('Cancel') %></a><% } %></form>
+    <p class="note"><%= tr('Percent coupons are rounded to the cent. A fixed coupon never takes more than the lines it covers. The last day is included. A coupon already on a document keeps the value it was applied with.') %></p>
+  </details>
+  <p class="row"><% [['', 'All'], ['active', 'Active'], ['scheduled', 'Scheduled'], ['expired', 'Expired']].forEach(([k, l]) => { %><a class="chip <%= x.couponFilter === k ? '' : 'chip-muted' %>" href="<%= base %>?project=<%= pid %>&tab=coupons<%= k ? '&status=' + k : '' %>"><%= l %></a> <% }) %></p>
+  <% if (!(x.coupons || []).length) { %><p class="note"><%= tr('No coupons here yet. A coupon is applied to a draft estimate or invoice from the document.') %></p><% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Code') %></th><th><%= tr('Off') %></th><th><%= tr('Runs') %></th><th class="num"><%= tr('Used') %></th><th><%= tr('Status') %></th><% if (x.canManage) { %><th></th><% } %></tr></thead>
+    <tbody><% x.coupons.forEach(c => { %><tr><td><%= c.name %></td><td class="mono"><%= c.code %></td><td><%= c.kind === 'percent' ? (c.percent_bp / 100).toFixed(2) + '%' : money(c.amount_cents) %><%= c.product_ids ? ' on ' + c.product_ids.length + ' product' + (c.product_ids.length > 1 ? 's' : '') : '' %><%= c.price_ids ? ' on ' + c.price_ids.length + ' price' + (c.price_ids.length > 1 ? 's' : '') : '' %></td>
+      <td><%= day(c.starts_on) || 'now' %> <%= tr('to') %> <%= day(c.ends_on) || 'no end' %></td><td class="num mono"><%= c.used %><%= c.max_redemptions != null ? ' of ' + c.max_redemptions : '' %></td><td><%= cstate[c.state] %></td>
+      <% if (x.canManage) { %><td><a href="<%= base %>?project=<%= pid %>&tab=coupons&coupon=<%= c.id %>"><%= tr('Edit') %></a></td><% } %></tr><% }) %></tbody></table></div></section>
+  <% } %>
+
+<% } else if (part === 'tab-giftcards') { const gc = x.giftCard || null; %>
+  <% const ga = x.giftAnalytics || null; if (ga) { %>
+  <section class="panel"><h3><%= tr('Gift card sales') %></h3>
+    <p class="note"><%= tr('From paid orders that contain a gift card. Cards you issued by hand count in the amounts below, not in the order figures.') %></p>
+    <div class="kpis"><div class="kpi"><span class="note"><%= tr('Gift card orders') %></span><strong><%= ga.orders %></strong></div><div class="kpi"><span class="note"><%= tr('Different customers') %></span><strong><%= ga.unique_customers %></strong></div><div class="kpi"><span class="note"><%= tr('Average order') %></span><strong><%= money(ga.average_order_cents) %></strong></div></div>
+    <% if (ga.top_denominations.length) { %><table class="data"><thead><tr><th><%= tr('Most issued amounts') %></th><th class="num"><%= tr('Cards') %></th><th><%= tr('Share of the top amount') %></th></tr></thead>
+      <tbody><% ga.top_denominations.forEach(t => { %><tr><td class="mono"><%= money(t.amount_cents) %></td><td class="num"><%= t.count %></td><td><progress max="100" value="<%= t.share %>" aria-label="<%= t.share %> percent"></progress></td></tr><% }) %></tbody></table><% } %>
+  </section>
+  <% } %>
+  <% if (x.giftCan && x.giftCan.issue) { %>
+  <details class="panel" <%= x.adding || !(x.giftCards || []).length ? 'open' : '' %>><summary><%= tr('Issue a gift card') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="issue-gift-card">
+      <label><%= tr('Amount ($)') %><input name="amount" required inputmode="decimal" style="width:9em"></label>
+      <label><%= tr('Holder (optional)') %><select name="contact_id"><option value="">No holder</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+      <label><%= tr('Last day (optional)') %><input type="date" name="expires_on"></label>
+      <label><%= tr('Note') %><input name="note" maxlength="200" placeholder="<%= tr('Paid by check #1042') %>"></label>
+      <label><%= tr('Code (blank makes one)') %><input name="code" maxlength="20" style="text-transform:uppercase"></label>
+      <button class="btn" type="submit"><%= tr('Issue gift card') %></button></form>
+    <p class="note"><%= tr('This records a balance only. Nothing is charged: note how the customer paid for it. Redeem it on an invoice.') %></p>
+  </details>
+  <% } %>
+  <% if (gc) { %>
+  <section class="panel"><h3><%= tr('Gift card') %> <span class="mono"><%= gc.code %></span> <span class="chip chip-muted"><%= gc.status %></span></h3>
+    <p class="note"><%= tr('Balance') %> <strong><%= money(gc.balance_cents) %></strong> <%= tr('of') %> <%= money(gc.issued_cents) %> <%= tr('issued') %><%= gc.expires_on ? ' · last day ' + day(gc.expires_on) : '' %><%= gc.note ? ' · ' + gc.note : '' %></p>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When') %></th><th><%= tr('What') %></th><th><%= tr('Invoice') %></th><th class="num"><%= tr('Amount') %></th><th class="num"><%= tr('Balance after') %></th></tr></thead>
+      <tbody><% gc.ledger.forEach(l => { %><tr><td class="mono"><%= day(l.created_at) %></td><td><%= ({ issue: 'Issued', redeem: 'Redeemed', restore: 'Put back (payment reversed)', void: 'Voided' })[l.kind] || l.kind %></td><td><% if (l.document_id) { %><a href="<%= base %>?project=<%= pid %>&doc=<%= l.document_id %>"><%= l.document_number || '#' + l.document_id %></a><% } %></td><td class="num mono"><%= money(l.amount_cents) %></td><td class="num mono"><%= money(l.balance_after_cents) %></td></tr><% }) %></tbody></table></div>
+    <% if (x.giftCan && x.giftCan.void && gc.status === 'active') { %><form method="post" action="<%= base %>" onsubmit="return window.confirm('Void this gift card? Its balance becomes zero.')"><%- hidden %><input type="hidden" name="action" value="void-gift-card"><input type="hidden" name="card_id" value="<%= gc.id %>"><button class="btn-ghost" type="submit"><%= tr('Void gift card') %></button></form><% } %>
+  </section>
+  <% } %>
+  <% if (!(x.giftCards || []).length) { %><p class="note"><%= tr('No gift cards yet.') %></p><% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Code') %></th><th><%= tr('Holder') %></th><th class="num"><%= tr('Issued') %></th><th class="num"><%= tr('Balance') %></th><th><%= tr('Last day') %></th><th><%= tr('Status') %></th><th></th></tr></thead>
+    <tbody><% x.giftCards.forEach(g => { %><tr><td class="mono"><%= g.code %></td><td><%= g.contact_name || '' %></td><td class="num mono"><%= money(g.issued_cents) %></td><td class="num mono"><%= money(g.balance_cents) %></td><td><%= day(g.expires_on) %></td><td><%= g.status %></td><td><a href="<%= base %>?project=<%= pid %>&tab=giftcards&card=<%= g.id %>"><%= tr('History') %></a></td></tr><% }) %></tbody></table></div></section>
+  <% } %>
+
+<% } else if (part === 'tab-recurring') { %>
+  <section class="panel"><h3><%= tr('Recurring invoices') %></h3>
+    <p class="note"><%= tr('Pick an invoice as the template and a schedule. On each run day a new draft copy is made for the same customer. Nothing is emailed or charged. Turn on "issue automatically" only if you do not need to check each one first.') %></p>
+    <% if (x.canEdit && x.templateInvoices.length) { %>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="create-schedule">
+      <label><%= tr('Template invoice') %><select name="template_document_id"><% x.templateInvoices.forEach(t => { %><option value="<%= t.id %>"><%= t.number || ('draft #' + t.id) %> · <%= t.contact_name %> · <%= t.title %> · <%= money(t.total_cents) %></option><% }) %></select></label>
+      <label><%= tr('Name') %><input name="name" maxlength="120" placeholder="<%= tr('Monthly service') %>"></label>
+      <label><%= tr('Every') %><input name="interval_count" value="1" inputmode="numeric" style="width:4em"></label>
+      <label><%= tr('Period') %><select name="interval_unit"><option value="week">weeks</option><option value="month" selected>months</option></select></label>
+      <label><%= tr('First invoice on') %><input type="date" name="start_on" required></label>
+      <label><%= tr('Stop after (date)') %><input type="date" name="ends_on"></label>
+      <label><%= tr('or after N invoices') %><input name="max_runs" inputmode="numeric" style="width:5em"></label>
+      <label><%= tr('Due after (days)') %><input name="due_days" value="14" inputmode="numeric" style="width:5em"></label>
+      <label><input type="checkbox" name="auto_issue" value="1"> <%= tr('Issue automatically') %></label>
+      <label><%= tr('Setup fee on the first invoice ($)') %><input name="setup_fee" inputmode="decimal" style="width:8em"></label><label><%= tr('Setup fee name') %><input name="setup_fee_text" maxlength="120" placeholder="<%= tr('Setup fee') %>"></label>
+      <label><input type="checkbox" name="autopay" value="1"> <%= tr('Charge the saved card when each invoice is issued (turns on Issue automatically)') %></label>
+      <button class="btn" type="submit"><%= tr('Save schedule') %></button></form>
+    <% } else if (!x.templateInvoices.length) { %><p class="note"><%= tr('Make an invoice first. It becomes the template.') %></p><% } %>
+  </section>
+  <% const sf = x.scheduleFilter || {}; %><%- include('crm-payments-lane1.ejs', { part: 'filter-bar', tab: 'recurring', x, base, pid, hidden, money, dollars, active: !!(sf.q || sf.status), fields: [{ type: 'search', name: 'q', label: 'Search', value: sf.q, placeholder: 'name or customer' }, { type: 'select', name: 'status', label: 'Status', value: sf.status, options: x.scheduleStatuses || [] }] }) %>
+  <% if (!x.scheduleTotal) { %><p class="note"><%= tr('No schedules yet.') %></p><% } else if (!(x.schedules || []).length) { %><p class="note"><%= tr('No schedule matches these filters.') %></p><% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Customer') %></th><th><%= tr('Template') %></th><th><%= tr('Every') %></th><th><%= tr('Next') %></th><th class="num"><%= tr('Made') %></th><th><%= tr('Status') %></th><% if (x.canEdit) { %><th></th><% } %></tr></thead>
+    <tbody><% x.schedules.forEach(s => { %><tr><td><%= s.name %></td><td><%= s.contact_name %></td><td><a href="<%= base %>?project=<%= pid %>&doc=<%= s.template_document_id %>"><%= s.template_number || '#' + s.template_document_id %></a></td><td><%= s.interval_count %> <%= s.interval_unit %><%= Number(s.interval_count) > 1 ? 's' : '' %></td><td class="mono"><%= s.status === 'active' ? day(s.next_run_on) : '' %></td><td class="num mono"><%= s.runs %><%= s.max_runs != null ? ' of ' + s.max_runs : '' %></td><td><%= s.status %><%= Number(s.auto_issue) ? ' · issues itself' : '' %></td>
+      <% if (x.canEdit) { %><td><div class="row"><% if (s.status === 'active') { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="run-schedule"><input type="hidden" name="schedule_id" value="<%= s.id %>"><button class="btn-ghost" type="submit"><%= tr('Make next now') %></button></form><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="set-schedule-status"><input type="hidden" name="schedule_id" value="<%= s.id %>"><input type="hidden" name="status" value="paused"><button class="btn-ghost" type="submit"><%= tr('Pause') %></button></form><% } else if (s.status === 'paused') { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="set-schedule-status"><input type="hidden" name="schedule_id" value="<%= s.id %>"><input type="hidden" name="status" value="active"><button class="btn-ghost" type="submit"><%= tr('Resume') %></button></form><% } %>
+        <% if (s.status !== 'ended') { %><form method="post" action="<%= base %>" onsubmit="return window.confirm('End this schedule for good?')"><%- hidden %><input type="hidden" name="action" value="set-schedule-status"><input type="hidden" name="schedule_id" value="<%= s.id %>"><input type="hidden" name="status" value="ended"><button class="btn-ghost" type="submit"><%= tr('End') %></button></form><% } %></div></td><% } %></tr><% }) %></tbody></table></div></section>
+  <% } %>
+<% } %>

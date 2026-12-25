@@ -1,0 +1,605 @@
+<%- include('../partials/page-head.ejs') %>
+<style>
+  .al-wrap { max-width: 1080px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .al-card { border: 1px solid #d9dee6; border-radius: 12px; padding: 16px; background: #fff; }
+  .al-empty { text-align: left; }
+  .al-empty p { font-size: 16px; line-height: 1.5; }
+  .al-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+  .al-pkg h3 { margin: 0 0 4px; font-size: 17px; }
+  .al-meta { color: #5b6472; font-size: 13px; margin: 2px 0; }
+  .al-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid #c8cfda; }
+  .al-badge.armed { background: #e7f6ec; border-color: #9fd3ae; }
+  .al-badge.paused { background: #fdf3e0; border-color: #e8cf8f; }
+  .al-badge.retired { background: #f3f4f6; color: #6b7280; }
+  .al-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .al-actions button, .al-actions select { min-height: 36px; }
+  .al-form { display: grid; gap: 10px; }
+  .al-form label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+  .al-form input, .al-form textarea, .al-form select { font: inherit; font-weight: 400; padding: 8px; border: 1px solid #c8cfda; border-radius: 8px; }
+  .al-form .hint { font-weight: 400; color: #5b6472; font-size: 12px; }
+  .al-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 720px) { .al-two { grid-template-columns: 1fr; } }
+  .al-msg { min-height: 20px; font-size: 14px; }
+</style>
+
+<div class="al-wrap">
+  <% const alStatus = { draft: tr('Draft'), armed: tr('Armed'), paused: tr('Paused'), retired: tr('Retired') }; %>
+  <% if (!packages.length) { %>
+  <section class="al-card al-empty" aria-label="<%= tr('About saved agents') %>">
+    <h2><%= tr('Agent Library') %></h2>
+    <p><%= tr('A') %> <strong><%= tr('saved agent') %></strong> <%= tr('is a job description your AI can be hired for — its one job, the facts it may use, the tools it may touch, what needs your approval, and when it must stop — saved once here, then hired into any of your projects. Bound automations (Flows) are copied into the project as drafts; nothing goes live on its own.') %></p>
+    <p class="al-meta"><%= tr('No saved agents yet. Create the first one with the form below.') %></p>
+  </section>
+  <% } %>
+
+  <section class="al-card" aria-label="<%= tr('Saved agents') %>">
+    <h2><%= tr('Saved agents') %></h2>
+    <div class="al-grid" id="al-list">
+      <% packages.forEach(function(p) { %>
+      <article class="al-pkg" data-package-id="<%= p.id %>">
+        <h3><a href="/agents/<%= p.id %>?project=<%= projectId %>"><%= p.name %></a></h3>
+        <p class="al-meta"><%= p.kind === 'team' ? tr('Team') : tr('Agent') %> · v<%= p.version_num %> · <span class="al-badge <%= p.status %>"><%= alStatus[p.status] || p.status %></span> · <a href="/agents/<%= p.id %>?project=<%= projectId %>"><%= tr('View details') %></a></p>
+        <% if (p.role) { %><p class="al-meta"><%= p.role %></p><% } %>
+        <p class="al-meta"><strong><%= tr('Job:') %></strong> <%= p.brief && p.brief.job ? p.brief.job : '' %></p>
+        <p class="al-meta"><%= tr('Tools:') %> <%= (p.tool_allowlist || []).length %> · <%= tr('Flows bound:') %> <%= (p.flow_bindings || []).length %> · <%= tr('Credentials:') %> <%= p.credential_scope ? p.credential_scope.mode : 'none' %></p>
+        <% if (canManage) { %>
+        <div class="al-actions">
+          <select data-hire-project aria-label="<%= tr('Project to hire into') %>">
+            <% projects.forEach(function(pr) { %><option value="<%= pr.id %>" <%= pr.id === projectId ? 'selected' : '' %>><%= pr.name %></option><% }); %>
+            <% if (!projects.length) { %><option value="<%= projectId %>"><%= tr('This project') %></option><% } %>
+          </select>
+          <button type="button" data-act="hire"><%= tr('Hire') %></button>
+          <button type="button" data-act="edit"><%= tr('Edit') %></button>
+          <button type="button" data-act="duplicate"><%= tr('Duplicate') %></button>
+          <% if (p.status === 'draft' || p.status === 'paused') { %><button type="button" data-act="status" data-status="armed"><%= tr('Arm') %></button><% } %>
+          <% if (p.status === 'armed') { %><button type="button" data-act="status" data-status="paused"><%= tr('Pause') %></button><% } %>
+          <% if (p.status !== 'retired') { %><button type="button" data-act="status" data-status="retired"><%= tr('Retire') %></button><% } %>
+          <button type="button" data-act="delete"><%= tr('Delete') %></button>
+        </div>
+        <% } %>
+      </article>
+      <% }); %>
+    </div>
+  </section>
+
+  <section class="al-card" aria-label="<%= tr('Hired into this project') %>">
+    <h2><%= tr('Hired into this project') %></h2>
+    <% if (!hires.length) { %><p class="al-meta"><%= tr('No agents hired into this project yet.') %></p><% } %>
+    <% hires.forEach(function(h) { %>
+    <article class="al-pkg" data-hire-id="<%= h.id %>">
+      <h3><%= h.package_name %> <span class="al-badge <%= h.status %>"><%= alStatus[h.status] || h.status %></span></h3>
+      <p class="al-meta"><%= tr('Package') %> v<%= h.package_version %> · <%= tr('Kill criteria:') %> <%= (h.kill_criteria || []).length %> · <%= tr('Credentials:') %> <%= h.credential_scope ? h.credential_scope.mode : 'none' %></p>
+      <% (h.flows || []).forEach(function(f) { %>
+      <p class="al-meta"><%= tr('Flow') %> <%= f.label || f.source_flow_id %>: <%= f.state %><% if (f.materialized_flow_id) { %> (<%= tr('Draft') %> #<%= f.materialized_flow_id %>)<% } %><% if (f.state === 'missing') { %> — <%= f.note %><% } %></p>
+      <% }); %>
+      <% if (canManage) { %>
+      <div class="al-actions">
+        <% if (h.status === 'draft' || h.status === 'paused') { %><button type="button" data-hact="status" data-status="armed"><%= tr('Arm') %></button><% } %>
+        <% if (h.status === 'armed') { %><button type="button" data-hact="status" data-status="paused"><%= tr('Pause') %></button><% } %>
+        <% if (h.status !== 'retired') { %><button type="button" data-hact="status" data-status="retired"><%= tr('Retire') %></button><% } %>
+      </div>
+      <% } %>
+    </article>
+    <% }); %>
+  </section>
+
+  <% if (typeof org !== 'undefined' && org) { %>
+  <section class="al-card" aria-label="<%= tr('Organization') %>">
+    <h2><%= tr('Organization') %></h2>
+    <% if (!org.totals.packages) { %>
+    <p class="al-meta"><%= tr('No agents yet — create one in the Library') %></p>
+    <% } else { %>
+    <% ['armed', 'draft', 'paused', 'retired'].forEach(function(state) { const cards = org.byLifecycle[state] || []; if (!cards.length) return; %>
+    <h3><%= alStatus[state] || state %> (<%= cards.length %>)</h3>
+    <div class="al-grid">
+      <% cards.forEach(function(c) { %>
+      <article class="al-pkg">
+        <h3><%= c.name %></h3>
+        <p class="al-meta"><%= c.kind === 'team' ? tr('Team') : tr('Agent') %> · v<%= c.version_num %> · <span class="al-badge <%= c.status %>"><%= alStatus[c.status] || c.status %></span></p>
+        <% if (c.role) { %><p class="al-meta"><%= c.role %></p><% } %>
+        <p class="al-meta"><%= tr('Hired into') %> <%= c.hire_count %> <%= tr('project(s)') %><% if (c.hire_projects.length) { %> — #<%= c.hire_projects.join(', #') %><% } %></p>
+      </article>
+      <% }); %>
+    </div>
+    <% }); %>
+
+    <% org.teams.forEach(function(t) { %>
+    <article class="al-pkg">
+      <h3><%= tr('Team') %>: <%= t.name %></h3>
+      <% if (t.boss) { %><p class="al-meta"><%= tr('Boss:') %> <%= t.boss.missing ? (tr('Package') + ' #' + t.boss.package_id + ' (' + tr('deleted') + ')') : t.boss.name %></p><% } %>
+      <% t.stages.forEach(function(s) { %>
+      <p class="al-meta"><strong><%= tr('Stage') %> <%= s.stage %></strong></p>
+      <% s.members.forEach(function(m) { %>
+      <p class="al-meta"><%= m.missing ? (tr('Package') + ' #' + m.package_id + ' (' + tr('deleted') + ')') : m.name %><% if (m.is_boss) { %> · <%= tr('Boss') %><% } %><% if (m.role) { %> — <%= m.role %><% } %></p>
+      <% if (m.sends_to && m.sends_to.length) { %><p class="al-meta"><%= tr('Sends to:') %> <%= m.sends_to.map(function(x) { return x.missing ? ('#' + x.package_id) : x.name; }).join(', ') %></p><% } %>
+      <% if (m.receives_from && m.receives_from.length) { %><p class="al-meta"><%= tr('Receives from:') %> <%= m.receives_from.map(function(x) { return x.missing ? ('#' + x.package_id) : x.name; }).join(', ') %></p><% } %>
+      <% }); %>
+      <% }); %>
+      <% if (t.edges.length) { %><p class="al-meta"><%= tr('Hand-offs:') %> <%= t.edges.map(function(e) { return (e.from_name || ('#' + e.from_id)) + ' → ' + (e.to_name || ('#' + e.to_id)); }).join(' · ') %></p><% } %>
+    </article>
+    <% }); %>
+
+    <% if (org.byProject.length) { %>
+    <h3><%= tr('Hires by project') %></h3>
+    <% org.byProject.forEach(function(pr) { %>
+    <article class="al-pkg">
+      <h3><%= pr.project_name || (tr('Project') + ' #' + pr.project_id) %></h3>
+      <% pr.hires.forEach(function(h) { %>
+      <p class="al-meta"><%= h.package_name || (tr('Package') + ' #' + h.package_id) %> · <span class="al-badge <%= h.status %>"><%= alStatus[h.status] || h.status %></span> · <%= tr('Package') %> v<%= h.package_version %></p>
+      <% }); %>
+    </article>
+    <% }); %>
+    <% } %>
+
+    <% if (org.budgets) { %>
+    <h3><%= tr('Role budgets — this month') %></h3>
+    <% if (!org.budgets.length) { %><p class="al-meta"><%= tr('No role activity or caps yet') %></p><% } %>
+    <% org.budgets.forEach(function(b) { %>
+    <article class="al-pkg">
+      <h3><%= (b.package && b.package.name) || b.role_id %></h3>
+      <p class="al-meta">$<%= Number(b.month_cost_usd || 0).toFixed(2) %><% if (b.cap_usd_month != null) { %> / $<%= Number(b.cap_usd_month).toFixed(2) %> (<%= Math.floor(b.pct || 0) %>%)<% } else { %> · <%= tr('no cap') %><% } %> · <%= b.entries %> <%= tr('entries') %><% if (b.last_activity) { %> · <%= tr('last activity') %> <%= b.last_activity %><% } %></p>
+      <% if (b.cap_usd_month != null) { %><div class="al-bar" role="img" aria-label="<%= Math.floor(b.pct || 0) %>%"><span style="display:block;height:8px;background:<%= b.state === 'exhausted' ? '#c0392b' : (b.state === 'warn' ? '#e67e22' : '#2e7d32') %>;width:<%= Math.min(100, Math.max(0, b.pct || 0)) %>%"></span></div><% } %>
+      <% if (b.state === 'exhausted') { %><p class="al-meta"><%= tr('Budget reached — this role is paused until the owner raises the cap or the month rolls.') %></p><% } else if (b.state === 'warn') { %><p class="al-meta"><%= tr('Over 80% of the monthly cap.') %></p><% } %>
+      <p class="al-meta"><%= tr('Verified') %>: <%= (b.posture && b.posture.verified_entries) || 0 %> · <%= tr('Not checked recorded') %>: <%= (b.posture && b.posture.not_checked_entries) || 0 %></p>
+    </article>
+    <% }); %>
+    <% if (org.unroled) { %><p class="al-meta"><%= tr('No role') %>: $<%= Number(org.unroled.month_cost_usd || 0).toFixed(2) %> · <%= org.unroled.entries %> <%= tr('entries') %></p><% } %>
+    <% } %>
+
+    <% if (org.heartbeat && org.heartbeat.lines) { %>
+    <h3><%= tr('Heartbeat') %></h3>
+    <% org.heartbeat.lines.forEach(function(l) { %>
+    <p class="al-meta"><%= l.label %> — <%= l.status %><% if (l.detail) { %> · <%= l.detail %><% } %></p>
+    <% }); %>
+    <% } %>
+    <% } %>
+  </section>
+  <% } %>
+
+  <% if (typeof templates !== 'undefined' && templates) { %>
+  <section class="al-card" id="al-templates" aria-label="<%= tr('Company templates') %>">
+    <h2><%= tr('Company templates') %></h2>
+    <p class="al-meta"><%= tr('A company template is a proven company\'s structure — its agent roles, SOPs and routines — that any workspace can install. Structure only: a template never carries the source business\'s records, data or keys. Installing lands everything as drafts; nothing is hired, armed or sent.') %></p>
+    <div class="al-grid">
+      <% templates.forEach(function(t) { %>
+      <article class="al-pkg" data-template-slug="<%= t.slug %>" data-template-origin="<%= t.origin %>">
+        <h3><%= t.name %></h3>
+        <p class="al-meta"><span class="al-badge"><%= t.origin === 'builtin' ? tr('Built-in') : tr('Saved by you') %></span></p>
+        <% if (t.description) { %><p class="al-meta"><%= t.description %></p><% } %>
+        <p class="al-meta"><%= t.counts.packages %> <%= tr('agent packages') %> · <%= t.counts.flows %> <%= tr('flows') %> · <%= t.counts.sops %> <%= tr('SOPs') %></p>
+        <% if (canManage) { %>
+        <div class="al-actions">
+          <select data-install-project aria-label="<%= tr('Project to install into') %>">
+            <% projects.forEach(function(pr) { %><option value="<%= pr.id %>" <%= pr.id === projectId ? 'selected' : '' %>><%= pr.name %></option><% }); %>
+            <% if (!projects.length) { %><option value="<%= projectId %>"><%= tr('This project') %></option><% } %>
+          </select>
+          <button type="button" data-tact="install"><%= tr('Install') %></button>
+          <button type="button" data-tact="download"><%= tr('Download JSON') %></button>
+          <% if (t.origin === 'saved') { %><button type="button" data-tact="delete"><%= tr('Delete template') %></button><% } %>
+        </div>
+        <% } %>
+      </article>
+      <% }); %>
+    </div>
+    <p class="al-msg" id="al-tpl-msg" role="status"></p>
+    <% if (canManage) { %>
+    <h3><%= tr('Export your setup as a template') %></h3>
+    <form class="al-form" id="al-export-form">
+      <div class="al-two">
+        <label><%= tr('Template name') %> <input id="al-tpl-name" maxlength="180"></label>
+        <label><%= tr('Description') %> <input id="al-tpl-desc" maxlength="1000"></label>
+      </div>
+      <div class="al-actions"><button type="submit"><%= tr('Export template') %></button></div>
+    </form>
+    <h3><%= tr('Import a template') %></h3>
+    <form class="al-form" id="al-import-form">
+      <label><%= tr('Paste a template document (JSON)') %>
+        <textarea id="al-tpl-json" rows="4"></textarea></label>
+      <div class="al-actions"><button type="submit"><%= tr('Import') %></button></div>
+    </form>
+    <% } %>
+  </section>
+  <% } %>
+
+  <% if (typeof market !== 'undefined' && market) { %>
+  <section class="al-card" id="al-market" aria-label="<%= tr('Agent market') %>">
+    <h2><%= tr('Agent market') %></h2>
+    <p class="al-meta"><%= tr('Buy proven agent packages and company templates from other workspaces, or sell your own. Every listing is scanned before it can go live and again before it installs — structure only, never the seller\'s records, data or keys. Sellers set their own price; the platform keeps 5% of each sale.') %></p>
+    <h3><%= tr('Live listings') %></h3>
+    <% if (!market.live.length) { %><p class="al-meta"><%= tr('No live listings yet') %></p><% } %>
+    <div class="al-grid">
+      <% market.live.forEach(function(l) { %>
+      <article class="al-pkg" data-market-listing="<%= l.id %>">
+        <h3><%= l.title %></h3>
+        <p class="al-meta"><span class="al-badge"><%= l.kind === 'package' ? tr('Agent package') : tr('Company template') %></span> <span class="al-badge"><%= tr('Workspace') %> #<%= l.seller_workspace_id %></span></p>
+        <% if (l.description) { %><p class="al-meta"><%= l.description %></p><% } %>
+        <p class="al-meta"><%= l.counts.packages %> <%= tr('agent packages') %> · <%= l.counts.flows %> <%= tr('flows') %> · <%= l.counts.sops %> <%= tr('SOPs') %></p>
+        <p class="al-meta"><strong><%= l.price_cents === 0 ? tr('Free') : '$' + (l.price_cents / 100).toFixed(2) %></strong></p>
+        <% if (canManage && !l.own) { %>
+        <div class="al-actions">
+          <select data-buy-project aria-label="<%= tr('Project to install into') %>">
+            <% projects.forEach(function(pr) { %><option value="<%= pr.id %>" <%= pr.id === projectId ? 'selected' : '' %>><%= pr.name %></option><% }); %>
+            <% if (!projects.length) { %><option value="<%= projectId %>"><%= tr('This project') %></option><% } %>
+          </select>
+          <button type="button" data-mact="buy"><%= tr('Buy and install') %></button>
+        </div>
+        <% } %>
+      </article>
+      <% }); %>
+    </div>
+    <p class="al-msg" id="al-mkt-msg" role="status"></p>
+    <h3><%= tr('Your listings') %></h3>
+    <% if (!market.mine.length) { %><p class="al-meta"><%= tr('No listings yet — create one below.') %></p><% } %>
+    <div class="al-grid">
+      <% market.mine.forEach(function(l) { %>
+      <article class="al-pkg" data-market-mine="<%= l.id %>">
+        <h3><%= l.title %></h3>
+        <p class="al-meta"><span class="al-badge"><%= l.status %></span> <span class="al-badge"><%= l.kind === 'package' ? tr('Agent package') : tr('Company template') %></span></p>
+        <% if (l.status === 'rejected' && l.reject_reason) { %><p class="al-meta"><%= tr('Curation note') %>: <%= l.reject_reason %></p><% } %>
+        <p class="al-meta"><strong><%= l.price_cents === 0 ? tr('Free') : '$' + (l.price_cents / 100).toFixed(2) %></strong></p>
+        <% if (canManage) { %>
+        <div class="al-actions">
+          <% if (l.status === 'draft' || l.status === 'rejected') { %><button type="button" data-mact="submit"><%= tr('Submit for review') %></button><% } %>
+          <% if (l.status !== 'retired') { %><button type="button" data-mact="retire"><%= tr('Retire listing') %></button><% } %>
+        </div>
+        <% } %>
+      </article>
+      <% }); %>
+    </div>
+    <% if (market.sales.length || market.purchases.length) { %>
+    <h3><%= tr('Sales and purchases') %></h3>
+    <% market.sales.forEach(function(s) { %><p class="al-meta"><%= tr('Sale') %> #<%= s.id %> · $<%= (s.gross_cents / 100).toFixed(2) %> · <%= tr('platform fee') %> $<%= (s.platform_fee_cents / 100).toFixed(2) %> · <%= tr('your net') %> $<%= (s.seller_net_cents / 100).toFixed(2) %> · <%= s.payment_status %></p><% }); %>
+    <% market.purchases.forEach(function(s) { %><p class="al-meta"><%= tr('Purchase') %> #<%= s.id %> · $<%= (s.gross_cents / 100).toFixed(2) %> · <%= s.payment_status %></p><% }); %>
+    <% } %>
+    <% if (market.txn) { %>
+    <h3><%= tr('Payouts and exclusivity') %></h3>
+    <div id="al-market-txn">
+      <p class="al-meta"><%= tr('Payout account') %>: <strong><%= market.txn.connect.status %></strong><% if (market.txn.connect.stripe_account_id) { %> · <%= market.txn.connect.stripe_account_id %><% } %><% if (!market.txn.stripe_configured) { %> · <%= tr('payments are not configured on this server yet — sales stay pending collection') %><% } %></p>
+      <% if (canManage) { %>
+      <div class="al-actions">
+        <button type="button" id="al-txn-onboard"><%= tr('Connect Stripe payouts') %></button>
+        <button type="button" id="al-txn-refresh"><%= tr('Refresh payout status') %></button>
+      </div>
+      <% } %>
+      <% if (market.txn.exclusivity && market.txn.exclusivity.pair) { %>
+      <p class="al-meta"><%= tr('Exclusivity') %>: <%= market.txn.exclusivity.pair.trade %> · <%= market.txn.exclusivity.pair.area %> — <%= market.txn.exclusivity.taken %> / <%= market.txn.exclusivity.cap %> <%= tr('seats taken') %><% if (market.txn.exclusivity.mine) { %> · <%= tr('you hold a seat') %><% } %></p>
+      <% } else { %>
+      <p class="al-meta"><%= tr('Exclusivity') %>: <%= tr('declare your trade and service area in onboarding to hold one of the 3 seats for your trade and area') %></p>
+      <% } %>
+      <% market.purchases.forEach(function(s) { var c = market.txn.collections[s.id]; if (s.payment_status === 'pending_collection') { %><p class="al-meta"><%= tr('Purchase') %> #<%= s.id %> · <%= (c && c.collection_status) || tr('awaiting payment') %><% if (canManage) { %> <button type="button" data-txn-pay="<%= s.id %>"><%= tr('Pay now') %></button><% } %></p><% } }); %>
+    </div>
+    <% } %>
+    <% if (market.isCurator && market.queue) { %>
+    <h3><%= tr('Curation queue') %></h3>
+    <% if (!market.queue.length) { %><p class="al-meta"><%= tr('Nothing waiting for curation') %></p><% } %>
+    <div class="al-grid">
+      <% market.queue.forEach(function(l) { %>
+      <article class="al-pkg" data-market-queue="<%= l.id %>">
+        <h3><%= l.title %></h3>
+        <p class="al-meta"><span class="al-badge"><%= tr('Workspace') %> #<%= l.seller_workspace_id %></span></p>
+        <p class="al-meta"><%= l.counts.packages %> <%= tr('agent packages') %> · <%= l.counts.flows %> <%= tr('flows') %> · <%= l.counts.sops %> <%= tr('SOPs') %></p>
+        <p class="al-meta"><strong><%= l.price_cents === 0 ? tr('Free') : '$' + (l.price_cents / 100).toFixed(2) %></strong></p>
+        <div class="al-actions">
+          <button type="button" data-mact="approve"><%= tr('Approve') %></button>
+          <button type="button" data-mact="reject"><%= tr('Reject') %></button>
+        </div>
+      </article>
+      <% }); %>
+    </div>
+    <% } %>
+    <% if (canManage) { %>
+    <h3><%= tr('Sell an agent or template') %></h3>
+    <form class="al-form" id="al-market-form">
+      <div class="al-two">
+        <label><%= tr('From a saved template') %>
+          <select id="al-mkt-template"><option value=""><%= tr('Choose a template') %></option>
+            <% (typeof templates !== 'undefined' && templates ? templates : []).filter(function(t) { return t.origin === 'saved'; }).forEach(function(t) { %><option value="<%= t.slug %>"><%= t.name %></option><% }); %>
+          </select></label>
+        <label><%= tr('Or from one of your packages') %>
+          <select id="al-mkt-package"><option value=""><%= tr('Choose a package') %></option>
+            <% packages.forEach(function(p) { %><option value="<%= p.id %>"><%= p.name %></option><% }); %>
+          </select></label>
+      </div>
+      <div class="al-two">
+        <label><%= tr('Listing title') %> <input id="al-mkt-title" maxlength="180"></label>
+        <label><%= tr('Price (USD)') %> <input id="al-mkt-price" type="number" min="0" step="0.01" value="0"></label>
+      </div>
+      <label><%= tr('Description') %> <input id="al-mkt-desc" maxlength="1000"></label>
+      <div class="al-actions"><button type="submit"><%= tr('Create listing') %></button></div>
+    </form>
+    <% } %>
+  </section>
+  <% } %>
+
+  <% if (canManage) { %>
+  <section class="al-card" aria-label="<%= tr('Create or edit an agent package') %>">
+    <h2 id="al-form-title"><%= tr('New agent package') %></h2>
+    <form class="al-form" id="al-form">
+      <input type="hidden" id="al-id" value="">
+      <div class="al-two">
+        <label><%= tr('Name') %> <input id="al-name" required maxlength="180"></label>
+        <label><%= tr('Kind') %>
+          <select id="al-kind"><option value="agent"><%= tr('Agent') %></option><option value="team"><%= tr('Team') %></option></select>
+        </label>
+      </div>
+      <label><%= tr('Role in one line') %> <input id="al-role" maxlength="500"></label>
+      <label><%= tr('The one job') %> <span class="hint"><%= tr('What this agent exists to do — one job, said plainly.') %></span>
+        <textarea id="al-job" rows="2" required></textarea></label>
+      <label><%= tr('Sourced-facts rule') %> <span class="hint"><%= tr('Where its facts may come from; what it must never invent.') %></span>
+        <textarea id="al-facts" rows="2"></textarea></label>
+      <label><%= tr('Anti-jobs') %> <span class="hint"><%= tr('One per line — what this agent must NEVER do.') %></span>
+        <textarea id="al-anti" rows="2"></textarea></label>
+      <label><%= tr('Voice') %> <input id="al-voice" maxlength="500"></label>
+      <label><%= tr('Tools it may use') %> <span class="hint"><%= tr('One MCP tool name per line — names must exist in the catalog') %> (<%= tools.length %> <%= tr('tools') %>).</span>
+        <textarea id="al-tools" rows="3" list="al-tool-list"></textarea></label>
+      <datalist id="al-tool-list"><% tools.forEach(function(t) { %><option value="<%= t %>"><% }); %></datalist>
+      <div class="al-two">
+        <label><%= tr('Approver') %>
+          <select id="al-approver"><option value="owner"><%= tr('Owner') %></option><option value="admin"><%= tr('Admin') %></option></select></label>
+        <label><%= tr('Also needs approval for') %> <span class="hint"><%= tr('One action class per line. Delete, spend, send, credentials and legal ALWAYS need approval — they cannot be removed.') %></span>
+          <textarea id="al-appr" rows="2"></textarea></label>
+      </div>
+      <label><%= tr('Delegation scope') %> <input id="al-deleg" maxlength="300"></label>
+      <div class="al-two">
+        <label><%= tr('Credential scope') %>
+          <select id="al-credmode">
+            <option value="none"><%= tr('None — no credentials') %></option>
+            <option value="review_only"><%= tr('Review only — zero acting credentials, by construction') %></option>
+            <option value="scoped"><%= tr('Scoped — named scopes below') %></option>
+          </select></label>
+        <label><%= tr('Credential scopes') %> <span class="hint"><%= tr('Names only, one per line. Ignored unless scope is "Scoped".') %></span>
+          <textarea id="al-credscopes" rows="2"></textarea></label>
+      </div>
+      <label><%= tr('Done when') %> <span class="hint"><%= tr('One per line.') %></span><textarea id="al-done" rows="2"></textarea></label>
+      <label><%= tr('Does NOT count as done') %> <span class="hint"><%= tr('Required — the near-misses that must not pass as finished, one per line.') %></span>
+        <textarea id="al-notcount" rows="2" required></textarea></label>
+      <label><%= tr('Kill criteria') %> <span class="hint"><%= tr('One per line — stop conditions. Required before the agent can be hired.') %></span>
+        <textarea id="al-kill" rows="2"></textarea></label>
+      <label><%= tr('Monthly budget cap (USD)') %> <span class="hint"><%= tr('Blank = no cap. Policy controls warn at 80% of the cap and pause the role at 100%.') %></span>
+        <input id="al-cap" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      <label><%= tr('Flow bindings') %> <span class="hint"><%= tr('One per line: flow id, project id, label — e.g. 2745, 2, Missed-call text back') %></span>
+        <textarea id="al-flows" rows="2"></textarea></label>
+      <label><%= tr('SOP bindings') %> <span class="hint"><%= tr('One per line: reference | why this agent carries it') %></span>
+        <textarea id="al-sops" rows="2"></textarea></label>
+      <label><%= tr('Team manifest (teams only)') %> <span class="hint">JSON: {"boss_package_id": 1, "members": [{"package_id": 1, "stage": 1, "sends_to": [2], "receives_from": []}]}</span>
+        <textarea id="al-team" rows="3"></textarea></label>
+      <p class="al-msg" id="al-msg" role="status"></p>
+      <div class="al-actions">
+        <button type="submit" id="al-save"><%= tr('Save package') %></button>
+        <button type="button" id="al-reset"><%= tr('Clear form') %></button>
+      </div>
+    </form>
+  </section>
+  <% } %>
+</div>
+
+<script>
+(function () {
+  var projectId = <%= projectId %>;
+  var msg = document.getElementById('al-msg');
+  function say(t, bad) { if (msg) { msg.textContent = t || ''; msg.style.color = bad ? '#b42318' : '#067647'; } }
+  function lines(id) { var el = document.getElementById(id); return el ? el.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean) : []; }
+  function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
+  function csrf() { return (document.querySelector('meta[name="csrf-token"]') || {}).content || ''; }
+  async function call(method, url, body) {
+    var res = await fetch(url, { method: method, credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf() }, body: body ? JSON.stringify(body) : undefined });
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok || data.ok === false) throw new Error((data.error || res.status) + (data.message ? ': ' + data.message : ''));
+    return data;
+  }
+  function collect() {
+    var flows = lines('al-flows').map(function (l) { var p = l.split(','); return { flow_id: Number(p[0]), project_id: Number(p[1]), label: (p[2] || '').trim() }; });
+    var sops = lines('al-sops').map(function (l) { var i = l.indexOf('|'); return i < 0 ? { ref: l, reason: '' } : { ref: l.slice(0, i).trim(), reason: l.slice(i + 1).trim() }; });
+    var body = {
+      name: val('al-name'), kind: val('al-kind'), role: val('al-role'),
+      brief: { job: val('al-job'), facts_rule: val('al-facts'), anti_jobs: lines('al-anti'), voice: val('al-voice') },
+      tool_allowlist: lines('al-tools'),
+      approval_policy: { approver: val('al-approver'), approval_required_for: lines('al-appr'), delegation_scope: val('al-deleg') },
+      credential_scope: { mode: val('al-credmode'), scopes: lines('al-credscopes') },
+      done_conditions: { done_when: lines('al-done'), does_not_count: lines('al-notcount') },
+      kill_criteria: lines('al-kill'), flow_bindings: flows, sop_bindings: sops,
+      budget_cap_cents: (function () { var v = val('al-cap'); return v === '' ? null : Math.round(Number(v) * 100); })(),
+    };
+    if (body.kind === 'team') { try { body.team = JSON.parse(val('al-team')); } catch (e) { throw new Error('team manifest is not valid JSON'); } }
+    return body;
+  }
+  var form = document.getElementById('al-form');
+  if (form) form.addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    try {
+      var id = val('al-id'); var body = collect();
+      await call(id ? 'PATCH' : 'POST', '/api/agents/packages' + (id ? '/' + id : '') + '?project=' + projectId, body);
+      say('Saved.'); location.reload();
+    } catch (e) { say(e.message, true); }
+  });
+  var reset = document.getElementById('al-reset');
+  if (reset) reset.addEventListener('click', function () { form.reset(); document.getElementById('al-id').value = ''; say(''); });
+  document.querySelectorAll('[data-package-id]').forEach(function (card) {
+    var id = card.getAttribute('data-package-id');
+    card.querySelectorAll('button[data-act]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var act = btn.getAttribute('data-act');
+        try {
+          if (act === 'hire') {
+            var sel = card.querySelector('[data-hire-project]');
+            // Wave 7 hire flow: show the one-screen confirmation (package +
+            // role + cap + gates) before the hire commits. The preview route
+            // exists only while HARNESS_ORG is on; without it, hire as before.
+            try {
+              var pv = await call('GET', '/api/agents/packages/' + id + '/hire-preview?project=' + projectId);
+              var p = pv.preview;
+              var text = 'Hire ' + p.name + ' (v' + p.version_num + ')?\n\n' +
+                (p.role ? 'Role: ' + p.role + '\n' : '') +
+                'Tools: ' + ((p.tool_allowlist || []).length ? p.tool_allowlist.join(', ') : 'none') + '\n' +
+                (p.gates || []).join('\n');
+              if (!confirm(text)) { say('Hire cancelled — nothing was hired.'); return; }
+            } catch (e) { /* preview unavailable (flag off) — fall through to the plain hire */ }
+            var out = await call('POST', '/api/agents/packages/' + id + '/hire?project=' + projectId, { project_id: sel ? Number(sel.value) : projectId });
+            var miss = (out.flows || []).filter(function (f) { return f.state === 'missing'; }).length;
+            say('Hired.' + (miss ? ' ' + miss + ' flow binding(s) could not be copied — see the hire record.' : '')); location.reload();
+          } else if (act === 'duplicate') { await call('POST', '/api/agents/packages/' + id + '/duplicate?project=' + projectId, {}); location.reload(); }
+          else if (act === 'delete') { if (confirm('Delete this saved agent? Past hires keep their snapshots.')) { await call('DELETE', '/api/agents/packages/' + id + '?project=' + projectId); location.reload(); } }
+          else if (act === 'status') { await call('POST', '/api/agents/packages/' + id + '/status?project=' + projectId, { status: btn.getAttribute('data-status') }); location.reload(); }
+          else if (act === 'edit') {
+            var data = await call('GET', '/api/agents/packages/' + id + '?project=' + projectId);
+            var p = data.package;
+            var set = function (i, v) { var el = document.getElementById(i); if (el) el.value = v || ''; };
+            set('al-id', String(p.id)); set('al-name', p.name); set('al-kind', p.kind); set('al-role', p.role);
+            set('al-job', p.brief && p.brief.job); set('al-facts', p.brief && p.brief.facts_rule);
+            set('al-anti', (p.brief && p.brief.anti_jobs || []).join('\n')); set('al-voice', p.brief && p.brief.voice);
+            set('al-tools', (p.tool_allowlist || []).join('\n'));
+            set('al-approver', p.approval_policy && p.approval_policy.approver);
+            set('al-appr', (p.approval_policy && p.approval_policy.approval_required_for || []).join('\n'));
+            set('al-deleg', p.approval_policy && p.approval_policy.delegation_scope);
+            set('al-credmode', p.credential_scope && p.credential_scope.mode);
+            set('al-credscopes', (p.credential_scope && p.credential_scope.scopes || []).join('\n'));
+            set('al-done', (p.done_conditions && p.done_conditions.done_when || []).join('\n'));
+            set('al-notcount', (p.done_conditions && p.done_conditions.does_not_count || []).join('\n'));
+            set('al-kill', (p.kill_criteria || []).join('\n'));
+            set('al-cap', p.budget_cap_cents == null ? '' : (Number(p.budget_cap_cents) / 100).toFixed(2));
+            set('al-flows', (p.flow_bindings || []).map(function (f) { return f.flow_id + ', ' + f.project_id + ', ' + (f.label || ''); }).join('\n'));
+            set('al-sops', (p.sop_bindings || []).map(function (s) { return s.ref + ' | ' + (s.reason || ''); }).join('\n'));
+            set('al-team', p.team ? JSON.stringify(p.team, null, 1) : '');
+            document.getElementById('al-form-title').textContent = 'Edit agent package';
+            document.getElementById('al-form').scrollIntoView();
+          }
+        } catch (e) { say(e.message, true); }
+      });
+    });
+  });
+  document.querySelectorAll('[data-hire-id]').forEach(function (card) {
+    var id = card.getAttribute('data-hire-id');
+    card.querySelectorAll('button[data-hact]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        try { await call('POST', '/api/agents/hires/' + id + '/status?project=' + projectId, { status: btn.getAttribute('data-status') }); location.reload(); }
+        catch (e) { say(e.message, true); }
+      });
+    });
+  });
+  // Company templates (W7 Stage 2): install / download / delete per card,
+  // export this workspace's setup, import a pasted document.
+  var tplMsg = document.getElementById('al-tpl-msg');
+  function tsay(t, bad) { if (tplMsg) { tplMsg.textContent = t || ''; tplMsg.style.color = bad ? '#b42318' : '#067647'; } }
+  document.querySelectorAll('[data-template-slug]').forEach(function (card) {
+    var slug = card.getAttribute('data-template-slug');
+    card.querySelectorAll('button[data-tact]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var act = btn.getAttribute('data-tact');
+        try {
+          if (act === 'install') {
+            var sel = card.querySelector('[data-install-project]');
+            var target = sel ? Number(sel.value) : projectId;
+            var out = await call('POST', '/api/agents/templates/import?project=' + projectId, { slug: slug, project_id: target });
+            var r = out.report;
+            tsay('Installed ' + slug + ': ' + r.packages.created.length + ' packages, ' + r.flows.created.length + ' flows, ' + r.sops.created.length + ' SOPs created; ' +
+              (r.flows.skipped.length + r.sops.skipped.length) + ' skipped as already present; ' + r.dropped_bindings.length + ' bindings dropped; ' + r.errors.length + ' errors.');
+          } else if (act === 'download') {
+            var data = await call('GET', '/api/agents/templates/' + encodeURIComponent(slug) + '?project=' + projectId);
+            var blob = new Blob([JSON.stringify(data.document, null, 2)], { type: 'application/json' });
+            var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = slug + '.company-template.json'; a.click();
+            URL.revokeObjectURL(a.href);
+          } else if (act === 'delete') {
+            if (confirm('Delete this saved template? Workspaces that already installed it keep their copies.')) {
+              await call('DELETE', '/api/agents/templates/' + encodeURIComponent(slug) + '?project=' + projectId); location.reload();
+            }
+          }
+        } catch (e) { tsay(e.message, true); }
+      });
+    });
+  });
+  var exportForm = document.getElementById('al-export-form');
+  if (exportForm) exportForm.addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    try {
+      await call('POST', '/api/agents/templates/export?project=' + projectId, { name: val('al-tpl-name'), description: val('al-tpl-desc'), project_id: projectId });
+      tsay('Exported. Your template is saved in the list above.'); location.reload();
+    } catch (e) { tsay(e.message, true); }
+  });
+  var importForm = document.getElementById('al-import-form');
+  if (importForm) importForm.addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    try {
+      var doc = JSON.parse(val('al-tpl-json'));
+      var out = await call('POST', '/api/agents/templates/import?project=' + projectId, { template: doc, project_id: projectId });
+      var r = out.report;
+      tsay('Imported: ' + r.packages.created.length + ' packages, ' + r.flows.created.length + ' flows, ' + r.sops.created.length + ' SOPs created; ' + r.errors.length + ' errors.');
+    } catch (e) { tsay(e.message, true); }
+  });
+  // Agent market (W7 Stage 3): buy live listings, run your own listings
+  // (submit / retire), curate the queue, create a listing from a saved
+  // template or one of your packages.
+  var mktMsg = document.getElementById('al-mkt-msg');
+  function msay(t, bad) { if (mktMsg) { mktMsg.textContent = t || ''; mktMsg.style.color = bad ? '#b42318' : '#067647'; } }
+  function wireMarketCards(attr, handler) {
+    document.querySelectorAll('[' + attr + ']').forEach(function (card) {
+      var id = card.getAttribute(attr);
+      card.querySelectorAll('button[data-mact]').forEach(function (btn) {
+        btn.addEventListener('click', function () { handler(id, card, btn.getAttribute('data-mact')); });
+      });
+    });
+  }
+  wireMarketCards('data-market-listing', async function (id, card, act) {
+    if (act !== 'buy') return;
+    try {
+      var sel = card.querySelector('[data-buy-project]');
+      var target = sel ? Number(sel.value) : projectId;
+      var out = await call('POST', '/api/agents/market/listings/' + id + '/purchase?project=' + projectId, { project_id: target });
+      var r = out.report;
+      msay('Bought and installed: ' + r.packages.created.length + ' packages, ' + r.flows.created.length + ' flows, ' + r.sops.created.length + ' SOPs created; ' + r.errors.length + ' errors.');
+    } catch (e) { msay(e.message, true); }
+  });
+  wireMarketCards('data-market-mine', async function (id, card, act) {
+    try {
+      if (act === 'submit') { await call('POST', '/api/agents/market/listings/' + id + '/submit?project=' + projectId, {}); location.reload(); }
+      else if (act === 'retire') {
+        if (confirm('Retire this listing? Buyers keep what they already installed.')) {
+          await call('POST', '/api/agents/market/listings/' + id + '/retire?project=' + projectId, {}); location.reload();
+        }
+      }
+    } catch (e) { msay(e.message, true); }
+  });
+  wireMarketCards('data-market-queue', async function (id, card, act) {
+    try {
+      if (act === 'approve') { await call('POST', '/api/agents/market/listings/' + id + '/approve?project=' + projectId, {}); location.reload(); }
+      else if (act === 'reject') {
+        var reason = prompt('Why is this listing rejected? The seller sees this note.');
+        if (reason !== null) { await call('POST', '/api/agents/market/listings/' + id + '/reject?project=' + projectId, { reason: reason }); location.reload(); }
+      }
+    } catch (e) { msay(e.message, true); }
+  });
+  var txnOnboard = document.getElementById('al-txn-onboard');
+  if (txnOnboard) txnOnboard.addEventListener('click', async function () {
+    try { var out = await call('POST', '/api/agents/market/connect/onboard?project=' + projectId, {}); if (out.url) location.href = out.url; }
+    catch (e) { msay(e.message, true); }
+  });
+  var txnRefresh = document.getElementById('al-txn-refresh');
+  if (txnRefresh) txnRefresh.addEventListener('click', async function () {
+    try { await call('POST', '/api/agents/market/connect/refresh?project=' + projectId, {}); location.reload(); }
+    catch (e) { msay(e.message, true); }
+  });
+  document.querySelectorAll('[data-txn-pay]').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      try { var out = await call('POST', '/api/agents/market/sales/' + btn.getAttribute('data-txn-pay') + '/checkout?project=' + projectId, {}); if (out.url) location.href = out.url; }
+      catch (e) { msay(e.message, true); }
+    });
+  });
+  var marketForm = document.getElementById('al-market-form');
+  if (marketForm) marketForm.addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    try {
+      var body = {
+        title: val('al-mkt-title') || undefined,
+        description: val('al-mkt-desc'),
+        price_cents: Math.round((parseFloat(val('al-mkt-price')) || 0) * 100),
+      };
+      var tpl = val('al-mkt-template');
+      var pkg = val('al-mkt-package');
+      if (tpl) body.template_slug = tpl;
+      else if (pkg) body.package_id = Number(pkg);
+      else { msay('Pick a saved template or one of your packages first.', true); return; }
+      await call('POST', '/api/agents/market/listings?project=' + projectId, body);
+      msay('Listing created as a draft. Submit it for review when it is ready.'); location.reload();
+    } catch (e) { msay(e.message, true); }
+  });
+})();
+</script>

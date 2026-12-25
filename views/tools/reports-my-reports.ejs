@@ -1,0 +1,43 @@
+<%- include('../partials/page-head.ejs') %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<% if (vm.newLink) { const full = (appUrl || '') + vm.newLink; %><div class="panel"><h3><%= tr('Your new live report link') %></h3><p class="mono"><%= full %></p><p class="muted"><%= tr('Copy it now: this address is shown once and is not stored. Any earlier live link for this report no longer works.') %></p></div><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (vm.extra.reports.length) { %>
+<details class="panel">
+  <summary><%= tr('Manage reports') %></summary>
+  <ul class="inline-list">
+    <% vm.extra.reports.forEach(r => { %><li>
+      <span><%= r.name %></span>
+      <% if (r.locked) { %><span class="small muted"><%= tr('CRM money: the share link, PDF, CSV and email need the money.view permission. Ask the workspace owner to change your role on Team.') %></span>
+      <form method="post" action="/x/reports/<%= r.id %>/delete" style="display:inline"><button class="link danger" type="submit"><%= tr('delete') %></button></form>
+    </li><% return; } %>
+      <a href="/reports/export/<%= r.id %>?format=pdf" target="_blank" rel="noopener"><%= tr('PDF') %></a>
+      <a href="/reports/export/<%= r.id %>?format=xlsx"><%= tr('Excel') %></a>
+      <a href="/reports/export/<%= r.id %>"><%= tr('CSV') %></a>
+      <% if (vm.extra.canShare) { %><form method="post" action="/x/shares/report/<%= r.id %>" style="display:inline" title="<%= tr('A read-only link to a stored copy of this report. Opening it runs nothing and spends nothing.') %>"><select name="days" aria-label="<%= tr('Link expires in') %>"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="365">1 year</option></select> <button class="link" type="submit"><%= tr('expiring link') %></button></form><% } %>
+      <span class="mono small muted" title="<%= tr('Read-only live link. Its address is shown once when you make it; making a new one turns the old one off.') %>"><%= r.has_link ? 'live link ends ' + r.share_hint : 'no live link' %></span>
+      <form method="post" action="/x/reports/<%= r.id %>/rotate-token" style="display:inline"><button class="link" type="submit"><%= r.has_link ? 'new link' : 'make link' %></button></form>
+      <form method="post" action="/x/reports/<%= r.id %>/send" style="display:inline"><button class="link" type="submit"><%= tr('email now') %></button></form>
+      <form method="post" action="/x/reports/<%= r.id %>/compare" style="display:inline"><select name="compare_to" aria-label="<%= tr('Compare to') %>"><% vm.extra.compareOptions.forEach(o => { %><option value="<%= o.value %>" <%= (r.compare_to || 'none') === o.value ? 'selected' : '' %>><%= o.label %></option><% }) %></select> <button class="link" type="submit"><%= tr('set compare') %></button></form>
+      <% if (r.ownerOnly) { %><form method="post" action="/x/reports/<%= r.id %>/snapshot" style="display:inline" title="<%= tr('Owner-only widgets reach the share link only from this stored snapshot.') %>"><button class="link" type="submit"><%= tr('refresh share snapshot') %></button></form><% } %>
+      <form method="post" action="/x/reports/<%= r.id %>/delete" style="display:inline"><button class="link danger" type="submit"><%= tr('delete') %></button></form>
+    </li><% }) %>
+  </ul>
+</details>
+<% } %>
+<% if (vm.extra.shares && vm.extra.shares.length) { %>
+<details class="panel" open>
+  <summary><%= tr('Share links (reports and tool views)') %></summary>
+  <table class="data">
+    <thead><tr><th><%= tr('What') %></th><th><%= tr('Link') %></th><th><%= tr('Created') %></th><th><%= tr('Expires') %></th><th class="num"><%= tr('Views') %></th><th><%= tr('Status') %></th><th></th></tr></thead>
+    <tbody>
+      <% vm.extra.shares.forEach(x => { %><tr><td><%= x.title %> <span class="small muted">(<%= x.kind %>)</span></td><td class="mono small">…<%= x.hint %></td><td><%= x.created %></td><td><%= x.expires %></td><td class="num"><%= x.views %></td><td><%= x.status %></td>
+        <td><% if (x.status === 'active') { %><form method="post" action="/x/shares/<%= x.id %>/revoke" style="display:inline"><input type="hidden" name="back" value="/reports/my-reports"><button class="link danger" type="submit"><%= tr('revoke') %></button></form><% } %></td></tr><% }) %>
+    </tbody>
+  </table>
+  <p class="small muted"><%= tr('Only a fingerprint of each link is kept, so a lost link cannot be shown again; create a new one.') %></p>
+</details>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

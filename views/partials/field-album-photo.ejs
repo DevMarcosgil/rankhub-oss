@@ -1,0 +1,39 @@
+<%
+  const x = vm.extra, p = x.photo, pid = project.id;
+  const album = p.job?.address || p.job?.customer_name || p.job?.job_code || 'Unfiled photos';
+  const editor = '/field/photo?' + new URLSearchParams({ project: pid, id: p.id });
+  const mayEdit = x.perms.jobs_edit || (p.created_by != null && String(p.created_by) === String(x.me));
+  const who = id => (x.users || []).find(u => String(u.id) === String(id))?.name || (Number.isInteger(Number(id)) ? 'Team member' : id);
+  const tz = auth.workspace.timezone || undefined;
+%>
+<link rel="stylesheet" href="<%= asset('/static/photo-albums.css') %>">
+<article class="photo-library pa-reader">
+  <a class="pa-back" href="/field/photos?project=<%= pid %>&amp;job=<%= p.job?.id || 'none' %>">‹ <%= album %></a>
+  <header><h1><%= p.caption || p.original_name || 'Job photo' %></h1>
+    <p class="pa-context"><%= fmtLocal(p.taken_at || p.created_at, tz) %><% if (p.created_by) { %> · <%= who(p.created_by) %><% } %><% if (p.stage !== 'other') { %> · <%= p.stage === 'during' ? 'In progress' : p.stage.charAt(0).toUpperCase() + p.stage.slice(1) %><% } %></p>
+  </header>
+  <% if (vm.flash || query.saved) { %><p class="pa-notice" role="status"><%= vm.flash || (query.saved === 'comment' ? 'Comment added.' : 'Changes saved.') %></p><% } %>
+  <% if (p.has_thumb) { %><a class="pa-preview" href="<%= x.original_url %>" aria-label="<%= tr('Open original photo') %>"><img src="<%= x.thumb_url %>" alt="<%= p.caption || 'Job photo' %>"></a><% } %>
+  <div class="pa-section-head"><a href="<%= x.original_url %>"><%= tr('Open original') %></a><a href="<%= editor + (mayEdit && p.has_thumb ? '#pe-open-annotate' : '') %>"><%= mayEdit && p.has_thumb ? 'Mark up photo' : 'Photo details' %></a></div>
+  <% if (mayEdit) { %>
+    <details class="pa-tools" <%= vm.error ? 'open' : '' %>><summary><%= tr('Edit caption and stage') %></summary>
+      <form method="post" action="/field/photo" class="pa-form">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="id" value="<%= p.id %>">
+        <input type="hidden" name="action" value="update"><input type="hidden" name="from" value="album"><input type="hidden" name="revision" value="<%= p.revision %>">
+        <label><%= tr('Caption') %><textarea name="caption" rows="2" maxlength="5000"><%= vm.error && query.action === 'update' ? query.caption : p.caption || '' %></textarea></label>
+        <label><%= tr('Stage') %><select name="stage"><% for (const s of x.stages) { %><option value="<%= s %>" <%= (vm.error && query.action === 'update' ? query.stage : p.stage) === s ? 'selected' : '' %>><%= s === 'during' ? 'In progress' : s.charAt(0).toUpperCase() + s.slice(1) %></option><% } %></select></label>
+        <button class="pa-primary" type="submit"><%= tr('Save changes') %></button>
+      </form>
+    </details>
+  <% } %>
+  <section aria-label="<%= tr('Comments') %>"><h2><%= tr('Comments') %></h2>
+    <ul class="pa-comments"><% for (const c of p.comments || []) { %><li><strong><%= who(c.author) %></strong> · <%= fmtLocal(c.created_at, tz) %><p><%= c.body %></p></li><% } %></ul>
+    <form method="post" action="/field/photo" class="pa-form">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="id" value="<%= p.id %>">
+      <input type="hidden" name="from" value="album"><input type="hidden" name="action" value="comment">
+      <label><%= tr('Add a comment') %><textarea name="body" rows="2" maxlength="5000" required><%= vm.error && query.action === 'comment' ? query.body : '' %></textarea></label>
+      <button type="submit" class="pa-secondary"><%= tr('Save comment') %></button>
+    </form>
+  </section>
+  <a class="pa-back" href="<%= editor %>"><%= tr('All photo tools') %></a>
+</article>

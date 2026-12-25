@@ -1,0 +1,176 @@
+<%- include('../partials/page-head.ejs') %>
+<% /* ---- r13-links ---- explorers row (Page / Link explorer, Structure, Crawl log, External, CSS, Patches) */ %>
+<% if (vm.moreTabs && vm.moreTabs.length) { %>
+<nav class="subtabs" aria-label="<%= tr('Explorers') %>">
+  <% vm.moreTabs.forEach(t => { const qs = new URLSearchParams(project ? { project: project.id } : {}); qs.set('tab', t.key); %>
+  <a class="<%= input.tab === t.key ? 'active' : '' %>" href="<%= toolPath(toolkit.key, tool.slug) %>?<%= qs.toString() %>"><%= t.label %></a>
+  <% }) %>
+</nav>
+<% } %>
+<% /* ---- end r13-links ---- */ %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% const x = vm.extra || {}; const crawl = x.crawl; const groups = x.groups || null; %>
+<% if (x.auditPanel && project) { const ap = x.auditPanel; const act = toolPath(toolkit.key, tool.slug); %>
+<section class="panel" id="audit-settings">
+  <h3><%= tr('Schedule, alerts and sharing') %></h3>
+  <% if (ap.canManage) { %>
+  <form method="post" action="<%= act %>" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="action" value="audit_settings"><input type="hidden" name="run" value="1">
+    <label><%= tr('Re-crawl') %>
+      <select name="schedule">
+        <% [['off', 'Off (crawl by hand)'], ['weekly', 'Weekly'], ['daily', 'Daily']].forEach(o => { %><option value="<%= o[0] %>"<%= ap.schedule === o[0] ? ' selected' : '' %>><%= o[1] %></option><% }) %>
+      </select>
+    </label>
+    <label><input type="checkbox" name="email" value="on"<%= ap.email ? ' checked' : '' %>> <%= tr('Email owners and admins when new errors or warnings appear (off by default; the in-app alert is always on)') %></label>
+    <label><input type="checkbox" name="js_render" value="on"<%= ap.jsRender ? ' checked' : '' %>> <%= tr('Allow a JavaScript-rendered check of up to 25 pages (paid through DataForSEO, priced before each Run; off by default)') %></label>
+    <div class="row"><button class="btn" type="submit"><%= tr('Save') %></button></div>
+  </form>
+  <% } else { %>
+  <p class="note"><%= tr('Re-crawl:') %> <strong><%= ap.schedule %></strong><%= tr('. Email alerts:') %> <strong><%= ap.email ? 'on' : 'off' %></strong><%= tr('. Only owners and admins can change these.') %></p>
+  <% } %>
+  <% if (ap.lastScheduledAt) { %><p class="note"><%= tr('Last scheduled crawl started') %> <span class="mono"><%= fmtLocal(ap.lastScheduledAt, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></span>.</p><% } %>
+  <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
+    <a class="btn-ghost" href="<%= ap.pdfHref %>"><%= tr('Download PDF of the latest audit') %></a>
+    <% if (ap.canManage) { %>
+      <% if (ap.share) { %>
+        <span class="note"><%= tr('Public read-only link active (ends') %> <span class="mono">...<%= ap.share.hint %></span>, <%= ap.share.views %> <%= tr('view') %><%= ap.share.views === 1 ? '' : 's' %>).</span>
+        <form method="post" action="<%= act %>" style="display:inline"><input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="action" value="share_revoke"><input type="hidden" name="run" value="1"><button class="btn-ghost" type="submit"><%= tr('Revoke link') %></button></form>
+        <form method="post" action="<%= act %>" style="display:inline"><input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="action" value="share_create"><input type="hidden" name="run" value="1"><button class="btn-ghost" type="submit"><%= tr('Replace with a new link') %></button></form>
+      <% } else { %>
+        <form method="post" action="<%= act %>" style="display:inline"><input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="action" value="share_create"><input type="hidden" name="run" value="1"><button class="btn-ghost" type="submit"><%= tr('Create a public read-only link') %></button></form>
+      <% } %>
+    <% } %>
+  </div>
+  <p class="note"><%= tr('The shared page and PDF show the latest finished crawl only. They make no request and cost nothing.') %></p>
+</section>
+<% if (ap.webhooks) { const wh = ap.webhooks; %>
+<section class="panel" id="audit-webhooks">
+  <h3><%= tr('Send issues to a webhook') %></h3>
+  <p class="note"><%= tr('Off until you add one. A webhook sends a signed JSON message (issue, affected URLs, a ready title and description) to a URL you choose, for example a Zapier, Make or GoHighLevel catch hook that creates a Trello card. Nothing is sent automatically: each issue has a "Send to webhook" button on the Issues tab. Every body is signed: header X-RankHub-Signature = sha256= plus the HMAC-SHA256 of the raw body with your secret. Failed deliveries retry up to 3 more times.') %></p>
+  <% if (wh.list.length) { %>
+  <ul class="inline-list">
+    <% wh.list.forEach(e => { %><li><strong><%= e.name %></strong> <span class="mono muted"><%= e.url %></span> <span class="badge <%= e.active ? 'good' : 'muted' %>"><%= e.active ? 'on' : 'off' %></span> <span class="muted"><%= tr('secret ends') %> <span class="mono"><%= e.hint %></span></span>
+      <% [['webhook_test', 'Send a test'], ['webhook_toggle', e.active ? 'Turn off' : 'Turn on'], ['webhook_rotate', 'New secret'], ['webhook_remove', 'Remove']].forEach(a => { %><form method="post" action="<%= act %>" style="display:inline"><input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="action" value="<%= a[0] %>"><input type="hidden" name="run" value="1"><input type="hidden" name="webhook_id" value="<%= e.id %>"><% if (a[0] === 'webhook_toggle') { %><input type="hidden" name="active" value="<%= e.active ? 'off' : 'on' %>"><% } %><button class="btn-ghost" type="submit"><%= a[1] %></button></form> <% }) %></li><% }) %>
+  </ul>
+  <% } %>
+  <% if (wh.list.length < wh.max) { %>
+  <form method="post" action="<%= act %>" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="action" value="webhook_add"><input type="hidden" name="run" value="1">
+    <label><%= tr('Name') %><input type="text" name="name" maxlength="80" placeholder="<%= tr('Zapier: SEO fixes') %>"></label>
+    <label><%= tr('Webhook URL') %><input type="url" name="url" required placeholder="https://hooks.zapier.com/hooks/catch/..."></label>
+    <div class="row"><button class="btn" type="submit"><%= tr('Add webhook') %></button></div>
+  </form>
+  <% } %>
+  <% if (wh.deliveries.length) { %>
+  <details><summary><%= tr('Recent deliveries (') %><%= wh.deliveries.length %>)</summary>
+    <ul class="inline-list"><% wh.deliveries.forEach(d => { %><li><span class="mono"><%= fmtLocal(d.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></span> <%= d.endpoint || 'removed' %> · <%= d.event %><%= d.rule_id ? ' · ' + d.rule_id : '' %> <%= tr('· attempt') %> <%= d.attempt %> · <strong><%= d.status %></strong><%= d.status_code ? ' (HTTP ' + d.status_code + ')' : '' %><%= d.error ? ' · ' + d.error : '' %></li><% }) %></ul>
+  </details>
+  <% } %>
+</section>
+<% } %>
+<% } %>
+<% if (x.cards && x.cards.length) { %>
+<section class="score-cards" aria-label="<%= tr('Report cards') %>">
+  <% x.cards.forEach(c => { %><div class="score-card <%= c.tone %>"><span class="label"><%= c.label %></span><span class="num"><%= c.score %></span><span class="sub"><%= c.sub %></span></div><% }) %>
+</section>
+<% } %>
+<% if (x.benchmarkLine) { %><p class="note"><%= x.benchmarkLine %></p><% } %>
+<% if (crawl && vm.state === 'ok' && x.showGroups !== false) { %>
+<section class="panel">
+  <div class="row" style="justify-content: space-between; align-items: center;">
+    <div>
+      <h3 style="margin:0"><%= tr('Crawl #') %><%= crawl.id %> <span class="badge <%= crawl.score >= 90 ? 'good' : crawl.score >= 70 ? 'warn' : 'bad' %>"><%= tr('health') %> <%= crawl.score == null ? '—' : crawl.score %></span></h3>
+      <p class="note" style="margin-top:4px"><%= tr('Finished') %> <span class="mono"><%= crawl.finishedAt ? fmtLocal(crawl.finishedAt, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) : '—' %></span> · <%= crawl.pages %> <%= tr('pages · cap') %> <%= crawl.pageLimit %><% if (x.diff && x.summary && x.summary.previousCrawlId) { %> <%= tr('· vs crawl #') %><%= x.summary.previousCrawlId %>: <strong><%= x.diff.added %></strong> <%= tr('new,') %> <strong><%= x.diff.fixed %></strong> <%= tr('fixed') %><% } %></p>
+    </div>
+    <% if (x.startHref) { %><form method="post" action="<%= x.startHref %>"><button class="btn" type="submit"><%= x.startLabel || 'Start a new crawl' %></button></form><% } %>
+  </div>
+</section>
+<%- include('../partials/charts.ejs') %>
+<% if (x.diffLine) { %><p class="note"><%= x.diffLine %></p><% } %>
+<% ['error', 'warning', 'notice'].forEach(sev => { const list = (groups && groups[sev]) || []; %>
+<section class="panel">
+  <h3><%= sev === 'error' ? 'Errors' : sev === 'warning' ? 'Warnings' : 'Notices' %> <span class="badge <%= sev === 'error' ? '' : sev === 'warning' ? 'warn' : 'muted' %>"><%= list.reduce((s, g) => s + g.count, 0) %></span></h3>
+  <% if (!list.length) { %><p class="note"><%= tr('None found in this crawl.') %></p><% } %>
+  <% list.forEach(g => { %>
+  <details class="issue-row">
+    <summary><strong><%= g.sentence || g.title %></strong> <span class="mono"><%= g.count %></span><% if (g.newCount) { %> <span class="badge new">+<%= g.newCount %> <%= tr('new since crawl #') %><%= x.previousCrawlId %></span><% } %></summary>
+    <div class="drawer">
+      <p class="note"><strong><%= g.title %>.</strong> <strong><%= tr('Why it matters:') %></strong> <%= g.why %></p>
+      <details><summary><%= tr('How to fix') %></summary>
+        <p class="note"><%= g.how ? g.how.fix : g.fix %></p>
+        <p class="note"><%= g.how ? g.how.verify : '' %></p>
+      </details>
+      <% if (x.canTask && project) { %>
+        <% if (g.taskId) { %><p class="note"><%= tr('Open task #') %><%= g.taskId %> <%= tr('in') %> <a href="/crm/tasks?project=<%= project.id %>"><%= tr('CRM') %> &gt; <%= tr('Tasks') %></a>.</p>
+        <% } else { %><form method="post" action="<%= toolPath(toolkit.key, tool.slug) %>" style="display:inline"><input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="action" value="audit_task"><input type="hidden" name="run" value="1"><input type="hidden" name="rule" value="<%= g.id %>"><button class="btn-ghost" type="submit"><%= tr('Send to a CRM task') %></button></form><% } %>
+      <% } %>
+      <% if (x.canHook && project) { %><form method="post" action="<%= toolPath(toolkit.key, tool.slug) %>" style="display:inline"><input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="action" value="webhook_send"><input type="hidden" name="run" value="1"><input type="hidden" name="rule" value="<%= g.id %>"><button class="btn-ghost" type="submit"><%= tr('Send to webhook') %></button></form><% } %>
+      <ul class="inline-list">
+        <% g.urls.forEach(u => { %><li><a href="<%= u.url %>" rel="noopener" target="_blank"><%= u.url %></a><% if (u.detail) { %> <span class="muted"><%= u.detail %></span><% } %></li><% }) %>
+        <% if (g.count > g.urls.length) { %><li class="muted"><%= tr('and') %> <%= g.count - g.urls.length %> <%= tr('more in the Issues table') %></li><% } %>
+      </ul>
+    </div>
+  </details>
+  <% }) %>
+</section>
+<% }) %>
+<% if (x.passed && x.passed.length) { %>
+<details class="panel">
+  <summary><%= tr('Passed checks (') %><%= x.passed.length %> <%= tr('of') %> <%= x.passed.length + ((groups && Object.values(groups).flat().length) || 0) %>)</summary>
+  <ul class="inline-list"><% x.passed.forEach(r => { %><li><span class="badge good"><%= r.severity %></span> <%= r.title %></li><% }) %></ul>
+</details>
+<% } %>
+<% } else { %>
+<% if (crawl && vm.state === 'ok' && x.diffLine) { %><p class="note"><%= x.diffLine %> <% if (x.summary && x.summary.previousCrawlId) { %><%= tr('Issues vs crawl #') %><%= x.summary.previousCrawlId %>: <strong><%= x.diff.added %></strong> <%= tr('new,') %> <strong><%= x.diff.fixed %></strong> <%= tr('fixed.') %><% } %></p><% } %>
+<%- include('../partials/charts.ejs') %>
+<% } %>
+<% /* ---- r13-links ---- Page explorer / Link explorer filter builder */ %>
+<% if (x.filterBuilder) { const fb = x.filterBuilder; const ab = toolPath(toolkit.key, tool.slug); const tabKey = fb.kind === 'links' ? 'linkx' : 'explorer'; const rowsN = Math.min(fb.max, Math.max(fb.current.length + 1, 2)); %>
+<section class="panel r13-fb">
+  <h3><%= tr('Filter') %> <%= fb.kind === 'links' ? 'links' : 'pages' %></h3>
+  <form method="get" action="<%= ab %>" class="stack">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <input type="hidden" name="tab" value="<%= tabKey %>">
+    <% for (let i = 0; i < rowsN; i++) { const c = fb.current[i] || {}; %>
+    <div class="r13-fb-row">
+      <select name="ff" aria-label="Field <%= i + 1 %>"><option value="">field</option><% fb.fields.forEach(f => { %><option value="<%= f.key %>"<%= c.field === f.key ? ' selected' : '' %>><%= f.label %></option><% }) %></select>
+      <select name="fo" aria-label="Operator <%= i + 1 %>"><option value="">operator</option><% Object.entries(fb.ops).forEach(([type, ops]) => { %><optgroup label="<%= type === 'num' ? 'numbers' : type === 'text' ? 'text' : 'yes / no' %>"><% ops.forEach(o => { %><option value="<%= o %>"<%= c.op === o ? ' selected' : '' %>><%= fb.opLabels[o] %></option><% }) %></optgroup><% }) %></select>
+      <input name="fv" value="<%= c.value || '' %>" placeholder="<%= tr('value') %>" aria-label="Value <%= i + 1 %>">
+    </div>
+    <% } %>
+    <div class="row"><button class="btn" type="submit"><%= tr('Apply (AND)') %></button><a class="btn-ghost" href="<%= ab %>?<%= new URLSearchParams(Object.assign(project ? { project: project.id } : {}, { tab: tabKey })).toString() %>"><%= tr('Clear') %></a></div>
+  </form>
+  <% if (fb.current.length) { %>
+  <form method="post" action="<%= ab %>" class="row r13-fb-save">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <input type="hidden" name="tab" value="<%= tabKey %>">
+    <input type="hidden" name="action" value="save_filter">
+    <% fb.current.forEach(c => { %><input type="hidden" name="ff" value="<%= c.field %>"><input type="hidden" name="fo" value="<%= c.op %>"><input type="hidden" name="fv" value="<%= c.value %>"><% }) %>
+    <input name="filter_name" placeholder="<%= tr('Name this filter') %>" maxlength="120" aria-label="<%= tr('Filter name') %>">
+    <button class="btn-ghost" type="submit"><%= tr('Save filter') %></button>
+  </form>
+  <% } %>
+  <% if (fb.saved.length) { %>
+  <ul class="inline-list r13-fb-saved">
+    <% fb.saved.forEach(sv => { %>
+    <li><a href="<%= ab %>?<%= new URLSearchParams(Object.assign(project ? { project: project.id } : {}, { tab: tabKey, sf: sv.id })).toString() %>" class="<%= sv.active ? 'chip chip-accent' : '' %>"><%= sv.name %></a> <span class="muted"><%= sv.summary %></span>
+      <form method="post" action="<%= ab %>" style="display:inline"><% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %><input type="hidden" name="tab" value="<%= tabKey %>"><input type="hidden" name="action" value="delete_filter"><input type="hidden" name="sf_id" value="<%= sv.id %>"><button class="btn-ghost" type="submit" aria-label="Delete <%= sv.name %>"><%= tr('Delete') %></button></form></li>
+    <% }) %>
+  </ul>
+  <% } %>
+</section>
+<style>
+.r13-fb-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.r13-fb-row select, .r13-fb-row input { flex: 1 1 140px; min-width: 0; max-width: 100%; }
+.r13-fb-save { flex-wrap: wrap; gap: 6px; }
+.r13-fb-save input { flex: 1 1 160px; min-width: 0; }
+</style>
+<% } %>
+<% /* ---- end r13-links ---- */ %>
+<%- include('../partials/tables.ejs') %>
+<% if (typeof x !== 'undefined' && x.agentic_audit) { %><%- include('../partials/aiseo-nextgen-panels.ejs', { ai4Widget: 'agentic', agenticAudit: x.agentic_audit }) %><% } %>
+<% if (typeof x !== 'undefined' && x.drift_diff) { %><%- include('../partials/aiseo-nextgen-panels.ejs', { ai4Widget: 'drift', driftDiff: x.drift_diff }) %><% } %>
+<% if (typeof project !== 'undefined' && project && auth?.user?.role === 'owner') { %><form method="post" action="/seo/site-audit?project=<%= project.id %>&action=set-drift-baseline&run=1" class="panel"><button class="btn" type="submit"><%= tr('Set as baseline') %></button> <span class="muted"><%= tr('Save today\'s home-page citability snapshot as the drift baseline.') %></span></form><% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,91 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const base = '/grow/learn'; const progress = x.progress || []; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Learn') %></h3>
+  <p class="muted"><%= tr('Paths, challenges and progress — the same learning records the ROS Learn surface reads and writes.') %></p>
+  <p>
+    <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=games"><%= tr('Games') %></a>
+    <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=path"><%= tr('Career path') %></a>
+    <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=challenges"><%= tr('Challenges') %></a>
+    <% if (x.owner) { %><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=team"><%= tr('Team') %></a><% } %>
+  </p>
+</div>
+<div class="panel">
+  <h3><%= tr('Courses') %></h3>
+  <table>
+    <thead><tr><th><%= tr('Track') %></th><th><%= tr('Lessons mastered') %></th><th><%= tr('Sessions') %></th><th><%= tr('Status') %></th><th></th></tr></thead>
+    <tbody>
+    <% (x.courses || []).forEach(c => { const p = progress.find(r => r.track === c.id) || {}; %><tr>
+      <td><%= tr(c.title || c.id) %></td>
+      <td><%= p.mastered ?? 0 %> / <%= p.total ?? ((x.lessons || {})[c.id] || []).length %></td>
+      <td><%= p.sessions ?? 0 %></td>
+      <td><%= p.complete ? tr('Complete') : p.playing ? tr('In progress') : tr('Not started') %></td>
+      <td>
+        <form method="post" action="<%= base %>?track=<%= c.id %>" class="inline">
+          <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="start">
+          <button class="btn-ghost" type="submit"><%= tr('Play') %></button>
+        </form>
+      </td>
+    </tr><% }) %>
+    </tbody>
+  </table>
+</div>
+<% if (x.course) { const c = x.course; const mine = x.mine || {}; %>
+<div class="panel">
+  <h3><%= tr(c.title || c.id) %></h3>
+  <% ((x.lessons || {})[c.id] || []).forEach(l => { %>
+  <form method="post" action="<%= base %>?track=<%= c.id %>" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="answer">
+    <input type="hidden" name="lesson" value="<%= l.id %>">
+    <span><%= tr(l.title || l.id) %></span>
+    <% (l.choices || []).forEach(ch => { %><label><input type="radio" name="choice" value="<%= ch.id %>"> <%= tr(ch.label || ch.id) %></label> <% }) %>
+    <button class="btn-ghost" type="submit"><%= tr('Answer') %></button>
+  </form>
+  <% }) %>
+  <form method="post" action="<%= base %>?track=<%= c.id %>" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="restart">
+    <label><input type="checkbox" name="confirm" value="yes"> <%= tr('Confirm restart') %></label>
+    <button class="btn-ghost" type="submit"><%= tr('Restart run') %></button>
+  </form>
+</div>
+<% } %>
+<% if (x.tab === 'path') { %>
+<div class="panel">
+  <h3><%= tr('Career path') %></h3>
+  <p><% Object.entries(x.paths || {}).forEach(([k, v]) => { %><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=path&path=<%= k %>"><%= tr(String(v?.label || v || k)) %></a> <% }) %></p>
+  <% if (x.route) { %><p class="muted"><%= JSON.stringify(x.route) %></p><% } %>
+</div>
+<% } %>
+<% if (x.tab === 'challenges') { %>
+<div class="panel">
+  <h3><%= tr('Challenges') %></h3>
+  <% if (x.quick) { %><pre><%= JSON.stringify(x.quick, null, 2) %></pre>
+  <form method="post" action="<%= base %>?tab=challenges&game=<%= x.quick.id || '' %>">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <input type="hidden" name="revision" value="<%= x.quick.revision ?? '' %>">
+    <label><%= tr('Action') %> <input name="action"></label>
+    <label><input type="checkbox" name="confirm" value="yes"> <%= tr('Confirm') %></label>
+    <button class="btn" type="submit"><%= tr('Save turn') %></button>
+  </form>
+  <% } else { %><p class="muted"><%= tr('No challenge selected.') %></p><% } %>
+</div>
+<% } %>
+<% if (x.tab === 'team' && x.owner) { %>
+<div class="panel">
+  <h3><%= tr('Team progress') %></h3>
+  <table>
+    <thead><tr><th><%= tr('Learner') %></th><th><%= tr('Track') %></th><th><%= tr('Lessons mastered') %></th><th><%= tr('Sessions') %></th></tr></thead>
+    <tbody>
+    <% (x.team || []).forEach(t => { %><tr><td><%= t.name %></td><td><%= t.track %></td><td><%= t.mastered %> / <%= t.total %></td><td><%= t.sessions %></td></tr><% }) %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+<% if ((x.comingSoon || []).length) { %>
+<div class="panel"><h3><%= tr('Coming soon') %></h3><ul><% x.comingSoon.forEach(c => { %><li><%= tr(c.title || c.id || String(c)) %></li><% }) %></ul></div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

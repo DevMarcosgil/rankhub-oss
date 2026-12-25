@@ -1,0 +1,223 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-trust.css') %>">
+<div class="pmo" data-trust>
+  <nav class="pmo-top" aria-label="<%= tr('Trust accounting') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <% if(books && account){ %><a href="<%= base %>"><%= tr('All accounts') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Staff only') %></p>
+  <h1><%= tr('Trust accounts') %></h1>
+  <p><%= tr('Track whose money is held in each account, check refund dates and compare the bank statement with Books. Allocations here never move funds, change invoices or post journal entries.') %></p>
+  <% if(!books){ %>
+    <p class="pmo-alert"><%= tr('This business needs Books enabled. Ask the workspace owner to enable Books, then register the dedicated checking or savings account.') %></p>
+  <% } else if(!account){ %>
+    <section class="pmo-panel">
+      <h2><%= tr('Choose a dedicated account') %></h2>
+      <p><%= tr('Use a separate account for money held for others. Leave operating accounts out of this review. Have your accountant verify the setup and local requirements.') %></p>
+      <% for(const b of banks){ %>
+        <a class="pmo-row" href="<%= base+'&bank='+b.id %>">
+          <span><b><%= b.name %></b><%= b.last4?' · ending '+b.last4:'' %><%= b.active?'':' · Inactive' %>
+            <small><%= b.reconciled_through?'Statement finished through '+b.reconciled_through:'No finished statement in Books' %></small>
+          </span>
+          <span aria-hidden="true">→</span>
+        </a>
+      <% } %>
+      <% if(!banks.length){ %><p class="pmo-good"><%= tr('No checking or savings accounts yet. Register one in Books to start.') %></p><% } %>
+      <div class="pmo-actions">
+        <a class="pmo-button" href="/books/bank?project=<%= projectId %>"><%= tr('Bank accounts in Books') %></a>
+        <a class="pmo-button" href="/books/settings?project=<%= projectId %>"><%= tr('Set up Books') %></a>
+      </div>
+    </section>
+  <% } else {
+    const {bank,today,balances,total,people,entries,history,reversed,latest,closed,current,comparison,canSign,stale,pending}=account;
+    const book='/books/bank/'+bank.id;
+    const open=pending.filter(l=>!l.locked && !l.changed);
+    const working=!!Number(bank.active);
+    const dueCount=balances.filter(p=>p.total && p.due && p.due<=today).length;
+    const confirmForm=(action,caption,purpose,primary=false)=>include('trust-confirm.ejs',{action,caption,purpose,primary});
+  %>
+    <section class="pmo-panel">
+      <h2><%= bank.name %><%= bank.last4?' · ending '+bank.last4:'' %></h2>
+      <p><%= bank.account_name %> <%= tr('· USD · Through') %> <%= today %> <%= tr('Eastern') %></p>
+      <dl class="pmo-totals">
+        <div><dt><%= tr('Allocated to beneficiaries') %></dt><dd><%= money(total) %></dd></div>
+        <div><dt><a href="#allocate"><%= tr('Entries to allocate') %></a></dt><dd><%= pending.length %></dd></div>
+        <div><dt><a href="#balances"><%= tr('Refund reviews due') %></a></dt><dd><%= dueCount %></dd></div>
+        <div><dt><a href="#review"><%= tr('Last signed through') %></a></dt><dd><%= closed||'None yet' %></dd></div>
+      </dl>
+      <% if(!working){ %><p class="pmo-alert"><%= tr('This account is inactive. To make changes, reactivate it in Books.') %></p><% } %>
+      <% if(stale){ %><p class="pmo-alert" role="alert"><%= tr('Books changed after sign-off.') %> <a href="#history"><%= tr('Check review history') %></a> <%= tr('before relying on earlier figures.') %></p><% } %>
+      <div class="pmo-actions">
+        <a class="pmo-button" href="<%= book+'/import?project='+projectId %>"><%= tr('Import statement') %></a>
+        <a class="pmo-button" href="<%= book+'/review?project='+projectId %>"><%= tr('Match bank activity') %></a>
+        <a class="pmo-button" href="<%= book+'?project='+projectId %>"><%= tr('Open register') %></a>
+      </div>
+    </section>
+
+    <section id="allocate" class="pmo-panel">
+      <h2><%= tr('1. Allocate register entries') %></h2>
+      <p><%= tr('Each receipt increases one balance. Each refund, deduction or distribution reduces it. To split a line, assign part of the amount and return for the remainder.') %></p>
+      <% if(!pending.length){ %>
+        <p class="pmo-good"><%= account.lines.length?'All current entries have an allocation.':'No entries yet. Post or match deposits and payments in Books first.' %></p>
+      <% } %>
+      <% if(pending.length>open.length){ %>
+        <p class="pmo-alert"><%= tr('Some entries changed or fall in a signed period. Verify the') %> <a href="<%= book+'?project='+projectId %>"><%= tr('register') %></a> <%= tr('and') %> <a href="#history"><%= tr('review history') %></a> <%= tr('before making corrections.') %></p>
+      <% } %>
+      <% if(open.length && !people.length){ %>
+        <p class="pmo-alert"><%= tr('Add a property owner or a tenant to a lease in') %> <a href="/pm/properties?project=<%= projectId %>"><%= tr('Properties') %></a> <%= tr('first.') %></p>
+      <% } %>
+      <% if(working && open.length && people.length){ %>
+        <form method="post" action="<%= detail %>">
+          <label><%= tr('Entry to allocate') %>
+            <select name="line" required>
+              <option value="">Choose a line</option>
+              <% for(const line of open){ %>
+                <option value="<%= line.id %>"><%= line.day %> · <%= line.left>0?'In':'Out' %> <%= money(Math.abs(line.left)) %> left · #<%= line.id %> <%= line.memo %></option>
+              <% } %>
+            </select>
+          </label>
+          <label><%= tr('Beneficiary and fund') %>
+            <select name="beneficiary" required>
+              <option value="">Choose a beneficiary</option>
+              <% for(const p of people){ %>
+                <option value="<%= p.key %>"><%= p.label %><%= p.archived?' · Archived':'' %><%= p.end?' · Ended '+p.end:'' %></option>
+              <% } %>
+            </select>
+          </label>
+          <div class="pmo-grid">
+            <label><%= tr('Amount in dollars, always positive') %><input inputmode="decimal" name="amount" placeholder="0.00" required></label>
+            <label><%= tr('Refund review date, if known') %><input type="date" name="due"></label>
+          </div>
+          <small><%= tr('Use a review date only for a resident deposit receipt. Verify the deadline for your location. Leave account numbers and personal details out of notes.') %></small>
+          <%- confirmForm('allocate','Save allocation','Reference and purpose',true) %>
+        </form>
+      <% } %>
+    </section>
+
+    <section id="balances" class="pmo-panel" data-holdings>
+      <h2><%= tr('2. Check balances and refunds') %></h2>
+      <% if(!balances.length){ %><p><%= tr('No balances to review yet.') %></p><% } %>
+      <% for(const b of balances){ const person=people.find(p=>p.key===b.key); %>
+        <div class="trust-item">
+          <div class="pmo-top"><b><%= b.label %></b><b><%= money(b.total) %></b></div>
+          <% if(person?.lease){ %><a href="/pm/lease?project=<%= projectId %>&amp;id=<%= person.lease %>"><%= tr('See lease and charges') %></a><% } %>
+          <% if(b.total && !b.key.startsWith('owner-')){ %>
+            <p class="<%= b.due && b.due<=today?'pmo-alert':'' %>"><%= b.due?'Review refund by '+b.due:'Set a refund review date when you know it.' %></p>
+            <% if(working){ %>
+              <details>
+                <summary><%= b.due?'Change':'Set' %> <%= tr('review date') %></summary>
+                <form method="post" action="<%= detail %>">
+                  <input type="hidden" name="beneficiary" value="<%= b.key %>">
+                  <label><%= tr('Review by') %><input type="date" name="due" required value="<%= b.due||'' %>"></label>
+                  <%- confirmForm('deadline','Save review date','How you determined the deadline') %>
+                </form>
+              </details>
+            <% } %>
+          <% } %>
+          <details>
+            <summary><%= tr('View transactions') %></summary>
+            <% for(const e of entries.filter(e=>e.key===b.key)){ %>
+              <p>#<%= e.id %> · <%= e.day %> · <%= e.amount?money(e.amount):'Refund date set' %> · <%= e.note %><%= e.reverse?' · Reverses #'+e.reverse:'' %></p>
+            <% } %>
+          </details>
+        </div>
+      <% } %>
+      <p><a href="#entries"><%= tr('All allocations and corrections') %></a></p>
+    </section>
+
+    <section id="review" class="pmo-panel" data-match>
+      <h2><%= tr('3. Compare three balances') %></h2>
+      <p><%= tr('Finish a statement in Books first. This comparison uses the latest finished statement through today and all register lines dated through its end.') %></p>
+      <a class="pmo-button" href="<%= book+'/reconcile?project='+projectId %>"><%= tr('Reconcile in Books') %></a>
+      <% if(!current){ %><p><%= tr('No finished statement yet. The bank balance is unknown.') %></p><% }
+      else { const m=comparison.snapshot; %>
+        <p class="pmo-kicker"><%= tr('Statement #') %><%= current.id %> <%= tr('· Through') %> <%= current.day %></p>
+        <dl class="pmo-totals">
+          <div><dt><%= tr('Statement ending balance') %></dt><dd><%= money(m.ending) %></dd></div>
+          <div><dt><%= tr('Deposits in transit') %></dt><dd><%= money(m.deposits) %></dd></div>
+          <div><dt><%= tr('Outstanding payments') %></dt><dd><%= money(m.withdrawals) %></dd></div>
+          <div><dt><b><%= tr('Adjusted bank balance') %></b></dt><dd><%= money(m.adjusted) %></dd></div>
+          <div><dt><b><%= tr('Books control balance') %></b></dt><dd><%= money(m.control) %></dd></div>
+          <div><dt><b><%= tr('Beneficiaries owed') %></b></dt><dd><%= money(m.total) %></dd></div>
+          <div><dt><%= tr('Bank minus Books') %></dt><dd><%= money(comparison.bankDifference) %></dd></div>
+          <div><dt><%= tr('Books minus beneficiaries') %></dt><dd><%= money(comparison.fundDifference) %></dd></div>
+        </dl>
+        <% if(comparison.pending.length){ %>
+          <details><summary><%= tr('Outstanding items at period end (') %><%= comparison.pending.length %>)</summary>
+            <% for(const item of comparison.pending){ %>
+              <p>#<%= item.id %> · <%= item.day %> · <%= money(item.amount) %> · <%= item.memo %></p>
+            <% } %>
+          </details>
+        <% } %>
+        <% if(!comparison.ready || stale){ %>
+          <p class="pmo-alert"><%= tr('Review required.') %>
+            <% if(comparison.unassigned){ %><%= comparison.unassigned %> <%= tr('entries need allocation or correction.') %><% } %>
+            <% if(comparison.imported){ %><%= comparison.imported %> <%= tr('imported transactions still need review in Books.') %><% } %>
+            <% if(!comparison.verified || comparison.bankDifference){ %><%= tr('Check statement and clearing details in Books.') %><% } %>
+            <% if(stale){ %><%= tr('Revisit the signed review below.') %><% } %>
+          </p>
+        <% } else if(!canSign){ %>
+          <p class="pmo-good"><%= tr('Signed through') %> <%= closed %><%= tr('. See the review history for the saved figures.') %></p>
+        <% } else if(working){ %>
+          <p class="pmo-good"><%= tr('Ready to sign. All three balances match. Verify the original statement and each beneficiary before saving.') %></p>
+          <form method="post" action="<%= detail %>">
+            <input type="hidden" name="statement" value="<%= current.id %>">
+            <%- confirmForm('sign','Sign and lock allocations through '+current.day,'Statement reference',true) %>
+          </form>
+        <% } %>
+      <% } %>
+    </section>
+
+    <section id="history" class="pmo-panel" data-history>
+      <h2><%= tr('Review history') %></h2>
+      <% if(!history.length){ %><p><%= tr('No signed reviews yet.') %></p><% } %>
+      <% for(const h of history){ %>
+        <div class="trust-item">
+          <b>#<%= h.id %> · <%= h.reopens?'Reopened #'+h.reopens:'Signed through '+h.through %><%= h.reopened?' · Reopened':'' %></b>
+          <small><%= tr('Statement #') %><%= h.statement %> <%= tr('· User #') %><%= h.actor %> · <%= h.recorded %> <%= tr('UTC ·') %> <%= h.note %></small>
+          <% if(h.stale){ %><p class="pmo-alert"><%= tr('Review required. Books changed since these figures were saved.') %></p><% } %>
+          <% if(h.snapshot){ %>
+            <details>
+              <summary><%= tr('Saved balances') %></summary>
+              <p><%= tr('Bank') %> <%= money(h.snapshot.ending) %> <%= tr('· Adjusted') %> <%= money(h.snapshot.adjusted) %> <%= tr('· Books') %> <%= money(h.snapshot.control) %> <%= tr('· Owed') %> <%= money(h.snapshot.total) %></p>
+              <% for(const b of h.snapshot.balances){ %><p><%= b.label %> · <%= money(b.total) %></p><% } %>
+            </details>
+          <% } %>
+        </div>
+      <% } %>
+      <% if(working && latest){ %>
+        <details>
+          <summary><%= tr('Reopen the latest review') %></summary>
+          <p><%= tr('This unlocks allocations for the period ending') %> <%= latest.through %><%= tr('. The original review stays here. Check Books separately for any statement corrections.') %></p>
+          <form method="post" action="<%= detail %>">
+            <input type="hidden" name="review" value="<%= latest.id %>">
+            <%- confirmForm('reopen','Reopen review #'+latest.id,'Why this review needs correction') %>
+          </form>
+        </details>
+      <% } %>
+    </section>
+    <section id="entries" class="pmo-panel">
+      <h2><%= tr('Allocations and corrections') %></h2>
+      <% if(!entries.length){ %><p><%= tr('No allocations yet.') %></p><% } %>
+      <% for(const e of [...entries].reverse()){ %>
+        <div class="trust-item" data-entry="<%= e.id %>">
+          <b>#<%= e.id %> · <%= e.day %> · <%= e.amount?money(e.amount):'Refund review date' %></b>
+          <p><%= e.label %> · <%= e.note %><%= e.due?' · Review by '+e.due:'' %></p>
+          <small><%= tr('User #') %><%= e.actor %> · <%= e.recorded %> <%= tr('UTC') %><%= e.line>=0?' · Register line #'+e.line:'' %><%= e.reverse?' · Reverses #'+e.reverse:reversed.has(e.id)?' · Reversed':'' %></small>
+          <% if(working && e.amount && !e.reverse && !reversed.has(e.id) && e.day>closed){ %>
+            <details>
+              <summary><%= tr('Reverse allocation #') %><%= e.id %></summary>
+              <p><%= tr('This records an equal and opposite allocation and makes the amount available to reassign.') %></p>
+              <form method="post" action="<%= detail %>">
+                <input type="hidden" name="entry" value="<%= e.id %>">
+                <%- confirmForm('reverse','Reverse '+money(e.amount),'Reason for correction') %>
+              </form>
+            </details>
+          <% } %>
+        </div>
+      <% } %>
+    </section>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

@@ -1,0 +1,48 @@
+<%# Lane I (2026-10-30): catalog list with counts, sort, supplier filter, column picker, bulk changes, manual order, CSV download, archive all. Logic: src/field/settings-i.js. All values escaped. %>
+<% const I = x.i; const h = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`;
+   const usd = c => (c == null ? 'no cost yet' : '$' + (Number(c) / 100).toFixed(2));
+   const cell = (k, it) => ({ name: it.name, type: it.type, category: it.category || '', measure: (it.measure_keys || []).length ? it.measure_keys.join(' + ') : 'typed by hand', coverage: it.coverage, unit: it.unit, cost: usd(it.cost_cents), waste_pct: it.waste_pct + '%', tax_pct: it.tax_pct + '%', supplier: it.supplier || '', sku: it.sku || '', pitch_band: it.pitch_band, estimate_price: it.unit_price_text || 'no price yet' })[k];
+   const ids = I.items.map(i => i.id); %>
+<div class="panel" id="catalog-list">
+  <h3><%= tr('Your items') %> <span class="chip"><%= I.stats.items %> <%= tr('live') %></span> <span class="chip"><%= I.stats.with_supplier %> <%= tr('with a supplier') %></span> <span class="chip"><%= I.stats.without_cost %> <%= tr('without a cost') %></span></h3>
+  <form method="get" action="/field/catalog" class="inputs row"><input type="hidden" name="project" value="<%= pid %>">
+    <% if (x.archived) { %><input type="hidden" name="archived" value="1"><% } %><% if (x.show) { %><input type="hidden" name="show" value="<%= x.show %>"><% } %>
+    <label><%= tr('Search') %><input name="q" value="<%= query.q || '' %>" placeholder="<%= tr('name, SKU, supplier') %>"></label>
+    <label><%= tr('Sort') %><select name="sort"><% Object.entries(I.sorts).forEach(function (e) { %><option value="<%= e[0] %>"<%= I.sort === e[0] ? ' selected' : '' %>><%= e[1] %></option><% }) %></select></label>
+    <label><%= tr('Supplier') %><select name="supplier"><option value="">all</option><option value="(none)"<%= I.supplier === '(none)' ? ' selected' : '' %>>no supplier</option><% I.stats.suppliers.forEach(function (s) { %><option value="<%= s %>"<%= I.supplier === s ? ' selected' : '' %>><%= s %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Apply') %></button>
+    <a class="btn-ghost" href="/field/catalog/export.csv?project=<%= pid %>"><%= tr('Download all as CSV') %></a>
+  </form>
+  <details><summary><%= tr('Columns') %></summary>
+    <form method="post" action="/field/catalog" class="inputs"><%- h('columns') %>
+      <% I.all_columns.forEach(function (c) { %><label class="row"><input type="checkbox" name="columns" value="<%= c.key %>"<%= I.columns.includes(c.key) ? ' checked' : '' %><%= c.key === 'name' ? ' disabled' : '' %>> <%= c.label %></label><% }) %>
+      <button class="btn-ghost" type="submit"><%= tr('Save columns') %></button>
+    </form>
+    <form method="post" action="/field/catalog" class="row"><%- h('columns') %><input type="hidden" name="reset" value="1"><button class="btn-ghost" type="submit"><%= tr('Back to the standard columns') %></button></form>
+  </details>
+  <% if (I.items.length) { %>
+  <form method="post" action="/field/catalog" id="bulk-form"><input type="hidden" name="project" value="<%= pid %>">
+  <div class="m-scroll"><table class="data"><thead><tr><% if (I.can_edit) { %><th></th><% } %><% I.columns.forEach(function (k) { const c = I.all_columns.find(function (a) { return a.key === k; }); %><th><%= c ? c.label : k %></th><% }) %><% if (I.sort === 'manual' && I.can_edit) { %><th><%= tr('Move') %></th><% } %></tr></thead><tbody>
+  <% I.items.forEach(function (it, n) { %><tr><% if (I.can_edit) { %><td><input type="checkbox" name="ids" value="<%= it.id %>" aria-label="Select <%= it.name %>"></td><% } %>
+    <% I.columns.forEach(function (k) { %><td><% if (k === 'name') { %><a href="/field/catalog?project=<%= pid %>&item=<%= it.id %>"><%= it.name %></a> <span class="muted"><%= it.unit_price_text || 'no price yet' %></span><% } else { %><%= cell(k, it) %><% } %></td><% }) %>
+    <% if (I.sort === 'manual' && I.can_edit) { %><td>
+      <% if (n > 0) { const a = ids.slice(); a.splice(n - 1, 0, a.splice(n, 1)[0]); %><button class="btn-ghost" type="submit" name="order" value="<%= a.join(',') %>" formaction="/field/catalog?project=<%= pid %>&action=reorder" aria-label="Move <%= it.name %> up"><%= tr('Up') %></button><% } %>
+      <% if (n < ids.length - 1) { const a = ids.slice(); a.splice(n + 1, 0, a.splice(n, 1)[0]); %><button class="btn-ghost" type="submit" name="order" value="<%= a.join(',') %>" formaction="/field/catalog?project=<%= pid %>&action=reorder" aria-label="Move <%= it.name %> down"><%= tr('Down') %></button><% } %>
+    </td><% } %></tr><% }) %>
+  </tbody></table></div>
+  <% if (I.can_edit) { %>
+  <div class="inputs row">
+    <label><%= tr('Change ticked items') %><select name="bulk"><option value="type">Type</option><option value="supplier">Supplier</option><option value="category">Category</option><option value="waste_pct">Waste %</option><option value="tax_pct">Tax %</option><option value="archive">Archive</option><option value="restore">Restore</option></select></label>
+    <label><%= tr('To') %><input name="value" placeholder="<%= tr('material, ABC Supply, 10 ...') %>"></label>
+    <button class="btn-ghost" type="submit" formaction="/field/catalog?project=<%= pid %>&action=bulk"><%= tr('Apply to ticked') %></button>
+  </div>
+  <% } %>
+  </form>
+  <% } else { %><p class="muted"><%= tr('No items match.') %></p><% } %>
+  <% if (I.can_edit && !x.archived) { %>
+  <form method="post" action="/field/catalog" class="inputs row"><%- h('archive-all') %>
+    <label><%= tr('Archive every live item (nothing is deleted)') %><input name="confirm" placeholder="<%= tr('type Archive all') %>" autocomplete="off"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Archive all') %></button>
+  </form>
+  <% } %>
+</div>

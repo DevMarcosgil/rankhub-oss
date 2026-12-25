@@ -1,0 +1,129 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Field > AI Receptionist (RX-w7-01/02/03). Logic: src/field/receptionist.js, tool: src/tools/field-receptionist.js.
+    Honest by design: until a Twilio connection, a number and a plan/trial all exist, the Overview lists exactly what
+    is missing and nothing claims a call can be answered. Every value is escaped. %>
+<% const x = vm.extra || {}; const st = x.status || {}; const set = st.settings; const pid = project ? project.id : '';
+   const post = a => `<input type="hidden" name="project" value="${Number(pid) || ''}"><input type="hidden" name="action" value="${a}">`; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok' && x.tab === 'overview') { %>
+<div class="panel"><h3><%= tr('AI Receptionist') %></h3>
+  <p class="muted"><%= tr('An AI receptionist for this project: it answers the phone with your greeting, records the call, connects the caller to your transfer number (or takes a recorded message), writes down what was said, summarizes it, and puts the caller on the Job Board as a lead. It only ever answers calls — it never dials out.') %></p>
+  <p><%= tr('Plan:') %> <strong><%= st.plan.status.replace(/_/g, ' ') %></strong><% if (st.plan.status === 'trial' && st.plan.trial_ends_at) { %> <%= tr('· trial ends') %> <%= new Date(st.plan.trial_ends_at).toLocaleDateString() %><% } %></p>
+  <% if (st.ready) { %>
+  <p><strong><%= tr('Ready.') %></strong> <%= tr('Calls to') %> <%= set.phone_number %> <%= tr('are answered by the receptionist.') %></p>
+  <% } else { %>
+  <p><strong><%= tr('Not ready yet.') %></strong> <%= tr('Before a call can be answered:') %></p>
+  <ul class="portal-list"><% st.missing.forEach(m => { %><li><%= m %></li><% }) %></ul>
+  <% } %>
+  <% if (st.plan.included !== undefined) { %>
+    <% if (!x.directOwner) { %><p><%= tr('Only a verified workspace owner can change this plan.') %></p>
+    <% } else if (!set) { %><a class="btn" href="?tab=setup&amp;project=<%= pid %>"><%= tr('Set up receptionist') %></a>
+    <% } else { %>
+      <% if (st.plan.canStart) { %>
+        <p><%= tr('One free trial per project. No card required. Paying for a plan during the trial keeps this receptionist on.') %></p>
+        <form method="post" action="/field/ai-receptionist?tab=overview"><%- post('start-trial') %><button class="btn" type="submit"><%= tr('Start the free') %> <%= x.trialDays %><%= tr('-day trial') %></button></form>
+      <% } %>
+      <% if (st.plan.included && st.plan.status !== 'active') { %>
+        <form method="post" action="/field/ai-receptionist?tab=overview"><%- post('plan-on') %><button class="btn" type="submit"><%= tr('Turn on receptionist') %></button></form>
+      <% } else if (!st.plan.included) { %>
+        <p><a href="/billing"><%= tr('View workspace billing') %></a></p>
+      <% } %>
+      <% if (st.plan.stored === 'active' || st.plan.status === 'trial') { %>
+        <form method="post" action="/field/ai-receptionist?tab=overview"><%- post('plan-off') %><button class="btn btn-quiet" type="submit"><%= tr('Switch off') %></button></form>
+        <p class="muted"><%= tr('Switching off stops calls for this project. It does not cancel your workspace subscription.') %></p>
+      <% } %>
+    <% } %>
+  <% } else if (x.canEdit) { %>
+  <div class="row">
+    <% if (!set?.trial_started_at && !set?.trial_ends_at && ['not_started', 'off'].includes(st.plan.status)) { %>
+    <form method="post" action="/field/ai-receptionist?tab=overview"><%- post('start-trial') %><button class="btn" type="submit"><%= tr('Start the free') %> <%= x.trialDays %><%= tr('-day trial') %></button></form>
+    <% } %>
+    <% if (st.paid && st.plan.status !== 'active') { %>
+    <form method="post" action="/field/ai-receptionist?tab=overview"><%- post('plan-on') %><button class="btn" type="submit"><%= tr('Use my workspace plan') %></button></form>
+    <% } %>
+    <% if (st.plan.stored === 'active' || st.plan.status === 'trial') { %>
+    <form method="post" action="/field/ai-receptionist?tab=overview"><%- post('plan-off') %><button class="btn btn-quiet" type="submit"><%= tr('Switch off') %></button></form>
+    <% } %>
+  </div>
+  <p class="muted"><small><%= tr('Each project has one free trial. You can use an active workspace plan that includes Field to continue answering calls.') %><% if (typeof auth !== 'undefined' && auth?.user?.role === 'owner' && !st.paid) { %> <a href="/billing"><%= tr('Review billing') %></a><% } %></small></p>
+  <% } %>
+  <% if (x.webhookBase) { %>
+  <p class="muted"><%= tr('Carrier webhook for this project\'s number (voice):') %> <code><%= x.webhookBase %><%= tr('/voice') %></code><br>
+  <small><%= tr('Buying a number here points it at this URL for you. For a number you already own, paste this URL as its voice webhook in the carrier console. The URL carries a random token and every request is signature-checked against your own Twilio auth token.') %></small></p>
+  <% } %>
+</div>
+<% } %>
+<% if (vm.state === 'ok' && x.tab === 'setup') { %>
+<div class="panel"><h3><%= tr('Setup') %></h3>
+  <form method="post" action="/field/ai-receptionist?tab=setup" class="stack"><%- post('save-setup') %>
+    <label><%= tr('Business name') %><input name="business_name" required maxlength="160" value="<%= set ? set.business_name : '' %>"></label>
+    <label><%= tr('Greeting — the first thing a caller hears') %><textarea name="greeting" required maxlength="600" rows="3"><%= set ? set.greeting : '' %></textarea></label>
+    <label><%= tr('Voice') %><select name="voice"><% x.voices.forEach(v => { %><option value="<%= v %>"<%= set && set.voice === v ? ' selected' : '' %>><%= v %></option><% }) %></select></label>
+    <label><%= tr('Transfer number — where a live caller is connected (blank: take a recorded message instead)') %><input name="transfer_number" maxlength="24" value="<%= set ? set.transfer_number : '' %>" placeholder="+18595550123"></label>
+    <label><%= tr('Services — one per line') %><textarea name="services" rows="5" maxlength="4000"><%= set ? set.services.join('\n') : '' %></textarea></label>
+    <fieldset><legend><%= tr('Hours') %></legend>
+      <% x.days.forEach(d => { const h = set ? (set.hours[d] || {}) : {}; %>
+      <div class="row"><span style="min-width:7em"><%= x.dayLabels[d] %></span>
+        <label><%= tr('Open') %> <input type="time" name="open_<%= d %>" value="<%= h.open || '' %>"></label>
+        <label><%= tr('Close') %> <input type="time" name="close_<%= d %>" value="<%= h.close || '' %>"></label>
+        <label><input type="checkbox" name="closed_<%= d %>" value="1"<%= h.closed ? ' checked' : '' %>> <%= tr('Closed') %></label>
+      </div><% }) %>
+    </fieldset>
+    <% if (x.canEdit) { %><button class="btn" type="submit"><%= tr('Save setup') %></button><% } else { %><p class="muted"><%= tr('You need the jobs.edit permission to change the setup.') %></p><% } %>
+  </form>
+</div>
+<div class="panel"><h3><%= tr('Phone number') %></h3>
+  <% if (set && set.phone_number) { %><p><%= tr('Answering number:') %> <strong><%= set.phone_number %></strong></p><% } %>
+  <% if (x.ownNumbers && x.ownNumbers.length) { %>
+  <p class="muted"><%= tr('Numbers this project already has (Phone System):') %></p>
+  <% x.ownNumbers.forEach(n => { %>
+  <form method="post" action="/field/ai-receptionist?tab=setup" class="row"><%- post('pick-number') %>
+    <span><%= n.e164 %><%= n.label ? ` — ${n.label}` : '' %></span>
+    <input type="hidden" name="e164" value="<%= n.e164 %>"><input type="hidden" name="sid" value="<%= n.provider_sid || '' %>">
+    <% if (x.canEdit) { %><button class="btn btn-quiet" type="submit"><%= tr('Use this number') %></button><% } %>
+  </form><% }) %>
+  <% } %>
+  <form method="post" action="/field/ai-receptionist?tab=setup" class="row"><%- post('search-numbers') %>
+    <label><%= tr('Search new numbers by area code') %><input name="area_code" maxlength="3" inputmode="numeric" placeholder="859"></label>
+    <% if (x.canEdit) { %><button class="btn" type="submit"><%= tr('Search') %></button><% } %>
+  </form>
+  <% if (x.searchResults) { %>
+  <% if (!x.searchResults.length) { %><p class="muted"><%= tr('No numbers found for that area code.') %></p><% } %>
+  <% x.searchResults.forEach(n => { %>
+  <form method="post" action="/field/ai-receptionist?tab=setup" class="row"><%- post('buy-number') %>
+    <span><%= n.e164 %><%= n.locality ? ` — ${n.locality}, ${n.region}` : '' %></span>
+    <input type="hidden" name="e164" value="<%= n.e164 %>">
+    <% if (x.canEdit) { %><button class="btn btn-quiet" type="submit"><%= tr('Buy on my Twilio account') %></button><% } %>
+  </form><% }) %>
+  <p class="muted"><small><%= tr('Buying charges your own Twilio account at Twilio\'s rates and points the number at the receptionist webhook.') %></small></p>
+  <% } %>
+  <form method="post" action="/field/ai-receptionist?tab=setup" class="stack"><%- post('port-request') %>
+    <label><%= tr('Or port a number you already own') %><input name="port_number" maxlength="24" placeholder="+18595550123"></label>
+    <% if (x.canEdit) { %><button class="btn btn-quiet" type="submit"><%= tr('Request port') %></button><% } %>
+  </form>
+  <% if (set && set.port_number) { %>
+  <p><%= tr('Port of') %> <%= set.port_number %>: <strong><%= set.port_status || 'requested' %></strong></p>
+  <form method="post" action="/field/ai-receptionist?tab=setup" class="row"><%- post('port-status') %>
+    <label><%= tr('Move it to') %><select name="port_status"><% ['requested','in_progress','complete','failed'].forEach(s2 => { %><option value="<%= s2 %>"<%= set.port_status === s2 ? ' selected' : '' %>><%= s2.replace('_',' ') %></option><% }) %></select></label>
+    <% if (x.canEdit) { %><button class="btn btn-quiet" type="submit"><%= tr('Update') %></button><% } %>
+  </form>
+  <% } %>
+</div>
+<% } %>
+<% if (vm.state === 'ok' && x.tab === 'calls') { %>
+<div class="panel"><h3><%= tr('Call log') %></h3>
+  <% if (!x.calls.length) { %><p class="muted"><%= tr('No calls yet. When the receptionist answers, each call lands here with its recording, transcript, summary and the lead it created.') %></p><% } %>
+  <% x.calls.forEach(c => { %>
+  <article class="stack" style="border-top:1px solid var(--line,#ddd);padding-top:.6em;margin-top:.6em">
+    <p><strong><%= c.from_number || 'Unknown caller' %></strong> → <%= c.to_number %> · <%= c.status %><% if (c.duration_sec != null) { %> · <%= c.duration_sec %>s<% } %> · <small class="muted"><%= new Date(c.created_at).toLocaleString() %></small></p>
+    <% if (c.summary) { %><p><%= c.summary %></p><% } %>
+    <% if (c.recording_url) { %><p><a href="<%= c.recording_url %>" rel="noopener" target="_blank"><%= tr('Recording') %></a> <small class="muted"><%= tr('(plays from the carrier; your Twilio login may be asked for)') %></small></p><% } %>
+    <% if (c.transcript) { %><details><summary><%= tr('Transcript') %></summary><p><%= c.transcript %></p></details><% } %>
+    <% if (c.job_id) { %><p><a href="/field/job?job=<%= c.job_id %>&project=<%= pid %>"><%= tr('Open the job this call created') %></a></p><% } else if (c.contact_id) { %><p class="muted"><%= tr('Lead saved as a contact; no job card was made.') %></p><% } %>
+  </article>
+  <% }) %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

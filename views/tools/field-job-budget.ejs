@@ -1,0 +1,42 @@
+<%# Job page, Budget tab (migration 108): planned vs actual per cost type, and the job's commissions. Included from
+    field-job.ejs with { x, pid, j, hidden, money }. Actuals: Job Costing (materials, sub labor, employee labor), A/P (other). %>
+<% const b = x.budget || { lines: [], totals: {}, has_budget: false }; const cms = x.commissions || []; const plans = x.plans || []; const workers = x.workers || [];
+   const pctTxt = v => v == null ? '—' : Number(v).toFixed(1) + '%'; const hl = m => (Number(m || 0) / 60).toFixed(2).replace(/\.?0+$/, '') + 'h'; %>
+<section class="field-budget">
+<div class="panel">
+  <h3><%= tr('Budget vs actual') %></h3>
+  <table><thead><tr><th><%= tr('Cost type') %></th><th><%= tr('Planned') %></th><th><%= tr('Actual') %></th><th title="<%= tr('Planned - actual; positive is under budget') %>"><%= tr('Variance') %></th><th><%= tr('Used') %></th><th><%= tr('Note') %></th><th></th></tr></thead><tbody>
+  <% b.lines.forEach(l => { const over = l.variance_cents != null && l.variance_cents < 0; %><tr>
+    <td><%= l.label %></td><td class="mono"><%= money(l.planned_cents) %></td><td class="mono"><%= money(l.actual_cents) %></td>
+    <td class="mono budget-var <%= over ? 'is-over' : (l.variance_cents != null ? 'is-under' : '') %>"><%= money(l.variance_cents) %></td>
+    <td class="mono"><%= pctTxt(l.pct_used) %></td><td><small class="muted"><%= l.note %></small></td>
+    <td><% if (l.planned_cents != null) { %><form method="post" action="/field/job" class="row"><%- hidden('remove-budget') %><input type="hidden" name="cost_type" value="<%= l.cost_type %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } %></td>
+  </tr><% }) %>
+  </tbody><tfoot><tr><th><%= tr('Total (budgeted types)') %></th><th class="mono"><%= money(b.totals.planned_cents) %></th><th class="mono"><%= money(b.totals.budgeted_actual_cents) %></th><th class="mono"><%= money(b.totals.variance_cents) %></th><th colspan="3"><small class="muted"><%= tr('All actual spend:') %> <%= money(b.totals.actual_cents) %></small></th></tr></tfoot></table>
+  <% if (b.tracked_labor_minutes) { %><p class="muted"><%= tr('Tracked labor on Timesheets:') %> <%= money(b.tracked_labor_cents) %> (<%= hl(b.tracked_labor_minutes) %><%= tr('), shown for comparison with Employee labor; not counted above.') %></p><% } %>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('set-budget') %>
+    <label><%= tr('Cost type') %><select name="cost_type"><% (x.cost_types || []).forEach(ct => { %><option value="<%= ct %>"><%= x.cost_labels[ct] %></option><% }) %></select></label>
+    <label><%= tr('Planned') %><input name="planned" inputmode="decimal" placeholder="4,500.00" required></label>
+    <label><%= tr('Note') %><input name="note" maxlength="255" placeholder="<%= tr('From the estimate') %>"></label>
+    <button class="btn" type="submit"><%= tr('Save budget line') %></button>
+  </form>
+  <p class="muted"><%= tr('Source: this job\'s Job Costing lines (materials, sub labor, employee labor) and A/P bills (other), as of') %> <%= new Date().toISOString().slice(0, 16).replace('T', ' ') %> <%= tr('UTC. A budget changes no other total.') %></p>
+</div>
+<div class="panel">
+  <h3><%= tr('Commissions') %></h3>
+  <% if (!cms.length) { %><p class="muted"><%= tr('No commission computed for this job.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Rep') %></th><th><%= tr('Plan') %></th><th><%= tr('Basis') %></th><th><%= tr('Commission') %></th><th><%= tr('Status') %></th><th><%= tr('Paid at') %></th><th></th></tr></thead><tbody>
+  <% cms.forEach(c => { %><tr><td><%= c.rep %></td><td><%= c.plan_name %></td><td class="mono"><%= money(c.basis_cents) %></td><td class="mono"><%= money(c.computed_cents) %></td>
+    <td><form method="post" action="/field/job" class="row"><%- hidden('set-commission-status') %><input type="hidden" name="commission_id" value="<%= c.id %>"><select name="status" aria-label="<%= tr('Status') %>"><% (x.commission_statuses || []).forEach(st => { %><option <%= st === c.status ? 'selected' : '' %>><%= st %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Set') %></button></form></td>
+    <td class="mono"><%= c.paid_at ? new Date(c.paid_at).toISOString().slice(0, 10) : '' %></td>
+    <td><% if (c.status !== 'paid') { %><form method="post" action="/field/job" class="row"><%- hidden('remove-commission') %><input type="hidden" name="commission_id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } else { %><small class="muted"><%= tr('A paid commission stays on the books. Revert it to approved to remove it.') %></small> <form method="post" action="/field/job" class="row"><%- hidden('set-commission-status') %><input type="hidden" name="commission_id" value="<%= c.id %>"><input type="hidden" name="status" value="approved"><button class="btn-ghost" type="submit"><%= tr('Revert to approved') %></button></form><% } %></td></tr><% }) %>
+  </tbody></table><% } %>
+  <% if (!plans.length) { %><p class="muted"><%= tr('No commission plans yet.') %> <a href="/field/commissions?project=<%= pid %>"><%= tr('Create one on Commissions.') %></a></p><% } else { %>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('compute-commission') %>
+    <label><%= tr('Plan') %><select name="plan_id"><% plans.forEach(p => { %><option value="<%= p.id %>"><%= p.name %> (<%= (p.rate_bp / 100).toFixed(2) %>% of <%= p.basis.replace('_', ' ') %><%= Number(p.flat_cents) ? ' + ' + money(p.flat_cents) : '' %>)</option><% }) %></select></label>
+    <label><%= tr('Worker') %><select name="worker_id"><option value="">Sales rep on the job (<%= j.sales_rep || 'none' %>)</option><% workers.forEach(w => { %><option value="<%= w.id %>"><%= w.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Compute commission') %></button>
+  </form><% } %>
+  <p class="muted"><%= tr('Bookkeeping only: computing writes a pending row from the job\'s price, cost and payments right now. Nothing is paid from here.') %></p>
+</div>
+</section>

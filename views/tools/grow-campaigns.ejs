@@ -1,0 +1,135 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const book = x.book || { campaigns: [], progress: { badges: [] } }; const c = x.current || null; const vertical = x.vertical || 'services'; const tactics = x.tactics || {}; const areas = x.areas || []; const real = vertical === 'realty'; %>
+<% const cash = (v) => v == null ? '—' : (Number(v) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' }); const units = (v) => v == null ? '' : (Number(v) / 100).toFixed(2); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (x.error) { %><p class="flash"><%= x.error %></p><% } %>
+<div class="panel">
+  <h3><%= tr('Growth Campaigns') %></h3>
+  <p class="muted"><%= tr('Campaign journal') %> · <%= tr('Market-round campaigns: choose a market, cap hours and costs, measure return per round. Not email or SMS campaigns.') %></p>
+  <p>
+    <a href="/grow/campaigns?project=<%= pid %>&amp;vertical=services"><%= tr('Home services') %></a> ·
+    <a href="/grow/campaigns?project=<%= pid %>&amp;vertical=realty"><%= tr('Real estate sales') %></a> ·
+    <a href="/grow/territories?project=<%= pid %>"><%= tr('Territory board') %></a>
+  </p>
+  <p><%= tr('Milestone path') %> · <%= book.progress.next %> <% for (const [name, met, task] of book.progress.badges) { %>· <%= met ? '◆' : '◇' %> <%= name %><% } %></p>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Start a campaign') %></h3>
+  <% if (!real && !areas.length) { %><p class="muted"><%= tr('Start by placing a territory on the Territory Board — a services campaign runs on a saved territory.') %></p><% } %>
+  <form method="post" action="/grow/campaigns">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="vertical" value="<%= vertical %>"><input type="hidden" name="action" value="start">
+    <% if (real) { %>
+    <label><%= tr('Market you serve') %> <input name="market" maxlength="90" required placeholder="<%= tr('City, county or service region') %>"></label>
+    <% } else { %>
+    <label><%= tr('Territory') %> <select name="area" required><% for (const a of areas) { %><option value="<%= a.id %>"><%= a.name %></option><% } %></select></label>
+    <% } %>
+    <fieldset><legend><%= tr('Choose one approach') %></legend>
+      <% for (const [key, [title, brief]] of Object.entries(tactics)) { %>
+      <label><input type="radio" name="tactic" required value="<%= key %>"> <b><%= tr(title) %></b> — <%= tr(brief) %></label>
+      <% } %>
+    </fieldset>
+    <label><%= tr('Person responsible') %> <input name="owner" required maxlength="80"></label>
+    <label><%= tr('What will you change?') %> <input name="objective" required maxlength="240"></label>
+    <label><%= tr('Weekly rounds') %> <input type="number" name="weeks" min="1" max="13" value="4" required></label>
+    <label><%= tr('Available hours') %> <input type="number" name="hours" min=".01" step=".01" max="100000" required></label>
+    <label><%= tr('Spend cap ($)') %> <input type="number" name="cap" min="0" step=".01" value="0" required></label>
+    <label><%= tr('Qualified lead goal') %> <input type="number" name="goal" min="1" required></label>
+    <label><%= tr('New customer goal') %> <input type="number" name="wins" min="1" required></label>
+    <label><%= tr('Expected contribution per win ($)') %> <input type="number" name="margin" min=".01" step=".01" required></label>
+    <label><%= tr('Stop if') %> <input name="stop" required maxlength="240"></label>
+    <button class="btn" type="submit"><%= tr('Start campaign') %></button>
+  </form>
+</div>
+
+<div class="panel">
+  <h3><%= tr('Campaigns') %></h3>
+  <% if (!book.campaigns.length) { %><p class="muted"><%= tr('No campaigns yet.') %></p><% } else { %>
+  <table>
+    <thead><tr><th><%= tr('Market') %></th><th><%= tr('State') %></th><th><%= tr('Rounds') %></th><th><%= tr('Contribution') %></th><th></th></tr></thead>
+    <tbody>
+    <% for (const d of book.campaigns) { %><tr>
+      <td><%= d.market %></td><td><%= d.state %></td><td><%= d.rounds.length %> / <%= d.plan.weeks %></td><td><%= cash(d.totals.contribution) %></td>
+      <td><a href="/grow/campaigns?project=<%= pid %>&amp;vertical=<%= vertical %>&amp;id=<%= d.id %>"><%= tr('Open') %></a></td>
+    </tr><% } %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<% if (c) { const t = c.totals, p = c.plan; %>
+<div class="panel">
+  <h3><%= c.market %> · <%= tr((tactics[p.tactic] || [])[0] || p.tactic) %> · <%= c.state %></h3>
+  <h4><%= p.objective %></h4>
+  <p class="muted"><%= p.owner %> · <%= tr('Started') %> <%= c.started %> · <%= c.rounds.length %> <%= tr('of') %> <%= p.weeks %> <%= tr('rounds') %></p>
+  <table><tbody>
+    <tr><th><%= tr('New customers') %></th><td><%= t.won %> / <%= p.wins %></td><th><%= tr('Qualified leads') %></th><td><%= t.qualified %> / <%= p.goal %></td></tr>
+    <tr><th><%= tr('Contribution') %></th><td><%= cash(t.contribution) %></td><th><%= tr('Spend left') %></th><td><%= cash(t.remaining) %></td></tr>
+    <tr><th><%= tr('Hours left') %></th><td><%= t.timeLeft / 100 %></td><th><%= tr('Per hour') %></th><td><%= cash(t.perHour) %></td></tr>
+    <tr><th><%= tr('Inquiries') %></th><td><%= t.leads %></td><th><%= tr('Close rate') %></th><td><%= t.closePct == null ? '—' : t.closePct + '%' %></td></tr>
+    <tr><th><%= tr('Receipts') %></th><td><%= cash(t.revenue) %></td><th><%= tr('Delivery costs') %></th><td><%= cash(t.costs) %></td></tr>
+    <tr><th><%= tr('Acquisition spend') %></th><td><%= cash(t.spent) %> <%= tr('of') %> <%= cash(p.cap) %></td><th><%= tr('Break-even wins') %></th><td><%= t.breakEven %></td></tr>
+  </tbody></table>
+  <% if (c.state !== 'stopped') { %><p><strong><%= tr(c.step[0]) %></strong> — <%= tr(c.step[1]) %></p><% } %>
+  <p class="muted"><%= tr('Stop if') %> <%= p.stop %></p>
+
+  <% if (c.state === 'active') { %>
+  <h4><%= tr('Round') %> <%= c.rounds.length + 1 %> · <%= c.overdue ? tr('Overdue since') : tr('Review by') %> <%= c.nextDay %></h4>
+  <form method="post" action="/grow/campaigns">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="vertical" value="<%= vertical %>">
+    <input type="hidden" name="action" value="record"><input type="hidden" name="id" value="<%= c.id %>"><input type="hidden" name="revision" value="<%= c.revision %>">
+    <% for (const [key, title] of [['leads', 'Inquiries'], ['qualified', 'Qualified leads'], ['won', 'New customers']]) { %>
+    <label><%= tr(title) %> <input type="number" min="0" max="1000000" step="1" required name="<%= key %>"></label>
+    <% } %>
+    <% for (const [key, title] of [['spent', 'Acquisition spend ($)'], ['revenue', 'Cash received ($)'], ['costs', 'Variable delivery costs ($)'], ['hours', 'Hours used']]) { %>
+    <label><%= tr(title) %> <input type="number" min="0" step="0.01" required name="<%= key %>"></label>
+    <% } %>
+    <label><%= tr('Observation and next action') %> <input name="lesson" required maxlength="240"></label>
+    <label><%= tr('Decision') %> <select name="decision" required>
+      <option value="continue"><%= tr('Keep testing') %></option><option value="adjust"><%= tr('Adjust the approach') %></option>
+      <option value="pause"><%= tr('Pause for review') %></option><option value="stop"><%= tr('Stop early') %></option><option value="finish"><%= tr('Finish and evaluate') %></option>
+    </select></label>
+    <button class="btn" type="submit"><%= tr('Record round') %></button>
+  </form>
+  <% } %>
+
+  <% if (['active', 'paused'].includes(c.state)) { %>
+  <form method="post" action="/grow/campaigns">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="vertical" value="<%= vertical %>">
+    <input type="hidden" name="id" value="<%= c.id %>"><input type="hidden" name="revision" value="<%= c.revision %>">
+    <label><%= tr('Decision reason') %> <input required name="reason" maxlength="240"></label>
+    <% if (c.state === 'paused' && !c.constrained) { %><button class="btn-ghost" name="action" value="resume" type="submit"><%= tr('Resume') %></button><% } %>
+    <button class="btn-ghost" name="action" value="stop" type="submit"><%= tr('Stop campaign') %></button>
+  </form>
+  <% } %>
+
+  <% if ((x.decisions || []).length) { %><h4><%= tr('Decision and correction history') %></h4>
+  <% for (const item of x.decisions) { %><p><%= item.day %> · <%= item.action %> · <%= tr('revision') %> <%= item.revision %> · <%= item.reason %></p><% } %><% } %>
+
+  <% for (const [i, r] of c.rounds.entries()) { %>
+  <article>
+    <h4><%= tr('Round') %> <%= i + 1 %> · <%= r.day %> · <%= r.decision %></h4>
+    <p><%= r.lesson %></p>
+    <p><%= r.won %> <%= tr('new customers') %> · <%= cash(r.revenue - r.costs - r.spent) %> <%= tr('contribution') %> · <%= r.hours / 100 %> h</p>
+    <form method="post" action="/grow/campaigns">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="vertical" value="<%= vertical %>">
+      <input type="hidden" name="action" value="correct"><input type="hidden" name="id" value="<%= c.id %>"><input type="hidden" name="revision" value="<%= c.revision %>">
+      <input type="hidden" name="round" value="<%= i + 1 %>"><input type="hidden" name="decision" value="<%= r.decision %>">
+      <% for (const [key, title] of [['leads', 'Inquiries'], ['qualified', 'Qualified leads'], ['won', 'New customers']]) { %>
+      <label><%= tr(title) %> <input type="number" min="0" max="1000000" step="1" required name="<%= key %>" value="<%= r[key] %>"></label>
+      <% } %>
+      <% for (const [key, title] of [['spent', 'Acquisition spend ($)'], ['revenue', 'Cash received ($)'], ['costs', 'Variable delivery costs ($)'], ['hours', 'Hours used']]) { %>
+      <label><%= tr(title) %> <input type="number" min="0" step="0.01" required name="<%= key %>" value="<%= units(r[key]) %>"></label>
+      <% } %>
+      <label><%= tr('Observation and next action') %> <input name="lesson" required maxlength="240" value="<%= r.lesson %>"></label>
+      <label><%= tr('Correction reason') %> <input name="reason" required maxlength="240"></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save correction') %></button>
+    </form>
+  </article>
+  <% } %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

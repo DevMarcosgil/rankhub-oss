@@ -1,0 +1,118 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-year-end.css') %>">
+<div class="pmo" data-year-end>
+  <nav class="pmo-top" aria-label="<%= tr('Year-end review') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <a href="/pm/distributions?project=<%= projectId %>"><%= tr('Owner distributions') %></a>
+    <% if(report&&bankAllowed){ %><a href="/pm/bank-feed?project=<%= projectId %>"><%= tr('Match bank activity') %></a><% } %>
+    <% if(report&&ledgerAllowed){ %><a href="/pm/property-ledger?project=<%= projectId %>&amp;from=<%= report.year %>-01-01&amp;to=<%= report.year %>-12-31"><%= tr('Inspect property books') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Staff only · USD') %></p>
+  <h1><%= tr('Year-end review') %></h1>
+  <p><%= tr('Compare property statements with Books, investigate exceptions and track 1099 work completed outside RankHub. Have a tax professional verify the recipients, form types and amounts. No forms are filed or sent here.') %></p>
+  <% if(!report){ %>
+    <p class="pmo-alert"><%= tr('This business needs Books enabled for year-end reporting.') %></p>
+  <% } else { %>
+    <form class="pmo-controls" method="get" action="/pm/year-end">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label><%= tr('Calendar year') %><input type="number" name="year" min="2000" max="<%= report.current %>" required value="<%= report.year %>"></label>
+      <button class="pmo-button pmo-primary"><%= tr('Load year') %></button>
+      <a class="pmo-button" href="<%= detail+'&format=csv' %>"><%= tr('Download review CSV') %></a>
+    </form>
+    <% if(report.year===report.current){ %><p class="pmo-good"><%= tr('The year is still open. Check for later transactions before finalizing.') %></p><% } %>
+    <% if(!report.live){ %><p class="pmo-alert"><%= tr('The ledger has no start date.') %> <a href="/books/settings?project=<%= projectId %>"><%= tr('Check Books setup') %></a> <%= tr('before relying on totals.') %></p><% } %>
+    <nav class="pmo-actions" aria-label="<%= tr('Jump to a review') %>">
+      <a class="pmo-button" href="#company"><%= tr('Business book') %></a>
+      <a class="pmo-button" href="#banks"><%= tr('Bank review (') %><%= report.coverage.pending %>)</a>
+      <a class="pmo-button" href="#properties"><%= tr('Properties (') %><%= report.properties.length %>)</a>
+      <a class="pmo-button" href="#owners"><%= tr('Owners (') %><%= report.owners.length %>)</a>
+      <a class="pmo-button" href="#vendors"><%= tr('Vendors (') %><%= report.vendors.length %>)</a>
+    </nav>
+    <section class="pmo-panel" id="company" data-company>
+      <h2><%= tr('Business book ·') %> <%= report.year %></h2>
+      <p><%= tr('Compare posted debit and credit activity in this business. These controls cover the full book, including any unrelated business activity.') %></p>
+      <% for(const b of report.books){ %>
+        <p class="<%= b.debit!==b.credit?'pmo-alert':'pmo-good' %>"><b><%= b.basis==='cash'?'Cash':'Accrual' %></b> <%= tr('· Debits') %> <%= money(b.debit) %> <%= tr('· Credits') %> <%= money(b.credit) %> · <%= b.debit!==b.credit?'Investigate difference':b.debit?'Totals match':'No activity' %></p>
+      <% } %>
+      <dl class="pmo-totals">
+        <div><dt><%= tr('Management and leasing fees on approved splits') %></dt><dd><%= money(report.fees) %></dd></div>
+        <div><dt><%= tr('Fees linked to unreversed Books entries') %></dt><dd><%= money(report.linked) %></dd></div>
+        <div><dt><%= tr('Fee evidence still needed') %></dt><dd><%= money(report.fees-report.linked) %></dd></div>
+      </dl>
+      <a href="/books/trial-balance?project=<%= projectId %>&amp;as_of=<%= report.year %>-12-31"><%= tr('Open trial balance') %></a>
+    </section>
+    <section class="pmo-panel" id="banks" data-bank-coverage>
+      <h2><%= tr('Bank coverage') %></h2>
+      <p><%= tr('Through') %> <%= report.coverage.cutoff %>, <b><%= report.coverage.pending %></b> <%= tr('imported lines for this year still need review. The current Books queue contains') %> <b><%= report.coverage.outstanding %></b> <%= tr('across all dates.') %></p>
+      <p><%= tr('Compare these dates with your bank statements. A recent file upload or a month with no transactions cannot establish complete coverage.') %></p>
+      <% if(!report.coverage.accounts.length){ %>
+        <p class="pmo-good"><%= tr('No bank accounts registered in Books.') %> <a href="/books/bank?project=<%= projectId %>"><%= tr('Add an account') %></a> <%= tr('to review statements.') %></p>
+      <% } %>
+      <% for(const bank of report.coverage.accounts){
+        const key='?project='+projectId+'&bank_account_id='+bank.id;
+      %>
+        <div class="pmy-case">
+          <h3><%= bank.name %> · <%= bank.kind %><%= bank.active?'':' · Inactive' %></h3>
+          <p><%= bank.reconciled?'Reconciled through '+bank.reconciled:'No finished statement' %><%= bank.open?' · Open statement ending '+bank.open:'' %></p>
+          <dl class="pmo-totals">
+            <div><dt><%= tr('Latest import in Books') %></dt><dd><%= bank.imported?bank.imported+' UTC':'None recorded' %></dd></div>
+            <div><dt><%= tr('Transaction dates in') %> <%= report.year %></dt><dd><%= bank.total?bank.first+' to '+bank.last:'No activity recorded' %></dd></div>
+            <div><dt><%= tr('Months with activity') %></dt><dd><%= bank.months %></dd></div>
+            <div><dt><%= tr('Lines to review in') %> <%= report.year %></dt><dd data-pending><%= bank.pending %></dd></div>
+          </dl>
+          <% if(bank.opening && bank.opening>report.coverage.cutoff){ %>
+            <p><%= tr('This account opened after the selected period.') %></p>
+          <% } else if(!bank.reconciled || bank.reconciled<report.coverage.cutoff){ %>
+            <p class="pmo-alert"><%= tr('Check statement coverage through') %> <%= report.coverage.cutoff %>.</p>
+          <% } %>
+          <div class="pmo-actions">
+            <a class="pmo-button" href="<%= '/books/bank-import'+key %>"><%= tr('Import statement') %></a>
+            <a class="pmo-button" href="<%= '/books/bank-review'+key+'&status=new' %>"><%= tr('Match all pending (') %><%= bank.outstanding %>)</a>
+            <a class="pmo-button" href="<%= '/books/bank-reconcile'+key %>"><%= tr('Reconcile account') %></a>
+          </div>
+        </div>
+      <% } %>
+    </section>
+    <section class="pmo-panel" id="properties" data-properties>
+      <h2><%= tr('Property controls') %></h2>
+      <p><%= tr('Rent totals use approved statement snapshots. Recheck recorded receipts for changes after approval. Trust movements use cash allocations for the year and exclude opening balances. Outflows can include expenses as well as draws.') %></p>
+      <a href="/pm/trust?project=<%= projectId %>"><%= tr('Review bank statements and allocations') %></a>
+      <% if(!report.properties.length){ %><p><%= tr('No properties to review.') %></p><% } %>
+      <% for(const p of report.properties){ %>
+        <details class="pmy-property">
+          <summary><%= p.name %><%= p.archived?' · Archived':'' %> · <%= p.months %> <%= tr('approved months ·') %> <%= p.flags.length %> <%= tr('checks') %></summary>
+          <% if(p.flags.length){ %><p class="pmo-alert"><%= p.flags.join(' · ') %></p><% } %>
+          <dl class="pmo-totals">
+            <% for(const [key,value] of [['Recorded rent',p.recorded],['Manual or external rent',p.manual],['Planned fees',p.fees],['Linked fees',p.linked],
+              ['Owner allocation',p.allocated],['Recorded owner payments',p.prior+p.draws],['Contributions',p.contributions],['Owner trust receipts',p.incoming],
+              ['Owner trust outflows',p.outgoing],['Resident deposit movement',p.deposits]]){ %>
+              <div><dt><%= key %></dt><dd><%= money(value) %></dd></div>
+            <% } %>
+          </dl>
+          <% if(!p.archived){ %><a href="/pm/owner-review?project=<%= projectId %>&amp;property=<%= p.id %>"><%= tr('Check statements') %></a><% } %>
+        </details>
+      <% } %>
+    </section>
+    <section class="pmo-panel" id="owners" data-owners>
+      <h2><%= tr('Owners') %></h2>
+      <p><%= tr('Gross rent is split by the approved ownership percentages. Draws, deposits and contributions have separate totals. Prior payments use the worksheet period. Later payments use their actual recorded date. Verify tax documents privately.') %></p>
+      <% if(!report.owners.length){ %><p><%= tr('No approved owner activity or trust allocations for this year.') %></p><% } %>
+      <% for(const row of report.owners){ %><%- include('year-end-case.ejs',{row}) %><% } %>
+    </section>
+    <section class="pmo-panel" id="vendors" data-vendors>
+      <h2><%= tr('Vendor 1099 review') %></h2>
+      <p><%= tr('Books lists tracked vendors and other vendors at or above its') %> <%= money(report.threshold.cents) %> <%= tr('screening threshold. Card payments stay separate.') %> <a href="<%= report.threshold.source_url %>" rel="noreferrer"><%= tr('Check IRS guidance') %></a>.</p>
+      <% if(!report.threshold.confirmed){ %><p class="pmo-alert"><%= report.threshold.note %></p><% } %>
+      <a href="/books/1099?project=<%= projectId %>&amp;year=<%= report.year %>"><%= tr('Review payment sources in Books') %></a>
+      <% if(!report.vendors.length){ %><p><%= tr('No matching vendors this year.') %></p><% } %>
+      <% for(const row of report.vendors){ %><%- include('year-end-case.ejs',{row}) %><% } %>
+    </section>
+    <% if(report.missing.length){ %>
+      <section class="pmo-panel"><h2><%= tr('Previously reviewed records') %></h2>
+        <% for(const row of report.missing){ %><%- include('year-end-case.ejs',{row}) %><% } %>
+      </section>
+    <% } %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

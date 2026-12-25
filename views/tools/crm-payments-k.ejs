@@ -1,0 +1,83 @@
+<%# views/tools/crm-payments-k.ejs - Roofr walk lane K (migration 333). Parts: invoice-list (Invoices tab), defaults (Settings tab),
+    view (an invoice page: which columns the customer copy prints). Our own words and layout. Included from crm-payments.ejs. %>
+<% if (part === 'invoice-list') { const L = x.invList; const Q = x.invListQuery || {};
+  const SL = { draft: 'Draft', ready_to_send: 'Ready to send', pending_payment: 'Awaiting payment', partial_payment: 'Part paid', past_due: 'Past due', paid: 'Paid', voided: 'Voided' };
+  const href = (o) => { const p = new URLSearchParams({ project: String(pid), tab: 'invoices' }); const m = { ...Q, ...o }; for (const k of Object.keys(m)) if (m[k] !== '' && m[k] != null) p.set(k, String(m[k])); return base + '?' + p.toString(); };
+  const sortHref = (key) => href({ invsort: key + ':' + (L.sort.key === key && L.sort.dir === 'asc' ? 'desc' : 'asc'), invpage: 1 });
+  const arrow = (key) => (L.sort.key === key ? (L.sort.dir === 'asc' ? ' ▲' : ' ▼') : '');
+  const day = (v) => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : '');
+  const exportQ = new URLSearchParams({ project: String(pid), ...(Q.invs ? { invs: Q.invs } : {}), ...(Q.invq ? { invq: Q.invq } : {}) }).toString(); %>
+<section class="panel invoice-list-k">
+  <form method="get" action="<%= base %>" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="invoices"><input type="hidden" name="invsort" value="<%= Q.invsort %>">
+    <label><%= tr('Find an invoice') %><input type="search" name="invq" value="<%= L.search %>" maxlength="60" placeholder="<%= tr('number, address, customer or title') %>"></label>
+    <fieldset class="chips"><legend><%= tr('Status') %></legend>
+      <% Object.keys(SL).forEach((k) => { %><label class="chip"><input type="checkbox" name="invs" value="<%= k %>" <%= L.statuses.includes(k) ? 'checked' : '' %>> <%= SL[k] %> (<%= L.counts[k] %>)</label> <% }) %>
+    </fieldset>
+    <button class="btn-ghost" type="submit"><%= tr('Apply') %></button>
+    <% if (L.statuses.length || L.search) { %><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&amp;tab=invoices"><%= tr('Clear') %></a><% } %>
+  </form>
+  <p class="note"><%= L.total %> <%= tr('of') %> <%= L.all_count %> <%= tr('invoices') %><% if (L.statuses.length || L.search) { %> <%= tr('match') %><% } %><%= tr('. Total') %> <%= money(L.total_cents) %><%= tr(', still owed') %> <%= money(L.balance_cents) %> <%= tr('(voided invoices are left out). A draft shows Ready to send as soon as it has a due date and a line.') %></p>
+  <% if (!L.total) { %><p class="note"><%= L.all_count ? 'Nothing matches these filters.' : 'No invoices yet. Use New invoice above, or start one from a signed proposal.' %></p><% } else { %>
+  <form method="get" action="/crm/export/invoices.csv" class="row" id="invoice-export-k">
+    <input type="hidden" name="project" value="<%= pid %>"><% if (Q.invs) { %><input type="hidden" name="invs" value="<%= Q.invs %>"><% } %><% if (Q.invq) { %><input type="hidden" name="invq" value="<%= Q.invq %>"><% } %>
+    <div class="table-wrap table-scroll"><table class="data stack-m">
+      <thead><tr><th><span class="sr-only"><%= tr('Pick') %></span></th>
+        <th><a href="<%= sortHref('status') %>"><%= tr('Status') %><%= arrow('status') %></a></th><th><a href="<%= sortHref('due') %>"><%= tr('Due') %><%= arrow('due') %></a></th>
+        <th><a href="<%= sortHref('address') %>"><%= tr('Job address') %><%= arrow('address') %></a></th><th><a href="<%= sortHref('number') %>"><%= tr('Invoice') %><%= arrow('number') %></a></th>
+        <th><a href="<%= sortHref('customer') %>"><%= tr('Customer') %><%= arrow('customer') %></a></th>
+        <th class="num"><a href="<%= sortHref('total') %>"><%= tr('Total') %><%= arrow('total') %></a></th><th class="num"><a href="<%= sortHref('balance') %>"><%= tr('Balance due') %><%= arrow('balance') %></a></th><th><%= tr('Actions') %></th></tr></thead>
+      <tbody><% L.rows.forEach((d) => { const open = base + '?project=' + pid + '&tab=invoices&doc=' + d.id; const voidable = d.shown_status !== 'voided' && Number(d.paid_cents) === 0 && Number(d.credited_cents || 0) === 0; %>
+        <tr><td data-label="<%= tr('Pick') %>"><input type="checkbox" name="ids" value="<%= d.id %>" aria-label="Pick <%= d.number || 'draft ' + d.id %>"></td>
+          <td data-label="<%= tr('Status') %>"><span class="pill status-<%= d.shown_status %>"><%= SL[d.shown_status] %></span></td>
+          <td class="mono" data-label="<%= tr('Due') %>"><%= day(d.due_date) %></td><td data-label="<%= tr('Job address') %>"><%= d.job_address || '' %></td>
+          <td data-label="<%= tr('Invoice') %>"><a href="<%= open %>"><%= d.number || 'Draft #' + d.id %></a></td><td data-label="<%= tr('Customer') %>"><%= d.contact_name %></td>
+          <td class="num mono" data-label="<%= tr('Total') %>"><%= money(d.total_cents) %></td><td class="num mono" data-label="<%= tr('Balance due') %>"><%= d.shown_status === 'voided' ? '' : money(d.balance_cents) %></td>
+          <td data-label="<%= tr('Actions') %>"><details class="menu"><summary><%= tr('Actions') %></summary>
+            <a href="<%= open %>"><%= tr('View') %></a> <a href="/crm/export/document.pdf?project=<%= pid %>&amp;doc=<%= d.id %>"><%= tr('Download PDF') %></a>
+            <% if (d.field_job_id) { %><a href="/field/job?project=<%= pid %>&amp;job=<%= d.field_job_id %>"><%= tr('Open job') %></a><% } %>
+            <% if (x.canManage && voidable) { %><button type="submit" form="void-k-<%= d.id %>" class="btn-ghost"><%= tr('Void') %></button><% } %>
+            <% if (x.canManage && Number(d.paid_cents || 0) === 0 && Number(d.credited_cents || 0) === 0) { %><button type="submit" form="delete-k-<%= d.id %>" class="btn-ghost danger"><%= tr('Delete') %></button><% } %>
+            <% (d.actions || []).forEach((a) => { if (a.type === 'link') { %><a href="<%= open %>"><%= tr(a.label) %></a> <% } else { %><button type="submit" form="ia-<%= a.key %>-<%= d.id %>" class="btn-ghost"><%= tr(a.label) %></button> <% } }) %>
+          </details></td></tr>
+      <% }) %></tbody>
+    </table></div>
+    <button class="btn-ghost" type="submit"><%= tr('Export ticked invoices (CSV)') %></button>
+    <a class="btn-ghost" href="/crm/export/invoices.csv?<%= exportQ %>"><%= tr('Export all') %> <%= L.total %> <%= tr('shown (CSV)') %></a>
+  </form>
+  <% if (x.canManage) { L.rows.forEach((d) => { %><form method="post" action="<%= base %>" id="void-k-<%= d.id %>" data-rh-confirm="Void <%= d.number || 'draft #' + d.id %>? It stays on file at zero."><%- hidden %><input type="hidden" name="action" value="void"><input type="hidden" name="document_id" value="<%= d.id %>"></form><% }) } %>
+  <%# 145 (Marcos 10/07): delete an unpaid invoice from the list; a paid one is refused and offers void instead. %>
+  <% if (x.canManage) { L.rows.forEach((d) => { if (Number(d.paid_cents || 0) === 0 && Number(d.credited_cents || 0) === 0) { %><form method="post" action="<%= base %>" id="delete-k-<%= d.id %>" data-rh-confirm="Delete <%= d.number || 'draft #' + d.id %>? This cannot be undone."><%- hidden %><input type="hidden" name="action" value="delete-invoice"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="confirm" value="1"></form><% } }) } %>
+  <% L.rows.forEach((d) => { (d.actions || []).filter((a) => a.type === 'post').forEach((a) => { %><form method="post" action="<%= base %>" id="ia-<%= a.key %>-<%= d.id %>"<% if (a.confirm) { %> data-rh-confirm="<%= a.confirm %>"<% } %>><%- hidden %><input type="hidden" name="action" value="<%= a.action %>"><input type="hidden" name="document_id" value="<%= d.id %>"><% Object.entries(a.fields || {}).forEach(([fk, fv]) => { %><input type="hidden" name="<%= fk %>" value="<%= fv %>"><% }) %></form><% }) }) %>
+  <nav class="pager" aria-label="<%= tr('Invoice pages') %>">
+    <% if (L.page > 1) { %><a class="btn-ghost" href="<%= href({ invpage: L.page - 1 }) %>"><%= tr('Previous') %></a><% } %>
+    <span class="note"><%= tr('Page') %> <%= L.page %> <%= tr('of') %> <%= L.pages %> (<%= L.perPage %> <%= tr('per page)') %></span>
+    <% if (L.page < L.pages) { %><a class="btn-ghost" href="<%= href({ invpage: L.page + 1 }) %>"><%= tr('Next') %></a><% } %>
+  </nav>
+  <% } %>
+</section>
+
+<% } else if (part === 'defaults') { const D = x.invDefaults || {}; %>
+<section class="panel"><h3><%= tr('Invoice defaults') %></h3>
+  <% if (!x.canManage) { %><p class="note"><%= tr('Only an owner or admin can change these.') %></p><% } %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-invoice-defaults">
+    <label><%= tr('Next invoice number') %><input name="starting_number" inputmode="numeric" pattern="[0-9]{1,8}" maxlength="8" value="<%= D.next_number %>" <%= x.canManage ? '' : 'disabled' %>></label>
+    <p class="note"><%= tr('The next invoice without a job takes') %> <%= D.prefix %><%= String(D.next_number).padStart(4, '0') %><%= tr('. Invoices tied to a job keep the job code. You can raise this any time; lowering it is refused if it would repeat a number in use. Only new invoices change.') %></p>
+    <label><%= tr('Default memo (plain text, up to 2,000 characters)') %><textarea name="default_memo" rows="3" maxlength="2000" <%= x.canManage ? '' : 'disabled' %>><%= D.default_memo %></textarea></label>
+    <label><%= tr('Default footer (plain text, up to 2,000 characters)') %><textarea name="default_footer" rows="3" maxlength="2000" <%= x.canManage ? '' : 'disabled' %>><%= D.default_footer %></textarea></label>
+    <p class="note"><%= tr('Every new invoice starts with these and prints them on its PDF. Clear the memo or footer on one invoice to leave it off that invoice. Invoices already made are not changed.') %></p>
+    <% if (x.canManage) { %><button class="btn" type="submit"><%= tr('Save invoice defaults') %></button><% } %>
+  </form>
+</section>
+
+<% } else if (part === 'view') { const V = x.invView; %>
+<section class="panel"><h4><%= tr('What the customer copy shows') %></h4>
+  <form method="post" action="<%= base %>" class="inputs row"><%- hidden %><input type="hidden" name="action" value="save-invoice-view"><input type="hidden" name="document_id" value="<%= d.id %>">
+    <label><input type="checkbox" name="view_quantity" value="1" <%= V.quantity ? 'checked' : '' %>> <%= tr('Quantities and units') %></label>
+    <label><input type="checkbox" name="view_prices" value="1" <%= V.prices ? 'checked' : '' %>> <%= tr('Price and amount on each line') %></label>
+    <label><input type="checkbox" name="view_total" value="1" <%= V.totals ? 'checked' : '' %>> <%= tr('Totals block') %></label>
+    <% if (x.canEdit && d.status !== 'void') { %><button class="btn-ghost" type="submit"><%= tr('Save') %></button><% } %>
+  </form>
+  <p class="note"><%= tr('These choices change the downloaded PDF only. The amounts you charge are not affected.') %></p>
+</section>
+<% } %>

@@ -1,0 +1,82 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: 'SOP binder' }) %>
+<link rel="stylesheet" href="<%= asset('/static/harness-pages.css') %>">
+<div class="rh-harness-page">
+<h1><%= tr('SOP binder') %></h1>
+<p><%= tr('The procedures the AI loads on demand. The brief and the list show name + description only — a body loads through the governed read, and every load is counted. An AI’s draft never lands here directly: it waits below as a proposal until you publish it.') %></p>
+<% if (error) { %><p role="alert"><%= error %></p><% } %>
+<% if (notice) { %><p><%= notice %></p><% } %>
+
+<section>
+<h2><%= tr('Procedures') %></h2>
+<% if (curation && curation.length) { %>
+<h3><%= tr('Curation proposals') %></h3>
+<ul>
+<% for (const c of curation) { %>
+<li><strong><%= c.title %></strong> (<%= c.slug %>) — <%= tr('idle {days} day(s):', { days: c.days_idle }) %> <%= c.proposal === 'archive' ? tr('archive proposed') : tr('review proposed') %>. <%= tr('Nothing archives itself — a seasonal procedure can look dead and still be load-bearing.') %>
+<form method="post" action="/ros/settings/sops?project=<%= projectId %>" style="display:inline"><input type="hidden" name="action" value="archive"><input type="hidden" name="slug" value="<%= c.slug %>"><button type="submit"><%= tr('Archive it') %></button></form></li>
+<% } %>
+</ul>
+<% } %>
+<ul>
+<% for (const s of sops) { %>
+<li><strong><%= s.title %></strong> (<%= s.slug %>) — <%= s.description || '' %><br>
+<small><%= tr('v{version} · loaded {count} time(s)', { version: s.version, count: s.load_count }) %><%= s.last_used_at ? tr(' · last used {date}', { date: s.last_used_at }) : tr(' · never loaded') %></small>
+<a href="?project=<%= projectId %>&amp;edit=<%= s.slug %>"><%= tr('Edit') %></a>
+<form method="post" action="/ros/settings/sops?project=<%= projectId %>" style="display:inline"><input type="hidden" name="action" value="archive"><input type="hidden" name="slug" value="<%= s.slug %>"><button type="submit"><%= tr('Archive') %></button></form></li>
+<% } %>
+<% if (!sops.length) { %><li><%= tr('No procedures yet.') %></li><% } %>
+</ul>
+</section>
+
+<section>
+<h2><%= editSop ? tr('Edit procedure') : tr('New procedure') %></h2>
+<form method="post" action="/ros/settings/sops?project=<%= projectId %>">
+<input type="hidden" name="action" value="save_sop">
+<label><%= tr('Slug') %> <input type="text" name="slug" value="<%= editSop ? editSop.slug : '' %>" placeholder="tpo-install"></label>
+<label><%= tr('Title') %> <input type="text" name="title" value="<%= editSop ? editSop.title : '' %>"></label>
+<label><%= tr('Description (all the AI sees before loading)') %> <input type="text" name="description" value="<%= editSop ? (editSop.description || '') : '' %>"></label>
+<label><%= tr('Body (Markdown; point to bundled references with [[key]])') %>
+<textarea name="body_md" rows="14"><%= editSop ? editSop.body_md : '' %></textarea></label>
+<label><%= tr('Bundled references (JSON)') %>
+<textarea name="references_json" rows="4"><%= editSop && editSop.references ? JSON.stringify(editSop.references) : '' %></textarea></label>
+<button type="submit"><%= tr('Save procedure') %></button>
+</form>
+</section>
+
+<section>
+<h2><%= tr('Curation thresholds') %></h2>
+<form method="post" action="/ros/settings/sops?project=<%= projectId %>">
+<input type="hidden" name="action" value="save_settings">
+<label><%= tr('Stale after (days untouched)') %> <input type="number" name="stale_days" value="<%= settings.stale_days %>"></label>
+<label><%= tr('Archive proposed after (days untouched)') %> <input type="number" name="archive_days" value="<%= settings.archive_days %>"></label>
+<button type="submit"><%= tr('Save thresholds') %></button>
+</form>
+</section>
+
+<section>
+<h2><%= tr('Shift Review — SOP distillation') %></h2>
+<p><%= tr('Distil repeatable AI actions from the recent work log into draft SOP proposals. Nothing goes live until you approve it below.') %></p>
+<form method="post" action="/ros/settings/sops?project=<%= projectId %>">
+<input type="hidden" name="action" value="shift_review">
+<button type="submit"><%= tr('Run Shift Review now') %></button>
+</form>
+</section>
+
+<section>
+<h2><%= tr('AI-drafted SOP proposals') %></h2>
+<% if (!proposals.length) { %><p><%= tr('No drafts are waiting.') %></p><% } %>
+<% for (const a of proposals) { %>
+<article>
+<h3>#<%= a.id %> — <%= a.tool %> (<%= tr('Tier') %> <%= a.tier %>) — <%= a.status %></h3>
+<ul><% for (const f of a.facts) { %><li><%= f %></li><% } %></ul>
+<details><summary><%= tr('Review exact action') %></summary><pre><%= JSON.stringify(a.payload, null, 2) %></pre></details>
+<p><%= tr('Queued') %> <%= a.created_at %> · <%= tr('expires') %> <%= a.expires_at %> · <%= a.reason %></p>
+<% if (a.status === 'pending') { %>
+<form method="post" action="/ros/settings/sops?project=<%= projectId %>" style="display:inline"><input type="hidden" name="action" value="approve"><input type="hidden" name="approval_id" value="<%= a.id %>"><input type="hidden" name="review_hash" value="<%= a.review_hash %>"><button type="submit"><%= tr('Approve & publish') %></button></form>
+<form method="post" action="/ros/settings/sops?project=<%= projectId %>" style="display:inline"><input type="hidden" name="action" value="reject"><input type="hidden" name="approval_id" value="<%= a.id %>"><input type="hidden" name="review_hash" value="<%= a.review_hash %>"><button type="submit"><%= tr('Reject') %></button></form>
+<% } %>
+</article>
+<% } %>
+</section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

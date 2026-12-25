@@ -1,0 +1,75 @@
+<%- include('../partials/page-head.ejs') %>
+<link rel="stylesheet" href="<%= asset('/static/rankhub-flows.css') %>">
+<%
+  let fbGraph = { nodes: [], connections: {} };
+  try { fbGraph = typeof workflow.graph_json === 'string' ? JSON.parse(workflow.graph_json) : (workflow.graph_json || fbGraph); } catch (e) { fbGraph = { nodes: [], connections: {} }; }
+  const fbData = {
+    workflow: { id: workflow.id, name: workflow.name, status: workflow.status, graph: fbGraph },
+    catalog: nodeCatalog || [],
+    projectId: (project && project.id) || null,
+    externalLiveEnabled: !!externalLiveEnabled,
+  };
+%>
+<div class="rh-flows-shell fb-shell" data-brand-key="<%= (project && project.brand_key) || 'default' %>">
+  <header class="rh-flows-card fb-toolbar">
+    <a class="rh-flows-btn rh-flows-btn-ghost" href="/flows?project=<%= (project && project.id) || '' %>"><%= tr('← All Flows') %></a>
+    <input type="text" id="fb-flow-name" class="rh-flows-input fb-flow-name" value="<%= workflow.name %>" aria-label="<%= tr('Flow name') %>">
+    <span id="fb-flow-status" class="rh-flows-pill rh-flows-pill-<%= workflow.status %>"><%= workflow.status %></span>
+    <% if (externalLiveEnabled) { %><span class="rh-flows-badge"><%= tr('External live ON') %></span><% } else { %><span class="rh-flows-badge"><%= tr('Preview Mode (Sends Paused)') %></span><% } %>
+    <span class="fb-toolbar-spacer"></span>
+    <span id="fb-status-line" class="rh-flows-item-meta" role="status"></span>
+    <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="fb-btn-fit"><%= tr('Fit') %></button>
+    <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="fb-btn-zoom-out" aria-label="<%= tr('Zoom out') %>">−</button>
+    <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="fb-btn-zoom-in" aria-label="<%= tr('Zoom in') %>">+</button>
+    <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="fb-btn-test"><%= tr('Test Run') %></button>
+    <button type="button" class="rh-flows-btn rh-flows-btn-secondary" id="fb-btn-publish"><%= workflow.status === 'active' ? tr('Unpublish') : tr('Publish') %></button>
+    <button type="button" class="rh-flows-btn rh-flows-btn-primary" id="fb-btn-save"><%= tr('Save') %></button>
+  </header>
+
+  <div class="fb-layout">
+    <aside class="rh-flows-card fb-palette" aria-label="<%= tr('Node palette') %>">
+      <h2 class="rh-flows-h2"><%= tr('Nodes') %></h2>
+      <input type="search" id="fb-palette-search" class="rh-flows-input" placeholder="<%= tr('Search nodes…') %>" aria-label="<%= tr('Search nodes') %>">
+      <div id="fb-palette-groups"></div>
+      <p class="rh-flows-item-meta"><%= tr('Drag a node onto the canvas, or tap/click it to add it. Drag from a node\'s right port to another node\'s left port to connect them.') %></p>
+    </aside>
+
+    <section class="rh-flows-card fb-canvas-card" aria-label="<%= tr('Flow canvas') %>">
+      <div class="fb-canvas" id="fb-canvas">
+        <div class="fb-world" id="fb-world">
+          <svg class="fb-wires" id="fb-wires" aria-hidden="true"></svg>
+          <div class="fb-nodes" id="fb-nodes"></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="rh-flows-card fb-inspector" id="fb-inspector" aria-label="<%= tr('Node settings') %>">
+      <h2 class="rh-flows-h2" id="fb-inspector-heading"><%= tr('Node Settings') %></h2>
+      <p class="rh-flows-item-meta" id="fb-inspector-empty"><%= tr('Select a node on the canvas to edit its settings, or select a wire and press Delete to remove that connection.') %></p>
+      <div id="fb-inspector-body" hidden>
+        <label class="rh-flows-label" for="fb-node-name"><%= tr('Step Name') %></label>
+        <input type="text" id="fb-node-name" class="rh-flows-input">
+        <p class="rh-flows-item-meta" id="fb-node-type"></p>
+        <div id="fb-node-fields"></div>
+        <label class="rh-flows-check-row">
+          <input type="checkbox" id="fb-node-disabled">
+          <span><%= tr('Disable this step (pass items through unchanged)') %></span>
+        </label>
+        <details class="fb-advanced">
+          <summary><%= tr('Advanced parameters (JSON)') %></summary>
+          <p class="rh-flows-item-meta"><%= tr('Parameters not covered by the fields above. Kept exactly as-is on save.') %></p>
+          <textarea id="fb-node-extra" class="rh-flows-textarea" rows="5" spellcheck="false"></textarea>
+        </details>
+        <div class="rh-flows-dialog-actions">
+          <button type="button" class="rh-flows-btn rh-flows-btn-ghost" id="fb-btn-delete-node"><%= tr('Delete Step') %></button>
+          <button type="button" class="rh-flows-btn rh-flows-btn-primary" id="fb-btn-apply-node"><%= tr('Apply') %></button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script type="application/json" id="fb-data"><%- JSON.stringify(fbData).replace(/</g, '\\u003c') %></script>
+<script src="<%= asset('/static/flows-graph.js') %>" defer></script>
+<script src="<%= asset('/static/flows-builder.js') %>" defer></script>
+<%- include('../partials/tool-foot.ejs') %>

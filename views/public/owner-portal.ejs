@@ -1,0 +1,81 @@
+<%# Owner portal (/share/owner/<token>, realty field RF3 route 19). Public and phone-first: the owner's properties,
+    their work orders with shared photos and the owner's own price, the approvals to answer, and the owner documents.
+    Never a tenant's contact details, another owner's share, notes or the Job Log. %>
+<link rel="stylesheet" href="<%= asset('/static/skin-field.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-portals.css') %>">
+<% const hasDocuments = typeof documents !== 'undefined' && documents;
+   const dollars = (c) => (c == null ? '' : (Number(c) / 100).toFixed(2)); const kb = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+   const pending = approvals.filter(a => a.status === 'pending' && a.post_url); const decided = approvals.filter(a => a.status !== 'pending'); %>
+<section class="gp portal owner-portal">
+  <header class="gp-head">
+    <p class="gp-brand"><%= brand %></p>
+    <h1><%= title %></h1>
+    <p class="gp-sub">For <%= owner_name %>. Keep this link private. Anyone with the link can review your properties and respond to approvals. Contact the office for a replacement.</p>
+  </header>
+  <% if (flash) { %><p class="flash" role="status"><%= flash %></p><% } %>
+  <% if (error) { %><p class="flash" role="alert"><%= error %></p><% } %>
+
+  <nav class="portal-links" aria-label="Property overview">
+    <a href="#approvals">Approvals (<%= pending.length %>)</a>
+    <a href="#properties">Properties</a>
+    <a href="/share/owner/<%= token %>/packets">My statements</a>
+    <% if (requests.length) { %><a href="#reports">My requests</a><% } %>
+    <a href="#work">Work orders</a>
+    <% if (decided.length) { %><a href="#history">Decision history</a><% } %>
+    <% if (hasDocuments) { %><a href="#documents">Documents</a><% } %>
+  </nav>
+  <div class="panel" id="approvals">
+    <h2>Waiting on you</h2>
+    <% if (!pending.length) { %><p class="muted">Nothing needs your answer right now.</p><% } else { %>
+    <p>Approve to authorize work up to the listed amount. Declining cancels this work order and returns the request to the office for review. The first owner to respond decides for everyone.</p>
+    <% pending.forEach(a => { %>
+    <form method="post" action="<%= a.post_url %>" class="inputs" id="approve-<%= a.work_order_id %>" data-form="approval-<%= a.id %>">
+      <p><strong><%= a.wo_title %></strong> · <%= a.property_name %> · up to $<%= dollars(a.amount_cents) %> <small class="muted">asked <%= a.asked %></small></p>
+      <label>Note (optional) <input name="note" maxlength="500" placeholder="Anything we should know"></label>
+      <button class="btn" type="submit" name="decision" value="approve">Approve</button>
+      <button class="btn-ghost" type="submit" name="decision" value="decline">Decline</button>
+    </form>
+    <% }) %>
+    <% } %>
+  </div>
+
+  <div class="panel" id="properties">
+    <h2>Your properties</h2>
+    <% if (!properties.length) { %><p class="muted">No property is on this link right now. Contact the office if a property is missing.</p><% } else { %><ul class="portal-list">
+    <% properties.forEach(p => { %><li><strong><%= p.name %></strong><% if (p.address) { %> · <%= p.address %><% } %> · <%= p.units %> unit<%= p.units === 1 ? '' : 's' %> · <%= p.open_requests %> open request<%= p.open_requests === 1 ? '' : 's' %><% if (p.report_url) { %> · <a href="<%= p.report_url %>" aria-label="Report a problem at <%= p.name %>">Report a problem</a><% } else { %> · Contact the office to report a problem.<% } %></li><% }) %>
+    </ul><% } %>
+  </div>
+
+  <% if (requests.length) { %><div class="panel" id="reports">
+    <h2>My maintenance requests</h2>
+    <p>These are the requests in your name. Use the request number when you contact the office.</p>
+    <ul class="portal-list"><% requests.forEach(r => { %>
+      <li><strong>#<%= r.id %> · <%= r.property_name %></strong> · Reported <%= r.reported %>
+        <span class="chip"><%= r.status_label %></span>
+        <% if (r.work_order_id) { %> · <a href="#order-<%= r.work_order_id %>">View work order</a><% } %>
+      </li>
+    <% }) %></ul>
+    <% if (requests.length === 50) { %><p>Showing up to 50 requests, open requests first.</p><% } %>
+  </div><% } %>
+
+  <div class="panel" id="work">
+    <h2>Work orders</h2>
+    <% if (!work_orders.length) { %><p class="muted">No work orders yet. Once the office creates one, you can track its progress here.</p><% } else { %><ul class="portal-list">
+    <% work_orders.forEach(w => { %><li id="order-<%= w.id %>"><strong><%= w.title %></strong> <span class="chip"><%= w.status_label %></span> · <%= w.property_name %><%= w.unit_label ? ' · unit ' + w.unit_label : '' %> · <%= w.priority %><% if (w.visit) { %> · Visit <%= w.visit %><% } else if (w.scheduled && w.status === 'draft') { %> · Proposed date <%= w.scheduled %><% } %><% if (w.crew_name) { %> · <%= w.crew_name %><% } %><% if (w.nte_cents != null) { %> · up to $<%= dollars(w.nte_cents) %><% } %><% if (w.approval === 'pending') { %> · <% if (pending.some(a => a.work_order_id === w.id)) { %><a href="#approve-<%= w.id %>">Review price</a><% } else { %>Awaiting approval<% } %><% } %>
+      <% if (w.photos.length) { %><div class="gp-grid"><% w.photos.forEach(ph => { %><a href="<%= ph.thumb_url %>" class="gp-card"><img src="<%= ph.thumb_url %>" alt="Work photo" loading="lazy" style="max-width:100%;height:auto"></a><% }) %></div><% } %>
+    </li><% }) %>
+    </ul><% } %>
+  </div>
+
+  <% if (decided.length) { %><div class="panel" id="history">
+    <h2>Answered and expired</h2>
+    <ul class="portal-list"><% decided.forEach(a => { %><li><%= a.wo_title %> · <%= a.property_name %> · up to $<%= dollars(a.amount_cents) %> <span class="chip"><%= a.status_label %></span><% if (a.decided) { %> <small class="muted"><%= a.decided %></small><% } %><% if (a.decided_note) { %> · <%= a.decided_note %><% } %></li><% }) %></ul>
+  </div><% } %>
+
+  <% if (hasDocuments) { %><div class="panel" id="documents">
+    <h2>Documents</h2>
+    <% if (!documents.length) { %><p class="muted">No documents shared yet. Contact the office for a copy.</p><% } else { %><ul class="portal-list">
+    <% documents.forEach(d => { %><li><a href="<%= d.url %>" download><%= d.name %></a> <small class="muted"><%= kb(d.size_bytes) %></small></li><% }) %>
+    </ul><% } %>
+  </div><% } %>
+</section>

@@ -1,0 +1,200 @@
+<%# GHL parity W2.5: Channel setup. Handler src/tools/crm-channels-w25.js; stores src/sites/domains-w25.js, src/crm/phone/w25.js, w25-defaults.js. Nothing is bought or filed without a typed confirm and a server flag. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/channels'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '"><input type="hidden" name="tab" value="' + x.tab + '">'; // every form comes back to its own tab
+   const stamp = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 16).replace('T', ' ') : '');
+   const money = c => '$' + (Number(c) / 100).toFixed(2); const r = vm.result || {}; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+
+<% if (x.tab === 'domains') { %>
+  <section class="panel"><h3><%= tr('Connect a domain you already own') %></h3>
+    <p class="note"><%= tr('Add the domain and prove it with one TXT record on') %> <a href="/crm/sites?project=<%= pid %>&tab=domains"><%= tr('Sites') %> &gt; <%= tr('Domains') %></a><%= tr('. The records and the check are there. Sending email from your own mail server is on') %> <a href="/crm/email-delivery?project=<%= pid %>"><%= tr('Email delivery') %></a>.</p>
+    <% if (!x.domains.length) { %><p class="note"><%= tr('No domains yet.') %></p><% } %>
+    <% x.domains.forEach(d => { %>
+    <div class="stack" data-domain="<%= d.id %>"><strong><%= d.domain %></strong> <span class="chip <%= d.status === 'verified' ? 'chip-good' : 'chip-muted' %>"><%= d.status === 'verified' ? 'verified' : 'waiting for the TXT record' %></span>
+      <span class="chip <%= d.ssl_status === 'active' ? 'chip-good' : 'chip-muted' %>"><%= tr('HTTPS') %> <%= d.ssl_status === 'active' ? 'ready' : 'not ready' %></span>
+      <% if (x.canManage) { %><form method="post" action="<%= base %>?action=check-pointing" class="row"><%- hidden %><input type="hidden" name="domain_id" value="<%= d.id %>"><button class="btn-ghost" type="submit"><%= tr('Where does it point?') %></button></form><% } %>
+      <% if (r.domain === d.domain && r.target) { %><p class="note"><%= r.points_here ? 'Points here.' : 'Does not point here yet.' %> <%= r.detail %></p><% } %></div>
+    <% }) %>
+  </section>
+
+  <section class="panel"><h3><%= tr('Buy a domain') %></h3>
+    <% if (!x.registrar.configured) { %><p class="note"><%= tr('No registrar is connected on this server, so domains cannot be bought here.') %> <%= x.registrar.needs || '' %> <%= tr('Buy it at your registrar and connect it above. The server needs CRM_REGISTRAR=namecheap, the four NAMECHEAP_ values and REGISTRAR_MAX_PRICE_CENTS.') %></p>
+    <% } else if (x.canManage) { %>
+    <p class="note"><%= tr('Connected:') %> <%= x.registrar.adapter %><%= x.registrar.sandbox ? ' (sandbox: no real purchase)' : '' %><%= tr('. The registrar charges its own account. Look the price up first, then type that exact price to buy. Up to') %> <%= x.maxPerDay %> <%= tr('a day.') %></p>
+    <form method="post" action="<%= base %>?action=search-domain" class="inputs"><%- hidden %><label><%= tr('Domain') %><input name="domain" required placeholder="<%= tr('example.com') %>"></label><button class="btn-ghost" type="submit"><%= tr('Look up the price') %></button></form>
+    <% if (r.domain && r.price_cents !== undefined && !r.target) { %><p class="note"><%= r.available ? r.domain + ' is available for ' + money(r.price_cents) + ' ' + r.currency + ' for one year.' + (r.within_ceiling ? '' : ' That is above this server\'s purchase limit.') : r.domain + (r.premium ? ' is a premium name and cannot be bought here.' : ' is not available.') %></p><% } %>
+    <form method="post" action="<%= base %>?action=buy-domain" class="stack"><%- hidden %>
+      <label><%= tr('Domain') %><input name="domain" required placeholder="<%= tr('example.com') %>" value="<%= r.domain || '' %>"></label>
+      <label><%= tr('Exact price in cents (as looked up)') %><input name="confirm_price_cents" type="number" min="1" required value="<%= r.available ? r.price_cents : '' %>"></label>
+      <fieldset class="inputs"><legend><%= tr('Owner of record (shown in the domain\'s public record unless privacy is on)') %></legend>
+        <label><%= tr('First name') %><input name="first_name" required maxlength="60"></label><label><%= tr('Last name') %><input name="last_name" required maxlength="60"></label><label><%= tr('Business (optional)') %><input name="organization" maxlength="100"></label>
+        <label><%= tr('Street address') %><input name="address1" required maxlength="100"></label><label><%= tr('City') %><input name="city" required maxlength="60"></label><label><%= tr('State') %><input name="state" required maxlength="40"></label><label><%= tr('Postal code') %><input name="postal_code" required maxlength="16"></label>
+        <label><%= tr('Country') %><input name="country" value="US" maxlength="2" required></label><label><%= tr('Phone') %><input name="phone" required maxlength="20"></label><label><%= tr('Email') %><input name="email" type="email" required maxlength="254"></label></fieldset>
+      <label><input type="checkbox" name="confirm" value="1" required> <%= tr('Charge the registrar account this exact price') %></label>
+      <button class="btn" type="submit" onclick="return window.confirm('Buy this domain now? The registrar charges the price you typed.')"><%= tr('Buy the domain') %></button></form>
+    <% } %>
+    <% if (x.purchases.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When') %></th><th><%= tr('Domain') %></th><th class="num"><%= tr('Price') %></th><th><%= tr('Order') %></th></tr></thead><tbody>
+      <% x.purchases.forEach(p => { %><tr><td><%= stamp(p.created_at) %></td><td><%= p.domain %></td><td class="num"><%= money(p.price_cents) %></td><td><%= p.order_id %></td></tr><% }) %></tbody></table></div><% } %>
+  </section>
+
+  <section class="panel"><h3><%= tr('Move a domain in') %></h3>
+    <% if (!x.registrar.configured) { %><p class="note"><%= tr('Needs a connected registrar (see above). Until then, start the transfer at the new registrar.') %></p>
+    <% } else if (x.canManage) { %>
+    <p class="note"><%= tr('Unlock the domain and get its authorization code at the old registrar first. The code is passed on once and never saved. A transfer includes a year of renewal, so the registrar charges for it.') %></p>
+    <form method="post" action="<%= base %>?action=quote-transfer" class="inputs"><%- hidden %><label><%= tr('Domain') %><input name="domain" required placeholder="<%= tr('example.com') %>"></label><button class="btn-ghost" type="submit"><%= tr('Look up the price') %></button></form>
+    <% if (r.domain && r.price_cents !== undefined && r.available === undefined && !r.target) { %><p class="note"><%= tr('Transfer price for') %> <%= r.domain %>: <%= money(r.price_cents) %> <%= r.currency %>.</p><% } %>
+    <form method="post" action="<%= base %>?action=start-transfer" class="stack"><%- hidden %>
+      <label><%= tr('Domain') %><input name="domain" required value="<%= r.domain || '' %>"></label><label><%= tr('Authorization (EPP) code') %><input name="epp_code" required autocomplete="off" maxlength="80"></label>
+      <label><%= tr('Exact price in cents (as looked up)') %><input name="confirm_price_cents" type="number" min="1" required value="<%= r.price_cents && r.available === undefined ? r.price_cents : '' %>"></label>
+      <label><input type="checkbox" name="confirm" value="1" required> <%= tr('Charge the registrar account this exact price') %></label>
+      <button class="btn" type="submit" onclick="return window.confirm('Start the transfer? The registrar charges the price you typed.')"><%= tr('Start the transfer') %></button></form>
+    <% } %>
+    <% if (x.transfers.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Domain') %></th><th><%= tr('State') %></th><th><%= tr('Registrar says') %></th><th></th></tr></thead><tbody>
+      <% x.transfers.forEach(t => { %><tr><td><%= t.domain %></td><td><span class="chip <%= t.status === 'completed' ? 'chip-good' : t.status === 'failed' ? 'chip-bad' : 'chip-muted' %>"><%= t.status %></span></td><td><%= t.registrar_status %><%= t.last_error ? ' ' + t.last_error : '' %></td><td>
+        <% if (x.canManage && ['submitted', 'pending'].includes(t.status)) { %><form method="post" action="<%= base %>?action=refresh-transfer" class="row"><%- hidden %><input type="hidden" name="transfer_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Check status') %></button></form><% } %>
+        <% if (x.canManage && ['draft', 'failed'].includes(t.status)) { %><form method="post" action="<%= base %>?action=cancel-transfer" class="row"><%- hidden %><input type="hidden" name="transfer_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Drop') %></button></form><% } %></td></tr><% }) %></tbody></table></div><% } %>
+  </section>
+
+<% } else if (x.tab === 'checks') { %>
+  <% if (x.canManage && x.settings) { %>
+  <section class="panel"><h3><%= tr('Check a number or address before the first message') %></h3>
+    <p class="note"><%= tr('Every switch starts off. A phone number is always checked for shape (area code, length, test numbers). The carrier lookup that tells mobile from landline, gives the caller\'s name and a risk score is billed by Twilio per number: it needs') %> <code><%= tr('CRM_NUMBER_LOOKUP=1') %></code> <%= tr('on the server (now') %> <%= x.lookupOn ? 'on' : 'off' %><%= tr('), a Twilio connection (') %><%= x.connected ? 'saved' : 'none' %><%= tr(') and this workspace\'s daily limit. A number is looked up once and the answer is kept 30 days. A lookup that fails never stops a message.') %></p>
+    <form method="post" action="<%= base %>?action=save-checks" class="stack"><%- hidden %>
+      <label><input type="checkbox" name="phone_check" value="1" <%= x.settings.phone_check ? 'checked' : '' %>> <%= tr('Check a phone number before the first text to a contact') %></label>
+      <label><input type="checkbox" name="block_landline" value="1" <%= x.settings.block_landline ? 'checked' : '' %>> <%= tr('Hold the text when the lookup says the number is a landline') %></label>
+      <label><input type="checkbox" name="email_check" value="1" <%= x.settings.email_check ? 'checked' : '' %>> <%= tr('Check an email address before the first email to a contact (a domain with no mail server is held)') %></label>
+      <label><input type="checkbox" name="inbound_lookup" value="1" <%= x.settings.inbound_lookup ? 'checked' : '' %>> <%= tr('Look up the caller\'s name and risk on inbound calls') %></label>
+      <label><%= tr('Lookups per day, at most') %><input name="lookup_daily_cap" type="number" min="1" max="5000" value="<%= x.settings.lookup_daily_cap %>"></label>
+      <button class="btn" type="submit"><%= tr('Save') %></button></form>
+    <form method="post" action="<%= base %>?action=lookup-number" class="inputs"><%- hidden %><label><%= tr('Look up one number now (billed)') %><input name="number" placeholder="(502) 555-0123" required></label><button class="btn-ghost" type="submit"><%= tr('Look up') %></button></form>
+    <% if (r.e164) { %><p class="note"><%= r.display %>: <%= r.valid ? 'working number' : 'not a working number' %>, <%= r.line_type %><%= r.carrier ? ', ' + r.carrier : '' %><%= r.caller_name ? ', caller name ' + r.caller_name : '' %><%= tr(', risk') %> <%= r.spam_risk %><%= r.risk_score !== null && r.risk_score !== undefined ? ' (' + r.risk_score + ')' : '' %><%= r.fresh ? '' : ' (kept answer)' %>.</p><% } %>
+  </section>
+  <% } %>
+  <section class="table-block"><div class="table-head"><h3><%= tr('Recent inbound callers') %></h3></div>
+    <p class="note"><%= tr('What the lookup returned for each caller. A blank means the lookup was off or has not run for that number.') %></p>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Caller') %></th><th><%= tr('Contact') %></th><th><%= tr('Name on the line') %></th><th><%= tr('Line') %></th><th><%= tr('Risk') %></th><th class="num"><%= tr('Calls') %></th><th><%= tr('Last call') %></th></tr></thead><tbody>
+    <% x.callers.forEach(c => { %><tr><td><%= c.display %></td><td><%= c.contact_name || '' %></td><td><%= c.caller_name || '' %></td><td><%= c.line_type || '' %><%= c.carrier ? ', ' + c.carrier : '' %></td><td><% if (c.spam_risk) { %><span class="chip <%= c.spam_risk === 'high' ? 'chip-bad' : c.spam_risk === 'medium' ? 'chip-muted' : 'chip-good' %>"><%= c.spam_risk %></span><% } %></td><td class="num"><%= c.calls %></td><td><%= stamp(c.last_call) %></td></tr><% }) %>
+    <% if (!x.callers.length) { %><tr><td colspan="7"><%= tr('No inbound calls yet.') %></td></tr><% } %></tbody></table></div></section>
+
+<% } else if (x.tab === 'defaults') { const e = x.defaults.effective; %>
+  <section class="panel"><h3><%= tr('Default phone preferences for new numbers') %></h3>
+    <p class="note"><%= tr('Every number added or bought in this workspace starts with these. A sub-account that has not saved its own defaults uses its agency\'s. Nothing changes on numbers you already have unless you press the push button below. Now:') %> <%= x.defaults.source === 'own' ? 'this workspace\'s own defaults' : x.defaults.source === 'agency' ? 'inherited from the agency' : 'none saved (each number starts with the built-in values)' %>.</p>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=save-defaults" class="stack"><%- hidden %>
+      <label><%= tr('Unanswered calls') %><select name="route"><% x.routes.forEach(rt => { %><option value="<%= rt %>" <%= e.route === rt ? 'selected' : '' %>><%= rt === 'voicemail' ? 'Go to voicemail' : rt === 'forward' ? 'Forward to a number' : 'Ring a team member' %></option><% }) %></select></label>
+      <label><%= tr('Ring for (seconds, 5 to 60)') %><input name="forward_ring_seconds" type="number" min="5" max="60" value="<%= e.forward_ring_seconds %>"></label>
+      <label><%= tr('Whisper to the person who answers') %><input name="whisper" maxlength="200" value="<%= e.whisper %>"></label>
+      <label><input type="checkbox" name="record_calls" value="1" <%= e.record_calls ? 'checked' : '' %>> <%= tr('Record calls') %></label>
+      <label><%= tr('Recording notice') %><input name="recording_notice" maxlength="300" value="<%= e.recording_notice %>"></label>
+      <label><input type="checkbox" name="voicemail_enabled" value="1" <%= e.voicemail_enabled ? 'checked' : '' %>> <%= tr('Take voicemail') %></label>
+      <label><%= tr('Voicemail greeting') %><input name="voicemail_greeting" maxlength="500" value="<%= e.voicemail_greeting %>"></label>
+      <label><input type="checkbox" name="missed_call_textback" value="1" <%= e.missed_call_textback ? 'checked' : '' %>> <%= tr('Text back after a missed call') %></label>
+      <label><%= tr('Text-back message') %><input name="textback_body" maxlength="320" value="<%= e.textback_body %>"></label>
+      <label><%= tr('Abilities') %><input name="capabilities" value="<%= e.capabilities %>" placeholder="<%= tr('sms,mms,voice') %>"></label>
+      <button class="btn" type="submit"><%= tr('Save defaults') %></button></form>
+    <div class="row">
+      <form method="post" action="<%= base %>?action=apply-defaults" class="row"><%- hidden %><input type="hidden" name="confirm" value="1"><% if (x.routeTwoFactor) { %><label><%= tr('Authenticator code (needed when the route is pushed)') %><input name="second_factor" inputmode="numeric" autocomplete="one-time-code" maxlength="12"></label><% } %><button class="btn-ghost" type="submit" onclick="return window.confirm('Overwrite these preferences on every number in this workspace?')"><%= tr('Push to existing numbers') %></button></form>
+      <form method="post" action="<%= base %>?action=clear-defaults" class="row"><%- hidden %><button class="btn-ghost" type="submit"><%= tr('Clear my defaults') %></button></form></div>
+    <% } %>
+  </section>
+
+<% } else if (x.tab === 'numbers') { %>
+  <section class="panel"><h3><%= tr('Move a number in from another carrier') %></h3>
+    <p class="note"><%= tr('RankHub keeps the checklist and tracks the status; it does not file the move for you. File it in your Twilio account (Twilio asks for a recent bill and signs the letter of authorization with you), then record the request number here. Account numbers and PINs are saved sealed and never shown again.') %></p>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=save-port" class="stack"><%- hidden %>
+      <label><%= tr('Number to move') %><input name="e164" required placeholder="(502) 555-0123"></label><label><%= tr('Carrier it is with now') %><input name="current_carrier" required maxlength="80"></label>
+      <label><%= tr('Name on the account there') %><input name="account_name" required maxlength="120"></label><label><%= tr('Service address on the account') %><input name="service_address" required maxlength="240"></label>
+      <label><%= tr('Account number (optional)') %><input name="account_number" autocomplete="off" maxlength="60"></label><label><%= tr('Transfer PIN (optional)') %><input name="pin" autocomplete="off" maxlength="20"></label>
+      <label><%= tr('Wanted date (optional)') %><input name="target_date" type="date"></label><button class="btn" type="submit"><%= tr('Save the draft') %></button></form>
+    <% } %>
+    <% x.ports.forEach(p => { %>
+    <div class="stack" data-port="<%= p.id %>"><strong><%= p.display %></strong> <span class="chip <%= p.status === 'completed' ? 'chip-good' : ['rejected', 'cancelled'].includes(p.status) ? 'chip-bad' : 'chip-muted' %>"><%= p.status.replace('_', ' ') %></span>
+      <p class="note"><%= p.current_carrier %> · <%= p.account_name %><%= p.has_secret ? ' · account details saved (sealed)' : '' %><%= p.target_date ? ' · wanted ' + String(p.target_date).slice(0, 10) : '' %><%= p.provider_status ? ' · Twilio says ' + p.provider_status : '' %><%= p.last_error ? ' · ' + p.last_error : '' %></p>
+      <% if (x.loaOn) { %><p class="note"><a href="/crm/export/port-loa.pdf?project=<%= pid %>&port=<%= p.id %>"><%= tr('Letter of authorization (PDF)') %></a> <%= tr('— built from this record; sign it for the carrier.') %></p><% } %>
+      <% if (x.canManage) { %>
+      <% if (p.status === 'draft') { %><form method="post" action="<%= base %>?action=file-port" class="inputs"><%- hidden %><input type="hidden" name="port_id" value="<%= p.id %>"><label><%= tr('Your full name (authorizes the move)') %><input name="loa_name" required maxlength="120"></label><label><%= tr('Twilio port request number') %><input name="provider_sid" required maxlength="40"></label><button class="btn" type="submit"><%= tr('I filed it in Twilio') %></button></form><% } %>
+      <% if (['submitted', 'in_review', 'scheduled'].includes(p.status)) { %><form method="post" action="<%= base %>?action=refresh-port" class="row"><%- hidden %><input type="hidden" name="port_id" value="<%= p.id %>"><button class="btn-ghost" type="submit"><%= tr('Check status') %></button></form><% } %>
+      <% if (p.status === 'completed' && !p.number_id) { %><form method="post" action="<%= base %>?action=complete-port" class="row"><%- hidden %><input type="hidden" name="port_id" value="<%= p.id %>"><button class="btn" type="submit"><%= tr('Add the number to this project') %></button></form><% } %>
+      <% if (['draft', 'submitted', 'in_review', 'scheduled'].includes(p.status)) { %><form method="post" action="<%= base %>?action=cancel-port" class="row"><%- hidden %><input type="hidden" name="port_id" value="<%= p.id %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Cancel this port?')"><%= tr('Cancel') %></button></form><% } %>
+      <% } %></div>
+    <% }) %>
+  </section>
+  <% if (x.canManage) { %>
+  <section class="panel"><h3><%= tr('Move a number to another project or sub-account') %></h3>
+    <p class="note"><%= tr('The number leaves its pool and phone menu, gets a new webhook address, and past calls stay with this project. Moving to a sub-account also hands the number to that account\'s Twilio, which needs both accounts connected.') %></p>
+    <% if (r.moved) { %><p class="note"><%= tr('Moved.') %> <%= r.webhooks === 'updated' ? 'The webhooks were updated.' : 'Point the number\'s webhooks at: texts ' + r.urls.sms + ' · calls ' + r.urls.voice + ' · status ' + r.urls.status %></p><% } %>
+    <form method="post" action="<%= base %>?action=move-number" class="inputs"><%- hidden %>
+      <label><%= tr('Number') %><select name="number_id"><% x.numbers.forEach(n => { %><option value="<%= n.id %>"><%= n.display %><%= n.label ? ' (' + n.label + ')' : '' %></option><% }) %></select></label>
+      <label><%= tr('Move to') %><select name="to_project_id"><% x.targets.forEach(t => { %><option value="<%= t.id %>"><%= t.name %><%= t.sub ? ' (sub-account)' : '' %></option><% }) %></select></label>
+      <input type="hidden" name="confirm" value="1"><button class="btn" type="submit" onclick="return window.confirm('Move this number? Calls and texts start going to the other project.')"><%= tr('Move the number') %></button></form>
+  </section>
+  <% } %>
+
+<% } else if (x.tab === 'a2p') { %>
+  <% if (x.brandReadiness) { const bp = x.brandProfile || {}; %>
+  <section class="panel"><h3><%= tr('Brand registration profile') %></h3>
+    <p class="note"><%= tr('The business facts The Campaign Registry asks for when a brand is registered.') %> <% if (x.brandReadiness.ready) { %><strong><%= tr('Ready to register.') %></strong><% } else { %><%= tr('Still needed:') %> <%= x.brandReadiness.missing.join(', ') %>.<% } %> <%= tr('The tax id is saved sealed and never shown again — only its last two digits (') %><%= bp.tax_id_last2 ? '…' + bp.tax_id_last2 : 'none on file' %>).</p>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=save-brand-profile" class="stack"><%- hidden %>
+      <div class="inputs"><label><%= tr('Legal business name') %><input name="legal_name" maxlength="200" value="<%= bp.legal_name || '' %>"></label>
+      <label><%= tr('Business type') %><select name="entity_type"><option value="">—</option><% x.entityTypes.forEach(t => { %><option value="<%= t %>" <%= bp.entity_type === t ? 'selected' : '' %>><%= t.replace(/_/g, ' ') %></option><% }) %></select></label>
+      <label><%= tr('Industry / vertical') %><input name="vertical" maxlength="60" value="<%= bp.vertical || '' %>"></label>
+      <label><%= tr('Tax id (EIN) — blank keeps the one on file') %><input name="tax_id" maxlength="20" autocomplete="off" placeholder="<%= bp.tax_id_last2 ? 'on file (…' + bp.tax_id_last2 + ')' : '' %>"></label>
+      <label><%= tr('Website') %><input name="website" maxlength="300" value="<%= bp.website || '' %>"></label></div>
+      <div class="inputs"><label><%= tr('Street address') %><input name="street" maxlength="200" value="<%= bp.street || '' %>"></label><label><%= tr('City') %><input name="city" maxlength="120" value="<%= bp.city || '' %>"></label><label><%= tr('State / region') %><input name="region" maxlength="120" value="<%= bp.region || '' %>"></label><label><%= tr('Postal code') %><input name="postal" maxlength="20" value="<%= bp.postal || '' %>"></label><label><%= tr('Country') %><input name="country" maxlength="2" value="<%= bp.country || 'US' %>"></label></div>
+      <div class="inputs"><label><%= tr('Contact name') %><input name="contact_name" maxlength="120" value="<%= bp.contact_name || '' %>"></label><label><%= tr('Contact email') %><input name="contact_email" maxlength="200" value="<%= bp.contact_email || '' %>"></label><label><%= tr('Contact phone') %><input name="contact_phone" maxlength="40" value="<%= bp.contact_phone || '' %>"></label></div>
+      <button class="btn" type="submit"><%= tr('Save the profile') %></button></form>
+    <% } %>
+  </section>
+  <% } %>
+  <section class="panel"><h3><%= tr('File the A2P brand and campaign') %></h3>
+    <p class="note"><%= tr('US carriers require business texting to be registered.') %> <%= x.filingOn ? 'Filing from here is on.' : 'Filing from here is off on this server (CRM_A2P_FILING is not set); register in Twilio and record the status on the Registration tab of Phone.' %> <%= tr('Twilio and the carriers charge registration and vetting fees, so each filing needs a confirm. The two Trust Hub bundles (customer profile and A2P profile) are made in Twilio first. Telephony is') %> <%= x.twilioOn ? 'on' : 'off' %><%= tr('; Twilio connection') %> <%= x.connected ? 'saved' : 'missing' %>.</p>
+    <% x.registrations.forEach(g => { %><p class="note"><strong><%= g.label %></strong>: <span class="chip <%= g.status === 'approved' ? 'chip-good' : ['rejected', 'failed'].includes(g.status) ? 'chip-bad' : 'chip-muted' %>"><%= g.status.replace('_', ' ') %></span><%= g.provider_sid ? ' · ' + g.provider_sid : '' %><%= g.last_error ? ' · ' + g.last_error : '' %></p><% }) %>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=file-brand" class="stack"><%- hidden %><h4><%= tr('Brand') %></h4>
+      <label><%= tr('Customer profile bundle (BU...)') %><input name="customer_profile_sid" required maxlength="40" autocomplete="off"></label><label><%= tr('A2P profile bundle (BU...)') %><input name="a2p_profile_sid" required maxlength="40" autocomplete="off"></label><label><%= tr('Legal name (for the record)') %><input name="legal_name" maxlength="120"></label>
+      <label><input type="checkbox" name="confirm" value="1" required> <%= tr('File the brand (fees apply)') %></label><button class="btn" type="submit" onclick="return window.confirm('File the brand with Twilio now?')"><%= tr('File the brand') %></button></form>
+    <form method="post" action="<%= base %>?action=file-campaign" class="stack"><%- hidden %><h4><%= tr('Campaign') %></h4>
+      <label><%= tr('Brand (BN...)') %><input name="brand_sid" required maxlength="40" autocomplete="off"></label><label><%= tr('Messaging service (MG...)') %><input name="messaging_service_sid" required maxlength="40" autocomplete="off"></label>
+      <label><%= tr('Use case') %><select name="use_case"><% x.useCases.forEach(u => { %><option value="<%= u %>"><%= u %></option><% }) %></select></label>
+      <label><%= tr('What the texts are for') %><textarea name="description" rows="3" required minlength="40"></textarea></label><label><%= tr('How people opt in') %><textarea name="message_flow" rows="3" required minlength="40"></textarea></label>
+      <label><%= tr('Sample messages, one per line (1 to 5)') %><textarea name="message_samples" rows="4" required></textarea></label>
+      <label><input type="checkbox" name="has_embedded_links" value="1"> <%= tr('Messages contain links') %></label><label><input type="checkbox" name="has_embedded_phone" value="1"> <%= tr('Messages contain phone numbers') %></label>
+      <label><input type="checkbox" name="confirm" value="1" required> <%= tr('File the campaign (fees apply)') %></label><button class="btn" type="submit" onclick="return window.confirm('File the campaign with Twilio now?')"><%= tr('File the campaign') %></button></form>
+    <% } %>
+  </section>
+<% } else if (x.tab === 'bundles') { %>
+  <section class="panel"><h3><%= tr('Addresses') %></h3>
+    <p class="note"><%= tr('A verified address is what a regulatory bundle points at. Statuses and carrier ids are typed in from the carrier\'s page; nothing here calls the carrier.') %></p>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=save-address" class="stack"><%- hidden %>
+      <div class="inputs"><label><%= tr('Name') %><input name="name" required maxlength="120"></label><label><%= tr('Street') %><input name="street" maxlength="200"></label><label><%= tr('City') %><input name="city" maxlength="120"></label><label><%= tr('State / region') %><input name="region" maxlength="120"></label><label><%= tr('Postal code') %><input name="postal" maxlength="20"></label><label><%= tr('Country (2 letters)') %><input name="country" required maxlength="2"></label>
+      <label><%= tr('Status') %><select name="status"><% x.bundleStatuses.forEach(st => { %><option value="<%= st %>"><%= st.replace('_', ' ') %></option><% }) %></select></label><label><%= tr('Carrier address id') %><input name="provider_sid" maxlength="64" autocomplete="off"></label></div>
+      <button class="btn" type="submit"><%= tr('Save the address') %></button></form>
+    <% } %>
+    <% (x.addresses || []).forEach(a => { %><div class="stack"><strong><%= a.name %></strong> <span class="chip <%= a.status === 'approved' ? 'chip-good' : a.status === 'rejected' ? 'chip-bad' : 'chip-muted' %>"><%= a.status.replace('_', ' ') %></span>
+      <p class="note"><%= [a.street, a.city, a.region, a.postal, a.country].filter(Boolean).join(', ') %><%= a.provider_sid ? ' · ' + a.provider_sid : '' %></p>
+      <% if (x.canManage) { %><form method="post" action="<%= base %>?action=delete-address" class="row"><%- hidden %><input type="hidden" name="address_id" value="<%= a.id %>"><button class="link" type="submit"><%= tr('delete') %></button></form><% } %></div><% }) %>
+  </section>
+  <section class="panel"><h3><%= tr('Regulatory bundles') %></h3>
+    <p class="note"><%= tr('One bundle per country and end-user type. A number in a regulated country can only be bought once its bundle is approved at the carrier.') %></p>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=save-bundle" class="stack"><%- hidden %>
+      <div class="inputs"><label><%= tr('Name') %><input name="name" required maxlength="120"></label><label><%= tr('Country (2 letters)') %><input name="country" required maxlength="2"></label>
+      <label><%= tr('End user') %><select name="end_user_type"><option value="business">business</option><option value="individual">individual</option></select></label>
+      <label><%= tr('Address') %><select name="address_id"><option value="">—</option><% (x.addresses || []).forEach(a => { %><option value="<%= a.id %>"><%= a.name %></option><% }) %></select></label>
+      <label><%= tr('Status') %><select name="status"><% x.bundleStatuses.forEach(st => { %><option value="<%= st %>"><%= st.replace('_', ' ') %></option><% }) %></select></label><label><%= tr('Carrier bundle id') %><input name="provider_sid" maxlength="64" autocomplete="off"></label></div>
+      <label><%= tr('What the carrier asked for') %><textarea name="requirements_note" rows="2" maxlength="500"></textarea></label>
+      <button class="btn" type="submit"><%= tr('Save the bundle') %></button></form>
+    <% } %>
+    <% (x.bundles || []).forEach(bd => { %><div class="stack"><strong><%= bd.name %></strong> <span class="chip <%= bd.status === 'approved' ? 'chip-good' : bd.status === 'rejected' ? 'chip-bad' : 'chip-muted' %>"><%= bd.status.replace('_', ' ') %></span>
+      <p class="note"><%= bd.country %> · <%= bd.end_user_type %><%= bd.address_name ? ' · address: ' + bd.address_name : '' %><%= bd.provider_sid ? ' · ' + bd.provider_sid : '' %><%= bd.requirements_note ? ' · ' + bd.requirements_note : '' %></p>
+      <% if (x.canManage) { %><form method="post" action="<%= base %>?action=delete-bundle" class="row"><%- hidden %><input type="hidden" name="bundle_id" value="<%= bd.id %>"><button class="link" type="submit"><%= tr('delete') %></button></form><% } %></div><% }) %>
+  </section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

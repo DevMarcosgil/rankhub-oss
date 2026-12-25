@@ -1,0 +1,42 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const job = x.job_id; %>
+<% if (!job) { %><%- include('../partials/state.ejs') %><% } else { %>
+<div class="panel" id="job-files">
+  <h2><%= tr('Job files') %></h2>
+  <form method="get" action="/field/job-files">
+    <input type="hidden" name="project" value="<%= Number(pid) %>"><input type="hidden" name="job" value="<%= Number(job) %>">
+    <label><%= tr('Group by') %><select name="group" aria-label="<%= tr('Group by') %>"><option value="">All</option><option value="room"<%= x.group === 'room' ? ' selected' : '' %>>Room</option><option value="roof"<%= x.group === 'roof' ? ' selected' : '' %>>Roof face</option><option value="line"<%= x.group === 'line' ? ' selected' : '' %>>Line</option></select></label>
+    <label><%= tr('File type') %><select name="file_kind">
+      <option value="">All types</option>
+      <option value="photo"<%= x.file_kind === 'photo' ? ' selected' : '' %>>Job photos</option>
+      <option value="document"<%= x.file_kind === 'document' ? ' selected' : '' %>>Documents</option>
+    </select></label>
+    <button class="btn" type="submit"><%= tr('Show') %></button>
+  </form>
+  <% if (x.can_edit) { %>
+  <form method="post" action="/field/job-files" class="inputs"><input type="hidden" name="project" value="<%= Number(pid) %>"><input type="hidden" name="action" value="folder-save"><input type="hidden" name="job_id" value="<%= Number(job) %>">
+    <input type="hidden" name="group" value="<%= x.group || '' %>"><input type="hidden" name="file_kind" value="<%= x.file_kind || '' %>">
+    <label><%= tr('New folder') %><input name="name" maxlength="120" required></label>
+    <button class="btn" type="submit"><%= tr('Save folder') %></button>
+  </form>
+  <% } %>
+  <% if ((x.folders || []).length) { %><ul><% x.folders.forEach((f) => { %><li><%= f.name %></li><% }) %></ul><% } else { %><p class="muted"><%= tr('No folders yet.') %></p><% } %>
+  <% if ((x.items || []).length) { %>
+  <form method="post" action="/field/job-files" class="inputs" id="file-items">
+    <input type="hidden" name="project" value="<%= Number(pid) %>"><input type="hidden" name="action" value="file-items"><input type="hidden" name="job_id" value="<%= Number(job) %>"><input type="hidden" name="group" value="<%= x.group || '' %>">
+    <input type="hidden" name="file_kind" value="<%= x.file_kind || '' %>">
+    <% if (!x.file_kind) { %><label><input type="checkbox" name="all" value="1"> <%= tr('Select all in this group') %></label>
+    <% } else { %><p class="muted"><%= tr('Choose the filtered files individually. Clear the file type filter to select the whole group.') %></p><% } %>
+    <ul><% x.items.forEach((it) => { %><li><label><input type="checkbox" name="pick" value="<%= it.kind %>:<%= it.id %>"> <%= it.kind %> <%= it.name %></label></li><% }) %></ul>
+    <% if (x.can_edit) { %>
+    <label><%= tr('Folder') %><select name="folder_id" aria-label="<%= tr('Folder') %>"><option value="">Leave the folder</option><% (x.folders || []).forEach((f) => { %><option value="<%= f.id %>"><%= f.name %></option><% }) %></select></label>
+    <label><%= tr('Room or roof face') %><select name="area_id" aria-label="<%= tr('Room or roof face') %>"><option value="">Leave the group</option><% (x.areas || []).forEach((a) => { %><option value="<%= a.id %>"><%= a.kind === 'roof' ? 'Roof face' : 'Room' %>: <%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Line') %><select name="line_id" aria-label="<%= tr('Line') %>"><option value="">Leave the line</option><% (x.lines || []).forEach((l) => { %><option value="<%= l.id %>"><%= l.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('File selected') %></button>
+    <% } %>
+    <button class="btn" type="submit" formaction="/api/v1/field/job-files.zip" formmethod="get"><%= tr('Download zip') %></button>
+  </form>
+  <% } else { %><p class="muted"><%= tr('No files match these filters.') %></p><% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

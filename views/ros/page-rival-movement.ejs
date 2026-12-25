@@ -1,0 +1,67 @@
+<%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Rival movement')}) %>
+<link rel="stylesheet" href="<%= asset('/static/territory-board.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/growth-campaigns.css') %>">
+<style>.cp-table{border-collapse:collapse;width:100%;font-size:14px}.cp-table th,.cp-table td{border-top:1px solid #29445c;padding:7px 9px;text-align:left;vertical-align:top}.cp-table th small{color:#a8c5dc;font-weight:400}</style>
+<%
+const qs='?project='+projectId, root='/ros/grow/rival-movement'+qs;
+const cash=v=>v===null||v===undefined?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(v);
+const signed=v=>v===null||v===undefined?'—':(v>0?'+':'')+v;
+%>
+<div class="territory growth-cp">
+  <header class="tr-top">
+    <div><small><%= project.name %> <%= tr('· Watched competitors, month over month') %></small><h1><%= tr('Rival movement') %></h1></div>
+    <nav aria-label="<%= tr('Rival tools') %>">
+      <% if(canMarket){ %><a href="/ros/grow/market<%= qs %>"><%= tr('Competitor changes') %></a><% } %>
+      <a href="<%= root %>&amp;format=json" download="rival-movement.json"><%= tr('Download data (JSON)') %></a>
+    </nav>
+  </header>
+  <p class="tr-note"><%= tr('Movement is the difference between the two most recent monthly snapshots. Rank is derived from organic value within each month — the snapshots store no rank of their own. Alerts appear only when a real change clears the stated thresholds.') %></p>
+
+  <div class="cp-card">
+    <small><%= book.source %></small>
+    <h2><%= tr('Alerts') %></h2>
+    <% if(!book.latestMonth){ %>
+      <p><%= tr('No snapshots yet. Add competitors on the Competitor changes page and run a monthly snapshot — movement appears once two months are stored.') %></p>
+    <% } else if(!book.alerts.length){ %>
+      <p><%= tr('No movement since last snapshot.') %> <%= tr('No watched rival changed position or cleared a movement threshold between') %> <%= book.priorMonth||'—' %> <%= tr('and') %> <%= book.latestMonth %>.</p>
+    <% } else { %>
+      <ul>
+        <% for(const a of book.alerts){ %><li><b><%= a.domain %></b> — <%= a.message %></li><% } %>
+      </ul>
+    <% } %>
+  </div>
+
+  <div class="cp-card">
+    <small><%= book.source %></small>
+    <h2><%= tr('Watched competitors') %></h2>
+    <% if(!book.rivals.length){ %>
+      <p><%= tr('No competitors on the watch list yet. Add domains on the Competitor changes page and their monthly movement will appear here.') %></p>
+    <% } else { %>
+      <table class="cp-table">
+        <thead><tr>
+          <th><%= tr('Competitor') %></th>
+          <th><%= tr('Latest snapshot') %></th>
+          <th><%= tr('Organic value est.') %></th>
+          <th><%= tr('Change vs prior month') %></th>
+          <th><%= tr('Organic keywords') %></th>
+          <th><%= tr('Rank (by organic value)') %></th>
+          <th><%= tr('Status') %></th>
+        </tr></thead>
+        <tbody>
+        <% for(const r of book.rivals){ %>
+          <tr>
+            <td><%= r.domain %></td>
+            <td><%= r.latestMonth||tr('No snapshot yet') %></td>
+            <td><%= cash(r.organicEtv) %></td>
+            <td><%= r.etvDelta===null?'—':cash(r.etvDelta)+(r.etvDeltaPct===null?'':' ('+signed(r.etvDeltaPct)+'%)') %></td>
+            <td><%= r.organicCount??'—' %><%= r.countDelta===null?'':' ('+signed(r.countDelta)+')' %></td>
+            <td><%= r.rankLatest===null?'—':'#'+r.rankLatest %><%= r.rankPrior!==null&&r.rankLatest!==null?' (was #'+r.rankPrior+')':'' %></td>
+            <td><%= r.isNew?tr('New rival'):r.disappeared?tr('No latest snapshot'):tr('Tracked') %></td>
+          </tr>
+        <% } %>
+        </tbody>
+      </table>
+      <p><%= tr('Months compared:') %> <%= book.priorMonth||tr('none') %> → <%= book.latestMonth||tr('none') %>. <%= tr('A surge alert needs an organic-value gain of at least') %> $<%= book.thresholds.etvGainAbs %> <%= tr('and') %> <%= book.thresholds.etvGainPct %>%<%= tr(', or a gain of at least') %> <%= book.thresholds.rankGainPositions %> <%= tr('rank positions.') %></p>
+    <% } %>
+  </div>
+</div>

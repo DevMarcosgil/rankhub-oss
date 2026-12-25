@@ -1,0 +1,109 @@
+<link rel="stylesheet" href="<%= asset('/static/api-explorer.css') %>">
+<script defer src="<%= asset('/static/api-explorer.js') %>"></script>
+<section id="rh-docs" class="card"  style="max-width:1100px;margin:0 auto">
+  <h1>RankHub API v<%= version %></h1>
+  <p class="muted">Connect your business to an automation or an AI assistant.  <a href="/api/v1/openapi.json">/api/v1/openapi.json</a> (OpenAPI 3.1).</p>
+
+  <section id="api-explorer" aria-labelledby="api-find-title">
+    <h2 id="api-find-title">Find a REST endpoint, MCP tool or report</h2>
+    <p>Search enabled operations on this server. Each request still checks your permissions and connected apps. Exploring a schema runs no business action. <button id="ae-browse" type="button" hidden>Browse reports</button></p>
+    <div class="ae-controls">
+      <label>Search<input type="search" id="ae-query" placeholder="Try hiring, stock, competitor or SEO" autocomplete="off"></label>
+      <label>Interface<select id="ae-kind"><option value="">Both interfaces</option><option>REST</option><option>MCP</option><option id="ae-report-option" value="REPORT" hidden>Reports</option></select></label>
+      <label id="ae-method-field">Method<select id="ae-method"><option value="">Any method</option><% for(const method of ['GET','POST','PUT','PATCH','DELETE','MCP read','MCP action']){ %><option><%= method %></option><% } %></select></label>
+      <label id="ae-coverage" hidden>Report status<select id="ae-report-status">
+        <option value="">Any status</option>
+        <option value="available">Available</option>
+        <option value="partial">Partial</option>
+        <option value="not_available">Unavailable</option>
+      </select></label>
+    </div>
+    <p id="ae-status" role="status">Loading available operations…</p>
+    <p id="ae-auth" hidden><a href="/login?next=/api/v1/docs">Sign in</a> to search the report catalog and MCP directory.</p>
+    <div id="ae-results"></div>
+    <button id="ae-more" type="button" hidden>Show more results</button>
+    <noscript>Use the endpoint list below or download the OpenAPI specification.</noscript>
+  </section>
+  <% if(typeof businessSuite!=='undefined'&&businessSuite){ %>
+    <h2>Business operations and training</h2>
+    <p>Use <code>list_projects</code> to choose the business. The owner can call <code>business_operations</code> for operating signals and <code>market_campaign</code> for the private simulation. Use <code>play_learn</code> for your own games and lessons.</p>
+    <p>Use <code>home_catalog</code> to find widgets, playable challenges and previews. Owners can request up to eight business widget IDs with <code>widget_snapshots</code>. For a short case, use <code>business_challenges</code> and select a game. With the learner’s approval, call <code>save_business_challenge</code> with a listed action, the current revision and <code>confirm=true</code>. Read the finished case with <code>Accept: application/pdf</code> to download a private worksheet.</p>
+    <ol>
+      <li>Read <code>market_campaign</code> with <code>view="setup"</code> and <code>vertical="services"</code> or <code>"realty"</code>. Review the assumptions and keep the stamp.</li>
+      <li>To start after approval, pass the vertical, stamp, revision, <code>action="start"</code> and <code>confirm=true</code> to <code>save_market_campaign</code>. Starting replaces any active timeline.</li>
+      <li>Send the current revision and an order to <code>market_campaign_compare</code> or <code>market_campaign_hiring</code> with your project ID. Both return previews with read scope. Use <code>view="map"</code>, <code>"milestones"</code> or <code>"report"</code> to review progress.</li>
+      <li>Compare the same order across areas with <code>market_campaign_territories</code>. For a longer horizon, <code>market_campaign_outlook</code> accepts optional <code>settings</code> with <code>months</code> of 3, 6 or 12, a whole-dollar <code>reserve</code> and <code>goal</code> of profit, reach or resilience.</li>
+      <li>With the same settings, use <code>market_campaign_channels</code> or <code>action="channels"</code> on the preview endpoint. Compare your draft, a pause in new marketing, SEO, prospecting, ads and a balanced mix. Review cash risk and completed sales before choosing a first-month order. No preview commits a turn.</li>
+      <li>After playing a month, read <code>market_campaign_pilot</code> for private 30-day experiments. With owner approval, <code>save_market_pilot</code> can start one, record a week or finish it. Use the separate pilot revision, actual measurements and integer cents. Starting also requires the latest game revision.</li>
+    </ol>
+    <p>All practice saves require read and write permissions, explicit confirmation and the latest revision. Resolve conflicts by reading the current game again. Provider refreshes, team sharing and real operating decisions have separate controls in RankHub.</p>
+  <% } %>
+
+  <h2>Saved SEO and Shopping observations</h2>
+  <p>Call <code>execute_report</code> with <code>backlinks_categories_profile</code> and a target domain to group verified live links by their cached category. Check the unclassified count alongside the results.</p>
+  <p>With a project ID and merchant domain, use <code>domain_shopping</code> for paid keyword placements, <code>domain_shopping_unique</code> for listing titles and <code>domain_shopping_shopping</code> for competing merchants. Each page covers up to eight saved jobs. Only merchants seen in the same check count as rivals. Older results can lack a country. These reports never trigger a new pull.</p>
+  <h2>Auth</h2>
+  <p>Create a key in <a href="/settings/api-keys">Settings &gt; API keys</a>. Send it as <code>Authorization: Bearer rh_…</code>. A key acts as the user who made it and sees only that workspace. Each key has a per-minute limit (default 60); over it the API answers 429 with <code>Retry-After</code>.</p>
+
+  <h2>Gates</h2>
+  <ul>
+    <li><b>Read</b> (any GET, or a tool POST without <code>"run"</code>): never spends. DataForSEO answers from cache only; a refused paid call is listed in <code>spend.blocked</code>.</li>
+    <li><b><code>"run": true</code></b> is the Run button: paid DataForSEO and Claude calls and writes are allowed, inside the plan caps.</li>
+    <li><b><code>"confirm": true</code></b> is the price or consent tick box. Publishing and sending (posts, report emails, share links) always need it, and the Social publish gate still runs.</li>
+  </ul>
+
+  <h2>Quick start</h2>
+  <pre class="mono">curl -s <%= appUrl %>/api/v1/tools -H "Authorization: Bearer $RANKHUB_API_KEY"
+curl -s -X POST <%= appUrl %>/api/v1/tools/seo/domain-overview \
+  -H "Authorization: Bearer $RANKHUB_API_KEY" -H "Content-Type: application/json" \
+  -d '{"domain":"acmeroofing.example"}'          # cached only; add "run": true to spend</pre>
+
+  <h2>MCP (Claude Code)</h2>
+  <pre class="mono">claude mcp add --transport http rankhub <%= appUrl %>/mcp --header "Authorization: Bearer rh_…"</pre>
+  <p class="muted">Local stdio alternative: <code>RANKHUB_URL=<%= appUrl %> RANKHUB_API_KEY=rh_… node bin/rankhub-mcp.js</code>.</p>
+
+  <h2>Endpoints</h2>
+  <table class="data">
+    <thead><tr><th>Method</th><th>Path</th><th>What</th></tr></thead>
+    <tbody>
+      <tr><td>GET</td><td class="mono">/api/v1/me</td><td>Key user, workspace, limits</td></tr>
+      <tr><td>GET</td><td class="mono">/api/v1/workspaces</td><td>The key user's workspace and plan caps</td></tr>
+      <tr><td>GET, POST</td><td class="mono">/api/v1/projects</td><td>List / create projects</td></tr>
+      <tr><td>GET, POST</td><td class="mono">/api/v1/projects/{id}/keywords</td><td>Tracked keywords</td></tr>
+      <tr><td>GET</td><td class="mono">/api/v1/tools</td><td>All <%= tools.length %> tools with input schema and cost class</td></tr>
+      <tr><td>GET, POST</td><td class="mono">/api/v1/tools/{toolkit}/{tool}</td><td>Run a tool (GET = read-only with query inputs)</td></tr>
+      <tr><td>GET</td><td class="mono">/api/v1/tools/{toolkit}/{tool}/export.csv</td><td>A tool table as CSV (<code>?table=N</code>)</td></tr>
+      <tr><td>GET</td><td class="mono">/api/v1/catalog</td><td>Filter reports by <code>catalog</code>, <code>toolkit</code> or <code>status</code> (available, partial, not_available). MCP uses <code>list_reports</code> with the same filters.</td></tr>
+      <tr><td>GET</td><td class="mono">/api/v1/catalog/{report}/schema</td><td>Check coverage, parameters, output and cost.</td></tr>
+      <tr><td>GET</td><td class="mono">/api/v1/actions</td><td>All <%= actions.length %> form buttons with gate class</td></tr>
+      <tr><td>POST</td><td class="mono">/api/v1/actions/{path}</td><td>Press a button as the key user</td></tr>
+      <tr><td>GET, POST</td><td class="mono">/api/v1/jobs</td><td>List jobs; start <%= Object.keys(jobs).join(', ') %></td></tr>
+      <tr><td>GET</td><td class="mono">/api/v1/jobs/{id}</td><td>Job status and result</td></tr>
+      <tr><td>GET</td><td class="mono">/api/v1/reports, /api/v1/reports/{id}</td><td>Reports and the latest stored snapshot</td></tr>
+      <tr><td>POST</td><td class="mono">/api/v1/reports/{id}/run</td><td>Render live (<code>"run": true</code>)</td></tr>
+      <tr><td>GET</td><td class="mono">/api/v1/reports/{id}/export.csv</td><td>Report CSV</td></tr>
+      <tr><td>GET</td><td class="mono">/api/v1/connectors, /api/v1/usage</td><td>Connector presence; plan caps and spend</td></tr>
+      <tr><td>GET</td><td class="mono">/api/v1/playbook</td><td>The outrank playbook</td></tr>
+      <tr><td>GET, POST, PATCH</td><td class="mono">/api/v1/tasks</td><td>Weekly tasks per project</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Tools</h2>
+  <% toolkitsList.forEach(tk => { const list = tools.filter(t => t.toolkit === tk.key); if (!list.length) return; %>
+  <h3><%= tk.title %> (<%= list.length %>)</h3>
+  <table class="data">
+    <thead><tr><th>Endpoint</th><th>Tool</th><th>Inputs</th><th>Cost class</th></tr></thead>
+    <tbody>
+      <% list.forEach(t => { %><tr><td class="mono"><%= t.endpoint %></td><td><%= t.title %></td><td class="mono"><%= t.inputs.join(', ') %></td><td><%= t.cost_class %></td></tr><% }) %>
+    </tbody>
+  </table>
+  <% }) %>
+
+  <h2>Actions</h2>
+  <table class="data">
+    <thead><tr><th>Path</th><th>Class</th><th>Needs</th></tr></thead>
+    <tbody>
+      <% actions.forEach(a => { %><tr><td class="mono"><%= a.path %></td><td><%= a.class %></td><td class="mono"><%= a.requires.join(' + ') || '—' %></td></tr><% }) %>
+    </tbody>
+  </table>
+</section>

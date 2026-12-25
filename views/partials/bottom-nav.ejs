@@ -1,0 +1,48 @@
+<%# Phone bottom tabs + "More" sheet for every app (r9 mobile, replaces field-bottom-nav.ejs). Hidden above 768 px by
+    app.css, so the desktop rail and tool column are untouched. The model is src/ui/mobile-nav.js (tabs, groups, and the
+    detail pages that never appear here). More is a <details>, so it opens without JavaScript; public/mobile.js closes
+    it on a backdrop tap or Escape. %>
+<%
+  const mn = mobileNav({ app, uiMode: typeof uiMode !== 'undefined' ? uiMode : 'advanced', internal: auth?.workspace?.plan === 'internal', currentPath: typeof currentPath === 'string' ? currentPath : '', currentToolkit: typeof toolkit !== 'undefined' ? toolkit : null, currentUrl: typeof currentUrl === 'string' ? currentUrl : '', apps: typeof apps !== 'undefined' ? apps : null });
+  const mnLm = typeof labelMap !== 'undefined' && labelMap ? labelMap : null; // lane I: renamed object words (flag crm.labelsEverywhere)
+  const mnT = (w) => tr(mnLm && Object.prototype.hasOwnProperty.call(mnLm, w) ? mnLm[w] : w); // labelMap first (lane I), then i18n — same composition as app.js trL
+  const mnProj = typeof classicActiveProject !== 'undefined' ? classicActiveProject : (typeof project !== 'undefined' ? project : null);
+  const mnProjects = typeof classicProjectList !== 'undefined' ? classicProjectList : (typeof projects !== 'undefined' && Array.isArray(projects) ? projects : []);
+  const mnQs = (app === 'field' || app === 'pm') && mnProj ? '?project=' + mnProj.id : '';
+  const mnMoreOn = !mn.tabs.some(t => t.current) && mn.groups.some(g => g.links.some(l => l.current));
+%>
+<nav class="m-tabs" data-app-tabs="<%= mn.app %>" aria-label="<%= mn.app.toUpperCase() %> tabs">
+  <% mn.tabs.forEach(t => { %><a href="<%= t.href + (mnQs && t.href.includes('?') ? '&' + mnQs.slice(1) : mnQs) %>" class="m-tab<%= t.current ? ' active' : '' %>"<%- t.current ? ' aria-current="page"' : '' %>><%- icon(t.icon, 22) %><span><%= mnT(t.label) %></span></a>
+  <% }) %><details class="m-more" data-m-more>
+    <summary class="m-tab<%= mnMoreOn ? ' active' : '' %>" aria-label="<%= tr('More') %>"><%- icon('more', 22) %><span><%= tr('More') %></span></summary>
+    <div class="m-sheet" role="dialog" aria-label="<%= tr('More pages') %>">
+      <div class="m-sheet-head">
+        <p class="m-sheet-title"><%= tr('More') %></p>
+        <button type="button" class="icon-btn m-sheet-close" data-m-close aria-label="<%= tr('Close') %>"><%- icon('close') %></button>
+      </div>
+      <%- include('classic-training.ejs',{position:'mobile'}) %>
+      <% if (auth && ['owner', 'admin'].includes(auth.user?.role)) { %>
+      <div class="m-group">
+        <p class="m-group-title"><%= tr('Workspace') %></p>
+        <ul><li><a href="/setup<%= mnProj ? '?project=' + mnProj.id : '' %>"><%= tr('Setup') %></a></li></ul>
+      </div>
+      <% } %>
+      <% if (mnProjects.length) { %>
+      <form action="/projects/select" method="post" class="m-proj-list">
+        <input type="hidden" name="back" value="<%= typeof currentUrl === 'string' && currentUrl ? currentUrl : '/overview' %>">
+        <p class="m-group-title"><%= tr('Project') %></p>
+        <% mnProjects.forEach(p => { %><button type="submit" name="project" value="<%= p.id %>" class="<%= mnProj && mnProj.id === p.id ? 'active' : '' %>"><strong><%= p.name %></strong> <span><%= p.domain %></span></button><% }) %>
+      </form>
+      <% } %>
+      <% if (mn.app !== 'seo' && typeof classicWorkflowGroups !== 'undefined' && classicWorkflowGroups.length) { %>
+        <div class="classic-workflows" role="group" aria-label="<%= tr('Workflows') %>"><%- include('classic-workflows.ejs', { workflows: classicWorkflowGroups }) %></div>
+      <% } %>
+      <% mn.groups.forEach(g => { %>
+      <details class="m-group"<%= g.open ? ' open' : '' %>>
+        <summary class="m-group-title"><%= mnT(g.title) %></summary>
+        <ul><% g.links.forEach(l => { %><li><a href="<%= l.href + mnQs %>" class="<%= l.current ? 'active' : '' %>"><%= mnT(l.title) %></a></li><% }) %></ul>
+      </details>
+      <% }) %>
+    </div>
+  </details>
+</nav>

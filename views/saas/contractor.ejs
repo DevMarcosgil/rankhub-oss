@@ -1,0 +1,229 @@
+<link rel="stylesheet" href="<%= asset('/static/contractor-setup.css') %>">
+<%
+  const pid = project?.id;
+  const website = '/onboarding?mode=website' + (pid ? '&project=' + pid : '');
+  const realty = business?.kit.slug==='realty';
+  const saved = business && business.receptionist.version !== 'new';
+  const done = business ? 1 + Number(saved) + Number(!!business.job) : 0;
+  const retrySettings = input.version !== undefined;
+  const restore = (key, initial = '') => typeof input[key] === 'string' ? input[key] : initial;
+%>
+<div class="contract-setup">
+  <header class="cs-lead">
+    <div><p class="cs-tag"><%= project ? project.name : 'Getting started' %></p>
+      <h1><%= realty ? 'Your real estate business' : business ? 'Your service business' : available ? 'Start with a trade' : 'Start without a website' %></h1>
+      <p><%= realty ? 'Start with a buyer or seller consultation. Verify your license, brokerage rules and permitted data uses before marketing.' : business ? 'Return here any time. Google and phone connections can wait until after your first job.' :
+        available ? 'Choose a starter kit for your work. You can edit every checklist and service.' :
+        'Use your business name today. You can add a website when it’s ready.' %></p>
+    </div>
+    <% if (business) { %>
+      <div class="cs-summary"><strong><%= done %> <%= tr('of 3 essentials') %></strong><progress value="<%= done %>" max="3" aria-label="<%= tr('Business setup progress') %>"></progress></div>
+    <% } %>
+  </header>
+<%- include('../setup/entry.ejs') %>
+
+  <% if (error) { %><p class="cs-error" role="alert"><%= error %></p><% } %>
+  <% if (verify) { %><p class="cs-error" role="status"><a href="/account"><%= tr('Verify your email') %></a> <%= tr('before saving business details.') %></p><% } %>
+  <% if (business) { %>
+    <nav class="cs-steps" aria-label="<%= tr('Business setup') %>">
+      <a href="#business"><%= tr('Business') %></a><a href="#receptionist"><%= tr('Services') %> &amp; <%= tr('greeting') %></a><a href="#job"><%= realty?'First lead':'First job' %></a>
+      <a href="#google"><%= tr('Google') %></a><a href="#phone"><%= tr('Phone') %></a>
+    </nav>
+  <% } %>
+  <% if (!business && available) { %>
+    <form method="post" action="/onboarding/contractor/start" class="cs-block" id="trade">
+      <% if (project) { %>
+        <input type="hidden" name="project" value="<%= pid %>">
+        <h2><%= project.name %></h2>
+      <% } else { %>
+        <div class="cs-pair">
+          <label><%= tr('Business name') %><input required name="name" maxlength="160" value="<%= restore('name') %>" autocomplete="organization"></label>
+          <label><%= tr('Website') %> <span><%= tr('(optional)') %></span><input name="domain" maxlength="191" inputmode="url" value="<%= restore('domain') %>" placeholder="<%= tr('example.com') %>"></label>
+        </div>
+      <% } %>
+      <label><%= tr('Service areas') %><input required name="areas" maxlength="500" value="<%= restore('areas') %>" placeholder="<%= tr('Towns, counties or ZIP codes') %>"></label>
+      <fieldset><legend><%= tr('Which work do you do?') %></legend>
+        <div class="cs-pair">
+          <% for (const kit of Object.values(kits)) { %>
+            <label class="cs-kit">
+              <input required type="radio" name="trade" value="<%= kit.slug %>" <%= input.trade === kit.slug ? 'checked' : '' %>>
+              <strong><%= kit.label %></strong>
+              <span><%= kit.checklists.map(t => t.name).join(' · ') %></span>
+            </label>
+          <% } %>
+        </div>
+      </fieldset>
+      <p><%= tr('This adds reusable checklists and prepares your customer pipeline. Existing templates and deals stay in place. No prices or messages are set automatically.') %></p>
+      <button class="btn" type="submit"><%= project ? 'Add starter kit' : 'Create business and add kit' %></button>
+    </form>
+  <% } else if (!available && !project) { %>
+    <form method="post" action="/onboarding/contractor/business" class="cs-block">
+      <label><%= tr('Business name') %><input name="name" required maxlength="160" autocomplete="organization" value="<%= restore('name') %>"></label>
+      <button class="btn" type="submit"><%= tr('Create my business') %></button>
+    </form>
+  <% } %>
+  <% if (project) { %>
+    <section class="cs-block" id="business">
+      <p class="cs-tag"><%= business ? business.kit.label : 'Your business' %></p>
+      <h2><%= project.name %></h2>
+      <% if (business) { %>
+        <p><%= business.areas %></p>
+        <p><%= tr('Active checklists ·') %> <%= business.templates.map(t => t.name).join(' · ') || 'None' %></p>
+        <div class="cs-links"><a href="/field/checklists?project=<%= pid %>"><%= tr('Edit checklists') %></a><a href="/crm/opportunities?project=<%= pid %>"><%= tr('Open pipeline') %></a></div>
+      <% } else if (!available) { %>
+        <p><a href="/billing"><%= tr('Choose a plan with Jobs and CRM') %></a> <%= tr('for trade kits, customer records and call setup.') %></p>
+      <% } %>
+      <% if (launch) { %><a class="btn" href="/ros/grow/launch?project=<%= pid %>"><%= tr('Launch your brand and website') %></a><% } %>
+      <% if (realty && launch) { %>
+        <div class="cs-links">
+          <a href="/ros/grow/territories?project=<%= pid %>&amp;vertical=realty"><%= tr('Explore residential sales') %></a>
+          <a href="/ros/grow/realty?project=<%= pid %>"><%= tr('Manage authorized MLS data') %></a>
+          <a href="/ros/grow/licenses?project=<%= pid %>"><%= tr('Check licensing') %></a>
+        </div>
+      <% } %>
+      <% if (project.domain) { %>
+        <a href="<%= website %>"><%= tr('Website setup for') %> <%= project.domain %></a>
+      <% } else { %>
+        <details><summary><%= tr('Already have a website?') %></summary>
+          <form method="post" action="/onboarding/contractor/website">
+            <input type="hidden" name="project" value="<%= pid %>">
+            <label><%= tr('Website') %><input name="domain" required maxlength="191" inputmode="url" value="<%= restore('domain') %>" placeholder="<%= tr('example.com') %>"></label>
+            <button class="btn"><%= tr('Attach website') %></button>
+          </form>
+        </details>
+      <% } %>
+    </section>
+  <% } else { %><a class="cs-skip" href="<%= website %>"><%= tr('Start with website analytics instead') %></a><% } %>
+  <% if (business) { const r = business.receptionist; %>
+    <section class="cs-block" id="receptionist">
+      <p class="cs-tag"><%= saved ? 'Saved settings' : 'Review the suggestions' %></p>
+      <h2><%= tr('Services') %> &amp; <%= tr('greeting') %></h2>
+      <p><%= tr('These details go to your receptionist. Saving does not start a trial, buy a number or change phone switches. A connected receptionist uses saved changes immediately.') %></p>
+      <details <%= !saved || retrySettings ? 'open' : '' %>><summary><%= saved ? 'Review or edit settings' : 'Set your hours and greeting' %></summary>
+        <form method="post" action="/onboarding/contractor/receptionist">
+          <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="version" value="<%= r.version %>">
+          <div class="cs-pair">
+            <label><%= tr('Business name for calls') %><input name="business_name" required maxlength="160" value="<%= restore('business_name', r.business_name) %>"></label>
+            <label><%= tr('Service areas') %><input name="areas" maxlength="500" required value="<%= restore('areas', business.areas) %>"></label>
+          </div>
+          <label><%= tr('Services') %> <span><%= tr('(one per line)') %></span><textarea name="services" maxlength="5000" required rows="4"><%= restore('services', r.services.join('\n')) %></textarea></label>
+          <label><%= tr('Greeting') %><textarea name="greeting" maxlength="600" required rows="3"><%= restore('greeting', r.greeting) %></textarea></label>
+          <div class="cs-pair">
+            <label><%= tr('Voice') %><select name="voice"><% for (const v of voices) { %><option value="<%= v %>" <%= restore('voice', r.voice) === v ? 'selected' : '' %>><%= v.replace('Polly.', '') %></option><% } %></select></label>
+            <label><%= tr('Transfer number') %> <span><%= tr('(optional)') %></span><input type="tel" name="transfer_number" value="<%= restore('transfer_number', r.transfer_number) %>" maxlength="24" placeholder="<%= tr('+1 and area code') %>"></label>
+          </div>
+          <p><%= tr('Without a transfer number, callers can leave a message. Review your recording notice before connecting a number.') %></p>
+          <fieldset><legend><%= tr('Business hours') %></legend>
+            <p><%= tr('Hours are recorded for reference. They do not turn off call forwarding.') %></p>
+            <% for (const d of days) { const day = r.hours[d]; %>
+              <div class="cs-day">
+                <strong><%= labels[d] %></strong>
+                <label class="cs-check"><input name="<%= d %>_closed" value="1" type="checkbox" <%= (retrySettings ? input[d + '_closed'] === '1' : day.closed) ? 'checked' : '' %>> <%= tr('Closed') %></label>
+                <label><%= tr('Open') %><input type="time" aria-label="<%= labels[d] %> opening time" name="<%= d %>_open" value="<%= restore(d + '_open', day.open) %>"></label>
+                <label><%= tr('Close') %><input type="time" aria-label="<%= labels[d] %> closing time" name="<%= d %>_close" value="<%= restore(d + '_close', day.close) %>"></label>
+              </div>
+            <% } %>
+          </fieldset>
+          <button class="btn"><%= tr('Save services and greeting') %></button>
+        </form>
+      </details>
+    </section>
+
+    <section class="cs-block" id="job">
+      <% if (realty) { %>
+        <p class="cs-tag"><%= tr('Client pipeline') %></p><h2><%= tr('First real estate lead') %></h2>
+        <% if (business.job) { %>
+          <p><strong><%= business.job.title %></strong> <%= tr('· Saved in CRM') %></p>
+        <% } else { %>
+          <p><%= tr('Use a new contact who requested a conversation. Existing CRM automations may run. Keep protected characteristics and financial documents out of this form.') %></p>
+          <form method="post" action="/onboarding/contractor/lead">
+            <input type="hidden" name="project" value="<%= pid %>">
+            <label><%= tr('Contact name') %><input required name="name" maxlength="160" value="<%= restore('name') %>"></label>
+            <label><%= tr('Interest') %><select name="side" required><option value="buyer">Buying</option><option value="seller" <%= input.side==='seller'?'selected':'' %>>Selling</option></select></label>
+            <div class="cs-pair">
+              <label><%= tr('Email (optional)') %><input name="email" type="email" maxlength="254" value="<%= restore('email') %>"></label>
+              <label><%= tr('Phone (optional)') %><input name="phone" type="tel" maxlength="40" value="<%= restore('phone') %>"></label>
+            </div>
+            <label class="cs-check"><input type="checkbox" name="followups" value="1" <%= input.followups==='1'?'checked':'' %>> <%= tr('Add consultation reminders for day one and day three') %></label>
+            <button class="btn"><%= tr('Save consultation') %></button>
+          </form>
+        <% } %>
+        <div class="cs-links"><a href="/crm/opportunities?project=<%= pid %>"><%= tr('Review deals') %></a><a href="/crm/tasks?project=<%= pid %>"><%= tr('Follow-ups') %></a></div>
+      <% } else { %>
+      <p class="cs-tag"><%= business.job ? 'On the board' : 'Start working' %></p><h2><%= tr('First job') %></h2>
+      <% if (business.kit.slug === 'property_maintenance') { %>
+        <p><strong><%= tr('Follow only the assigned task card exactly as written.') %></strong> <%= tr('No extra adjustments or repairs. Report anything else from the job with photos and notes. A coordinator reviews it as a separate Needs Bid job. The walkthrough lists groups to review. It does not authorize work.') %></p>
+      <% } %>
+      <% if (business.job) { const j = business.job; %>
+        <p><strong><%= j.job_code %></strong> · <%= j.status || 'Open' %></p>
+        <div class="cs-links"><a class="btn" href="/field/job?project=<%= pid %>&amp;job=<%= j.id %>"><%= tr('Open job') %></a>
+          <a href="/field/board?project=<%= pid %>"><%= tr('All jobs') %></a><a href="/crm/tasks?project=<%= pid %>"><%= tr('Follow-ups') %></a>
+          <a href="/crm/reputation?project=<%= pid %>&amp;tab=settings"><%= tr('Set review link') %></a>
+          <% if (jobReviews && (/^(completed|paid)$/i.test(j.status) || (j.status === 'Invoiced' && j.date_completed))) { %>
+            <a href="/ros/jobs/<%= j.id %>/review?project=<%= pid %>"><%= tr('Preview a review request') %></a>
+          <% } %>
+        </div>
+      <% } else { %>
+        <p><%= tr('Use a real customer. This creates a job and a linked deal in your pipeline. Existing automations on new leads still apply.') %></p>
+        <form method="post" action="/onboarding/contractor/job">
+          <input type="hidden" name="project" value="<%= pid %>">
+          <label><%= tr('Customer name') %><input required name="customer_name" maxlength="160" value="<%= restore('customer_name') %>"></label>
+          <div class="cs-pair">
+            <label><%= tr('Email') %> <span><%= tr('(optional)') %></span><input name="customer_email" type="email" maxlength="254" value="<%= restore('customer_email') %>"></label>
+            <label><%= tr('Phone') %> <span><%= tr('(optional)') %></span><input name="customer_phone" type="tel" maxlength="40" value="<%= restore('customer_phone') %>"></label>
+          </div>
+          <label><%= tr('Service address') %><input name="address" required maxlength="255" value="<%= restore('address') %>"></label>
+          <label><%= tr('Work to do') %><textarea name="description" required maxlength="1000" rows="2"><%= restore('description') %></textarea></label>
+          <% if (business.hasTemplate) { %>
+            <label class="cs-check"><input type="checkbox" name="checklist" value="1" <%= input.checklist === '1' ? 'checked' : '' %>> <%= tr('Include the') %> <%= business.kit.checklists[0].name %> <%= tr('checklist') %></label>
+          <% } %>
+          <label class="cs-check"><input type="checkbox" name="followups" value="1" <%= input.followups === '1' ? 'checked' : '' %>> <%= tr('Add two reminders to my tasks') %></label>
+          <ul><% for (const [daysOut, title] of business.kit.followups) { %><li><%= tr('Day') %> <%= daysOut %> · <%= title %></li><% } %></ul>
+          <div class="cs-links"><button class="btn"><%= tr('Create first job') %></button><a href="/field/import?project=<%= pid %>"><%= tr('Import jobs from a spreadsheet') %></a></div>
+        </form>
+      <% } %>
+      <% } %>
+    </section>
+    <section class="cs-block" id="google">
+      <p class="cs-tag"><%= tr('Optional connection') %></p><h2><%= tr('Google') %></h2>
+      <% if (notice) { %><p role="status"><%= notice %></p><% } %>
+      <% if (google.connected) { %><p><strong><%= tr('Calendar connected') %></strong> <%= tr('· Sync') %> <%= google.syncOn ? 'on' : 'off' %></p><% } %>
+      <% if (google.profile) { %><p><%= tr('Business Profile access verified on') %> <%= google.checkedAt.toISOString().slice(0,10) %>.</p><% } %>
+      <% if (!google.available) { %>
+        <p><%= tr('Google sign-in is unavailable. Your operator can set up access later.') %></p>
+      <% } else if (!google.syncOn && (!google.connected || (google.canRequestProfile && !google.profile))) { %>
+        <form method="post" action="/onboarding/contractor/google">
+          <input type="hidden" name="project" value="<%= pid %>">
+          <p><%= tr('Allow Calendar to list your calendars and manage events. Sync stays off until you enable it.') %></p>
+          <% if (google.canRequestProfile) { %>
+            <label class="cs-check"><input type="checkbox" name="profile" value="1"> <%= tr('Include permission to manage Google Business Profile. Setup only checks account access.') %></label>
+          <% } %>
+          <button class="btn"><%= tr('Connect Google') %></button>
+        </form>
+      <% } %>
+      <a href="/field/calendar?project=<%= pid %>"><%= tr('Manage calendars and sync') %></a>
+    </section>
+    <section class="cs-block" id="phone">
+      <p class="cs-tag"><%= tr('Optional connection') %></p><h2><%= tr('Phone setup') %></h2>
+      <p><strong><%= business.phone.next ? 'Next · ' + business.phone.next.label : 'All checks recorded' %></strong></p>
+      <p><%= tr('Check your Twilio account and approval status before turning on messaging. Text only people with consent and honor opt-outs. This page does not contact a carrier or turn on sending.') %></p>
+      <ol>
+        <% for (const item of business.phone.steps) { %>
+          <li class="cs-item"><span><%= item.label %></span><strong class="<%= item.done ? 'cs-ok' : '' %>"><%= item.detail %></strong></li>
+        <% } %>
+      </ol>
+      <% if (business.phone.canConfirm) { %>
+        <form method="post" action="/onboarding/contractor/phone">
+          <input type="hidden" name="project" value="<%= pid %>">
+          <label class="cs-check"><input type="checkbox" name="confirmed" value="1" required> <%= tr('I checked that Twilio assigned this business its own subaccount.') %></label>
+          <button class="btn"><%= tr('Record confirmation') %></button>
+        </form>
+      <% } %>
+      <div class="cs-links">
+        <a href="/crm/phone?project=<%= pid %>"><%= tr('Account and registrations') %></a>
+        <a href="/crm/phone?project=<%= pid %>&amp;tab=numbers"><%= tr('Phone numbers') %></a>
+        <a href="/field/ai-receptionist?project=<%= pid %>"><%= tr('Receptionist and trial') %></a>
+      </div>
+    </section>
+  <% } %>
+</div>

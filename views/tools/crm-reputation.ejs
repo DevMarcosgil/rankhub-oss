@@ -1,0 +1,214 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/reputation'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '"><input type="hidden" name="tab" value="' + x.tab + '">';
+   const stars = n => n == null ? 'no rating' : '★'.repeat(n) + '☆'.repeat(5 - n); const day = v => v ? (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10) : ''; const st = x.settings; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (x.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (x.sources) { /* r11-crm BQ-12: review sources and their connection state (Overview, Reviews) */ %>
+<section class="table-block crm-review-sources"><div class="table-head"><h3><%= tr('Review sources') %></h3></div>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Source') %></th><th><%= tr('State') %></th><th class="num"><%= tr('Reviews') %></th><th><%= tr('How') %></th></tr></thead>
+  <tbody><% (x.sources || []).forEach(src => { %><tr><td><%= src.label %></td><td><span class="chip <%= src.connected ? 'chip-good' : 'chip-muted' %>"><%= src.connected ? 'Connected' : 'Not connected' %></span></td><td class="num mono"><%= src.count %></td>
+    <td><%= src.how %><% if (src.link) { %> <a href="<%= src.link %>"><%= tr('Open') %></a><% } %><% if (src.key === 'facebook' && src.connected && x.canManage) { %>
+      <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="sync-facebook"><button class="btn-ghost" type="submit"><%= tr('Sync Facebook') %></button></form><% } %></td></tr><% }) %></tbody></table></div>
+</section>
+<% } %>
+<% if (!st.review_url && x.tab !== 'settings') { %><p class="note"><%= tr('Add your review link in') %> <a href="<%= base %>?project=<%= pid %>&tab=settings"><%= tr('Settings') %></a> <%= tr('first (Local › Review Link + QR shows your Google review link).') %></p><% } %>
+<% if (x.tab === 'setup' && x.wizard) { %>
+<section class="table-block crm-review-wizard"><div class="table-head"><h3><%= tr('Guided setup') %></h3></div>
+  <p class="note"><%= x.wizard.done %> <%= tr('of') %> <%= x.wizard.total %> <%= tr('steps done. Each step ticks from this project\'s own records.') %></p>
+  <div class="table-wrap"><table class="data"><tbody><% x.wizard.steps.forEach((st2, i) => { %><tr><td class="num mono"><%= i + 1 %></td><td><strong><%= st2.label %></strong><br><span class="small muted"><%= st2.why %></span></td><td><span class="chip <%= st2.done ? 'chip-good' : 'chip-muted' %>"><%= st2.done ? 'Done' : 'Open' %></span></td><td><a href="<%= st2.href %>"><%= st2.done ? 'Review' : 'Do it' %></a></td></tr><% }) %></tbody></table></div></section>
+<% } %>
+
+<% if (x.tab === 'overview') { const o = x.overview; %>
+<% if (x.range) { const rg = x.range; %>
+<form method="get" action="<%= base %>" class="inputs crm-review-range"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="overview">
+  <label><%= tr('From') %><input type="date" name="from" value="<%= rg.from %>"></label>
+  <label><%= tr('To') %><input type="date" name="to" value="<%= rg.to %>"></label>
+  <button class="btn-ghost" type="submit"><%= tr('Apply') %></button> <a href="<%= base %>?project=<%= pid %>&tab=overview"><%= tr('All dates') %></a></form>
+<section class="table-block crm-review-sentiment"><div class="table-head"><h3><%= tr('Sentiment') %></h3></div><div class="table-wrap"><table class="data"><tbody>
+  <tr><td><%= tr('Positive (4-5 stars)') %></td><td class="num mono"><%= rg.sentiment.positive %></td></tr>
+  <tr><td><%= tr('Neutral (3 stars)') %></td><td class="num mono"><%= rg.sentiment.neutral %></td></tr>
+  <tr><td><%= tr('Negative (1-2 stars)') %></td><td class="num mono"><%= rg.sentiment.negative %></td></tr>
+  <tr><td><%= tr('Reviews in range') %></td><td class="num mono"><%= rg.total %></td></tr>
+  <tr><td><%= tr('Average') %></td><td class="num mono"><%= rg.average == null ? '—' : rg.average.toFixed(2) %></td></tr>
+</tbody></table></div></section>
+<section class="table-block crm-review-latest"><div class="table-head"><h3><%= tr('Latest reviews') %></h3></div><div class="table-wrap"><table class="data"><tbody><% rg.latestReviews.forEach(r => { %><tr><td><%= r.author %></td><td><%= stars(r.rating) %></td><td><%= r.source %></td><td class="mono"><%= day(r.reviewed_at) %></td></tr><% }) %></tbody></table></div></section>
+<section class="table-block crm-review-latest"><div class="table-head"><h3><%= tr('Latest requests') %></h3></div><div class="table-wrap"><table class="data"><tbody><% rg.latestRequests.forEach(r => { %><tr><td><%= r.contact_name %></td><td><%= r.kind || 'review' %></td><td><%= r.channel %></td><td><%= r.status %></td></tr><% }) %></tbody></table></div></section>
+<% } %>
+<% if (!o.total) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No reviews recorded yet', hint: 'Add reviews by hand or import a CSV, and plan review requests after each job.', primary: { label: '+ Send review request', href: base + '?project=' + pid + '&tab=requests' }, secondary: { label: 'Add reviews', href: base + '?project=' + pid + '&tab=reviews' } } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-head"><h3><%= tr('Ratings') %></h3></div><div class="table-wrap"><table class="data"><tbody><% [5, 4, 3, 2, 1].forEach(k => { %><tr><td><%= stars(k) %></td><td class="num mono"><%= o.byRating[k] %></td></tr><% }) %></tbody></table></div></section>
+<section class="table-block"><div class="table-head"><h3><%= tr('By month') %></h3></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Month') %></th><th class="num"><%= tr('Reviews') %></th><th class="num"><%= tr('Average') %></th></tr></thead><tbody><% o.byMonth.forEach(m => { %><tr><td class="mono"><%= m.month %></td><td class="num mono"><%= m.count %></td><td class="num mono"><%= m.average.toFixed(2) %></td></tr><% }) %></tbody></table></div></section>
+<% } %>
+<% if (o.attention && (o.attention.negative_open || o.attention.spam)) { %><p class="note"><%= o.attention.negative_open %> <%= tr('negative review(s) need a personal response and') %> <%= o.attention.spam %> <%= tr('review(s) are flagged as spam:') %> <a href="<%= base %>?project=<%= pid %>&tab=reviews&filter=needs_response"><%= tr('open the queue') %></a>.</p><% } %>
+<p class="note"><%= tr('Live Google ratings and replies for the profile are on Local › Review Management (DataForSEO). This page counts the reviews recorded here.') %></p>
+
+<% } else if (x.tab === 'requests') { %>
+<section class="panel"><h3><%= tr('Plan review requests') %></h3>
+  <p class="note"><%= tr('Each request waits') %> <%= st.delay_hours %> <%= tr('hour(s), respects the limit of') %> <%= st.daily_cap %> <%= tr('per day, then is drafted in the contact\'s') %> <%= st.channel.toUpperCase() %> <%= tr('conversation') %><%= st.max_reminders ? ' with ' + st.max_reminders + ' reminder after ' + st.reminder_days + ' day(s)' : '' %><%= tr('. Nothing is sent while sending is off.') %></p>
+  <% if (!x.contacts.length) { %><p><%= tr('Add a contact first.') %></p><% } else { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="plan">
+    <label><%= tr('Contact') %><select name="contact_ids"><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('Channel') %><select name="channel"><option value="">Default (<%= st.channel %>)</option><option value="sms">SMS</option><option value="email">Email</option></select></label>
+    <label><%= tr('Ask for') %><select name="kind"><option value="review">A review</option><option value="referral" <%= st.referral_url ? '' : 'disabled' %>>A referral<%= st.referral_url ? '' : ' (add the link in Settings)' %></option></select></label>
+    <button class="btn" type="submit"><%= tr('Plan request') %></button></form>
+  <% if (x.lists.length) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="plan"><label><%= tr('Or everyone in a smart list') %><select name="list_id"><% x.lists.forEach(l => { %><option value="<%= l.id %>"><%= l.name %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Plan for the list') %></button></form><% } %>
+  <% } %>
+</section>
+<% if (!x.requests.length) { %><p class="note"><%= tr('No requests yet.') %></p><% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Contact') %></th><th><%= tr('Ask') %></th><th><%= tr('Channel') %></th><th><%= tr('Status') %></th><th><%= tr('Next') %></th><th class="num"><%= tr('Reminders') %></th><th></th></tr></thead>
+  <tbody><% x.requests.forEach(r => { %><tr><td><a href="/crm/conversations?project=<%= pid %>"><%= r.contact_name %></a></td><td><%= r.kind || 'review' %></td><td><%= r.channel %></td><td><%= r.status %></td><td class="mono"><%= r.status === 'cancelled' ? '' : fmtLocal(r.due_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></td><td class="num mono"><%= r.reminders %></td>
+    <td><% if (r.status !== 'cancelled') { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="cancel"><input type="hidden" name="request_id" value="<%= r.id %>"><button class="link" type="submit"><%= tr('cancel') %></button></form><% } %></td></tr><% }) %></tbody></table></div></section>
+<% } %>
+
+<% } else if (x.tab === 'reviews') { %>
+<%# r11-crm BQ-12: every source in one list; filter by source; connected / not connected per platform. %>
+<nav class="list-chips crm-source-filter" aria-label="<%= tr('Filter by source') %>"><% [['', 'All']].concat((x.monitorSources || []).map(k => [k, k[0].toUpperCase() + k.slice(1)])).forEach(([k, l]) => { %><a href="<%= base %>?project=<%= pid %>&tab=reviews<%= k ? '&source=' + k : '' %>" <%= (x.source || '') === k ? 'aria-current=page' : '' %>><%= l %></a> <% }) %></nav>
+<% const at = x.attention || { negative_open: 0, spam: 0 }; const fq = (extra) => base + '?project=' + pid + '&tab=reviews' + (x.source ? '&source=' + x.source : '') + extra; %>
+<nav class="list-chips crm-review-filter" aria-label="<%= tr('Filter reviews') %>"><% [['', 'Everything', ''], ['needs_response', 'Needs a response (' + at.negative_open + ')'], ['negative', 'Negative'], ['no_reply', 'No reply drafted'], ['spam', 'Spam (' + at.spam + ')']].forEach(([k, l]) => { %><a href="<%= fq((k ? '&filter=' + k : '') + (x.rating ? '&rating=' + x.rating : '')) %>" <%= (x.filter || '') === k ? 'aria-current=page' : '' %>><%= l %></a> <% }) %>
+  <% [1, 2, 3, 4, 5].forEach(n => { %><a href="<%= fq((x.filter ? '&filter=' + x.filter : '') + (x.rating === n ? '' : '&rating=' + n)) %>" <%= x.rating === n ? 'aria-current=page' : '' %>><%= n %>★</a> <% }) %></nav>
+<details class="panel" <%= x.reviews.length ? '' : 'open' %>><summary><%= tr('Add a review by hand') %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="add-review">
+    <label><%= tr('Reviewer') %><input name="author" required maxlength="160"></label>
+    <label><%= tr('Rating') %><select name="rating"><% [5, 4, 3, 2, 1].forEach(k => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+    <label><%= tr('Source') %><select name="source"><option>manual</option><option>google</option><option>facebook</option><option>yelp</option><option>other</option></select></label>
+    <label><%= tr('Date') %><input type="date" name="reviewed_at"></label>
+    <label><%= tr('Text') %><input name="body" maxlength="5000"></label>
+    <% if ((x.contacts || []).length) { %><label><%= tr('Customer (optional)') %><select name="contact_id"><option value="">Not linked</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label><% } %>
+    <button class="btn" type="submit"><%= tr('Save review') %></button></form>
+</details>
+<% if (x.canManage) { %>
+<details class="panel"><summary><%= tr('Import reviews (CSV)') %></summary>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="import">
+    <label><%= tr('Columns: author, rating, body, reviewed_at, source, external_id, source_url (identical rows are skipped; a different review with the same id is refused)') %><textarea name="csv" rows="5" required></textarea></label>
+    <button class="btn-ghost" type="submit"><%= tr('Import') %></button></form>
+</details>
+<% } %>
+<% if (!x.reviews.length) { %><%- include('../partials/crm-empty.ejs', { empty: { message: 'No reviews yet', hint: 'Record reviews you receive so you can draft replies and show the best ones in a widget.', primary: { label: '+ Send review request', href: base + '?project=' + pid + '&tab=requests' }, secondary: null } }) %><% } %>
+<% x.reviews.forEach(r => { %>
+<div class="kanban-card"><strong><%= stars(r.rating) %></strong> <%= r.author %> · <span class="mono"><%= day(r.reviewed_at) %></span> · <span class="chip chip-muted"><%= r.source %></span><p><%= r.body %></p>
+  <% if (r.external) { %><p class="note"><%= r.replied ? 'Answered on Google.' : 'Not answered yet.' %> <%= tr('Reply on') %> <a href="<%= r.reply_link %>"><%= tr('Local › Review Management') %></a>.</p></div><% return; } %>
+  <% if (r.spam_status === 'spam') { %><div class="note"><span class="chip chip-muted"><%= tr('spam') %></span> <%= tr('Flagged:') %> <%= r.spam_reason %><%= tr('. Kept out of the widget, the averages and replies.') %><% if (x.canManage) { %>
+    <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="review_id" value="<%= r.id %>"><input type="hidden" name="spam" value="0"><button class="btn-ghost" type="submit" name="action" value="mark-spam"><%= tr('This is a real review') %></button></form><% } %></div></div><% return; } %>
+  <% if (r.rating <= (x.settings.negative_max_rating || 0)) { %><p class="note"><span class="chip chip-muted"><%= tr('needs a personal response') %></span>
+    <% if (r.handled_at) { %> <%= tr('Handled') %> <%= day(r.handled_at) %><%= r.handled_note ? ': ' + r.handled_note : '' %>.<% } else { %>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="review_id" value="<%= r.id %>"><input name="note" maxlength="500" placeholder="<%= tr('What was done (called, replied, refunded...)') %>"><button class="btn-ghost" type="submit" name="action" value="handle"><%= tr('Mark handled') %></button></form><% } %></p><% } %>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="review_id" value="<%= r.id %>"><input type="hidden" name="spam" value="1">
+    <label><%= tr('Reply draft') %><% if (r.reply_approved_at) { %> <span class="chip chip-good"><%= tr('approved for copying') %></span><% } %><textarea name="reply_draft" rows="2" maxlength="4000"><%= r.reply_draft || '' %></textarea></label>
+    <div class="row"><button class="btn-ghost" type="submit" name="action" value="save-reply"><%= tr('Save draft') %></button><% if (x.canManage) { %><button class="btn-ghost" type="submit" name="action" value="mark-spam" formaction="<%= base %>"><%= tr('Mark as spam') %></button><% } %><% if (x.canManage) { %><button class="btn-ghost" type="submit" name="action" value="approve-reply"><%= tr('Approve reply') %></button><% } %></div></form>
+</div>
+<% }) %>
+
+<% } else if (x.tab === 'widgets') { %>
+<section class="panel"><h3><%= tr('Review widget') %></h3>
+  <p class="note"><%= tr('Shows visible reviews rated') %> <%= st.widget_min_rating %><%= tr('+ (change it in Settings). Reviewer names are shortened to first name and initial.') %></p>
+  <label><%= tr('Embed on a website') %><textarea readonly rows="2" class="mono" aria-label="<%= tr('Widget embed code') %>"><iframe src="<%= x.widgetUrl %>" style="width:100%;min-height:420px;border:0" title="<%= tr('Reviews') %>"></iframe></textarea></label>
+  <p class="note"><%= tr('Layout:') %> <strong><%= st.widget_layout %></strong><%= tr(', up to') %> <%= st.widget_max %> <%= tr('reviews') %><%= st.widget_sources ? ', from ' + st.widget_sources.split(',').join(', ') : ', from every source' %> <%= tr('(change them in Settings). Spam is never shown. A page can ask for a narrower view by adding') %> <span class="mono"><%= tr('?layout=grid|carousel|badge|list') %></span>, <span class="mono">&amp;<%= tr('source=google') %></span>, <span class="mono">&amp;<%= tr('max=6') %></span> <%= tr('or') %> <span class="mono">&amp;<%= tr('min=5') %></span> <%= tr('to the address; it cannot show more than you allow.') %></p>
+  <p class="note"><%= tr('JSON for your own design:') %> <span class="mono"><%= x.widgetUrl %><%= tr('.json') %></span></p>
+</section>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Review') %></th><th><%= tr('Rating') %></th><th><%= tr('In widget') %></th></tr></thead>
+  <tbody><% if (!x.reviews.length) { %><tr><td colspan="3" class="empty-row"><%= tr('No reviews yet.') %></td></tr><% } %><% x.reviews.forEach(r => { %><tr><td><%= r.author %>: <%= String(r.body).slice(0, 80) %></td><td><%= stars(r.rating) %></td>
+    <td><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="visibility"><input type="hidden" name="review_id" value="<%= r.id %>"><input type="hidden" name="show" value="<%= r.show_in_widget ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= r.show_in_widget ? 'Hide' : 'Show' %></button></form></td></tr><% }) %></tbody></table></div></section>
+
+<% } else if (x.tab === 'ai') { const ai = x.ai; %>
+<p class="blurb"><%= tr('The AI writes drafts only. A reply it writes is never approved and never posted: you read it, change it and approve it in Reviews as usual. It uses only what a review says, and never answers a review flagged as spam.') %></p>
+<% if (!ai.status.configured) { %><p class="note"><%= tr('The AI is built but switched off: this server has no ANTHROPIC_API_KEY, so the buttons below say so and write nothing.') %></p><% } %>
+<section class="panel">
+  <h3><%= tr('Review summary') %></h3>
+  <% if (ai.summary) { %><p><%= ai.summary.body %></p><p class="small muted"><%= tr('From') %> <%= ai.summary.review_count %> <%= tr('reviews, average') %> <%= ai.summary.average_rating %><%= tr(', written') %> <%= day(ai.summary.created_at) %><%= tr('. Shown in the "summary" widget layout.') %></p><% } else { %><p class="small muted"><%= tr('No summary yet.') %></p><% } %>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="ai-summarize"><button class="btn" type="submit"><%= tr('Write a new summary') %></button></form><% } %>
+</section>
+<section class="panel">
+  <h3><%= tr('Reply agents') %></h3>
+  <% if (x.canManage) { %>
+  <details <%= ai.agents.length ? '' : 'open' %>><summary><%= tr('Add an agent') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-agent">
+      <label><%= tr('Name') %><input name="name" required maxlength="80" placeholder="<%= tr('Friendly owner') %>"></label>
+      <label><%= tr('Tone') %><select name="tone"><% ai.tones.forEach(t => { %><option><%= t %></option><% }) %></select></label>
+      <label><%= tr('Instructions (optional)') %><input name="instructions" maxlength="1500" placeholder="<%= tr('Mention our 5-year workmanship warranty only if the review does') %>"></label>
+      <label><input type="checkbox" name="drip_enabled" value="1"> <%= tr('Drip mode: answer old unanswered reviews a few at a time') %></label>
+      <label><%= tr('Only reviews older than (days)') %><input type="number" name="drip_min_age_days" value="30" min="1" max="730"></label>
+      <label><%= tr('Replies a day') %><input type="number" name="drip_per_day" value="3" min="1" max="20"></label>
+      <label><%= tr('Between hour') %><input type="number" name="drip_start_hour" value="9" min="0" max="23"> <%= tr('and') %><input type="number" name="drip_end_hour" value="17" min="1" max="24"></label>
+      <button class="btn" type="submit"><%= tr('Save agent') %></button>
+    </form>
+  </details>
+  <% } %>
+  <% if (!ai.agents.length) { %><p class="small muted"><%= tr('No agents yet.') %></p><% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Agent') %></th><th><%= tr('Tone') %></th><th><%= tr('Drip') %></th><th><%= tr('Status') %></th><% if (x.canManage) { %><th></th><% } %></tr></thead>
+    <tbody><% ai.agents.forEach(a => { %><tr><td><%= a.name %></td><td><%= a.tone %></td><td><%= a.drip_enabled ? 'Yes: ' + a.drip_per_day + ' a day, ' + a.drip_start_hour + ':00 to ' + a.drip_end_hour + ':00, older than ' + a.drip_min_age_days + ' days' : 'No' %></td><td><%= a.active ? 'On' : 'Off' %></td>
+      <% if (x.canManage) { %><td><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="save-agent"><input type="hidden" name="agent_id" value="<%= a.id %>"><select name="drip_enabled" aria-label="Drip mode of <%= a.name %>"><option value="1" <%= a.drip_enabled ? 'selected' : '' %>>Drip on</option><option value="0" <%= a.drip_enabled ? '' : 'selected' %>>Drip off</option></select><select name="active" aria-label="Status of <%= a.name %>"><option value="1" <%= a.active ? 'selected' : '' %>>On</option><option value="0" <%= a.active ? '' : 'selected' %>>Off</option></select><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form></td><% } %></tr><% }) %></tbody></table></div>
+  <% } %>
+  <% if (x.canManage && ai.agents.length && ai.unanswered.length) { %>
+  <h4><%= tr('Draft a reply now') %></h4>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="draft-reply">
+    <label><%= tr('Review') %><select name="review_id"><% ai.unanswered.forEach(r => { %><option value="<%= r.id %>"><%= r.rating %> stars, <%= r.author %>: <%= String(r.body || '').slice(0, 60) %></option><% }) %></select></label>
+    <label><%= tr('Agent') %><select name="agent_id"><% ai.agents.filter(a => a.active).forEach(a => { %><option value="<%= a.id %>"><%= a.name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Write the draft') %></button>
+  </form>
+  <% } %>
+</section>
+<% } else if (x.tab === 'listing-plan') { const lp = x.listingPlan; %>
+<p class="blurb"><%= tr('The agency picks the listings engine and sets its own resale price. The recap is a scorecard of views, clicks and profile completeness. RankHub\'s own listing check is under Listings.') %></p>
+<% if (x.canManage) { %>
+<form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-listing-settings">
+  <label><%= tr('Engine') %><select name="engine"><option value="yext" <%= lp.settings.engine === 'yext' ? 'selected' : '' %>>Yext</option><option value="uberall" <%= lp.settings.engine === 'uberall' ? 'selected' : '' %>>Uberall</option></select></label>
+  <label><%= tr('Resale price a month ($, optional)') %><input name="resale_price" value="<%= lp.settings.resale_price_cents == null ? '' : (lp.settings.resale_price_cents / 100).toFixed(2) %>" inputmode="decimal"></label>
+  <label><%= tr('Recap email') %><select name="recap_cadence"><% ['off', 'weekly', 'monthly'].forEach(c => { %><option <%= lp.settings.recap_cadence === c ? 'selected' : '' %>><%= c %></option><% }) %></select></label>
+  <label><%= tr('Send the recap to') %><input type="email" name="recap_email" value="<%= lp.settings.recap_email %>" maxlength="190"></label>
+  <button class="btn" type="submit"><%= tr('Save') %></button>
+</form>
+<% } %>
+<% if (lp.recap.state === 'needs') { %><p class="note"><%= tr('The') %> <%= lp.recap.engine === 'uberall' ? 'Uberall' : 'Yext' %> <%= tr('connection is built but switched off:') %> <%= lp.recap.message %> <%= tr('The choice and price above are saved; the scorecard appears once it is connected.') %></p>
+<% } else { %><%- include('../partials/kpis.ejs', { vm: { kpis: lp.recap.kpis } }) %><%- include('../partials/tables.ejs', { vm: { tables: lp.recap.tables }, tableOffset: 0 }) %><% } %>
+<% } else if (x.tab === 'testimonials') { const tm = x.testimonials; %>
+<p class="blurb"><%= tr('Send customers a link where they share a link to their video or write a few lines. Entries wait for you to approve them.') %></p>
+<% if (x.canManage) { %>
+<form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-collector">
+  <label><%= tr('Title') %><input name="title" required maxlength="120" placeholder="<%= tr('Tell us about your new roof') %>"></label>
+  <label><%= tr('What we ask') %><input name="prompt" maxlength="500" placeholder="<%= tr('What was the job, and how did it go?') %>"></label>
+  <button class="btn" type="submit"><%= tr('Create collector') %></button>
+</form>
+<% } %>
+<% if (!tm.collectors.length) { %><p class="small muted"><%= tr('No collectors yet.') %></p><% } else { %>
+<ul class="inline-list"><% tm.collectors.forEach(c => { %><li><strong><%= c.title %></strong> · <a href="<%= c.path %>"><%= c.path %></a> · <%= c.entries %> <%= tr('entr') %><%= c.entries === 1 ? 'y' : 'ies' %><%= c.active ? '' : ' (off)' %></li><% }) %></ul>
+<% } %>
+<% if (tm.items.length) { %>
+<section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('From') %></th><th><%= tr('Collector') %></th><th><%= tr('Video link') %></th><th><%= tr('Story') %></th><th><%= tr('Status') %></th><% if (x.canManage) { %><th></th><% } %></tr></thead>
+  <tbody><% tm.items.forEach(t => { %><tr><td><%= t.name %></td><td><%= t.collector %></td><td><% if (t.video_url) { %><a href="<%= t.video_url %>" rel="noopener noreferrer"><%= t.video_url %></a><% } %></td><td><%= String(t.story || '').slice(0, 200) %></td><td><%= t.status %></td>
+    <% if (x.canManage) { %><td><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="set-testimonial"><input type="hidden" name="testimonial_id" value="<%= t.id %>"><select name="status" aria-label="<%= tr('Status') %>"><% ['pending', 'approved', 'hidden'].forEach(sx => { %><option <%= t.status === sx ? 'selected' : '' %>><%= sx %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form></td><% } %></tr><% }) %></tbody></table></div></section>
+<% } %>
+<% } else if (x.tab !== 'setup') { %>
+<section class="panel"><h3><%= tr('Request settings') %></h3>
+  <% if (!x.canManage) { %><p class="note"><%= tr('Only an owner or admin can change these.') %></p><% } %>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-settings">
+    <label><%= tr('Review link') %><input name="review_url" value="<%= st.review_url %>" maxlength="1000" placeholder="https://g.page/r/.../review"></label>
+    <label><%= tr('Default channel') %><select name="channel"><option value="sms" <%= st.channel === 'sms' ? 'selected' : '' %>>SMS</option><option value="email" <%= st.channel === 'email' ? 'selected' : '' %>>Email</option></select></label>
+    <label><%= tr('More review links, one per line as') %> <span class="mono">Label | https://...</span> (up to 5; use {{review_links}} in a message to list them all)<textarea name="review_links" rows="3" maxlength="2000" placeholder="Google | https://g.page/r/.../review&#10;Facebook | https://www.facebook.com/yourpage/reviews"><%= st.links_text %></textarea></label>
+    <label><%= tr('Which link each request gets') %><select name="balance_mode"><% [['single', 'Always the first link'], ['rotate', 'Take turns (even split)'], ['fewest_reviews', 'The site with the fewest reviews']].forEach(([k, l]) => { %><option value="<%= k %>" <%= st.balance_mode === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label><%= tr('Wait before drafting (hours)') %><input type="number" name="delay_hours" value="<%= st.delay_hours %>" min="0" max="720"></label>
+    <label><%= tr('Reminders') %><input type="number" name="max_reminders" value="<%= st.max_reminders %>" min="0" max="3"></label>
+    <label><%= tr('Reminder after (days)') %><input type="number" name="reminder_days" value="<%= st.reminder_days %>" min="1" max="60"></label>
+    <label><%= tr('Most requests per day') %><input type="number" name="daily_cap" value="<%= st.daily_cap %>" min="1" max="500"></label>
+    <label>Text message ({{review_link}}, {{contact.first_name}})<textarea name="sms_text" rows="2" maxlength="600"><%= st.sms_text %></textarea></label>
+    <label><%= tr('Email subject') %><input name="email_subject" value="<%= st.email_subject %>" maxlength="200"></label>
+    <label><%= tr('Email') %><textarea name="email_text" rows="4" maxlength="5000"><%= st.email_text %></textarea></label>
+<% if (st.reminder_rotation) { %>    <label><%= tr('Extra reminder emails (put a line of --- between templates; reminder 1 uses the first, reminder 2 the next)') %><textarea name="reminder_email_texts" rows="4" maxlength="12000"><%= st.reminder_templates_text %></textarea></label>
+<% } %>    <label><%= tr('Widget minimum rating') %><input type="number" name="widget_min_rating" value="<%= st.widget_min_rating %>" min="1" max="5"></label>
+    <label><%= tr('Widget layout') %><select name="widget_layout"><% x.layouts.forEach(k => { %><option value="<%= k %>" <%= st.widget_layout === k ? 'selected' : '' %>><%= k %></option><% }) %></select></label>
+    <label><%= tr('Widget shows at most') %><input type="number" name="widget_max" value="<%= st.widget_max %>" min="1" max="30"></label>
+    <fieldset><legend><%= tr('Widget sources (none ticked = all)') %></legend><input type="hidden" name="widget_sources" value=""><% ['google', 'facebook', 'yelp', 'manual', 'csv', 'other'].forEach(k => { %><label class="inline"><input type="checkbox" name="widget_sources" value="<%= k %>" <%= String(st.widget_sources || '').split(',').includes(k) ? 'checked' : '' %>> <%= k %></label> <% }) %></fieldset>
+    <label><%= tr('A review at or under this rating needs a personal response') %><input type="number" name="negative_max_rating" value="<%= st.negative_max_rating %>" min="1" max="4"></label>
+    <h4><%= tr('Referral ask') %></h4>
+    <label><%= tr('Referral link (a page or form where friends reach you)') %><input name="referral_url" value="<%= st.referral_url %>" maxlength="1000" placeholder="https://example.com/referral"></label>
+    <label><%= tr('Referral email subject') %><input name="referral_subject" value="<%= st.referral_subject %>" maxlength="200"></label>
+    <label>Referral email ({{referral_link}}, {{contact.first_name}})<textarea name="referral_text" rows="4" maxlength="5000"><%= st.referral_text %></textarea></label>
+    <button class="btn" type="submit" <%= x.canManage ? '' : 'disabled' %>><%= tr('Save') %></button></form>
+  <% const em = x.email || { on: false, settings: { outbound_email: 0 } }; const emState = em.on ? 'on' : Number(em.settings && em.settings.outbound_email) ? 'no-smtp' : 'off'; %>
+  <p class="note" data-outbound="<%= emState %>"><% if (emState === 'on') { %><%= tr('Outbound email is') %> <strong><%= tr('on') %></strong> <%= tr('and a mailbox is connected, so an email request goes out when it comes due.') %><% } else if (emState === 'no-smtp') { %><%= tr('Outbound email is') %> <strong><%= tr('on') %></strong> <%= tr('in') %> <a href="/crm/email-settings?project=<%= pid %>"><%= tr('Email settings') %></a><%= tr(', but no mailbox is connected yet, so each email request stays a draft in the contact\'s conversation.') %><% } else { %><%= tr('Outbound email is') %> <strong><%= tr('off') %></strong> <%= tr('in') %> <a href="/crm/email-settings?project=<%= pid %>"><%= tr('Email settings') %></a><%= tr(', so each email request stays a draft in the contact\'s conversation until an owner turns it on.') %><% } %> <%= tr('SMS needs a provider (A2P 10DLC) and stays a draft.') %></p>
+</section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

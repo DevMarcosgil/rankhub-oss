@@ -1,0 +1,44 @@
+<%# GHL parity W2.4: all-in-one email dashboard and revenue attribution. Handler src/tools/crm-email-dash-w24.js, store src/crm/email-dash-w24.js. Read only. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/email-dashboard'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const money = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const rate = v => (v == null ? 'n/a' : v + '%'); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && x.data) { const d = x.data; const sel = x.sel; %>
+<%- include('../partials/kpis.ejs') %>
+<form method="get" action="<%= base %>" class="row"><%- hidden %><% if (x.tab === 'revenue') { %><input type="hidden" name="tab" value="revenue"><% } %>
+  <label><%= tr('Source') %><select name="source"><% Object.entries(x.sources).forEach(([k, l]) => { %><option value="<%= k %>" <%= sel.source === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+  <label><%= tr('Range') %><select name="days"><% Object.entries(x.ranges).forEach(([k, l]) => { %><option value="<%= k %>" <%= String(sel.days) === k ? 'selected' : '' %>><%= l %></option><% }) %><option value="" <%= sel.from ? 'selected' : '' %>>Custom dates</option></select></label>
+  <label><%= tr('From') %><input type="date" name="from" value="<%= sel.from %>"></label><label><%= tr('To') %><input type="date" name="to" value="<%= sel.to %>"></label>
+  <% if (x.tab === 'revenue') { %><label><%= tr('Count a payment after') %><select name="mode"><% Object.entries(x.modes).forEach(([k, l]) => { %><option value="<%= k %>" <%= sel.mode === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+  <label><%= tr('Within') %><select name="window"><% x.windows.forEach(w => { %><option value="<%= w %>" <%= sel.window === w ? 'selected' : '' %>><%= w %> day<%= w === 1 ? '' : 's' %></option><% }) %></select></label><% } %>
+  <button class="btn-ghost" type="submit"><%= tr('Apply') %></button></form>
+<p class="note"><%= tr('Dates') %> <%= d.range.from %> <%= tr('to') %> <%= d.range.to %> <%= tr('(UTC). Counts emails sent in the range.') %></p>
+
+<% if (x.tab === 'overview') { %>
+  <section class="panel"><h3><%= tr('By source') %></h3>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Source') %></th><th><%= tr('Sent') %></th><th><%= tr('Delivered') %></th><th><%= tr('Opened') %></th><th><%= tr('Clicked') %></th><th><%= tr('Replied') %></th><th><%= tr('Bounced') %></th></tr></thead><tbody>
+      <tr><td><strong><%= tr('Total') %></strong></td><td><%= d.totals.sent %></td><td><%= d.totals.delivered %></td><td><%= d.totals.opened %> (<%= rate(d.totals.open_rate) %>)</td><td><%= d.totals.clicked %> (<%= rate(d.totals.click_rate) %>)</td><td><%= d.totals.replied %> (<%= rate(d.totals.reply_rate) %>)</td><td><%= d.totals.bounced %></td></tr>
+      <% d.by_source.forEach(r => { %><tr><td><%= r.label %></td><td><%= r.sent %></td><td><%= r.delivered %></td><td><%= r.opened %> (<%= rate(r.open_rate) %>)</td><td><%= r.clicked %> (<%= rate(r.click_rate) %>)</td><td><%= r.replied %> (<%= rate(r.reply_rate) %>)</td><td><%= r.bounced %></td></tr><% }) %>
+    </tbody></table></div>
+    <% if (!d.totals.sent) { %><p class="note"><%= tr('No email was sent in this range.') %></p><% } %>
+  </section>
+  <section class="panel"><h3><%= tr('Top emails') %></h3>
+    <p class="note"><%= tr('Ranked by contacts who clicked, then opened, then sent.') %></p>
+    <% if (d.top.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Email') %></th><th><%= tr('Source') %></th><th><%= tr('Sent') %></th><th><%= tr('Opened') %></th><th><%= tr('Clicked') %></th></tr></thead><tbody>
+      <% d.top.forEach(r => { %><tr><td><%= r.label %></td><td><%= x.sources[r.kind] || r.kind %></td><td><%= r.sent %></td><td><%= r.opened %> (<%= rate(r.open_rate) %>)</td><td><%= r.clicked %> (<%= rate(r.click_rate) %>)</td></tr><% }) %></tbody></table></div><% } %>
+  </section>
+  <section class="panel"><h3><%= tr('By day') %></h3>
+    <% if (d.days.length) { const max = Math.max(...d.days.map(r => r.sent)) || 1; %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Day') %></th><th><%= tr('Sent') %></th><th></th><th><%= tr('Opened') %></th><th><%= tr('Clicked') %></th></tr></thead><tbody>
+      <% d.days.forEach(r => { %><tr><td><%= r.day %></td><td><%= r.sent %></td><td><progress max="<%= max %>" value="<%= r.sent %>"></progress></td><td><%= r.opened %></td><td><%= r.clicked %></td></tr><% }) %></tbody></table></div><% } else { %><p class="note"><%= tr('Nothing to chart.') %></p><% } %>
+  </section>
+<% } else if (x.money) { const m = x.money; %>
+  <section class="panel"><h3><%= tr('Payments that followed an email') %></h3>
+    <p class="note"><%= tr('Each payment is given to one email: the latest one sent to that contact before the payment, counted when it got') %> <%= m.mode_label %> <%= tr('in the') %> <%= m.window_days %> <%= tr('days before. Payments are paid online orders and payments recorded on invoices in this range (') %><%= m.orders %> <%= tr('orders,') %> <%= m.payments %> <%= tr('payments). Nothing is guessed: a payment with no such email is shown as unattributed.') %></p>
+    <p><strong><%= money(m.attributed_cents) %></strong> <%= tr('from') %> <%= m.attributed %> <%= tr('payment') %><%= m.attributed === 1 ? '' : 's' %> <%= tr('followed an email ·') %> <%= money(m.unattributed_cents) %> <%= tr('from') %> <%= m.unattributed %> <%= tr('did not ·') %> <%= money(m.total_cents) %> <%= tr('in total') %></p>
+    <% if (m.rows.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Email') %></th><th><%= tr('Source') %></th><th><%= tr('Payments') %></th><th><%= tr('Amount') %></th></tr></thead><tbody>
+      <% m.rows.forEach(r => { %><tr><td><%= r.label %></td><td><%= x.sources[r.kind] || r.kind %></td><td><%= r.conversions %></td><td><%= money(r.cents) %></td></tr><% }) %></tbody></table></div><% } else { %><p class="note"><%= tr('No payment in this range followed an email under these rules.') %></p><% } %>
+  </section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

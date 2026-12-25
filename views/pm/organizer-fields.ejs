@@ -1,0 +1,87 @@
+<h2><%= tr('Custom fields') %></h2>
+<p><%= tr('Store operating details alongside a property, unit or lease. Date fields also appear in the calendar. Keep financial, personal and access credentials out of these shared fields.') %></p>
+<% if(options.length){ %>
+  <form method="get" action="/pm/organizer" class="pmo-controls">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <input type="hidden" name="tab" value="fields">
+    <label><%= tr('Record') %><select name="target" required>
+      <option value="">Choose a record</option>
+      <% for(const row of options){ %><option value="<%= row.target %>" <%= selected?.target===row.target?'selected':'' %>><%= row.label %></option><% } %>
+    </select></label>
+    <button class="pmo-button pmo-primary"><%= tr('View fields') %></button>
+  </form>
+<% } %>
+<% if(target){ %>
+  <h2><%= selected.label %></h2>
+  <p><a href="/pm/<%= target.type %>?project=<%= projectId %>&amp;id=<%= target.id %>"><%= tr('Open') %> <%= types[target.type].toLowerCase() %></a></p>
+  <% if(!fields.length){ %>
+    <p class="pmo-good"><%= tr('No custom fields for this record type.') %> <%= canManage?'Add one below.':'Ask a workspace administrator to create one.' %></p>
+  <% } %>
+  <div class="pmo-grid">
+    <% for(const field of fields){ %>
+      <div class="pmo-panel" data-field="<%= field.id %>">
+        <% if(canEdit){ %>
+          <form action="<%= base %>" method="post">
+            <input type="hidden" name="action" value="save">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="target" value="<%= selected.target %>">
+            <input type="hidden" name="field" value="<%= field.id %>">
+            <input type="hidden" name="revision" value="<%= field.revision %>">
+            <label><%= field.label %>
+              <% if(field.options.length){ %>
+                <select name="value">
+                  <option value="">No value</option>
+                  <% for(const v of field.options){ %><option value="<%= v %>" <%= v===field.value?'selected':'' %>><%= v %></option><% } %>
+                </select>
+              <% }else if(field.kind==='number'){ %>
+                <input name="value" inputmode="decimal" type="number" step="any" value="<%= field.value %>">
+              <% }else{ %>
+                <input name="value" type="<%= field.kind %>" maxlength="500" value="<%= field.value %>">
+              <% } %>
+            </label>
+            <small><%= kinds[field.kind] %> · <%= field.value?'Clear this value and save to remove it.':'No value saved yet.' %></small>
+            <button class="pmo-button"><%= tr('Save') %> <%= field.label %></button>
+          </form>
+        <% }else{ %>
+          <b><%= field.label %></b><p><%= field.value||'No value' %></p>
+        <% } %>
+      </div>
+    <% } %>
+  </div>
+<% } %>
+<% if(canManage){ %>
+  <h2><%= tr('Manage fields for this business') %></h2>
+  <details class="pmo-panel" <%= !definitions.length||target&&!fields.length?'open':'' %>>
+    <summary><%= tr('Add a field') %></summary>
+    <p><%= tr('All records of this type will have the same field. Staff can edit it when they can edit that record.') %></p>
+    <form method="post" action="<%= base %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="action" value="define">
+      <div class="pmo-grid">
+        <label><%= tr('Record type') %><select name="type">
+          <% for(const id of kindsAllowed){ %><option value="<%= id %>" <%= target?.type===id?'selected':'' %>><%= types[id] %></option><% } %>
+        </select></label>
+        <label><%= tr('Field name') %><input name="label" maxlength="64" placeholder="<%= tr('Elevator inspection due') %>" required></label>
+        <label><%= tr('Value type') %><select name="kind">
+          <% for(const [id,label] of Object.entries(kinds)){ %><option value="<%= id %>"><%= label %></option><% } %>
+        </select></label>
+        <label><%= tr('For list fields only · one choice per line') %><textarea name="choices" rows="3" maxlength="2500"></textarea></label>
+      </div>
+      <button class="pmo-button pmo-primary"><%= tr('Add field') %></button>
+    </form>
+  </details>
+  <% if(definitions.length){ %>
+    <details class="pmo-panel">
+      <summary><%= tr('Archive or restore fields') %></summary>
+      <p><%= tr('Archiving hides the field and calendar dates for this business. Restoring brings existing values back.') %></p>
+      <% for(const def of definitions){ %>
+        <form class="pmo-row" method="post" action="<%= base %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="field" value="<%= def.id %>">
+          <span><b><%= def.label %></b><small><%= types[def.record_type] %> · <%= kinds[def.kind] %></small></span>
+          <button class="pmo-button" name="action" value="<%= def.archived_at?'restore':'archive' %>"><%= def.archived_at?'Restore':'Archive' %></button>
+        </form>
+      <% } %>
+    </details>
+  <% } %>
+<% } %>

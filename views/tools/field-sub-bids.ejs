@@ -1,0 +1,163 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Field > Sub bids (migration 246). Logic: src/field/sub-bids.js, tool: src/tools/field-sub-bids.js, public portal: views/public/sub-bid.ejs.
+    Phone first: lists are stacked cards; the leveling matrix scrolls sideways inside its own box. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : '';
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`;
+   const cents = c => { const n = Number(c) || 0; const a = Math.abs(n); return (n < 0 ? '-' : '') + '$' + Math.floor(a / 100).toLocaleString('en-US') + '.' + String(a % 100).padStart(2, '0'); };
+   const badge = c => !c ? '' : `<span class="chip ${c.level === 'ok' ? 'chip-accent' : ''}" title="${(c.flags || []).map(f => f.label).join('; ').replace(/"/g, '&quot;')}">${c.level === 'ok' ? 'Insurance + W-9 OK' : c.level === 'warn' ? 'Expiring soon' : c.level === 'unknown' ? 'Not linked' : 'Not cleared'}</span>`; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<nav class="subtabs" aria-label="<%= tr('Sub bid pages') %>">
+  <a <%- x.tab !== 'directory' ? 'class="active"' : '' %> href="/field/sub-bids?project=<%= pid %><%= x.job_id ? '&job=' + x.job_id : '' %>"><%= tr('Packages') %></a>
+  <a <%- x.tab === 'directory' ? 'class="active"' : '' %> href="/field/sub-bids?project=<%= pid %>&tab=directory"><%= tr('Sub directory') %></a>
+</nav>
+<p class="note"><%= x.note %></p>
+
+<% if (x.tab === 'home') { %>
+<div class="panel"><h3><%= tr('Pick a job') %></h3>
+  <form method="get" action="/field/sub-bids" class="inputs"><input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Job') %><select name="job" required><option value="">Choose a job</option><% x.jobs.forEach(j => { %><option value="<%= j.id %>"><%= j.job_code %><%= j.address ? ' - ' + j.address : '' %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Show its bid packages') %></button></form>
+</div>
+<% } %>
+
+<% if (x.tab === 'job') { %>
+<div class="panel"><h3><%= tr('Bid packages on') %> <a class="mono" href="/field/job?project=<%= pid %>&job=<%= x.job_id %>"><%= x.job_code || ('job ' + x.job_id) %></a></h3>
+  <% if (!x.packages.length) { %><p class="muted"><%= tr('No packages yet. Make one below.') %></p><% } else { %><ul class="portal-list">
+  <% x.packages.forEach(p => { %><li><a href="/field/sub-bids?project=<%= pid %>&pkg=<%= p.id %>"><%= p.title %></a> <span class="chip"><%= p.status %></span><% if (p.trade) { %> <small class="muted"><%= p.trade %></small><% } %> <small class="muted"><%= p.invites %> <%= tr('invited,') %> <%= p.bids %> <%= tr('bid') %><%= p.bids === 1 ? '' : 's' %><% if (p.due_text) { %><%= tr(', due') %> <%= p.due_text %><% } %></small></li><% }) %>
+  </ul><% } %>
+</div>
+<% if (x.can_edit) { %>
+<div class="panel"><h3><%= tr('New scope package') %></h3>
+  <form method="post" action="/field/sub-bids" class="stack"><%- hidden('create-package') %><input type="hidden" name="job_id" value="<%= x.job_id %>">
+    <div class="inputs">
+      <label><%= tr('Title *') %><input name="title" maxlength="160" required placeholder="<%= tr('Flat roof tear-off and TPO') %>"></label>
+      <label><%= tr('Trade') %><input name="trade" maxlength="60" placeholder="<%= tr('roofing') %>"></label>
+      <label><%= tr('Bids due (ET)') %><input type="datetime-local" name="due_at"></label>
+      <label><%= tr('Job walk (ET)') %><input type="datetime-local" name="walk_at"></label>
+    </div>
+    <label><%= tr('What we need') %><textarea name="description" rows="3" maxlength="5000"></textarea></label>
+    <label><%= tr('How we want it done') %><textarea name="how_to" rows="3" maxlength="5000" placeholder="<%= tr('Staging, cleanup, working hours, materials we supply') %>"></textarea></label>
+    <label><%= tr('Scope lines, one per line (start a line with ALT: for an optional add or deduct) *') %><textarea name="items" rows="5" maxlength="12000" required placeholder="<%= tr('Remove existing roof and haul away&#10;Install new TPO membrane&#10;ALT: Upgrade to 80 mil') %>"></textarea></label>
+    <label><%= tr('Terms (insurance, payment days)') %><textarea name="terms" rows="2" maxlength="3000"></textarea></label>
+    <% if (x.photos.length) { %><fieldset><legend><%= tr('Photos to include') %></legend><p class="row"><% x.photos.forEach(ph => { %><label class="check"><input type="checkbox" name="photo_ids" value="<%= ph.id %>"> #<%= ph.id %> <%= ph.caption || ph.stage || '' %></label> <% }) %></p></fieldset><% } %>
+    <% if (x.documents.length) { %><fieldset><legend><%= tr('Documents to include') %></legend><p class="row"><% x.documents.forEach(d => { %><label class="check"><input type="checkbox" name="document_ids" value="<%= d.id %>"> <%= d.name %></label> <% }) %></p></fieldset><% } %>
+    <button class="btn" type="submit"><%= tr('Create package') %></button>
+  </form>
+</div>
+<% } %>
+<% } %>
+
+<% if (x.tab === 'directory') { const e = x.edit_id ? x.subs.find(z => z.id === x.edit_id) : null; %>
+<div class="panel"><h3><%= tr('Subcontractor directory') %></h3>
+  <form method="get" action="/field/sub-bids" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="directory">
+    <label><%= tr('Trade') %><input name="trade" value="<%= x.trade %>" placeholder="<%= tr('all trades') %>"></label><button class="btn-ghost" type="submit"><%= tr('Filter') %></button></form>
+  <% if (!x.subs.length) { %><p class="muted"><%= tr('No subcontractors yet. Add one below.') %></p><% } else { %><ul class="portal-list">
+  <% x.subs.forEach(sub => { %><li><strong><%= sub.name %></strong><% if (sub.company) { %> (<%= sub.company %>)<% } %> <%- badge(sub.compliance) %> <small class="muted"><%= sub.trades.join(', ') || 'no trades' %><% if (sub.radius_mi) { %> &middot; <%= sub.radius_mi %> <%= tr('mi') %><% } %><% if (sub.email) { %> &middot; <%= sub.email %><% } %></small>
+    <% if (x.can_edit) { %><a href="/field/sub-bids?project=<%= pid %>&tab=directory&edit=<%= sub.id %>"><%= tr('Edit') %></a>
+    <form method="post" action="/field/sub-bids" style="display:inline"><%- hidden('archive-sub') %><input type="hidden" name="tab" value="directory"><input type="hidden" name="id" value="<%= sub.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } %></li><% }) %>
+  </ul><% } %>
+</div>
+<% if (x.can_edit) { %>
+<div class="panel"><h3><%= e ? 'Edit ' + e.name : 'Add a subcontractor' %></h3>
+  <form method="post" action="/field/sub-bids" class="stack"><%- hidden('save-sub') %><input type="hidden" name="tab" value="directory"><% if (e) { %><input type="hidden" name="id" value="<%= e.id %>"><% } %>
+    <div class="inputs">
+      <label><%= tr('Name *') %><input name="name" maxlength="120" required value="<%= e ? e.name : '' %>"></label>
+      <label><%= tr('Company') %><input name="company" maxlength="120" value="<%= e ? e.company : '' %>"></label>
+      <label><%= tr('Email') %><input type="email" name="email" maxlength="254" value="<%= e ? e.email : '' %>"></label>
+      <label><%= tr('Phone') %><input name="phone" maxlength="40" value="<%= e ? e.phone : '' %>"></label>
+      <label><%= tr('Trades (comma list)') %><input name="trades" maxlength="255" value="<%= e ? e.trades.join(', ') : '' %>" placeholder="<%= tr('roofing, gutters') %>"></label>
+      <label><%= tr('Service radius (miles)') %><input name="radius_mi" inputmode="numeric" value="<%= e && e.radius_mi ? e.radius_mi : '' %>"></label>
+      <label><%= tr('Latitude') %><input name="lat" inputmode="decimal" value="<%= e && e.lat != null ? e.lat : '' %>"></label>
+      <label><%= tr('Longitude') %><input name="lng" inputmode="decimal" value="<%= e && e.lng != null ? e.lng : '' %>"></label>
+      <label><%= tr('Books vendor (insurance, license, W-9)') %><select name="vendor_id"><option value="">Not linked</option><% x.vendors.forEach(v => { %><option value="<%= v.id %>" <%= e && e.vendor_id === Number(v.id) ? 'selected' : '' %>><%= v.name %></option><% }) %></select></label>
+    </div>
+    <p class="muted"><%= tr('Latitude and longitude drive the radius filter; with none, the sub is always offered and its distance reads unknown. Insurance, license and W-9 come from the linked Books vendor.') %></p>
+    <button class="btn" type="submit"><%= tr('Save') %></button> <% if (e) { %><a class="btn-ghost" href="/field/sub-bids?project=<%= pid %>&tab=directory"><%= tr('Cancel') %></a><% } %>
+  </form>
+</div>
+<% } %>
+<% } %>
+
+<% if (x.tab === 'package' && x.pkg) { const p = x.pkg; const L = p.leveling; %>
+<div class="panel">
+  <h3><%= p.title %> <span class="chip"><%= p.status %></span></h3>
+  <p><a href="/field/sub-bids?project=<%= pid %>&job=<%= p.job_id %>"><%= tr('All packages on') %> <%= x.job_code || ('job ' + p.job_id) %></a> &middot; <a href="/field/job?project=<%= pid %>&job=<%= p.job_id %>"><%= tr('Open the job') %></a></p>
+  <dl class="kv"><dt><%= tr('Trade') %></dt><dd><%= p.trade || '-' %></dd><dt><%= tr('Bids due') %></dt><dd><%= p.due_text || 'No date' %></dd><dt><%= tr('Job walk') %></dt><dd><%= p.walk_text || 'None' %></dd></dl>
+  <% if (p.description) { %><h4><%= tr('What we need') %></h4><p style="white-space:pre-wrap"><%= p.description %></p><% } %>
+  <% if (p.how_to) { %><h4><%= tr('How we want it done') %></h4><p style="white-space:pre-wrap"><%= p.how_to %></p><% } %>
+  <% if (p.terms) { %><h4><%= tr('Terms') %></h4><p style="white-space:pre-wrap"><%= p.terms %></p><% } %>
+  <h4><%= tr('Scope') %></h4><ul><% p.items.forEach(i => { %><li><%= i.kind === 'alternate' ? 'Alternate: ' : '' %><%= i.label %></li><% }) %></ul>
+  <% if (p.photos.length || p.documents.length) { %><p class="muted"><%= tr('Shared with subs:') %> <%= p.photos.length %> <%= tr('photo') %><%= p.photos.length === 1 ? '' : 's' %>, <%= p.documents.length %> <%= tr('file') %><%= p.documents.length === 1 ? '' : 's' %>.</p><% } %>
+  <% if (x.can_edit && p.status !== 'awarded') { %>
+  <form method="post" action="/field/sub-bids" class="row"><%- hidden('set-status') %><input type="hidden" name="package_id" value="<%= p.id %>">
+    <% if (p.status === 'open') { %><button class="btn-ghost" type="submit" name="status" value="closed"><%= tr('Close to new bids') %></button><% } else { %><button class="btn-ghost" type="submit" name="status" value="open"><%= tr('Open for bids') %></button><% } %></form>
+  <details><summary class="link"><%= tr('Edit dates and text') %></summary>
+    <form method="post" action="/field/sub-bids" class="stack"><%- hidden('update-package') %><input type="hidden" name="package_id" value="<%= p.id %>"><input type="hidden" name="revision" value="<%= p.revision %>">
+      <div class="inputs"><label><%= tr('Title') %><input name="title" maxlength="160" value="<%= p.title %>"></label><label><%= tr('Trade') %><input name="trade" maxlength="60" value="<%= p.trade %>"></label>
+        <label><%= tr('Bids due (ET)') %><input type="datetime-local" name="due_at" value="<%= p.due_local %>"></label><label><%= tr('Job walk (ET)') %><input type="datetime-local" name="walk_at" value="<%= p.walk_local %>"></label></div>
+      <label><%= tr('What we need') %><textarea name="description" rows="3" maxlength="5000"><%= p.description %></textarea></label>
+      <label><%= tr('How we want it done') %><textarea name="how_to" rows="3" maxlength="5000"><%= p.how_to %></textarea></label>
+      <label><%= tr('Terms') %><textarea name="terms" rows="2" maxlength="3000"><%= p.terms %></textarea></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save package') %></button></form>
+  </details>
+  <% } %>
+</div>
+
+<% if (x.links && x.links.invites) { %><div class="panel"><h3><%= tr('New bid links (shown once)') %></h3>
+  <ul class="portal-list"><% x.links.invites.forEach(l => { %><li><strong><%= l.sub %></strong>:
+    <% if (l.link) { %><a href="<%= l.link %>" target="_blank" rel="noopener"><%= l.link %></a> <button class="btn-ghost" type="button" data-fs-copy="<%= l.link %>"><%= tr('Copy') %></button> <small class="muted"><%= tr('Email:') %> <%= l.email_status %><%= l.email_detail ? ' (' + l.email_detail + ')' : '' %></small>
+    <% } else { %><span class="muted"><%= l.email_detail %></span><% } %></li><% }) %></ul></div><% } %>
+<% if (x.links && x.links.link && !x.links.invites) { %><div class="panel"><h3><%= tr('New bid link (shown once)') %></h3>
+  <p><a href="<%= x.links.link %>" target="_blank" rel="noopener"><%= x.links.link %></a> <button class="btn-ghost" type="button" data-fs-copy="<%= x.links.link %>"><%= tr('Copy') %></button> <small class="muted"><%= tr('Email:') %> <%= x.links.email_status || 'not sent' %><%= x.links.email_detail ? ' (' + x.links.email_detail + ')' : '' %></small></p></div><% } %>
+
+<div class="panel"><h3><%= tr('Invited subs') %></h3>
+  <% if (!p.invites.length) { %><p class="muted"><%= tr('Nobody invited yet.') %></p><% } else { %><ul class="portal-list">
+  <% p.invites.forEach(i => { %><li><strong><%= i.sub %></strong> <span class="chip"><%= i.status_label %></span> <%- badge(i.compliance) %> <small class="muted"><%= tr('email:') %> <%= i.email_status %><%= i.email_detail ? ' (' + i.email_detail + ')' : '' %><% if (i.decline_reason) { %> &middot; <%= tr('reason:') %> <%= i.decline_reason %><% } %><% if (i.revoked) { %> &middot; <%= tr('link off') %><% } %></small>
+    <% if (x.can_edit && p.status !== 'awarded') { %>
+    <form method="post" action="/field/sub-bids" style="display:inline"><%- hidden('regen-link') %><input type="hidden" name="package_id" value="<%= p.id %>"><input type="hidden" name="invite_id" value="<%= i.id %>"><label class="check"><input type="checkbox" name="send" value="1"> <%= tr('email it') %></label> <button class="btn-ghost" type="submit"><%= tr('New link') %></button></form>
+    <% if (!i.revoked) { %><form method="post" action="/field/sub-bids" style="display:inline"><%- hidden('revoke-invite') %><input type="hidden" name="package_id" value="<%= p.id %>"><input type="hidden" name="invite_id" value="<%= i.id %>"><button class="btn-ghost" type="submit"><%= tr('Turn off link') %></button></form><% } %>
+    <% } %></li><% }) %></ul><% } %>
+</div>
+
+<% if (x.suggest) { %>
+<div class="panel"><h3><%= tr('Invite subs') %></h3>
+  <form method="get" action="/field/sub-bids" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="pkg" value="<%= p.id %>">
+    <label><%= tr('Within (miles)') %><input name="radius" inputmode="numeric" value="<%= x.radius %>" placeholder="<%= tr('each sub\'s own radius') %>"></label><button class="btn-ghost" type="submit"><%= tr('Filter by radius') %></button></form>
+  <% if (!x.suggest.job_has_point) { %><p class="muted"><%= tr('This job has no map point yet, so distances read unknown and nobody is filtered out.') %></p><% } %>
+  <% if (!x.suggest.subs.length) { %><p class="muted"><%= tr('No directory subs match trade "') %><%= p.trade || 'any' %>". <a href="/field/sub-bids?project=<%= pid %>&tab=directory"><%= tr('Add subs to the directory') %></a>.</p><% } else { %>
+  <form method="post" action="/field/sub-bids" class="stack"><%- hidden('invite') %><input type="hidden" name="package_id" value="<%= p.id %>">
+    <% x.suggest.subs.forEach(sub => { %><label class="check"><input type="checkbox" name="sub_ids" value="<%= sub.id %>" <%= sub.invited ? 'disabled' : '' %>> <%= sub.name %><%= sub.company ? ' (' + sub.company + ')' : '' %> <%- badge(sub.compliance) %> <small class="muted"><%= sub.miles == null ? 'distance unknown' : sub.miles + ' mi' %><%= sub.invited ? ' &middot; already invited' : '' %></small></label>
+    <% }) %>
+    <button class="btn" type="submit"><%= tr('Invite selected') %></button></form><% } %>
+</div>
+<% } %>
+
+<% if (!x.money_view) { %><div class="panel"><h3><%= tr('Bids') %></h3><p class="muted"><%= tr('Bid prices and the leveling matrix need the money.view permission.') %></p></div>
+<% } else if (L) { %>
+<div class="panel"><h3><%= tr('Bid leveling') %></h3>
+  <% if (!L.rows.length) { %><p class="muted"><%= tr('No bids yet.') %></p><% } else { %>
+  <p class="muted"><%= tr('Left-out scope is flagged, never priced in. The highlighted bid is the lowest from a sub with insurance and W-9 cleared') %><%= L.lowest_has_gaps ? ' (it leaves scope out: no cleared bid covers everything)' : ' that covers the whole scope' %>.</p>
+  <div style="overflow-x:auto"><table class="table"><thead><tr><th><%= tr('Scope') %></th>
+    <% L.rows.forEach(r => { %><th <%- r.is_lowest ? 'style="background:var(--accent-soft, #e7f5ea)"' : '' %>><%= r.sub %><br><%- badge(r.compliance) %><br><span class="chip"><%= r.status %></span></th><% }) %></tr></thead>
+    <tbody>
+      <tr><th><%= tr('Base bid') %></th><% L.rows.forEach(r => { %><td class="mono" <%- r.is_lowest ? 'style="background:var(--accent-soft, #e7f5ea)"' : '' %>><strong><%= cents(r.base_bid_cents) %></strong><% if (r.is_lowest) { %><br><small><%= tr('lowest cleared') %></small><% } else if (r.over_lowest_cents) { %><br><small class="muted"><%= r.over_lowest_cents > 0 ? '+' : '' %><%= cents(r.over_lowest_cents) %></small><% } %></td><% }) %></tr>
+      <tr><th><%= tr('Lead time') %></th><% L.rows.forEach(r => { %><td><%= r.lead_time_days == null ? '-' : r.lead_time_days + ' days' %></td><% }) %></tr>
+      <tr><th><%= tr('Scope gaps') %></th><% L.rows.forEach(r => { %><td><%- r.complete ? 'none' : `<strong>${r.gaps.length} left out</strong>` %></td><% }) %></tr>
+      <% L.base_items.forEach(it => { %><tr><td><%= it.label %></td><% L.rows.forEach(r => { const c = r.cells.find(z => Number(z.item_id) === Number(it.id)); %><td><%- c && c.included ? 'included' : '<strong>LEFT OUT</strong>' %></td><% }) %></tr><% }) %>
+      <% L.alternate_items.forEach(it => { %><tr><td><%= tr('Alt:') %> <%= it.label %></td><% L.rows.forEach(r => { const c = r.cells.find(z => Number(z.item_id) === Number(it.id)); %><td class="mono"><%= c && c.offered ? cents(c.price_cents) : 'not offered' %></td><% }) %></tr><% }) %>
+      <tr><th><%= tr('Notes') %></th><% L.rows.forEach(r => { const b = p.bids.find(z => z.id === r.bid_id); %><td><small><%= b ? b.note : '' %></small></td><% }) %></tr>
+      <% if (x.can_edit && p.status !== 'awarded') { %><tr><th><%= tr('Award') %></th><% L.rows.forEach(r => { %><td>
+        <form method="post" action="/field/sub-bids" class="stack"><%- hidden('award') %><input type="hidden" name="package_id" value="<%= p.id %>"><input type="hidden" name="bid_id" value="<%= r.bid_id %>">
+          <% if (!r.compliant) { %><label class="check"><input type="checkbox" name="override_compliance" value="1"> <%= tr('award anyway (not cleared)') %></label><% } %>
+          <button class="btn" type="submit"><%= tr('Award') %></button></form></td><% }) %></tr><% } %>
+    </tbody></table></div>
+  <% } %>
+  <% if (p.status === 'awarded') { %><p class="note"><%= tr('Awarded. Work order') %> <a href="/field/work-orders?project=<%= pid %>&wo=<%= p.work_order_id %>">#<%= p.work_order_id %></a> <%= tr('carries the scope and no price.') %></p><% } %>
+</div>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

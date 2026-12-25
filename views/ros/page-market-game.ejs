@@ -1,0 +1,358 @@
+<% if(!classicTraining){ %><%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Market campaign')}) %><% } %>
+<% for(const file of ['play-learn','territory-map','market-game','market-board','market-compare','market-report','market-strategy','market-opportunities','market-channels']){ %>
+  <link rel="stylesheet" href="<%= asset('/static/'+file+'.css') %>">
+<% } %>
+<% for(const file of ['territory-map','market-board','market-game']){ %>
+  <script defer src="<%= asset('/static/'+file+'.js') %>"></script>
+<% } %>
+<%
+const scenario=setup||state.setup, realty=scenario.vertical==='realty';
+const vertical=realty?'Real estate':'Home services';
+const money=x=>x.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+const modes={gentle:'Learning',even:'Standard',tough:'Intense'};
+const priorities={profit:'Profit leader',reach:'Territory leader',resilience:'Resilient business'};
+const entry=url+'&mode=setup&vertical=';
+function numeric(key,label,n,min,max,hint=''){ %>
+  <label><span><%= label %></span><input type="number" inputmode="numeric" required step="1" min="<%= min %>" max="<%= max %>" name="<%= key %>" value="<%= n %>"><% if(hint){ %><small><%= hint %></small><% } %></label>
+<% }
+function options(key,label,list,selected){ %>
+  <label><span><%= label %></span><select required id="market-<%= key %>" name="<%= key %>">
+    <% for(const [value,text] of Object.entries(list)){ %><option value="<%= value %>" <%= value===String(selected)?'selected':'' %>><%= text %></option><% } %>
+  </select></label>
+<% }
+function confirm(){ %>
+  <label class="mg-check"><input type="checkbox" name="confirm" value="yes" required> <%= tr('Replace the active timeline. Up to five recent runs with played months stay in history.') %></label>
+<% }
+function evidence(){ %>
+  <details class="mg-more">
+    <summary><%= tr('Where these numbers came from ·') %> <%= scenario.asOf %></summary>
+    <dl class="mg-sources"><% for(const row of scenario.evidence){ %>
+      <div><dt><%= row.label %></dt><dd><%= row.detail %></dd></div>
+    <% } %></dl>
+    <p><%= tr('These notes describe the original sources. Your edits and any AI suggestions are simulation assumptions.') %></p>
+  </details>
+<% }
+function coach(){ %>
+  <details class="mg-more">
+    <summary><%= setup?'Set up with your AI':'Ask your AI for a second opinion' %></summary>
+    <p><%= tr('Copy this brief to an assistant you trust. It includes financial assumptions and capacity. Review it before sharing. Company names, source notes and coordinates are omitted.') %></p>
+    <textarea readonly rows="5" aria-label="<%= tr('AI coaching brief') %>" data-brief><%= brief %></textarea>
+    <div class="pl-actions"><button type="button" data-copy class="pl-btn alt"><%= tr('Copy brief') %></button><span role="status" data-copy-status></span></div>
+    <% if(setup){ %>
+      <p><%= tr('With a read-only RankHub MCP connection, your assistant can also call') %> <code><%= tr('business_strategy_brief') %></code> <%= tr('with') %> <code><%= JSON.stringify({project:projectId,simulation:setup.vertical}) %></code><%= tr('. Paste only the JSON settings or the returned') %> <code><%= tr('simulation.starter') %></code> <%= tr('object below. Add extra rows after this step.') %></p>
+      <label><%= tr('Proposed settings') %><textarea name="advice" rows="3" maxlength="4096" spellcheck="false" placeholder='{"goal":"reach","rivals":[{"index":0,"style":"price"}]}'></textarea></label>
+      <button type="submit" class="pl-btn alt" name="action" value="advise" formnovalidate><%= tr('Preview changes') %></button>
+    <% }else if(!state.result){ %>
+      <label><%= tr('AI monthly plan') %><textarea name="proposal" rows="4" maxlength="4096" spellcheck="false" autocomplete="off" placeholder="<%= tr('Paste only the JSON order from your assistant') %>"></textarea></label>
+      <p><%= tr('Compare the first line of your assistant’s reply with your draft. Each plan uses the rival intensity you chose above. The comparison does not save a turn.') %></p>
+      <button type="submit" class="pl-btn alt" name="action" value="coach"><%= tr('Compare AI proposal') %></button>
+    <% } %>
+  </details>
+<% }
+
+%>
+<div class="pl mg" id="campaign">
+  <header class="pl-top">
+    <div><a href="<%= home %>"><%= tr('← Play') %> &amp; <%= tr('Learn') %></a><h1><%= tr('Market campaign') %></h1></div>
+    <nav class="pl-tabs" aria-label="<%= tr('Campaign') %>">
+      <% if(state){ %><a href="<%= url %>" <%= setup?'':'aria-current=page' %>><%= tr('Current game') %></a><% } %>
+      <a href="<%= entry+'services' %>" <%= setup&&!realty?'aria-current=page':'' %>><%= tr('Home services') %></a>
+      <a href="<%= entry+'realty' %>" <%= setup&&realty?'aria-current=page':'' %>><%= tr('Real estate') %></a>
+      <a href="<%= url %>&amp;mode=pilot"><%= tr('30-day experiment') %></a>
+    </nav>
+  </header>
+  <% if(error){ %><div class="pl-note" role="alert"><%= error %> <a href="<%= setup?entry+scenario.vertical:url %>"><%= tr('Reload') %></a></div><% } %>
+  <% if(notice){ %><div class="pl-note" role="status"><%= notice %></div><% } %>
+  <% if(setup){ %>
+<%
+const styles={price:'Price fighter',brand:'Brand builder',expansion:'Fast expansion',balanced:'Balanced'};
+function firm(row,key){ %>
+  <div class="mg-fields">
+    <% numeric(key+'_cash','Starting cash ($)',row.cash,0,10000000);
+       numeric(key+'_staff',realty?'Agents incl. owner':'People incl. owner',row.staff,1,100);
+       numeric(key+'_seo','Search score',row.seo,0,100);
+       if(!realty){numeric(key+'_vans','Vehicles',row.vans,0,100);numeric(key+'_stock','Job kits',row.stock,0,5000);}
+       if(key!=='player')options(key+'_style','Strategy',styles,row.style); %>
+  </div>
+<% }
+%>
+<section class="mg-banner">
+  <div>
+    <span class="pl-tag"><%= vertical %> · <%= setup.rivals.length %> <%= tr('rivals ·') %> <%= setup.areas.length %> <%= tr('areas') %></span>
+    <h2><%= tr('Build a local lead from one small team.') %></h2>
+    <p><%= realty?'Win listings, grow an office and pay your team while closings clear.':'Win work in a neighborhood, then decide when you can afford a second crew.' %> <%= tr('Every month your rivals adjust their plans, too.') %></p>
+    <div class="pl-actions"><a href="#settings" class="pl-btn"><%= tr('Set up the game ↓') %></a><% if(state){ %><a href="<%= url %>"><%= tr('Return to month') %> <%= state.month %></a><% } %></div>
+  </div>
+  <img src="<%= asset('/static/play-learn/'+(realty?'realty':'districts')+'.svg') %>" width="400" height="216" alt="">
+</section>
+<section class="pl-panel" id="inputs">
+  <span class="pl-tag"><%= tr('Latest saved evidence ·') %> <%= setup.asOf %></span>
+  <h2><%= setup.player.name %></h2>
+  <p><%= tr('Check your opening resources. Gaps are filled with practice values. Demand, competitor staffing, bank balances and future sales are assumptions. Map rankings alone cannot tell us who wins the work.') %></p>
+  <% evidence(); %>
+  <div class="pl-actions">
+    <a href="<%= entry+setup.vertical %>#inputs"><%= tr('Reload saved data') %></a>
+    <% if(canMap){ %><a href="/ros/grow/territories?project=<%= projectId %>&amp;vertical=<%= setup.vertical %>"><%= tr('Review territory evidence') %></a><% } %>
+    <% if(canReport){ %><a href="/ros/grow/market?project=<%= projectId %>#schedule"><%= tr('Monthly reports') %> &amp; <%= tr('Firecrawl') %></a><% } %>
+  </div>
+  <% if(status){ %>
+    <details class="mg-more">
+      <summary><%= tr('Request a fresh scan') %></summary><p><%= status.message %></p>
+      <p><%= tr('Reload saved data when the scan finishes. Existing timelines stay frozen. Reloading discards unsaved settings.') %></p>
+      <% if(status.watchStamp)for(const [source,label] of [['sitemaps','Check watched sitemaps'],['monthly','Prepare the closed month']]){const current=status[source]; %>
+        <% if(!current.available){ %><p><strong><%= label %></strong> · <%= current.message %></p><% }else{ %>
+          <form action="<%= url %>#inputs" method="post" class="mg-row">
+            <input type="hidden" name="action" value="refresh"><input type="hidden" name="source" value="<%= source %>">
+            <input type="hidden" name="vertical" value="<%= setup.vertical %>">
+            <% for(const key of ['month','watchStamp','revision']){ %><input type="hidden" name="<%= key %>" value="<%= status[key] %>"><% } %>
+            <p><%= current.message %> · <%= status.domains.join(', ') %></p>
+            <label class="mg-check"><input type="checkbox" name="confirm" value="yes" required> <%= tr('Queue this real data update outside the simulation.') %></label>
+            <% if(source==='monthly'&&status.renderDomains.length){ %>
+              <label class="mg-check"><input type="checkbox" name="firecrawl" value="yes" required> <%= tr('Allow paid Firecrawl requests under my existing monthly limits for') %> <%= status.renderDomains.join(', ') %>.</label>
+            <% } %>
+            <button class="pl-btn alt"><%= label %></button>
+          </form>
+        <% } %>
+      <% } %>
+    </details>
+  <% } %>
+</section>
+<form method="post" action="<%= url %>#settings" id="settings" class="mg-flow">
+  <input type="hidden" name="revision" value="<%= revision %>">
+  <input type="hidden" name="vertical" value="<%= setup.vertical %>">
+  <input type="hidden" name="stamp" value="<%= stamp %>">
+  <section class="pl-panel">
+    <span class="pl-tag"><%= tr('01 · Choose your challenge') %></span>
+    <h2><%= tr('What would a win look like?') %></h2>
+    <p><%= tr('Finish profitable with cash at or above zero. Match the strongest rival’s profit, lead outright in half the areas, or build a three-month reserve with strong reputation and repeat or referral bookings.') %></p>
+    <% if(notes.length){ %><aside class="pl-note" role="status"><%= tr('Proposed changes to review') %><ul><% for(const note of notes){ %><li><%= note %></li><% } %></ul><%= tr('Nothing has been saved yet.') %></aside><% } %>
+    <div class="mg-fields">
+      <% options('goal','Winning condition',priorities,setup.goal);
+         options('turns','Play length',{12:'12 months · ~1 hr',24:'24 months · ~2–3 hrs',48:'48 months · ~4–5 hrs'},setup.turns);
+         options('difficulty','Rival intensity',modes,setup.difficulty);
+         numeric('seed','Scenario number',setup.seed,0,4294967295,'Use the same number to repeat events.'); %>
+    </div>
+    <% coach(); %>
+  </section>
+  <section class="pl-panel">
+    <span class="pl-tag"><%= tr('02 · Starting position') %></span><h2><%= tr('Your business') %></h2>
+    <% firm(setup.player,'player'); %>
+    <label class="mg-check"><input type="checkbox" name="solo" value="yes"> <%= tr('Start solo with one owner') %><%= realty?' only':', one van and eight kits' %><%= tr('. Keep the cash and search score above.') %></label>
+  </section>
+  <section class="pl-panel">
+    <span class="pl-tag"><%= tr('03 · Competition') %></span><h2><%= tr('Who are you up against?') %></h2>
+    <p><%= tr('Rivals compete for the same pool of prospects and pay for their teams. Edit the estimates to test a different balance of power.') %></p>
+    <% for(const [i,r] of setup.rivals.entries()){ %>
+      <details class="mg-more" <%= i===0?'open':'' %>><summary><%= i %> · <%= r.name %> · <%= r.staff %> <%= tr('people ·') %> <%= styles[r.style] %></summary><% firm(r,'rival'+i); %></details>
+    <% } %>
+    <% if(setup.rivals.length<6){ %>
+      <details class="mg-more"><summary><%= tr('+ Add a larger rival') %></summary>
+        <label><%= tr('Business alias') %><input type="text" maxlength="72" name="extraRival" placeholder="<%= tr('Leave blank to skip') %>"></label>
+        <% firm({cash:75000,staff:8,seo:75,vans:5,stock:40,style:'expansion'},'extra'); %>
+      </details>
+    <% } %>
+  </section>
+  <section class="pl-panel">
+    <span class="pl-tag"><%= tr('04 · Local opportunity') %></span><h2><%= tr('Choose the size of your market') %></h2>
+    <p><%= tr('Monthly opportunities are prospects shared among all firms. Higher competition sends more inquiries to businesses outside this game. Both figures are model inputs.') %></p>
+    <% for(const [i,a] of setup.areas.entries()){ %>
+      <div class="mg-area">
+        <strong><%= i %> · <%= a.name %><small><%= a.lat==null?'Diagram only':'Map position available' %></small></strong>
+        <% numeric('area'+i+'_demand','Opportunities',a.demand,1,1000);numeric('area'+i+'_competition','Competition / 100',a.competition,0,100); %>
+      </div>
+    <% } %>
+    <% if(setup.areas.length<8){ %><details class="mg-more"><summary><%= tr('+ Add a practice area') %></summary>
+      <div class="mg-area"><label><%= tr('Area alias') %><input type="text" maxlength="72" name="extraArea" placeholder="<%= tr('Leave blank to skip') %>"></label>
+        <% numeric('extraDemand','Opportunities',30,1,1000);numeric('extraCompetition','Competition / 100',50,0,100); %>
+      </div></details><% } %>
+  </section>
+  <section class="pl-panel mg-launch">
+    <% if(state){confirm();} %>
+    <div class="pl-actions"><button type="submit" name="action" value="start" class="pl-btn"><%= tr('Start campaign →') %></button><small><%= tr('Private to you · Each completed month saves automatically.') %></small></div>
+  </section>
+</form>
+<% }else{ %>
+<%
+const us=state.players[0], last=us.last, done=state.result;
+const label=realty?'Closings':'Jobs';
+const goal=state.goals.find(g=>g.id===scenario.goal);
+const standings=state.players.map((p,i)=>({p,i})).sort((a,b)=>b.p.profit-a.p.profit);
+const budget=marketOverhead(us.staff,us.vans);
+const pending=us.pending.filter(x=>x.due===state.month+1).reduce((n,x)=>n+x.rate*x.count,0);
+const pace=state.month?Math.round(us.leads?us.bookings*100/us.leads:0):0;
+function hidden(action){ %>
+  <input type="hidden" name="revision" value="<%= revision %>">
+  <input type="hidden" name="action" value="<%= action %>">
+<% }
+%>
+<div class="pl-bar mg-status">
+  <div><span class="pl-tag"><%= vertical %> · <%= modes[state.difficulty] %> <%= tr('· Case') %> <%= scenario.seed %></span>
+    <h2><%= us.name %></h2>
+  </div>
+  <div><strong><%= tr('Month') %> <%= state.month %> <%= tr('of') %> <%= scenario.turns %></strong>
+    <progress value="<%= state.month %>" max="<%= scenario.turns %>"></progress></div>
+  <div class="pl-actions">
+    <% if(!done){ %><a href="#orders"><%= tr('Plan month') %> <%= state.month+1 %> ↓</a><% } %>
+    <% if(report){ %><a href="#market-report"><%= tr('Board report') %></a><% } %>
+    <% if(!done){ %><a href="#strategy-lab"><%= tr('Compare strategies') %></a><% } %>
+    <a href="#standings"><%= tr('Rivals') %></a><a href="#timelines"><%= tr('Rewind or restart') %></a>
+  </div>
+</div>
+<dl class="mg-stats">
+  <% for(const [title,value,note] of [
+    ['Cash',money(us.cash),realty?money(pending)+' due next':money(budget)+' fixed / mo'],
+    ['Net profit',money(us.profit),last?money(last.profit)+' last month':'Since opening'],
+    ['People',us.staff,realty?money(us.pendingCash)+' pending':us.vans+(us.vans===1?' vehicle':' vehicles')+' · '+us.stock+(us.stock===1?' kit':' kits')],
+    [label,us.sales,us.bookings+' booked · '+us.leads+' leads'],
+    ['Reputation',us.reputation+'/100','Skill '+us.skill+' · SEO '+us.seo],
+  ]){ %><div><dt><%= title %></dt><dd><%= value %></dd><small><%= note %></small></div><% } %>
+</dl>
+<details class="mg-goal" <%= done?'open':'' %>>
+  <summary><%= done?done.headline:goal.label+' · '+goal.detail %></summary>
+  <p><%= tr('Finish with positive total profit, no cash deficit and the chosen goal below. Standings use completed sales across these simulated firms.') %></p>
+  <% for(const g of state.goals){ %><p><strong><%= g.id===scenario.goal?'★ ':'' %><%= g.label %></strong> · <%= g.met?'Met':'In progress' %> · <%= g.detail %></p><% } %>
+</details>
+<%- include('market-milestones.ejs',{milestones,month:state.month,done}) %>
+<% if(state.last){const report=done||state.last; %>
+  <section class="pl-panel mg-report" id="report" tabindex="-1">
+    <span class="pl-tag"><%= done?'Campaign debrief':'Monthly review' %></span><h2><%= report.headline %></h2>
+    <% for(const line of report.lines){ %><p><%= line %></p><% } %>
+    <% if(done){ %><p><strong><%= tr('Final month') %></strong> · <%= state.last.lines.join(' ') %></p><% } %>
+    <p><a href="<%= url %>&amp;mode=pilot"><%= tr('Try one lesson in your business →') %></a> <%= tr('Track real results privately for 30 days.') %></p>
+    <% if(!done){ %>
+      <p class="mg-tip"><strong><%= tr('Decision to test') %></strong> · <%= us.cash+pending<budget?'Check the cash gap before adding payroll. Count only fees that clear in time.':last.missed?'You turned away work. Compare the cost of more capacity against another month of ads.':last.bookings<last.capacity?'You have room to take on more work. Try one new channel before hiring.':'Your available slots filled. Compare a price increase with adding capacity.' %></p>
+    <% } %>
+  </section>
+<% } %>
+<%- include('market-board.ejs',{state,selected:order.area,timeline:milestones.timeline}) %>
+<% if(!done){ %>
+  <form id="orders" action="<%= url %>#orders" method="post" class="pl-panel">
+    <input type="hidden" name="revision" value="<%= revision %>">
+    <div class="pl-bar"><div><span class="pl-tag"><%= tr('Month') %> <%= state.month+1 %> · <%= us.staff*120 %> <%= tr('hours') %></span><h2><%= tr('Allocate your team') %></h2></div>
+      <strong><%= money(Math.max(0,us.cash+pending)) %> <%= tr('available up front') %></strong></div>
+    <p><%= tr('Advertising and prospecting bring inquiries. SEO builds visibility over time. Each person has 120 hours to split between finding work, training and delivery. Your rivals make their own decisions after you submit.') %></p>
+    <div class="mg-fields">
+      <% options('area','Target area',Object.fromEntries(state.areas.map((a,i)=>[i,a.name])),order.area);
+         options('focus','Approach',{local:'Concentrate locally',coverage:'Cover all areas',quality:'Quality & referrals'},order.focus);
+         options('difficulty','Rival intensity',modes,order.difficulty);
+         numeric('price','Price level (%)',order.price,80,130,'100% = '+(realty?'$6,000 fee':'$1,500 job')); %>
+    </div>
+    <div class="mg-fields">
+      <% numeric('ads','Advertising ($)',order.ads,0,1000000,'Paid reach this month');
+         numeric('prospect','Prospecting hours',order.prospect,0,us.staff*120,'Direct outreach');
+         numeric('seo','Local SEO hours',order.seo,0,us.staff*120,'Future search reach'); %>
+    </div>
+    <div class="mg-fields">
+      <% numeric('hire','New hires',order.hire,0,100-us.staff,'$1,200 each · starts next month');
+         numeric('train','People to train',order.train,0,us.staff,'$250 and 16 hours each');
+         if(!realty){numeric('vans','Add vehicles',order.vans,0,100-us.vans,'$2,800 + $180 each month');
+           numeric('stock','Buy kits',order.stock,0,5000-us.stock,'$85 each · one per job');} %>
+    </div>
+    <details class="mg-more"><summary><%= tr('Costs, timing and decisions') %></summary>
+      <p><%= tr('Office and owner cost $2,000 per month. Each additional person costs $3,600 monthly after joining. Hiring takes a month. Training trades time now for better conversion.') %></p>
+      <p><%= realty?'Each signed file takes 40 hours and $600 of direct cost. Closing fees arrive two months later. Pending closings after the last month remain outside the score.':'Each visit takes 12 hours, $350 and a kit. Each van supports 10 visits a month. Up to two overflow visits can use subcontractors at $1,100 each when your stock or vehicles run short. Those visits still require time.' %></p>
+      <p><%= tr('Local focus puts 80% of effort in the target area. Quality puts 60% there and improves conversion and referrals. Coverage spreads effort evenly. The scenario number fixes market events so you can compare choices on replay.') %></p>
+      <p><%= tr('Monthly controls reset to a starter plan after each turn. Check the figures before committing. If cash goes negative, discretionary purchases pause.') %></p>
+    </details>
+    <% if(forecast){ %>
+      <section class="mg-forecast" role="status" data-forecast>
+        <h3><%= tr('Capacity check') %></h3>
+        <p><strong><%= forecast.capacity %> <%= tr('available slots') %></strong> · <%= forecast.hours %> <%= tr('hours left ·') %> <%= money(forecast.rate) %> <%= tr('per') %> <%= realty?'closing':'job' %>.</p>
+        <p><%= money(us.cash) %> <%= tr('cash +') %> <%= money(forecast.incoming) %> <%= tr('clearing −') %> <%= money(forecast.upfront) %> <%= tr('upfront −') %> <%= money(forecast.fixed) %> <%= tr('fixed =') %> <strong><%= money(us.cash+forecast.incoming-forecast.upfront-forecast.fixed) %></strong> <%= tr('before this month’s work.') %></p>
+        <p><%= forecast.inHouse %> <%= tr('in-house') %><%= realty?' files. New fees clear in two months.':' slots and '+forecast.subcontract+' possible subcontracted slots.' %> <%= tr('Bookings depend on demand and other firms.') %></p>
+      </section>
+    <% } %>
+    <div class="pl-actions">
+      <button class="pl-btn alt" type="submit" name="action" value="quote"><%= tr('Preview capacity') %></button>
+      <button class="pl-btn alt" type="submit" name="action" value="compare"><%= tr('Compare plans') %></button>
+      <button class="pl-btn alt" type="submit" name="action" value="territories" formaction="<%= url %>#market-opportunities"><%= tr('Compare areas') %></button>
+      <button class="pl-btn alt" type="submit" name="action" value="hiring"><%= tr('Test one more hire') %></button>
+      <button class="pl-btn" type="submit" name="action" value="step"><%= tr('Play month') %> <%= state.month+1 %> →</button>
+      <a href="#standings"><%= tr('Review rivals first') %></a>
+    </div>
+    <p role="status" data-draft-notice hidden></p>
+    <section class="mg-lab" id="strategy-lab" aria-labelledby="strategy-title">
+      <span class="pl-tag"><%= tr('Strategy lab · Preview only') %></span>
+      <h3 id="strategy-title"><%= tr('How long can your plan hold up?') %></h3>
+      <p><%= tr('Compare four operating strategies or test six marketing mixes against the same 15 market scenarios. Use your draft’s ad budget and marketing hours to see what SEO, prospecting and ads add over a pause. The priority applies only to this forecast, which stops at the final month.') %></p>
+      <div class="mg-fields">
+        <% options('horizon','Look ahead',{3:'3 months',6:'6 months',12:'12 months'},preferences.months);
+           options('priority','Priority',priorities,preferences.goal); %>
+        <label><span><%= tr('Cash reserve ($)') %></span><input type="text" name="reserve" inputmode="numeric" maxlength="7" value="<%= preferences.reserve %>"><small><%= tr('Whole dollars up to $1,000,000') %></small></label>
+      </div>
+      <button class="pl-btn alt" type="submit" name="action" value="outlook" formaction="<%= url %>#market-strategy"><%= tr('Compare strategies') %></button>
+      <button class="pl-btn alt" type="submit" name="action" value="channels" formaction="<%= url %>#market-channels"><%= tr('Compare marketing') %></button>
+    </section>
+    <% coach(); %>
+  </form>
+  <% if(typeof channels!=='undefined'&&channels){ %><%- include('market-channels.ejs',{channels,state,money}) %><% } %>
+  <% if(outlook){ %><%- include('market-strategy.ejs',{outlook}) %><% } %>
+  <% if(opportunities){ %><%- include('market-opportunities.ejs',{opportunities,state}) %><% } %>
+  <% if(hiring){ %><%- include('market-hiring.ejs',{hiring,money,realty}) %><% } %>
+  <% if(comparison){ %><%- include('market-compare.ejs',{comparison}) %><% } %>
+<% } %>
+<% if(report){ %><%- include('market-report.ejs',{report,url:url+'&download=report'}) %><% } %>
+<section class="pl-panel" id="standings">
+  <span class="pl-tag"><%= tr('Competition · Simulated firms') %></span>
+  <h2><%= tr('Who is gaining ground?') %></h2>
+  <p><%= tr('Ranked by cumulative profit. Expand a business to see how it used its team and which channels won work last month.') %></p>
+  <% for(const [place,{p,i}] of standings.entries()){const r=p.last; %>
+    <details class="mg-more">
+      <summary><%= place+1 %> · <%= p.name %><%= i===0?' (you)':'' %> · <%= money(p.profit) %> · <%= p.sales %> <%= label.toLowerCase() %></summary>
+      <p><%= i===0?'Your team':p.style+' strategy' %> · <%= p.staff %> <%= tr('people ·') %> <%= money(p.cash) %> <%= tr('cash · SEO') %> <%= p.seo %> <%= tr('· Reputation') %> <%= p.reputation %> <%= tr('· Skill') %> <%= p.skill %></p>
+      <p><%= realty?money(p.pendingCash)+' pending':p.vans+' vehicles · '+p.stock+' kits' %> · <%= p.leads %> <%= tr('inquiries ·') %> <%= p.bookings %> <%= tr('booked ·') %> <%= p.sales %> <%= tr('completed') %></p>
+      <% if(r){ %>
+        <p><strong><%= tr('Last month in') %> <%= state.areas[r.order.area].name %></strong> · <%= r.order.focus %> <%= tr('focus ·') %> <%= money(r.order.ads) %> <%= tr('ads ·') %> <%= r.order.prospect %> <%= tr('prospecting hours ·') %> <%= r.order.seo %> <%= tr('SEO hours ·') %> <%= r.order.hire %> <%= tr('hires ·') %> <%= r.order.price %><%= tr('% price') %></p>
+        <p><%= r.bookings %> <%= tr('of') %> <%= r.capacity %> <%= tr('slots filled ·') %> <%= r.missed %> <%= tr('turned away ·') %> <%= r.search %> <%= tr('search ·') %> <%= r.paid %> <%= tr('ads ·') %> <%= r.outreach %> <%= tr('outreach ·') %> <%= r.repeat %> <%= tr('repeat ·') %> <%= r.referrals %> <%= tr('referrals') %></p>
+      <% } %>
+    </details>
+  <% } %>
+  <% if(done)coach(); evidence(); %>
+</section>
+<section class="pl-panel" id="timelines">
+  <div class="pl-bar"><h2><%= tr('Decision history') %></h2>
+    <a href="<%= entry+scenario.vertical %>"><%= tr('New setup with latest data →') %></a>
+  </div>
+  <p><%= pace %><%= tr('% of your leads became bookings.') %> <%= realty?'Fees count when files close.':'Stock enters profit when used.' %> <%= tr('Each move below belongs to the same frozen market.') %></p>
+  <% if(history.length){ %>
+    <div class="mg-plot" role="group" aria-label="<%= tr('Monthly profit') %>">
+      <% const peak=Math.max(1,...history.map(r=>Math.abs(r.monthlyProfit))); for(const r of history){ %>
+        <a href="#month-<%= r.month %>" title="Month <%= r.month %> · <%= money(r.monthlyProfit) %>" aria-label="Month <%= r.month %> · <%= money(r.monthlyProfit) %>">
+          <meter min="0" max="<%= peak %>" low="0" class="<%= r.monthlyProfit<0?'loss':'' %>" value="<%= Math.abs(r.monthlyProfit) %>"></meter><span>M<%= r.month %></span>
+        </a>
+      <% } %>
+    </div>
+    <small><%= tr('Monthly profit magnitude · Mint for gains, coral for losses. Choose a month to review.') %></small>
+    <% for(const r of history.slice().reverse()){ %>
+      <details class="mg-more" id="month-<%= r.month %>"><summary><%= r.headline %></summary>
+        <p><strong><%= state.areas[r.order.area].name %></strong> · <%= r.order.focus %> · <%= modes[r.difficulty] %> · <%= r.order.price %>% · <%= money(r.order.ads) %> <%= tr('ads ·') %> <%= r.order.prospect %> <%= tr('hours outreach ·') %> <%= r.order.seo %> <%= tr('hours SEO ·') %> <%= r.order.hire %> <%= tr('hires ·') %> <%= r.order.train %> <%= tr('trainees') %><%= realty?'':' · '+r.order.vans+' vehicles added · '+r.order.stock+' kits bought' %></p>
+        <% for(const line of r.lines){ %><p><%= line %></p><% } %>
+        <p><strong><%= tr('Share of completed sales') %></strong> · <%= r.shares.map((v,i)=>state.areas[i].name+' '+v+'%').join(' · ') %></p>
+      </details>
+    <% } %>
+  <% } %>
+  <form action="<%= url %>" method="post" class="mg-row">
+    <input type="hidden" name="revision" value="<%= revision %>">
+    <% if(history.length){numeric('month','Rewind to end of month',state.month-1,0,state.month-1,'Zero returns to the opening position.');} confirm(); %>
+    <div class="pl-actions">
+      <% if(history.length){ %><button type="submit" name="action" value="rewind" class="pl-btn alt"><%= tr('Rewind') %></button><% } %>
+      <button type="submit" name="action" value="replay" class="pl-btn alt"><%= tr('Replay same market') %></button>
+    </div>
+  </form>
+  <% if(archive.length){ %><h3><%= tr('Earlier timelines') %></h3>
+    <% for(const a of archive){ %>
+      <details class="mg-more"><summary><%= a.day %> · <%= a.vertical==='realty'?'Real estate':'Home services' %> · <%= a.month %>/<%= a.turns %> <%= tr('months ·') %> <%= money(a.profit) %> <%= tr('profit') %></summary>
+        <p><%= a.headline %> · <%= money(a.cash) %> <%= tr('cash ·') %> <%= a.sales %> <%= tr('sales ·') %> <%= priorities[a.goal] %></p>
+        <form method="post" action="<%= url %>" class="mg-row">
+          <% hidden('fork'); %><input type="hidden" name="id" value="<%= a.id %>">
+          <% numeric('month','Continue after month',a.month,0,a.month);confirm(); %>
+          <button class="pl-btn alt"><%= tr('Restore this timeline') %></button>
+        </form>
+      </details>
+    <% } %>
+  <% } %>
+</section>
+<% } %>
+  <footer class="pl-foot"><%= tr('Owner practice · Fictional outcomes in whole US dollars. No live commitments or customer activity. Estimates of rival capacity are unverified.') %></footer>
+</div>
+<% if(!classicTraining){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

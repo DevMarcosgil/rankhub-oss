@@ -1,0 +1,104 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/dashboard-widgets'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; const o = x.options; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<p class="blurb"><%= tr('Build a table or a metric of your own for the Dashboard. Tables can show any custom field as a column. Metrics count, add up or average a number field over contacts, opportunities or a custom object, and can be split by a dropdown field. Add a finished widget to the Dashboard from "Customize this dashboard".') %></p>
+<% if (!x.canManage) { %><p class="note"><%= tr('Only an owner or admin can build widgets.') %></p><% } %>
+
+<% if (x.canManage) { %>
+<section class="panel">
+  <h3><%= tr('New widget') %></h3>
+  <form method="get" action="<%= base %>" class="inputs"><%- hidden %>
+    <label><%= tr('Data from') %><select name="source"><option value="">Choose</option><% x.sources.forEach(s => { %><option value="<%= s.source %>" <%= x.source === s.source ? 'selected' : '' %>><%= s.label %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Continue') %></button>
+  </form>
+  <% if (o) { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="create-widget"><input type="hidden" name="source" value="<%= x.source %>">
+    <label><%= tr('Title') %><input name="title" required maxlength="80" placeholder="<%= o.label %> overview"></label>
+    <label><%= tr('Kind') %><select name="kind"><option value="table">Table</option><option value="metric">Metric</option></select></label>
+    <fieldset><legend><%= tr('Table: columns (up to') %> <%= x.maxColumns %>)</legend>
+      <% o.columns.forEach(c => { %><label><input type="checkbox" name="columns" value="<%= c.key %>"> <%= c.label %></label> <% }) %>
+      <label><%= tr('Rows') %><input type="number" name="limit" min="1" max="100" value="25"></label>
+      <label><%= tr('Order') %><select name="sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">By name</option></select></label>
+    </fieldset>
+    <fieldset><legend><%= tr('Metric') %></legend>
+      <label><%= tr('Calculate') %><select name="agg"><% x.aggs.forEach(a => { %><option value="<%= a.key %>"><%= a.label %></option><% }) %></select></label>
+      <label><%= tr('of') %><select name="field"><option value="">(count only)</option><% o.numberFields.forEach(f => { %><option value="<%= f.key %>"><%= f.label %></option><% }) %></select></label>
+      <label><%= tr('Split by') %><select name="group_by"><option value="">No split</option><% o.groupFields.forEach(f => { %><option value="<%= f.key %>"><%= f.label %></option><% }) %></select></label>
+      <% if (x.source === 'opportunities') { %><label><%= tr('Only') %><select name="status"><option value="">All statuses</option><% x.statuses.forEach(st => { %><option value="<%= st %>"><%= st %></option><% }) %></select></label><% } %>
+    </fieldset>
+    <button class="btn" type="submit"><%= tr('Create widget') %></button>
+  </form>
+  <% if (o.numberFields.length || x.formulaOn) { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="save-metric"><input type="hidden" name="source" value="<%= x.source %>">
+    <label><%= tr('Save a metric as') %><input name="name" required maxlength="80" placeholder="<%= tr('Average square feet') %>"></label>
+    <label><%= tr('Calculate') %><select name="agg"><% x.aggs.forEach(a => { %><option value="<%= a.key %>"><%= a.label %></option><% }) %></select></label>
+    <label><%= tr('of') %><select name="field"><option value="">(count only)</option><% o.numberFields.forEach(f => { %><option value="<%= f.key %>"><%= f.label %></option><% }) %></select></label>
+    <label><%= tr('Split by') %><select name="group_by"><option value="">No split</option><% o.groupFields.forEach(f => { %><option value="<%= f.key %>"><%= f.label %></option><% }) %></select></label>
+    <% if (x.formulaOn && x.metricFilterCols) { %>
+    <fieldset class="filter-rows" data-users="<%= JSON.stringify(x.users || []) %>"><legend><%= tr('Only count records that match (optional)') %></legend>
+      <label><%= tr('Match') %><select name="filter_op"><option value="and">all of these</option><option value="or">any of these</option></select></label>
+      <% for (let i = 1; i <= x.filterRowCount; i++) { %>
+      <div class="row" style="flex-wrap:wrap;gap:6px" data-filter-row>
+        <label><%= tr('Field') %><select name="filter_col_<%= i %>" data-filter-col><option value="">(none)</option><% x.metricFilterCols.forEach(c => { %><option value="<%= c.key %>" data-ops="<%= c.ops.join(',') %>" data-type="<%= c.type || '' %>"><%= c.label %></option><% }) %></select></label>
+        <label><%= tr('Condition') %><select name="filter_cop_<%= i %>" data-filter-op><% Object.entries({ eq: 'is', neq: 'is not', contains: 'contains', starts: 'starts with', empty: 'is empty', notempty: 'is not empty', gt: 'is more than', gte: 'is at least', lt: 'is less than', lte: 'is at most' }).forEach(([k, l]) => { %><option value="<%= k %>"><%= l %></option><% }) %></select></label>
+        <label><%= tr('Value') %><input name="filter_val_<%= i %>" data-filter-val maxlength="200"></label>
+      </div>
+      <% } %>
+    </fieldset>
+    <label><%= tr('Comparison value (optional)') %><input name="target" inputmode="decimal" maxlength="20" placeholder="100"></label>
+    <% } %>
+    <button class="btn-ghost" type="submit"><%= tr('Save metric') %></button>
+  </form>
+  <% } %>
+  <% } %>
+</section>
+<% } %>
+
+<% if (!x.widgets.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'No custom widgets yet', hint: 'Pick where the data comes from above, then choose a table or a metric.', primary: null, secondary: null } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-head"><h3><%= tr('Your widgets') %></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Title') %></th><th><%= tr('Kind') %></th><th><%= tr('Data from') %></th><th></th></tr></thead>
+  <tbody><% x.widgets.forEach(w => { %><tr>
+    <td><%= w.title %></td><td><%= w.kind %></td><td class="mono"><%= w.config.source %></td>
+    <td><% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="widget_id" value="<%= w.id %>">
+      <input name="title" value="<%= w.title %>" maxlength="80" aria-label="Title of <%= w.title %>">
+      <button class="btn-ghost" type="submit" name="action" value="update-widget"><%= tr('Rename') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="duplicate-widget"><%= tr('Copy') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="delete-widget" onclick="return window.confirm('Delete this widget? It disappears from every dashboard.')"><%= tr('Delete') %></button></form><% } %></td>
+  </tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+
+<% if (x.formulaOn && x.canManage && x.plainMetrics.length) { %>
+<section class="panel">
+  <h3><%= tr('Formula metric') %></h3>
+  <p class="small muted"><%= tr('Combine saved metrics with + - * / and brackets, for example A / B * 100 for a rate. A formula that divides by zero, or uses a metric with no value yet, shows a dash.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-formula">
+    <label><%= tr('Name') %><input name="name" required maxlength="80" placeholder="<%= tr('Close rate') %>"></label>
+    <% x.formulaVars.forEach(v => { %><label><%= v %> <%= tr('is') %><select name="var_<%= v %>"><option value="">(not used)</option><% x.plainMetrics.forEach(m => { %><option value="<%= m.id %>"><%= m.name %></option><% }) %></select></label><% }) %>
+    <label><%= tr('Formula') %><input name="formula" required maxlength="120" placeholder="A / B * 100"></label>
+    <label><%= tr('Show as') %><select name="show_as"><% x.formulaFormats.forEach(fm => { %><option value="<%= fm %>"><%= fm %></option><% }) %></select></label>
+    <label><%= tr('Comparison value (optional)') %><input name="target" inputmode="decimal" maxlength="20" placeholder="25"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save formula') %></button>
+  </form>
+</section>
+<% } %>
+<% if (x.metrics.length) { %>
+<section class="table-block"><div class="table-head"><h3><%= tr('Saved metrics') %></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Name') %></th><th><%= tr('Calculation') %></th><th></th></tr></thead>
+  <tbody><% x.metrics.forEach(m => { %><tr>
+    <td><%= m.name %></td><td><% if (m.config.kind === 'formula') { %><%= m.config.formula %> <%= tr('(formula') %><%= m.config.target != null ? ', compared with ' + m.config.target : '' %>)<% } else { %><%= m.config.agg %><%= m.config.field ? ' of ' + m.config.field : '' %><%= m.config.group_by ? ', split by ' + m.config.group_by : '' %> (<%= m.config.source %>)<%= m.config.filter ? ', filtered' : '' %><%= m.config.target != null ? ', compared with ' + m.config.target : '' %><% } %></td>
+    <td><% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="metric_id" value="<%= m.id %>"><input type="hidden" name="kind" value="metric"><input type="hidden" name="title" value="<%= m.name %>">
+      <button class="btn-ghost" type="submit" name="action" value="create-widget" formaction="<%= base %>"><%= tr('Show as widget') %></button>
+      <button class="btn-ghost" type="submit" name="action" value="delete-metric"><%= tr('Delete') %></button></form><% } %></td>
+  </tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+<% } %>
+<% if (x.formulaOn) { %><script src="<%= asset('/static/crm-dashboard.js') %>" defer></script><% } %>
+<%- include('../partials/tool-foot.ejs') %>

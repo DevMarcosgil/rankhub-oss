@@ -1,0 +1,178 @@
+<% const ros = typeof libView !== 'undefined' && libView === 'app';
+   const jobHref = vm.extra?.job_url; %>
+<% if (ros) { %><link rel="stylesheet" href="<%= asset('/static/ros-measure.css') %>"><section class="rm-flow rm-plan"><a class="rm-back" href="<%= jobHref || ('/field/measure?project=' + (project?.id || '')) %>">‹ <%= jobHref ? 'Back to this job' : 'Measure' %></a><h1><%= tr('PDF plan takeoff') %></h1><p class="rm-lede"><%= tr('Set the sheet scale, choose a tool, then tap the plan. Save the marks to review and export their quantities.') %></p><% } else { %><%- include('../partials/page-head.ejs') %><% } %>
+<% const x = vm.extra || {}; const m = x.measure; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && m) { %>
+<%- include('../partials/kpis.ejs') %>
+<link rel="stylesheet" href="<%= asset('/static/field-plan.css') %>">
+<div class="panel plan-editor">
+  <% if (!ros) { %><p class="muted"><a href="<%= x.job_url %>"><%= tr('Back to the job') %></a></p><% } %>
+  <ol id="plan-strip" class="row plan-strip" aria-label="<%= tr('Sheets') %>"></ol>
+  <div id="plan-banner" class="plan-banner" role="status" hidden></div>
+  <div class="plan-toolbar" id="plan-toolbar" role="toolbar" aria-label="<%= tr('Takeoff tools') %>">
+    <div class="plan-group" role="group" aria-label="<%= tr('Tool') %>">
+      <button type="button" class="plan-btn" data-tool="select" aria-pressed="true"><%= tr('Select') %></button>
+      <button type="button" class="plan-btn" data-tool="length" aria-pressed="false"><%= tr('Length') %></button>
+      <button type="button" class="plan-btn" data-tool="polylength" aria-pressed="false"><%= tr('Polylength') %></button>
+      <button type="button" class="plan-btn" data-tool="perimeter" aria-pressed="false"><%= tr('Perimeter') %></button>
+      <button type="button" class="plan-btn" data-tool="area" aria-pressed="false"><%= tr('Area') %></button>
+      <% if (x.plan_fill) { %><button type="button" class="plan-btn" data-tool="fill" aria-pressed="false"><%= tr('Fill') %></button><% } %>
+      <button type="button" class="plan-btn" data-tool="count" aria-pressed="false"><%= tr('Count') %></button>
+      <button type="button" class="plan-btn" data-tool="legend" aria-pressed="false"><%= tr('Legend') %></button>
+      <button type="button" class="plan-btn" data-tool="diameter" aria-pressed="false"><%= tr('Diameter') %></button>
+      <button type="button" class="plan-btn" data-tool="radius" aria-pressed="false"><%= tr('Radius') %></button>
+      <button type="button" class="plan-btn" data-tool="sector" aria-pressed="false"><%= tr('Sector radius') %></button>
+      <button type="button" class="plan-btn" data-tool="angle" aria-pressed="false"><%= tr('Angle') %></button>
+    </div>
+    <div class="plan-group">
+      <label class="plan-field"><%= tr('Subject') %> <input id="plan-subject" list="plan-subjects" maxlength="120" autocomplete="off" placeholder="<%= tr('Roof, Eave, Vent') %>"></label>
+      <datalist id="plan-subjects"></datalist>
+      <label class="plan-field"><%= tr('Label') %> <input id="plan-label" maxlength="200" autocomplete="off"></label>
+      <label class="plan-field plan-color"><%= tr('Colour') %> <input id="plan-color" type="color" value="#e8590c"></label>
+    </div>
+    <div class="plan-group">
+      <button type="button" class="plan-btn" id="plan-units" aria-label="<%= tr('Units') %>" title="<%= tr('Switch between ft-in and decimal feet') %>"><%= tr('ft-in') %></button>
+      <button type="button" class="plan-btn" id="plan-ortho" aria-pressed="false" title="<%= tr('Hold lines to horizontal or vertical') %>"><%= tr('Ortho') %></button>
+      <button type="button" class="plan-btn" id="plan-snap" aria-pressed="true" title="<%= tr('Snap to existing corners') %>"><%= tr('Snap') %></button>
+      <button type="button" class="plan-btn" id="plan-scale-btn"><%= tr('Set scale') %></button>
+      <button type="button" class="plan-btn" id="plan-viewport-preview-toggle" aria-controls="plan-viewport-preview" aria-expanded="false" hidden><%= tr('Preview region scales') %></button>
+    </div>
+    <div class="plan-group">
+      <label class="plan-field"><%= tr('Next length') %> <input id="plan-next-len" inputmode="text" autocomplete="off" placeholder="<%= tr('12\'6&quot;') %>" size="8"></label>
+      <button type="button" class="plan-btn" id="plan-next-go"><%= tr('Place') %></button>
+      <button type="button" class="plan-btn" id="plan-undo"><%= tr('Undo point') %></button>
+      <button type="button" class="plan-btn" id="plan-finish"><%= tr('Finish') %></button>
+      <button type="button" class="plan-btn" id="plan-delete"><%= tr('Delete') %></button>
+    </div>
+    <div class="plan-group">
+      <button type="button" class="plan-btn" id="plan-zoom-out" aria-label="<%= tr('Zoom out') %>">-</button>
+      <button type="button" class="plan-btn" id="plan-zoom-in" aria-label="<%= tr('Zoom in') %>">+</button>
+      <button type="button" class="plan-btn" id="plan-fit"><%= tr('Fit') %></button>
+      <button type="button" class="plan-btn plan-save" id="plan-save"><%= tr('Save') %></button>
+    </div>
+  </div>
+  <div id="plan-scale" class="plan-scale" hidden>
+    <label class="plan-field"><%= tr('Apply to sheets') %> <input id="plan-scale-range" autocomplete="off" placeholder="<%= tr('Current sheet') %>" size="14" maxlength="1000" title="<%= tr('Include the current sheet, for example 1-3, 5') %>"></label>
+    <p id="plan-scale-msg" class="muted"></p>
+    <label class="plan-field"><%= tr('Real distance') %> <input id="plan-scale-len" autocomplete="off" placeholder="<%= tr('20\' or 6.5 ft') %>" size="10"></label>
+    <button type="button" class="plan-btn" id="plan-scale-apply" disabled><%= tr('Use the two points') %></button>
+    <label class="plan-field"><%= tr('Or type the scale') %> <input id="plan-scale-ratio" autocomplete="off" placeholder="<%= tr('1/8 in = 1 ft') %>" size="14"></label>
+    <button type="button" class="plan-btn" id="plan-scale-ratio-apply"><%= tr('Use this scale') %></button>
+    <div id="plan-scale-vps" class="plan-scale-vps" hidden></div>
+    <button type="button" class="plan-btn" id="plan-scale-cancel"><%= tr('Cancel') %></button>
+  </div>
+  <section id="plan-viewport-preview" aria-label="<%= tr('Region scale preview') %>" class="plan-viewport-preview" hidden>
+    <p><strong><%= tr('Region scale preview.') %></strong> <%= tr('Nothing is saved. Sheet labels and exports still use the saved scale.') %></p>
+    <div class="plan-group">
+      <label class="plan-field"><%= tr('Region name') %> <input data-vp="name" size="14" maxlength="64" autocomplete="off"></label>
+      <label class="plan-field"><%= tr('Region scale') %> <input data-vp="ratio" size="14" maxlength="64" placeholder="<%= tr('1/8 in = 1 ft') %>" autocomplete="off"></label>
+      <button type="button" class="plan-btn" data-vp="pick" aria-pressed="false"><%= tr('Pick corners on sheet') %></button>
+      <button type="button" class="plan-btn" data-vp="apply"><%= tr('Add to preview') %></button>
+      <button type="button" class="plan-btn" data-vp="close"><%= tr('Discard preview') %></button>
+    </div>
+    <details>
+      <summary><%= tr('Enter sheet coordinates instead') %></summary>
+      <div class="plan-group">
+        <label class="plan-field"><%= tr('First X (pt)') %> <input type="number" step="any" data-vp-coordinate></label>
+        <label class="plan-field"><%= tr('First Y (pt)') %> <input type="number" step="any" data-vp-coordinate></label>
+        <label class="plan-field"><%= tr('Second X (pt)') %> <input type="number" step="any" data-vp-coordinate></label>
+        <label class="plan-field"><%= tr('Second Y (pt)') %> <input type="number" step="any" data-vp-coordinate></label>
+      </div>
+      <small><%= tr('Values are unrotated PDF points measured from the sheet’s lower-left.') %></small>
+    </details>
+    <p data-vp="status" role="status"></p>
+    <ul data-vp="list" aria-label="<%= tr('Preview totals by region') %>"></ul>
+    <p data-vp="coverage"></p>
+  </section>
+  <p id="plan-msg" class="plan-msg" role="status"></p>
+  <div class="plan-body">
+    <div id="plan-root" class="plan-root"></div>
+    <aside class="plan-side">
+      <h3><%= tr('Totals') %> <small class="muted"><%= tr('live; the server recomputes on Save') %></small></h3>
+      <label><%= tr('Measurements for') %> <select id="plan-totals-scope"><option value="both">This sheet and whole plan</option><option value="sheet">This sheet</option><option value="document">Whole plan</option></select></label>
+      <label><%= tr('Total units') %> <select id="plan-totals-unit"><option value="plan">Plan units</option><option value="metric">Metric</option></select></label>
+      <table class="plan-totals"><thead><tr><th><%= tr('Subject') %></th><th><%= tr('Length') %></th><th><%= tr('Area / volume') %></th><th><%= tr('Count') %></th></tr></thead><tbody id="plan-totals-body"></tbody></table>
+      <fieldset><legend><%= tr('Export saved markups') %></legend>
+        <button type="button" class="plan-btn" id="plan-export-csv"><%= tr('Download CSV') %></button>
+        <button type="button" class="plan-btn" id="plan-export-xml"><%= tr('Download XML') %></button>
+      </fieldset>
+      <fieldset id="plan-chest">
+        <legend><%= tr('Tool chest on this device') %></legend>
+        <label><%= tr('Tool name') %> <input id="plan-preset-name" maxlength="120"></label>
+        <button type="button" class="plan-btn" id="plan-preset-save"><%= tr('Save selected markup as tool') %></button>
+        <label><%= tr('Saved tool') %> <select id="plan-preset-list"></select></label>
+        <button type="button" class="plan-btn" id="plan-preset-use"><%= tr('Draw with tool') %></button>
+        <button type="button" class="plan-btn" id="plan-preset-remove"><%= tr('Remove tool') %></button>
+      </fieldset>
+      <fieldset id="plan-layers" hidden>
+        <legend><%= tr('Layers') %></legend>
+        <div id="plan-layer-list"></div>
+      </fieldset>
+      <fieldset id="plan-layer-edit" hidden>
+        <legend><%= tr('Markup layer') %></legend>
+        <label><%= tr('Layer name') %> <input id="plan-layer-name" list="plan-layer-names" maxlength="120" placeholder="<%= tr('Unassigned') %>"></label>
+        <datalist id="plan-layer-names"></datalist>
+        <button type="button" class="plan-btn" id="plan-layer-apply"><%= tr('Apply layer') %></button>
+      </fieldset>
+      <fieldset id="plan-space-fields" hidden>
+        <legend><%= tr('Space boundary') %></legend>
+        <label><%= tr('Space name') %> <input id="plan-space-name" maxlength="120"></label>
+        <button type="button" class="plan-btn" id="plan-space-apply"><%= tr('Use as space') %></button>
+        <button type="button" class="plan-btn" id="plan-space-clear"><%= tr('Restore area measurement') %></button>
+      </fieldset>
+      <fieldset id="plan-count-fields" hidden>
+        <legend><%= tr('Count markers') %></legend>
+        <label class="plan-field"><%= tr('Shape') %> <select id="plan-count-style">
+          <option value="circle">Circle</option><option value="check">Check</option><option value="square">Square</option>
+          <option value="diamond">Diamond</option><option value="triangle">Triangle</option>
+        </select></label>
+      </fieldset>
+      <fieldset id="plan-slope-fields" hidden>
+        <legend><%= tr('Slope') %></legend>
+        <label class="plan-field"><%= tr('Slope') %> <input id="plan-slope" type="number" min="0" step="any" inputmode="decimal" placeholder="<%= tr('Flat') %>"></label>
+        <label class="plan-field"><%= tr('Show as') %> <select id="plan-slope-unit">
+          <option value="pitch">Pitch (rise per 12)</option><option value="degrees">Degrees</option><option value="grade">Grade (%)</option>
+        </select></label>
+      </fieldset>
+      <fieldset id="plan-depth-fields" hidden>
+        <legend id="plan-depth-title"><%= tr('Depth') %></legend>
+        <label class="plan-field"><%= tr('Depth') %> <input id="plan-depth" type="number" inputmode="decimal" min="0" max="999999999" step="any" placeholder="<%= tr('Optional') %>"></label>
+        <label class="plan-field"><%= tr('Depth unit') %> <select id="plan-depth-unit">
+          <option value="ft">Feet</option><option value="in">Inches</option><option value="m">Metres</option>
+          <option value="cm">Centimetres</option><option value="mm">Millimetres</option>
+        </select></label>
+      </fieldset>
+      <fieldset id="plan-cutouts" hidden>
+        <legend><%= tr('Area cutouts') %></legend>
+        <label><%= tr('Subtract a drawn area') %> <select id="plan-cutout-source"></select></label>
+        <button type="button" class="plan-btn" id="plan-subtract"><%= tr('Subtract area') %></button>
+        <button type="button" class="plan-btn" id="plan-cutout-remove"><%= tr('Remove last cutout') %></button>
+      </fieldset>
+      <fieldset id="plan-length-properties" hidden>
+        <legend><%= tr('Length properties') %></legend>
+        <label class="plan-field" id="plan-rise-field" hidden><%= tr('Vertical rise/drop (ft)') %>
+          <input id="plan-rise" type="number" inputmode="decimal" min="0" max="999999999" step="any" placeholder="0">
+        </label>
+        <label class="plan-field"><%= tr('Display unit') %>
+          <select id="plan-length-unit">
+            <option value="">Use plan units</option><option value="ftin">Feet and inches</option>
+            <option value="ft">Decimal feet</option><option value="in">Inches</option>
+            <option value="m">Metres</option><option value="cm">Centimetres</option><option value="mm">Millimetres</option>
+          </select>
+        </label>
+      </fieldset>
+      <fieldset id="plan-caption-fields" hidden>
+        <legend><%= tr('Drawing caption') %></legend>
+        <div id="plan-caption-options"></div>
+      </fieldset>
+      <h3><%= tr('Markups on this sheet') %></h3>
+      <ul id="plan-list" class="plan-list"></ul>
+    </aside>
+  </div>
+</div>
+<script type="application/json" id="plan-data"><%- JSON.stringify({ measure: m, pages: x.pages, markups: x.markups, csrf: x.csrf, job_id: x.job_id, project: x.project, chest_scope: x.chest_scope, plan_fill: !!x.plan_fill }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') %></script>
+<script type="module" src="<%= asset('/static/field-plan.js') %>"></script>
+<% } %>
+<% if (ros) { %><script type="module" src="<%= asset('/static/ros-measure-controls.js') %>"></script></section><% } else { %><%- include('../partials/tool-foot.ejs') %><% } %>

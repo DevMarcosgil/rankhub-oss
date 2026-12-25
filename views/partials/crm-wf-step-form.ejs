@@ -1,0 +1,18 @@
+<%# One step's config form. locals: st (step), type, action (add-step|update-step), w (workflow), x (extra), hidden %>
+<% const fields = x.stepFields[type] || []; const cfg = st.config || {}; %>
+<form method="post" action="/crm/workflows" class="inputs">
+  <%- hidden %><input type="hidden" name="action" value="<%= action %>"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+  <% if (action === 'add-step') { %><input type="hidden" name="step_type" value="<%= type %>"><% } else { %><input type="hidden" name="step_id" value="<%= st.id %>"><% } %>
+  <% if (!fields.length) { %><span class="note"><%= tr('No settings for this step.') %></span><% } %>
+  <% fields.forEach(([k, label, kind]) => { const v = cfg[k] ?? ''; const n = 'cfg_' + k; %>
+    <% if (kind === 'textarea') { %><label><%= label %><textarea name="<%= n %>" rows="2" maxlength="4000"><%= v %></textarea></label>
+    <% } else if (kind.startsWith('select:')) { %><label><%= label %><select name="<%= n %>"><% kind.slice(7).split('|').forEach(o => { %><option <%= o === v ? 'selected' : '' %>><%= o %></option><% }) %></select></label>
+    <% } else if (kind === 'stage') { %><label><%= label %><select name="<%= n %>"><% x.stages.forEach(s => { %><option value="<%= s.id %>" <%= String(s.id) === String(v) ? 'selected' : '' %>><%= s.name %></option><% }) %></select></label>
+    <% } else if (kind === 'user') { %><label><%= label %><select name="<%= n %>"><option value="">Nobody</option><% x.users.forEach(u => { %><option value="<%= u.id %>" <%= String(u.id) === String(v) ? 'selected' : '' %>><%= u.name %></option><% }) %></select></label>
+    <% } else if (kind === 'endpoint') { %><label><%= label %><select name="<%= n %>"><option value="">First active endpoint</option><% (x.endpoints || []).forEach(e => { %><option value="<%= e.id %>" <%= String(e.id) === String(v) ? 'selected' : '' %>><%= e.name %><%= e.active ? '' : ' (off)' %></option><% }) %></select></label>
+    <% } else if (kind === 'workflow') { %><label><%= label %><select name="<%= n %>"><option value="">—</option><% x.workflows.filter(o => o.id !== w.id).forEach(o => { %><option value="<%= o.id %>" <%= String(o.id) === String(v) ? 'selected' : '' %>><%= o.name %></option><% }) %></select></label>
+    <% } else if (kind === 'step') { %><label><%= label %><select name="<%= n %>"><option value="">Next step</option><option value="end" <%= v === 'end' ? 'selected' : '' %>>End</option><% w.draft.steps.filter(o => o.id !== st.id).forEach(o => { %><option value="<%= o.id %>" <%= o.id === v ? 'selected' : '' %>><%= o.id %></option><% }) %></select></label>
+    <% } else { %><label><%= label %><input type="<%= kind === 'number' ? 'number' : 'text' %>" name="<%= n %>" value="<%= v %>" maxlength="500"></label><% } %>
+  <% }) %>
+  <button class="btn-ghost" type="submit"><%= action === 'add-step' ? 'Add step' : 'Save step' %></button>
+</form>

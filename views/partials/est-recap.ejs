@@ -1,0 +1,26 @@
+<%# Recap tab (W19): the areas' quantities, then every recap view on one tab (area, category, coverage, action, trade), each with a
+    Percentage column and a Total row. Params: E { x, usd }. %>
+<% const { x, usd } = E;
+   const VIEWS = [['area', 'Recap by area'], ['category', 'Recap by category'], ['coverage', 'Recap by coverage'], ['action', 'Recap by action'], ['trade', 'Recap by trade']];
+   const hrs = (v) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+   const share = (v) => Number(v || 0).toFixed(1) + ' %'; %>
+<% if ((x.areas || []).some((a) => (a.strip || []).length)) { %>
+<div class="panel est-recap-qty"><h3><%= tr('Quantities') %></h3>
+  <% x.areas.forEach((a) => { if (!(a.strip || []).length) return; %><div class="est-area"><strong><%= a.name %></strong> <span class="chip"><%= a.kind %></span><%- include('est-strip.ejs', { area: a }) %></div><% }) %>
+</div>
+<% } %>
+<% VIEWS.forEach(([by, title]) => { const rows = (x.recaps || {})[by] || [];
+   const sum = (f) => rows.reduce((a, r) => a + Number(r[f] || 0), 0); %>
+<div class="panel est-recap" id="recap-<%= by %>">
+  <h3><%= title %> <span class="chip"><%= rows.length %></span></h3>
+  <% if (!rows.length) { %><p class="muted"><%= tr('No priced lines yet.') %></p><% } else { %>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th><%= by.charAt(0).toUpperCase() + by.slice(1) %></th><th class="num"><%= tr('Lines') %></th><th class="num"><%= tr('Materials') %></th><th class="num"><%= tr('Labor') %></th><th class="num"><%= tr('Total') %></th><th class="num"><%= tr('Percentage') %></th><th class="num"><%= tr('RCV') %></th><th class="num"><%= tr('Depreciation') %></th><th class="num"><%= tr('ACV') %></th><th class="num"><%= tr('Hours') %></th></tr></thead>
+    <tbody>
+    <% rows.forEach((r) => { %><tr><td><%= r.key %></td><td class="num mono"><%= r.items %></td><td class="num mono"><%= usd(r.materials_cents) %></td><td class="num mono"><%= usd(r.labor_cents) %></td><td class="num mono"><%= usd(r.total_cents) %></td><td class="num mono"><%= share(r.percentage) %></td><td class="num mono"><%= usd(r.rcv_cents) %></td><td class="num mono"><%= usd(r.depreciation_cents) %></td><td class="num mono"><%= usd(r.acv_cents) %></td><td class="num mono"><%= hrs(r.hours) %></td></tr><% }) %>
+    </tbody>
+    <tfoot><tr><th><%= tr('Total') %></th><th class="num mono"><%= sum('items') %></th><th class="num mono"><%= usd(sum('materials_cents')) %></th><th class="num mono"><%= usd(sum('labor_cents')) %></th><th class="num mono"><%= usd(sum('total_cents')) %></th><th class="num mono">100.0 %</th><th class="num mono"><%= usd(sum('rcv_cents')) %></th><th class="num mono"><%= usd(sum('depreciation_cents')) %></th><th class="num mono"><%= usd(sum('acv_cents')) %></th><th class="num mono"><%= hrs(sum('hours')) %></th></tr></tfoot>
+  </table></div>
+  <% } %>
+</div>
+<% }) %>

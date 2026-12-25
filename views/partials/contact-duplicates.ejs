@@ -1,0 +1,47 @@
+<%# W1.1: the duplicate finder with the project's match rules, "not a duplicate" pairs, field-by-field review and merging several contacts at once. %>
+<section class="panel" data-duplicates>
+  <h3><%= tr('Possible duplicates') %> <span class="count mono"><%= x.duplicates.length %></span></h3>
+  <p class="note"><%= tr('Matched on:') %> <%= x.config.dup_fields.map(f => ({ email: 'email (main and other)', phone: 'any phone number', name_company: 'name and company' }[f])).join(', ') %><%= tr('. Merging keeps the first contact (or the one you choose) and moves tags, notes, opportunities, tasks, form receipts, jobs, custom field values and the picture onto it. Every email and phone number the others held stays on it as an other email or phone. The others are archived with a pointer.') %></p>
+  <% if (!x.duplicates.length) { %><p><%= tr('No duplicates found.') %></p><% } %>
+  <% x.duplicates.forEach(g => { const keep = g.contacts[0]; const ids = g.contacts.map(c => c.id).join(','); %>
+  <div class="kanban-card"><strong><%= g.reason %></strong>
+    <ul class="inline-list"><% g.contacts.forEach(c => { %><li><a href="<%= base %>?project=<%= pid %>&contact=<%= c.id %>"><%= c.name %></a> <span class="mono"><%= c.email || '' %> <%= c.phone %></span></li><% }) %></ul>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="merge"><input type="hidden" name="keep_id" value="<%= keep.id %>">
+      <% g.contacts.slice(1).forEach(c => { %><input type="hidden" name="merge_ids" value="<%= c.id %>"><% }) %>
+      <button class="btn-ghost" type="submit"><%= g.contacts.length > 2 ? 'Merge all ' + (g.contacts.length - 1) + ' into ' + keep.name : 'Merge ' + g.contacts[1].name + ' into ' + keep.name %></button>
+      <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=bulk&compare=<%= ids %>"><%= tr('Review fields') %></a>
+    </form>
+    <% g.contacts.slice(1).forEach(c => { %>
+    <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="reject-duplicate"><input type="hidden" name="contact_id" value="<%= keep.id %>"><input type="hidden" name="other_id" value="<%= c.id %>"><button class="link" type="submit"><%= tr('Not duplicates:') %> <%= keep.name %> <%= tr('and') %> <%= c.name %></button></form>
+    <% }) } %>
+  </div>
+  <% }) %>
+  <% if (x.compare) { const cmp = x.compare; %>
+  <h4><%= tr('Review before merging') %></h4>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="merge">
+    <label><%= tr('Keep this contact') %><select name="keep_id"><% cmp.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %> (#<%= c.id %>)</option><% }) %></select></label>
+    <% cmp.contacts.slice(1).forEach(c => { %><input type="hidden" name="merge_ids" value="<%= c.id %>"><% }) %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Field') %></th><% cmp.contacts.forEach(c => { %><th><%= c.name %></th><% }) %></tr></thead><tbody>
+      <% cmp.fields.filter(f => f.values.some(v => v.value)).forEach(f => { %><tr><th scope="row"><%= f.field.replace(/_/g, ' ') %><%= f.conflict ? ' (differs)' : '' %></th>
+        <% f.values.forEach(v => { %><td><% if (f.conflict && v.value) { %><label><input type="radio" name="pick_<%= f.field %>" value="<%= v.contact_id %>"> <%= v.value %></label><% } else { %><%= v.value %><% } %></td><% }) %></tr><% }) %>
+    </tbody></table></div>
+    <p class="note"><%= tr('Where a field differs, tick the value to keep. Fields you leave unticked keep the first contact\'s value (or fill from the next one if it is blank).') %></p>
+    <% if (x.canManage) { %><button class="btn" type="submit"><%= tr('Merge these contacts') %></button><% } else { %><p class="note"><%= tr('Only an owner or admin can merge.') %></p><% } %>
+  </form>
+  <% } %>
+  <% if (x.canManage) { %>
+  <details><summary><%= tr('Duplicate rules') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-contact-config">
+      <fieldset><legend><%= tr('Two contacts are the same person when they share') %></legend>
+        <% [['email', 'an email address (main or other)'], ['phone', 'a phone number (any of them)'], ['name_company', 'the same name and company']].forEach(([k, l]) => { %><label class="check"><input type="checkbox" name="dup_fields" value="<%= k %>" <%= x.config.dup_fields.includes(k) ? 'checked' : '' %>> <%= l %></label><% }) %></fieldset>
+      <label class="check"><input type="hidden" name="dup_block" value="0"><input type="checkbox" name="dup_block" value="1" <%= x.config.dup_block ? 'checked' : '' %>> <%= tr('Do not allow a new contact that matches an existing one on the email or phone rule (forms, imports from a form and workflows still capture the lead)') %></label>
+      <p class="note"><%= tr('An email address is always unique inside a project. Turning the box off allows two contacts to share a phone number, which is how it works by default.') %></p>
+      <button class="btn-ghost" type="submit"><%= tr('Save rules') %></button>
+    </form>
+  </details>
+  <% if ((x.rejected || []).length) { %><details><summary><%= tr('Marked as not duplicates') %> <span class="count mono"><%= x.rejected.length %></span></summary>
+    <ul class="inline-list"><% x.rejected.forEach(r => { %><li><%= r.lo_name %> <%= tr('and') %> <%= r.hi_name %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="unreject-duplicate"><input type="hidden" name="contact_id" value="<%= r.lo_id %>"><input type="hidden" name="other_id" value="<%= r.hi_id %>"><button class="link" type="submit"><%= tr('Check again') %></button></form></li><% }) %></ul>
+  </details><% } %>
+  <% } %>
+</section>

@@ -1,0 +1,101 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Timecards') }) %>
+<div class="ros-page" data-ros-page="timecards">
+  <header class="ros-page-head">
+    <div>
+      <h1><%= tr('Crew Timecards') %></h1>
+      <p class="ros-sub"><%= tr('Clock in/out shifts and tracked crew hours from live field time entries.') %> <%= tr('Field time is shown in Eastern time.') %></p>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-secondary" href="/ros/schedule?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= tr('Schedule') %></a>
+    </div>
+  </header>
+
+  <% if (error) { %>
+    <div class="ros-banner ros-banner-warn" role="alert"><%= error %></div>
+  <% } else if (view.flash) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= ['Clocked in.', 'Clocked out.'].includes(view.flash) ? tr(view.flash) : view.flash %></div>
+  <% } %>
+
+  <section class="ros-kpi-strip" aria-label="<%= tr('Timecard totals') %>">
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= tr('Total Logged') %></span>
+      <strong class="ros-kpi-value"><%= view.total_hours_display %></strong>
+    </div>
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= tr('Open Shifts') %></span>
+      <strong class="ros-kpi-value"><%= view.open_shifts_count %></strong>
+    </div>
+  </section>
+
+  <section class="ros-card" aria-label="<%= tr('Clock in or out') %>">
+    <h2><%= tr('Record Clock Event') %></h2>
+    <% const _workers = (typeof workers !== 'undefined' && Array.isArray(workers)) ? workers : []; const _linked = (typeof linkedWorker !== 'undefined' && linkedWorker) ? linkedWorker : null; const _defaultWorker = previous.worker_name || (_linked ? _linked.name : (_workers.length === 1 ? _workers[0].name : '')); %>
+    <% if (_workers.length === 0) { %>
+      <div class="ros-banner ros-banner-warn" role="status">
+        <%= tr('No active workers are set up for this project yet.') %>
+        <a href="/field/timesheets?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= tr('Add or link crew members in Timesheets') %> &rarr;</a>
+      </div>
+    <% } %>
+    <form class="ros-form-grid" method="post" action="/ros/timecards/clock?project=<%= encodeURIComponent(String(projectId || '')) %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>">
+      <% if (manageTeam) { %>
+      <label class="ros-field">
+        <span><%= tr('Worker Name (optional)') %></span>
+        <input type="text" name="worker_name"<% if (_workers.length > 0) { %> list="ros-timecard-workers"<% } %> value="<%= _defaultWorker %>" maxlength="100" placeholder="<%= tr('e.g. Mike') %>">
+        <% if (_workers.length > 0) { %>
+          <datalist id="ros-timecard-workers">
+            <% _workers.forEach((w) => { %><option value="<%= w.name %>"></option><% }) %>
+          </datalist>
+        <% } %>
+      </label>
+      <% } %>
+      <label class="ros-field">
+        <span><%= tr('Job') %></span>
+        <select name="job_id" class="ros-input" required>
+          <option value=""><%= tr('Choose a job') %></option>
+          <% for (const job of jobs) { %>
+            <option value="<%= job.id %>" <%= Number(previous.job_id) === job.id ? 'selected' : '' %>><%= job.job_code || '#' + job.id %> · <%= [job.customer_name, job.title].filter(Boolean).join(' · ') %></option>
+          <% } %>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= tr('Note (optional)') %></span>
+        <input type="text" name="note" value="<%= previous.note || '' %>" maxlength="200" placeholder="<%= tr('Task or crew note') %>">
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" name="action" value="clock_in" class="ros-btn ros-btn-primary"><%= tr('Clock In') %></button>
+        <button type="submit" name="action" value="clock_out" class="ros-btn ros-btn-secondary"><%= tr('Clock Out') %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="ros-section" aria-label="<%= tr('Time entries') %>">
+    <h2><%= tr('Recent Shifts') %></h2>
+    <% if (!view.entries || view.entries.length === 0) { %>
+      <div class="ros-empty"><p><%= tr('No timecard entries recorded yet.') %></p></div>
+    <% } else { %>
+      <div class="ros-list">
+        <% view.entries.forEach((entry) => { %>
+          <article class="ros-card" data-entry-id="<%= entry.id %>">
+            <div class="ros-card-head">
+              <div>
+                <strong><%= entry.worker_name %></strong>
+                <p class="ros-meta">
+                  <span><%= tr('In:') %> <%= entry.clock_in ? fieldTime(entry.clock_in) : '—' %></span>
+                  <span>&middot;</span>
+                  <span><%= tr('Out:') %> <%= entry.clock_out ? fieldTime(entry.clock_out) : tr('Active') %></span>
+                </p>
+              </div>
+              <div class="ros-card-right">
+                <span class="ros-pill"><%= tr(entry.is_open ? 'Clocked In' : 'Completed') %></span>
+              </div>
+            </div>
+            <% if (entry.note) { %><p class="ros-meta"><%= entry.note %></p><% } %>
+            <% if (entry.job_href) { %><p class="ros-links"><a href="<%= entry.job_href %>"><%= tr('Open job') %> &rarr;</a></p><% } %>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

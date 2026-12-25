@@ -1,0 +1,33 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Books › Compliance › Mileage (Books PR 6a, src/tools/books-compliance.js): the year's trips, totals and the IRS rate table. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const P = x.perms || {}; %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<form class="inputs" method="get" action="/books/mileage">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Year') %> <select name="year"><% (x.years || []).forEach(y => { %><option value="<%= y %>" <%= y === x.year ? 'selected' : '' %>><%= y %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+  <% if (P.books_edit) { %><a class="btn" href="/books/mileage-new?project=<%= pid %>"><%= tr('Log a trip') %></a><% } %>
+</form>
+<% if (x.restricted) { %><p class="small"><%= tr('Your role sees the trips you drove.') %></p><% } %>
+<% if (x.truncated) { %><p class="small"><%= tr('The list shows the newest') %> <%= x.list_cap %> <%= tr('trips of') %> <%= x.totals.trips %><%= tr('. The totals and By vehicle count every trip in') %> <%= x.year %>.</p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (P.books_close) { %>
+<div class="panel">
+  <h3><%= tr('Add an IRS rate') %></h3>
+  <p class="small"><%= tr('Add a rate only as the IRS published it, with the irs.gov page you read it on (') %><a href="<%= x.rates_page %>" rel="noopener" target="_blank"><%= tr('standard mileage rates') %></a><%= tr('). Business trips from its date to the next rate in the same year are re-rated.') %></p>
+  <form method="post" action="/books/mileage?project=<%= pid %>&year=<%= x.year %>" class="inputs">
+    <input type="hidden" name="action" value="add-rate">
+    <label><%= tr('Effective from') %> <input type="date" name="effective_from" required></label>
+    <label><%= tr('Cents per mile') %> <input name="rate" inputmode="decimal" required></label>
+    <label><%= tr('irs.gov page') %> <input name="source_url" type="url" required maxlength="255" placeholder="https://www.irs.gov/"></label>
+    <label><%= tr('Source name') %> <input name="source_label" maxlength="80"></label>
+    <button class="btn" type="submit"><%= tr('Add rate') %></button>
+  </form>
+</div>
+<% } %>
+<p class="small"><%= tr('Each business trip posts Dr Mileage, Cr Owner\'s Equity on its date. The deduction is not cash, so no bank line matches it.') %></p>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

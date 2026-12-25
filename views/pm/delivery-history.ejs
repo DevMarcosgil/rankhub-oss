@@ -1,0 +1,61 @@
+<% const labels={failed:'Failed',skipped:'Skipped',retrying:'Automatic retry',queued:'Retry queued',ok:'Accepted'}; %>
+<section id="deliveries" class="pmo-panel" aria-labelledby="history-title">
+  <h2 id="history-title"><%= tr('Delivery history') %></h2>
+  <% if(queued){ %><p class="pmo-good" role="status"><%= tr('Retry queued. Refresh to see whether the receiver accepts it.') %></p><% } %>
+  <p><%= tr('See the latest result for each event and destination. An accepted request means the receiver returned a successful HTTP status. Check with the receiver before relying on any follow-up action.') %></p>
+  <form class="pmo-controls" action="/pm/integrations#deliveries" method="get">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <label><%= tr('Result') %><select name="status">
+      <option value=""><%= tr('All results') %></option>
+      <% for(const [status,label] of Object.entries(labels)){ %>
+        <option value="<%= status %>" <%= history.filters.status===status?'selected':'' %>><%= label %></option>
+      <% } %>
+    </select></label>
+    <label><%= tr('Subscription') %><select name="subscription">
+      <option value=""><%= tr('All subscriptions') %></option>
+      <% for(const s of subscriptions){ %>
+        <option value="<%= s.id %>" <%= Number(history.filters.subscription)===s.id?'selected':'' %>>#<%= s.id %> · <%= eventTypes[s.event_name] %> · <%= s.name||'Inactive' %></option>
+      <% } %>
+      <% if(history.filters.subscription&&!subscriptions.some(s=>s.id===Number(history.filters.subscription))){ %>
+        <option value="<%= history.filters.subscription %>" selected><%= tr('Past subscription #') %><%= history.filters.subscription %></option>
+      <% } %>
+    </select></label>
+    <button class="pmo-button"><%= tr('Filter history') %></button>
+    <a class="pmo-button" href="<%= base %>#deliveries"><%= tr('Clear') %></a>
+  </form>
+  <% if(!history.items.length){ %>
+    <p><%= tr('No matching results yet. Results appear after the worker tries delivery.') %></p>
+  <% }else{ %>
+    <p><a class="pmo-button" href="<%= history.download %>" download><%= tr('Download this page (CSV)') %></a></p>
+    <% for(const row of history.items){ %>
+      <article class="pmo-panel" data-pm-delivery="<%= row.id %>">
+        <p class="pmo-kicker"><%= tr('Event #') %><%= row.event_id %> <%= tr('· Subscription #') %><%= row.subscription %></p>
+        <h3><%= eventTypes[row.event]||'Property event' %> · <%= labels[row.status] %></h3>
+        <p><%= tr('Last attempt') %> <%= row.attempt %><%= row.response?' · HTTP '+row.response:'' %> · <time datetime="<%= row.occurred %>"><%= row.occurred.slice(0,19).replace('T',' ') %> <%= tr('UTC') %></time></p>
+        <% if(row.eligible){ %>
+          <details>
+            <summary><%= tr('Review retry for event #') %><%= row.event_id %></summary>
+            <p><%= tr('Check the destination and confirm it handles duplicate event IDs. The worker will try once with the same event ID and delivery key. A failure may mean the receiver already processed the event.') %></p>
+            <form method="post" action="<%= base %>" class="pmo-stack">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="delivery" value="<%= row.id %>">
+              <label class="pmo-check"><input name="confirm" type="checkbox" value="yes" required><%= tr('I checked the receiver and approve another attempt for event #') %><%= row.event_id %>.</label>
+              <button class="pmo-button" name="action" value="retry-delivery"><%= tr('Retry event #') %><%= row.event_id %></button>
+            </form>
+          </details>
+        <% }else if(row.worker_failed){ %>
+          <p><%= tr('Worker error. Ask an administrator to check the queued job before resending.') %></p>
+        <% }else if(row.status==='skipped'||row.status==='failed'){ %>
+          <p><%= tr('Retry unavailable. Check the event, subscription and current destination before connecting future events.') %></p>
+        <% }else if(row.status==='retrying'){ %>
+          <p><%= tr('The worker will retry automatically. No action needed.') %></p>
+        <% } %>
+      </article>
+    <% } %>
+    <% if(history.next){ %><a class="pmo-button" href="<%= history.next %>"><%= tr('Earlier results') %></a><% } %>
+  <% } %>
+  <details>
+    <summary><%= tr('Read results by API or MCP') %></summary>
+    <p><%= tr('Use') %> <code><%= tr('pm_delivery_history') %></code> <%= tr('or GET') %> <code><%= tr('/api/v1/projects/') %><%= projectId %>/property-deliveries</code><%= tr('. Filter by') %> <code>status</code> <%= tr('or') %> <code>subscription</code><%= tr('. For the next page, pass back the returned') %> <code>before</code> <%= tr('value. Only a signed-in owner can request a retry here.') %></p>
+  </details>
+</section>

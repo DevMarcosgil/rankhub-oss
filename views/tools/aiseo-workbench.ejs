@@ -1,0 +1,331 @@
+<%
+  const { tab, fields, result, error, engineChoices, assetChoices, calendarRows, changeRows, backupRows, faqMaxRows } = vm.extra;
+  const tabs = [
+    ['assets', 'Linkable assets'], ['answers', 'Raw HTML answers'],
+    ['engines', 'Engine diversification'], ['scenario', 'Traffic-loss drill'], ['calendar', 'Seasonal calendar'], ['changes', 'Engine changes'], ['backups', 'Citation backup plan'], ['incident', 'Reputation incident'], ['faq', 'Canonical FAQ bank'], ['provenance', 'Content provenance'],
+    ['price', 'Local estimate evidence'], ['citation', 'Citation change review'], ['coverage', 'Search coverage score'],
+    ['questions', 'Customer questions'], ['proof', 'Job proof library'],
+    ['source-report', 'Local data report'],
+    ['discovery', 'Search and voice checks'], ['reputation', 'Review evidence'],
+    ['guides', 'Source-backed guides'],
+    ['outreach', 'Media and partnerships'], ['owned', 'Page evidence and intake'],
+  ];
+  const home = '/seo/ai-evidence-workbench';
+  const projectQuery = project ? '&project=' + encodeURIComponent(project.id) : '';
+  const pathFor = key => home + '?tab=' + key + projectQuery;
+  const show = value => value == null ? 'Unknown' : value;
+  const pct = value => value == null ? 'Unknown' : value + '%';
+  const scoreLabels = {
+    'faq-ready': 'FAQ bank ready', 'faq-invalid': 'Check the FAQ bank', 'faq-needs-review': 'FAQ bank unchanged',
+    'provenance-draft': 'Attribution draft ready', 'provenance-gaps': 'Attribution needs evidence',
+    'price-ready': 'Estimate evidence ready', 'price-gaps': 'Check the estimate sample',
+    'citation-reviewed': 'Citation comparison ready', 'citation-gaps': 'Check the citation evidence',
+    'coverage-scored': 'Search coverage scored', 'coverage-gaps': 'Evidence incomplete',
+    'questions-ready': 'Customer questions found', 'questions-gaps': 'Check the extracts', 'questions-empty': 'No explicit questions found',
+    'proof-ready': 'Job proof found', 'proof-gaps': 'Check the job evidence', 'proof-empty': 'No matching cases',
+    'source-report-ready': 'Source report ready', 'source-report-gaps': 'Check the source report',
+    'guide-ready': 'Editorial draft ready', 'guide-gaps': 'Check the guide evidence',
+    'outreach-draft': 'Media packet ready', 'outreach-gaps': 'Check the packet evidence',
+    ready: 'Incident playbook ready', draft: 'Backup draft ready for review', 'needs-review': 'Backup plan has gaps',
+    scored: 'Panel scored', incomplete: 'Evidence incomplete',
+    insufficient: 'More usable evidence needed', incomparable: 'Observations are not comparable',
+    no_visibility: 'Measured rates are all zero', present: 'All phrases found', missing: 'At least one phrase not found',
+    scheduled: 'Draft dates calculated', observations_logged: 'Change review ready', no_observations_logged: 'No observations logged this month', modeled: 'Scenario calculated', invalid: 'Invalid baseline', missing_baseline: 'Baseline needed',
+  };
+%>
+<header class="page-head">
+  <div class="head-main">
+  <h1><%= tr('AI SEO evidence workbench') %></h1>
+  <p class="blurb"><%= tr('Check evidence and choose what to fix next. Nothing here crawls a site, changes data, or publishes.') %></p>
+  </div>
+  <%- include('../partials/api-call.ejs', {
+    query: { tab },
+    toolkit: typeof toolkit === 'undefined' ? { key: 'seo' } : toolkit,
+    tool: typeof tool === 'undefined' ? { slug: 'ai-evidence-workbench' } : tool
+  }) %>
+</header>
+<nav aria-label="<%= tr('AI SEO evidence tools') %>" class="tabs">
+  <% for (const [key, label] of tabs) { %>
+    <a href="<%= pathFor(key) %>" <% if (tab === key) { %>aria-current="page" class="active"<% } %>><%= label %></a>
+  <% } %>
+</nav>
+<% if (!project) { %>
+  <section class="card"><p><%= tr('Select a project to use the workbench.') %></p><a href="/projects/new"><%= tr('Create a project') %></a></section>
+<% } else { %>
+  <section class="card">
+    <h2><%= tabs.find(([key]) => key === tab)[1] %></h2>
+    <p><strong><%= tr('Project:') %></strong> <%= project.name %></p>
+    <% if (error) { %><p role="alert"><%= error %></p><% } %>
+    <% if (tab === 'outreach') { %>
+      <%- include('../partials/aiseo-outreach-form', { part:'chooser', fields, packets:vm.extra.outreachPackets, project }) %>
+    <% } %>
+    <form method="post" action="<%= pathFor(tab) %>">
+      <input type="hidden" name="action" value="analyze">
+      <input type="hidden" name="tab" value="<%= tab %>">
+      <% if (tab === 'assets') { %>
+        <p><%= tr('For each category, enter one real asset and what makes it worth citing. Review the whole site before treating a blank category as missing.') %></p>
+        <% for (const [kind, label] of assetChoices) { %>
+          <fieldset>
+            <legend><%= label %></legend>
+            <label><%= tr('Title') %> <input name="<%= kind %>_title" maxlength="180" value="<%= fields[kind + '_title'] || '' %>"></label>
+            <label><%= tr('Page URL or path') %> <input name="<%= kind %>_url" maxlength="500" value="<%= fields[kind + '_url'] || '' %>"></label>
+            <label><%= tr('What you verified') %> <input name="<%= kind %>_evidence" maxlength="500" value="<%= fields[kind + '_evidence'] || '' %>"></label>
+          </fieldset>
+        <% } %>
+        <p><label><input type="checkbox" name="reviewed" value="1" <%= fields.reviewed === '1' ? 'checked' : '' %>> <%= tr('I reviewed all three categories.') %></label></p>
+        <p><a href="/seo/site-audit?project=<%= project.id %>"><%= tr('Open Site Audit to review pages') %></a></p>
+      <% } else if (tab === 'answers') { %>
+        <p><%= tr('Open the public page, use') %> <strong><%= tr('View Page Source') %></strong><%= tr(', then paste its original HTML (not the browser inspector markup). Only paste public source. The checker does not fetch or run it.') %></p>
+        <p><label for="aiseo-source"><%= tr('Raw HTML') %></label><br><textarea required id="aiseo-source" name="html" rows="8" maxlength="262144" spellcheck="false" autocomplete="off"></textarea></p>
+        <p><label for="aiseo-answers"><%= tr('Expected answer phrases, one per line') %></label><br><textarea required id="aiseo-answers" name="expected" rows="4" maxlength="4000" placeholder="<%= tr('One exact, short phrase from each expected answer') %>"><%= fields.expected || '' %></textarea></p>
+      <% } else if (tab === 'engines') { %>
+        <p><%= tr('Select the engines in the comparison. Use the same prompt set, observation period and counting rule for every engine. Leave an expected engine blank if it wasn’t measured.') %></p>
+        <div>
+          <label><%= tr('Counting rule') %> <input name="metric" maxlength="180" value="<%= fields.metric || '' %>" placeholder="<%= tr('Brand mentions per answer') %>"></label>
+          <label><%= tr('Prompt set and period') %> <input name="cohort" maxlength="180" value="<%= fields.cohort || '' %>" placeholder="<%= tr('November local hiring prompts') %>"></label>
+        </div>
+        <% for (const [engine, label] of engineChoices) { %>
+          <fieldset>
+            <legend><%= label %></legend>
+            <label><input type="checkbox" name="<%= engine %>_use" value="1" <%= fields[engine + '_use'] === '1' ? 'checked' : '' %>> <%= tr('Include in panel') %></label>
+            <label><%= tr('Rate (%)') %> <input type="number" name="<%= engine %>_ratePct" min="0" max="100" step="any" value="<%= fields[engine + '_ratePct'] || '' %>"></label>
+            <label><%= tr('Answers checked') %> <input type="number" name="<%= engine %>_sampleSize" min="0" step="1" value="<%= fields[engine + '_sampleSize'] || '' %>"></label>
+            <label><%= tr('Date') %> <input type="date" name="<%= engine %>_asOf" value="<%= fields[engine + '_asOf'] || '' %>"></label>
+            <label><%= tr('Evidence source') %> <input name="<%= engine %>_source" maxlength="180" value="<%= fields[engine + '_source'] || '' %>"></label>
+          </fieldset>
+        <% } %>
+        <p><a href="/ai/prompt-tracking?project=<%= project.id %>"><%= tr('Open saved prompt tracking') %></a></p>
+      <% } else if (tab === 'calendar') { %>
+        <p><%= tr('Enter a planning date for each local season or demand trigger. Use a source you can name, such as last year’s search trend or your own service history. Dates are targets for drafts, not predictions or a publishing schedule.') %></p>
+        <p><label><%= tr('Trade') %> <input name="trade" required maxlength="180" value="<%= fields.trade || '' %>"></label>
+        <label><%= tr('Region') %> <input name="region" required maxlength="180" value="<%= fields.region || '' %>"></label></p>
+        <% for (let index=0; index<calendarRows; index++) { const name = key => 'calendar_' + index + '_' + key; %>
+          <fieldset>
+            <legend><%= tr('Seasonal trigger') %> <%= index + 1 %></legend>
+            <label><%= tr('Topic or trigger') %> <input name="<%= name('label') %>" maxlength="180" value="<%= fields[name('label')] || '' %>"></label>
+            <label><%= tr('Planning date') %> <input type="date" name="<%= name('date') %>" value="<%= fields[name('date')] || '' %>"></label>
+            <label><%= tr('Days ahead') %> <input type="number" min="1" step="1" name="<%= name('leadDays') %>" value="<%= fields[name('leadDays')] || '' %>"></label>
+            <label><%= tr('Evidence source') %> <input name="<%= name('source') %>" maxlength="300" value="<%= fields[name('source')] || '' %>"></label>
+            <label><%= tr('Content to draft') %> <input name="<%= name('action') %>" maxlength="300" value="<%= fields[name('action')] || '' %>"></label>
+          </fieldset>
+        <% } %>
+      <% } else if (tab === 'changes') { %>
+        <p><%= tr('Record observed changes from links you checked. Leave verification blank until you have a primary source or repeat observation. The workbench does not fetch the URLs or save this review.') %></p>
+        <p><label><%= tr('Review month') %> <input type="month" name="month" required value="<%= fields.month || '' %>"></label></p>
+        <% for (let index=0; index<changeRows; index++) { const name = key => 'change_' + index + '_' + key; %>
+          <details <%= index === 0 || fields[name('engine')] ? 'open' : '' %>>
+            <summary><%= tr('Engine observation') %> <%= index + 1 %></summary>
+            <label><%= tr('Engine') %> <input name="<%= name('engine') %>" maxlength="180" value="<%= fields[name('engine')] || '' %>"></label>
+            <label><%= tr('Observed date') %> <input type="date" name="<%= name('date') %>" value="<%= fields[name('date')] || '' %>"></label>
+            <label><%= tr('Category') %> <select name="<%= name('category') %>">
+              <option value="">Choose if known</option>
+              <% for (const [value,label] of [['citation_mix','Citation mix'],['new_surface','New surface'],['presentation','Presentation'],['access','Access'],['other','Other']]) { %>
+                <option value="<%= value %>" <%= fields[name('category')] === value ? 'selected' : '' %>><%= label %></option>
+              <% } %>
+            </select></label>
+            <label><%= tr('What actually changed') %> <textarea name="<%= name('observed') %>" maxlength="1200"><%= fields[name('observed')] || '' %></textarea></label>
+            <label><%= tr('Source title') %> <input name="<%= name('sourceTitle') %>" maxlength="180" value="<%= fields[name('sourceTitle')] || '' %>"></label>
+            <label><%= tr('Source URL') %> <input type="url" name="<%= name('sourceUrl') %>" maxlength="1200" value="<%= fields[name('sourceUrl')] || '' %>"></label>
+            <fieldset>
+              <legend><%= tr('Optional verification') %></legend>
+              <label><%= tr('Date reviewed') %> <input type="date" name="<%= name('reviewedOn') %>" value="<%= fields[name('reviewedOn')] || '' %>"></label>
+              <label><%= tr('Verification method') %> <select name="<%= name('method') %>">
+                <option value="">Not verified</option><option value="primary_source" <%= fields[name('method')] === 'primary_source' ? 'selected' : '' %>>Primary source</option><option value="repeat_observation" <%= fields[name('method')] === 'repeat_observation' ? 'selected' : '' %>>Repeat observation</option>
+              </select></label>
+              <label><%= tr('Verification source URL') %> <input type="url" name="<%= name('verificationUrl') %>" maxlength="1200" value="<%= fields[name('verificationUrl')] || '' %>"></label>
+              <label><%= tr('Date of repeat observation, if applicable') %> <input type="date" name="<%= name('verificationAccessedOn') %>" value="<%= fields[name('verificationAccessedOn')] || '' %>"></label>
+              <label><%= tr('What the review supports') %> <textarea name="<%= name('summary') %>" maxlength="1200"><%= fields[name('summary')] || '' %></textarea></label>
+            </fieldset>
+          </details>
+        <% } %>
+      <% } else if (tab === 'backups') { %>
+        <p><%= tr('For each citation you actually saw, record the engine, prompt, date, and cited page. Choose a second page on this project that answers the same question, or leave it blank if no backup exists. Use public canonical URLs without tracking parameters or anchors. This is a draft plan; the workbench does not verify citations, save the plan, or redirect pages.') %></p>
+        <p><a href="/ai/prompt-tracking?project=<%= project.id %>"><%= tr('Open saved prompt tracking') %></a></p>
+        <% for (let index=0; index<backupRows; index++) { const name = key => 'backup_' + index + '_' + key; %>
+          <details <%= index === 0 || fields[name('engine')] || fields[name('primaryUrl')] ? 'open' : '' %>>
+            <summary><%= tr('Citation') %> <%= index + 1 %></summary>
+            <label><%= tr('Engine') %> <input name="<%= name('engine') %>" maxlength="60" value="<%= fields[name('engine')] || '' %>"></label>
+            <label><%= tr('Exact prompt') %> <input name="<%= name('prompt') %>" maxlength="500" value="<%= fields[name('prompt')] || '' %>"></label>
+            <label><%= tr('Date observed') %> <input type="date" name="<%= name('observedOn') %>" value="<%= fields[name('observedOn')] || '' %>"></label>
+            <label><%= tr('Observed cited page') %> <input type="url" name="<%= name('primaryUrl') %>" maxlength="1000" value="<%= fields[name('primaryUrl')] || '' %>"></label>
+            <label><%= tr('Backup page, if known') %> <input type="url" name="<%= name('backupUrl') %>" maxlength="1000" value="<%= fields[name('backupUrl')] || '' %>"></label>
+            <label><%= tr('How it answers the same question') %> <textarea name="<%= name('matchEvidence') %>" maxlength="800"><%= fields[name('matchEvidence')] || '' %></textarea></label>
+            <label><%= tr('Next review or edit') %> <textarea name="<%= name('nextAction') %>" maxlength="500"><%= fields[name('nextAction')] || '' %></textarea></label>
+          </details>
+        <% } %>
+      <% } else if (tab === 'incident') { %>
+        <p><%= tr('Make a recovery checklist before replying to a review surge or a wrong AI answer. Enter only public or approved operational facts. This does not send, flag, publish or save anything.') %></p>
+        <label><%= tr('Incident type') %> <select name="kind"><option value="review-storm" <%= fields.kind === 'review-storm' ? 'selected' : '' %>>Review surge</option><option value="wrong-ai-fact" <%= fields.kind === 'wrong-ai-fact' ? 'selected' : '' %>>Incorrect AI answer</option></select></label>
+        <label><%= tr('Date observed') %> <input name="observedOn" type="date" value="<%= fields.observedOn || '' %>" required></label>
+        <label><%= tr('Where it happened') %> <input name="surface" maxlength="140" value="<%= fields.surface || '' %>" required></label>
+        <label><%= tr('What you observed') %> <textarea name="problem" maxlength="1000" required><%= fields.problem || '' %></textarea></label>
+        <label><%= tr('Evidence reference') %> <input name="evidence" maxlength="800" value="<%= fields.evidence || '' %>" required></label>
+        <label><%= tr('Internal owner') %> <input name="owner" maxlength="120" value="<%= fields.owner || '' %>" required></label>
+        <label><%= tr('Correct fact, only if verified') %> <textarea name="verifiedFact" maxlength="500"><%= fields.verifiedFact || '' %></textarea></label>
+        <label><%= tr('Where you verified it') %> <input name="verificationSource" maxlength="500" value="<%= fields.verificationSource || '' %>"></label>
+      <% } else if (tab === 'faq') { %>
+        <p><%= tr('Keep one verified answer for each real question. Add up to') %> <%= faqMaxRows %> <%= tr('questions. This bank is not saved to RankHub: copy the updated bank to your approved project notes and paste it when you return. Nothing is published or sent.') %></p>
+        <label for="faq-bank"><%= tr('Bank copy (JSON). Leave blank for a new bank.') %></label>
+        <textarea id="faq-bank" name="faqBank" rows="6" maxlength="40000" spellcheck="false"><%= fields.faqBank || '' %></textarea>
+        <fieldset>
+          <legend><%= tr('Add or replace a canonical answer') %></legend>
+          <label><%= tr('Original question (only to replace or remove)') %> <input name="faqExistingQuestion" maxlength="240" value="<%= fields.faqExistingQuestion || '' %>"></label>
+          <label><%= tr('Canonical question') %> <input name="faqQuestion" maxlength="240" value="<%= fields.faqQuestion || '' %>"></label>
+          <label><%= tr('Confirmed answer') %> <textarea name="faqAnswer" maxlength="1350" rows="4"><%= fields.faqAnswer || '' %></textarea></label>
+          <label><%= tr('Where you verified the answer (keep internal details out of this field)') %> <input name="faqEvidence" maxlength="300" value="<%= fields.faqEvidence || '' %>"></label>
+        </fieldset>
+      <% } else if (tab === 'provenance') { %>
+        <%- include('../partials/aiseo-content-provenance', { fields }) %>
+      <% } else if (['price', 'citation', 'coverage'].includes(tab)) { %>
+        <%- include('../partials/aiseo-observation-fields', { tab, fields, options: vm.extra }) %>
+      <% } else if (['questions', 'proof'].includes(tab)) { %>
+        <%- include('../partials/aiseo-first-party-fields', { tab, fields }) %>
+      <% } else if (tab === 'source-report') { %>
+        <%- include('../partials/aiseo-source-report-fields', { fields, choices: vm.extra.reportChoices }) %>
+      <% } else if (tab === 'discovery') { %>
+        <%- include('../partials/aiseo-discovery-review', { phase:'fields', fields, ...vm.extra.discovery }) %>
+      <% } else if (tab === 'reputation') { %>
+        <%- include('../partials/aiseo-reputation-review', { phase:'fields', fields }) %>
+      <% } else if (tab === 'guides') { %>
+        <%- include('../partials/aiseo-guide-fields', { fields, choices: vm.extra.guideChoices }) %>
+      <% } else if (tab === 'outreach') { %>
+        <%- include('../partials/aiseo-outreach-form', { fields, packets:vm.extra.outreachPackets }) %>
+      <% } else if (tab === 'owned') { %>
+        <%- include('../partials/aiseo-owned-evidence', { phase:'fields', fields }) %>
+      <% } else { %>
+        <p><%= tr('Use the last completed quarter. Enter counts for the search cohort that could lose traffic and the rest of the funnel separately. Leave unknown counts blank. This is a planning drill, not a forecast.') %></p>
+        <label><%= tr('Traffic unit') %> <select name="unit"><option value="sessions">Sessions</option><option value="clicks" <%= fields.unit === 'clicks' ? 'selected' : '' %>>Clicks</option></select></label>
+        <% for (const [key,label] of [['affectedVisits','Affected traffic'], ['unaffectedVisits','Unaffected traffic'], ['affectedLeads','Affected leads'], ['unaffectedLeads','Unaffected leads']]) { %>
+          <label><%= label %> <input name="<%= key %>" type="number" min="0" step="1" value="<%= fields[key] || '' %>"></label>
+        <% } %>
+        <label><%= tr('Loss to model (%)') %> <input name="lossPct" type="number" min="0" max="100" step="any" value="<%= fields.lossPct ?? '80' %>"></label>
+        <label><%= tr('Evidence source') %> <input name="source" maxlength="180" value="<%= fields.source || '' %>"></label>
+        <label><%= tr('Date range') %> <input name="period" maxlength="180" value="<%= fields.period || '' %>"></label>
+        <p><a href="/seo/ai-optimizer?project=<%= project.id %>"><%= tr('Open AI Optimizer to review draft fixes') %></a></p>
+      <% } %>
+      <% if (tab === 'faq') { %>
+        <p><button type="submit" class="btn primary" name="faqAction" value="review"><%= tr('Review bank and draft copy') %></button>
+          <button type="submit" class="btn" name="faqAction" value="add"><%= tr('Add answer') %></button>
+          <button type="submit" class="btn" name="faqAction" value="replace"><%= tr('Replace answer') %></button>
+          <button type="submit" class="btn" name="faqAction" value="remove"><%= tr('Remove from this bank copy') %></button></p>
+      <% } else { %><p><button type="submit" class="btn primary"><%= tr('Analyze evidence') %></button></p><% } %>
+    </form>
+  </section>
+  <% if (result) { %>
+    <section class="card" aria-label="<%= tr('Analysis result') %>">
+      <h2><%= (tab === 'backups' && result.status === 'invalid' ? 'Check the backup evidence' : scoreLabels[result.status]) || 'Evidence result' %></h2>
+      <% if (tab === 'assets') { %>
+        <p><strong><%= tr('Coverage:') %></strong> <%= result.score == null ? 'Not scored' : pct(result.score) %> · <%= result.covered %> <%= tr('of') %> <%= result.total %> <%= tr('categories documented') %></p>
+        <ul><% for (const row of result.categories) { %>
+          <li><strong><%= row.label %>:</strong> <%= row.status %>. <%= row.action %>
+            <% for (const item of row.assets) { %><br><%= item.title %> (<%= item.url %>): <%= item.evidence %><% } %>
+          </li>
+        <% } %></ul>
+      <% } else if (tab === 'answers') { %>
+        <p><strong><%= result.matched %> <%= tr('of') %> <%= result.total %></strong> <%= tr('phrases found') %><%= result.region ? ' in ' + result.region : '' %>.</p>
+        <ul><% for (const row of result.checks) { %><li><strong><%= row.phrase %>:</strong> <%= row.status %>. <%= row.action %></li><% } %></ul>
+      <% } else if (tab === 'engines') { %>
+        <p><%= tr('Comparable panel result:') %> <strong><%= result.score == null ? 'Not scored' : result.score + '/100' %></strong> · <%= result.measuredEngines %> <%= tr('of') %> <%= result.expectedEngines %> <%= tr('eligible observations.') %></p>
+        <% if (result.dominant?.flagged) { %><p><strong><%= tr('Concentration:') %></strong> <%= result.dominant.engine %> <%= tr('contributes') %> <%= pct(result.dominant.sharePct) %> <%= tr('of the summed comparable rates.') %></p><% } %>
+        <ul><% for (const row of result.rows) { %><li><strong><%= row.label %>:</strong> <%= row.status %> · <%= pct(row.ratePct) %> <%= tr('from') %> <%= show(row.sampleSize) %> <%= tr('answers') %><%= row.source ? ' · ' + row.source : '' %><%= row.asOf ? ' · ' + row.asOf.slice(0,10) : '' %></li><% } %></ul>
+      <% } else if (tab === 'calendar') { %>
+        <% if (result.entries.length) { %><ol><% for (const row of result.entries) { %>
+          <li><strong><%= row.publishDate %>: <%= row.action %></strong><br>
+            <%= row.leadDays %> <%= tr('days before') %> <%= row.label %> (<%= row.triggerDate %><%= tr('). Source:') %> <%= row.source %>.</li>
+        <% } %></ol>
+          <p><a href="/content/brief-generator?project=<%= project.id %>"><%= tr('Open SEO Brief Generator to start a draft') %></a></p>
+          <p><label for="aiseo-calendar-copy"><%= tr('Copy this calendar to your planning notes') %></label><br>
+          <textarea id="aiseo-calendar-copy" readonly rows="5"><%= result.entries.map(row => row.publishDate + ' | ' + row.action + ' | ' + row.label + ', ' + row.triggerDate + ' | ' + row.source).join('\n') %></textarea></p>
+        <% } %>
+      <% } else if (tab === 'changes') { %>
+        <p><strong><%= result.month %>:</strong> <%= result.counts.verified %> <%= tr('verified ·') %> <%= result.counts.pending %> <%= tr('pending ·') %> <%= result.counts.excluded %> <%= tr('excluded ·') %> <%= result.unresolvedPrior.length %> <%= tr('pending from prior months.') %></p>
+        <% const observations = [...result.entries, ...result.unresolvedPrior]; %>
+        <ul><% for (const row of observations) { %>
+          <li><strong><%= row.date %> · <%= row.engine %> · <%= row.status %></strong><br><%= row.observed %><br>
+          <%= tr('Source:') %> <%= row.source.title || row.source.url %><% if (row.source.title) { %> (<%= row.source.url %>)<% } %>.
+          <% if (row.verification) { %><br><%= tr('Review on') %> <%= row.verification.reviewedOn %>: <%= row.verification.summary %> (<%= row.verification.source.url %>).<% } %></li>
+        <% } %></ul>
+        <% if (observations.length) { %>
+          <p><label for="aiseo-changes-copy"><%= tr('Copy this review to your change log') %></label><br>
+          <textarea id="aiseo-changes-copy" readonly rows="5"><%= observations.map(row => row.date + ' | ' + row.engine + ' | ' + row.status + ' | ' + row.observed + ' | ' + row.source.url + (row.verification ? ' | Review ' + row.verification.reviewedOn + ': ' + row.verification.summary + ' | ' + row.verification.source.url : '')).join('\n') %></textarea></p>
+          <p><a href="/ai/prompt-tracking?project=<%= project.id %>"><%= tr('Open saved prompt tracking to compare the baseline') %></a></p>
+        <% } %>
+      <% } else if (tab === 'backups') { %>
+        <p><%= tr('Based on your observations only. A draft backup is not proof that an engine will cite it. Keep the original page live while you review.') %></p>
+        <% const lines = []; const labels = {candidate:'Draft candidate','needs-observation':'Observation missing','needs-backup':'Independent backup needed','needs-evidence':'Match evidence needed'}; %>
+        <ol><% for (const row of result.entries) { %>
+          <li><strong><%= labels[row.status] %></strong> · <%= row.engine || 'Unknown engine' %>: <%= row.prompt || 'Prompt not entered' %> (<%= row.observedOn || 'Date unknown' %>)<br>
+            <%= tr('Cited page:') %> <%= row.primaryUrl || 'Not established' %><br><%= tr('Backup:') %> <%= row.backupUrl || 'None reviewed' %><br>
+            <% if (row.matchEvidence) { %><%= tr('Match evidence:') %> <%= row.matchEvidence %><br><% } %>
+            <strong><%= tr('Next:') %></strong> <%= row.action %>
+          </li>
+          <% lines.push([row.engine, row.prompt, row.observedOn, 'Cited: ' + (row.primaryUrl || 'Not established'), 'Backup: ' + (row.backupUrl || 'None reviewed'), row.matchEvidence, 'Next: ' + row.action].filter(Boolean).join(' | ')); %>
+        <% } %></ol>
+        <% if (lines.length) { %>
+          <p><label for="aiseo-backups-copy"><%= tr('Copy this backup plan') %></label><br>
+          <textarea id="aiseo-backups-copy" readonly rows="6"><%= lines.join('\n') %></textarea></p>
+        <% } %>
+        <p><a href="/content/brief-generator?project=<%= project.id %>"><%= tr('Open Brief Generator to plan a missing backup') %></a></p>
+      <% } else if (tab === 'incident') { %>
+        <% if (result.steps.length) { %><ol><% for (const step of result.steps) { %><li><strong><%= step.label %>:</strong> <%= step.action %></li><% } %></ol><% } %>
+        <% if (result.draft) { %><label for="aiseo-incident-copy"><%= tr('Copy this draft for manual review') %></label><br>
+        <textarea id="aiseo-incident-copy" readonly rows="5"><%= result.draft %></textarea><% } %>
+      <% } else if (tab === 'faq') { %>
+        <% if (result.entries.length) { %>
+          <ol><% for (const row of result.entries) { %>
+            <li><strong><%= row.question %></strong><br><%= row.answer %><br><%= tr('Evidence:') %> <%= row.evidence %></li>
+          <% } %></ol>
+        <% } %>
+        <% if (result.status === 'faq-ready' && result.entries.length) { %>
+          <p><%= tr('Copy the updated bank from the form above. Review the channel copy before using it. Your evidence references are excluded from the channel copy.') %></p>
+          <% for (const [key, label] of [['website','Website'],['GBP','Google Business Profile'],['video','Video']]) { %>
+            <p><label for="faq-copy-<%= key %>"><%= label %> <%= tr('draft') %></label><br>
+              <textarea id="faq-copy-<%= key %>" rows="5" readonly><%= result.drafts[key] %></textarea></p>
+          <% } %>
+        <% } %>
+      <% } else if (tab === 'provenance') { %>
+        <% if (result.draft) { %>
+          <label for="aiseo-provenance-copy"><%= tr('Copy only the verified attribution into your page draft') %></label><br>
+          <textarea id="aiseo-provenance-copy" readonly rows="4"><%= result.draft %></textarea>
+          <p><label for="aiseo-provenance-evidence"><%= tr('Copy these record references into your editorial notes (not the public page)') %></label><br>
+          <textarea id="aiseo-provenance-evidence" readonly rows="6"><%= result.checklist %></textarea></p>
+        <% } %>
+      <% } else if (['price', 'citation', 'coverage'].includes(tab)) { %>
+        <%- include('../partials/aiseo-observation-result', { tab, result, pathFor }) %>
+      <% } else if (['questions', 'proof', 'source-report', 'guides'].includes(tab) && result.copy) { %>
+        <label for="aiseo-first-party-copy"><%= tr('Copy for editorial review') %></label>
+        <textarea id="aiseo-first-party-copy" readonly rows="7"><%= result.copy %></textarea>
+        <% if (tab === 'questions') { %><p><a href="<%= pathFor('faq') %>"><%= tr('Open the canonical FAQ bank') %></a></p><% } %>
+      <% } else if (['questions', 'proof', 'source-report', 'guides'].includes(tab)) { %>
+        <% if (result.count !== undefined) { %><p><%= result.count %> <%= tr('records reviewed.') %></p><% } %>
+      <% } else if (tab === 'discovery') { %>
+        <%- include('../partials/aiseo-discovery-review', { phase:'result', result }) %>
+      <% } else if (tab === 'reputation') { %>
+        <%- include('../partials/aiseo-reputation-review', { phase:'result', result }) %>
+      <% } else if (tab === 'outreach') { %>
+        <%- include('../partials/aiseo-outreach-result', { result }) %>
+      <% } else if (tab === 'owned') { %>
+        <%- include('../partials/aiseo-owned-evidence', { phase:'result', result }) %>
+      <% } else { %>
+        <dl>
+          <dt><%= tr('Affected traffic lost (') %><%= result.unit || 'unit unavailable' %>)</dt><dd><%= show(result.lostVisits) %></dd>
+          <dt><%= tr('Projected total traffic') %></dt><dd><%= show(result.projectedTotalVisits) %></dd>
+          <dt><%= tr('Affected leads lost') %></dt><dd><%= show(result.lostLeads) %></dd>
+          <dt><%= tr('Projected total leads') %></dt><dd><%= show(result.projectedTotalLeads) %></dd>
+        </dl>
+      <% } %>
+      <% if (['discovery', 'reputation', 'outreach', 'owned'].every(key => key !== tab) && (result.issues?.length || result.errors?.length)) { %>
+        <ul><% for (const item of (result.issues || result.errors)) { %><li><%= typeof item === 'string' ? item : item.message || ('Observation ' + (item.index + 1) + ': ' + item.errors.map(code => code.replaceAll('_', ' ')).join(', ')) %></li><% } %></ul>
+      <% } %>
+      <% if (result.nextAction || result.actions?.length) { %>
+        <h3><%= tr('What to do next') %></h3>
+        <% if (result.nextAction) { %><p><%= result.nextAction %></p><% } %>
+        <% if (result.actions?.length) { %><ol><% for (const action of result.actions) { %><li><% if (action.title) { %><strong><%= action.title %></strong>: <% } %><%= action.step %></li><% } %></ol><% } %>
+      <% } %>
+      <% const evaluation = result.method || result.basis || (tab === 'backups' ? 'Compares the project URLs and checks that the draft has an observation date and a distinct candidate.' : tab === 'incident' ? 'The steps are based only on what you reported. A correction requires both a fact and a verification source.' : ''); %>
+      <% if (evaluation) { %><details><summary><%= tr('How this was evaluated') %></summary><p><%= evaluation %></p></details><% } %>
+    </section>
+  <% } %>
+<% } %>
+<%- include('../partials/aiseo-nextgen-panels.ejs', { ai4Widget: 'fanout', fanoutReport: vm.extra.fanoutReport }) %>
+<% if (typeof tool !== 'undefined' && typeof plainPrices === 'function') { %><%- include('../partials/tool-foot.ejs', { vm: { ...vm, computed: null } }) %><% } %>

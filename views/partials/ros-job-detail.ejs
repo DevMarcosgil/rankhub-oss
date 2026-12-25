@@ -1,0 +1,144 @@
+<%#
+  RankHub ROS — App 2: Complete 6-Zone Job Detail Partial
+  Strict CSP: zero inline onclick/onchange. All writes include project + X-CSRF-Token via ros-universal-schema.js.
+%>
+<% const j = typeof jobView !== 'undefined' && jobView ? jobView : {}; %>
+<section class="ros-job-detail" data-ros-job-detail="<%= j.id || '' %>" data-project-id="<%= j.project_id || '' %>">
+  <header class="ros-screen-header">
+    <div>
+      <p class="ros-eyebrow"><%= j.job_code ? tr('Job') + ' ' + j.job_code : tr('Job Detail') %></p>
+      <h1 class="ros-h1"><%= j.title || tr('Untitled Job') %></h1>
+    </div>
+    <% if (typeof canEditJobs === 'undefined' || canEditJobs) { %>
+    <div class="ros-header-actions">
+      <button
+        type="button"
+        class="ros-btn ros-btn-secondary"
+        data-ros-star-toggle
+        data-job-id="<%= j.id || '' %>"
+        data-project-id="<%= j.project_id || '' %>"
+        data-starred="<%= j.starred ? '1' : '0' %>"
+        aria-pressed="<%= j.starred ? 'true' : 'false' %>"
+      >
+        <%= tr(j.starred ? '★ Starred' : '☆ Star') %>
+      </button>
+      <form method="post" action="/ros/estimates/start">
+        <input type="hidden" name="project" value="<%= j.project_id || '' %>">
+        <input type="hidden" name="job_id" value="<%= j.id || '' %>">
+        <input type="hidden" name="name" value="Estimate">
+        <input type="hidden" name="kind" value="structure">
+        <button type="submit" class="ros-btn ros-btn-secondary"><%= tr('Start estimate') %></button>
+      </form>
+      <form method="post" action="/ros/jobs/<%= j.id || '' %>/invoice/start">
+        <input type="hidden" name="project" value="<%= j.project_id || '' %>">
+        <button type="submit" class="ros-btn ros-btn-secondary"><%= tr('Start invoice') %></button>
+      </form>
+      <% if (j.next_step && j.next_step.can_advance) { %>
+        <%- include('./ros-job-action.ejs', { step: j.next_step, jobId: j.id, project: j.project_id }) %>
+      <% } %>
+    </div>
+    <% } %>
+  </header>
+
+  <% if (j.status_label) { %>
+  <div class="ros-card" data-ros-status-card>
+    <p class="ros-card-title"><%= tr('Status:') %> <span data-ros-job-status><%= j.status_label %></span></p>
+    <% if ((typeof canEditJobs === 'undefined' || canEditJobs) && typeof statuses !== 'undefined' && statuses && statuses.length) { %>
+      <form class="ros-status-form" data-ros-status-form data-job-id="<%= j.id || '' %>" data-project-id="<%= j.project_id || '' %>">
+        <label class="ros-field">
+          <span><%= tr('Move this job to') %></span>
+          <select class="ros-input" name="status" data-ros-status-select>
+            <% statuses.forEach(function (s) { %>
+              <option value="<%= s %>"<%= s === j.status_label ? ' selected' : '' %>><%= s %></option>
+            <% }); %>
+          </select>
+        </label>
+        <input type="hidden" name="expected_status" data-ros-status-expected value="<%= j.status_label %>">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= tr('Move') %></button>
+        <div class="ros-status-banner" data-ros-status-banner hidden role="status"></div>
+      </form>
+    <% } %>
+  </div>
+  <% } %>
+
+  <% if (j.customer) { %>
+    <div class="ros-card ros-contact-strip">
+      <p class="ros-card-title" data-ros-customer-name><%= j.customer.name %></p>
+      <% if (j.customer.address) { %>
+        <p class="ros-muted"><%= j.customer.address %></p>
+      <% } %>
+      <div class="ros-action-row">
+        <% if (j.customer.phone) { %>
+          <a class="ros-btn ros-btn-secondary" href="tel:<%= String(j.customer.phone).replace(/[^\d+]/g, '') %>"><%= tr('Call') %></a>
+          <a class="ros-btn ros-btn-secondary" href="sms:<%= String(j.customer.phone).replace(/[^\d+]/g, '') %>"><%= tr('Text') %></a>
+        <% } %>
+        <% if (j.customer.address) { %>
+          <a class="ros-btn ros-btn-secondary" href="https://maps.google.com/?q=<%= encodeURIComponent(j.customer.address) %>" target="_blank" rel="noopener"><%= tr('Directions') %></a>
+        <% } %>
+      </div>
+    </div>
+  <% } %>
+
+  <% if (j.money) { %>
+  <div class="ros-kpi-grid">
+    <div class="ros-kpi-card">
+      <span class="ros-kpi-label"><%= tr('Quoted') %></span>
+      <strong class="ros-kpi-value"><%= tr(j.money ? j.money.quoted_display : 'Not priced') %></strong>
+    </div>
+    <div class="ros-kpi-card">
+      <span class="ros-kpi-label"><%= tr('Paid') %></span>
+      <strong class="ros-kpi-value"><%= j.money ? j.money.paid_display : '$0.00' %></strong>
+    </div>
+    <div class="ros-kpi-card">
+      <span class="ros-kpi-label"><%= tr('Owed') %></span>
+      <strong class="ros-kpi-value"><%= j.money ? j.money.owed_display : '$0.00' %></strong>
+    </div>
+  </div>
+
+  <% } %>
+  <% if (j.sketch_pro_handoff) { %>
+    <div class="ros-card">
+      <div class="ros-row-between">
+        <div>
+          <h2 class="ros-h2"><%= tr('Measurements & Pricing') %></h2>
+          <p class="ros-muted"><%= tr('Move from Sketch Pro right into pricing without leaving ROS.') %></p>
+        </div>
+        <a class="ros-btn ros-btn-primary" href="<%= j.sketch_pro_handoff.href %>"><%= tr(j.sketch_pro_handoff.label) %></a>
+      </div>
+    </div>
+  <% } %>
+
+  <div class="ros-card">
+    <h2 class="ros-h2"><%= tr('Job Notes') %></h2>
+    <% if (typeof canEditJobs === 'undefined' || canEditJobs) { %>
+    <form class="ros-stack" data-ros-note-form data-job-id="<%= j.id || '' %>" data-project-id="<%= j.project_id || '' %>">
+      <label class="ros-label" for="ros-job-note-input"><%= tr('Add a quick field note') %></label>
+      <textarea id="ros-job-note-input" name="body" class="ros-input" rows="3" placeholder="<%= tr('Gate code, shingle color, ladder access...') %>"></textarea>
+      <p class="ros-muted"><%= tr('Start a note with "Muse:" and Muse will act on it.') %></p>
+      <button type="submit" class="ros-btn ros-btn-secondary"><%= tr('Save Note') %></button>
+      <div class="ros-status-banner" data-ros-note-status hidden role="status"></div>
+    </form>
+    <% } %>
+    <% if (Array.isArray(j.notes) && j.notes.length > 0) { %>
+      <ul class="ros-list" data-ros-notes-list>
+        <% j.notes.forEach(function (n) { %>
+          <li class="ros-list-item"><%= n.body %></li>
+        <% }); %>
+      </ul>
+    <% } else { %>
+      <p class="ros-muted" data-ros-notes-empty><%= tr('No notes on this job yet.') %></p>
+    <% } %>
+  </div>
+
+  <% if (typeof canEditJobs === 'undefined' || canEditJobs) { %>
+  <div class="ros-card">
+    <h2 class="ros-h2"><%= tr('Customer') %></h2>
+    <%- include('./ros-job-customer-form.ejs', { jobId: j.id, projectId: j.project_id }) %>
+  </div>
+  <div class="ros-card">
+    <h2 class="ros-h2"><%= tr('Danger zone') %></h2>
+    <%- include('./ros-job-danger-buttons.ejs', { jobId: j.id, projectId: j.project_id }) %>
+    <p class="ros-muted"><%= tr('A trashed job leaves the board and every total and can be restored from Trash. An archived job is read-only. Paid jobs refuse both, so the money trail is never lost.') %></p>
+  </div>
+  <% } %>
+</section>

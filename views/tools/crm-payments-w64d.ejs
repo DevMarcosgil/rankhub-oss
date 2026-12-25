@@ -1,0 +1,48 @@
+<%# GHL parity lane A (2026-11-13). Handler: src/tools/crm-payments-w64d.js, logic: src/crm/pay-extras-w64d.js. Rendered only while a lane A
+    flag is on (x.w64d). part 'doc': optional estimate items (D-A1-148) and the service fee line (GHL-170) on one document.
+    part 'settings': the service fee rule (GHL-170) and the address after paying (D-A1-147). Nothing here sends a message or charges a card. %>
+<% const w = x.w64d || {}; const st = w.settings || {}; const draft = d && d.status === 'draft'; %>
+<% if (part === 'doc' && d) { %>
+  <% if (w.optional && d.kind === 'estimate') { const lines = d.lines || []; %>
+  <section class="panel" data-w64d-optional><h3><%= tr('Optional items') %></h3>
+    <p class="note"><%= tr('An optional line is not counted until it is ticked. The customer ticks the ones they want on the estimate\'s own page while it is sent; the total follows. A line left out is not printed and does not go onto the invoice.') %></p>
+    <% if (!lines.length) { %><p class="note"><%= tr('Add lines first.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Line') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Optional') %></th><% if (draft && x.canEdit) { %><th></th><% } %></tr></thead><tbody>
+    <% lines.forEach(l => { const opt = Number(l.is_optional) === 1; const sel = Number(l.optional_selected) === 1; %><tr><td><%= l.description %></td><td class="num"><%= money(l.line_total_cents) %></td><td><%= opt ? (sel ? 'yes, included' : 'yes, left out') : 'no' %></td>
+      <% if (draft && x.canEdit) { %><td><% if (!Number(l.is_fee)) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="set-line-optional"><input type="hidden" name="document_id" value="<%= d.id %>"><input type="hidden" name="line_id" value="<%= l.id %>">
+        <% if (opt) { %><input type="hidden" name="optional" value="0"><button class="btn-ghost" type="submit"><%= tr('Make required') %></button><% } else { %><input type="hidden" name="optional" value="1"><label><input type="checkbox" name="selected" value="1"> <%= tr('ticked to start') %></label><button class="btn-ghost" type="submit"><%= tr('Make optional') %></button><% } %></form><% } %></td><% } %></tr><% }) %>
+    </tbody></table></div><% } %>
+    <% if (!draft) { %><p class="note"><%= tr('Only a draft estimate can change which lines are optional.') %></p><% } %>
+  </section>
+  <% } %>
+  <% if (w.fee && ['invoice', 'estimate'].includes(d.kind)) { const feeLine = (d.lines || []).find(l => Number(l.is_fee) === 1); %>
+  <section class="panel" data-w64d-fee><h3><%= tr('Service fee') %></h3>
+    <% if (!w.hasFee) { %><p class="note"><%= tr('No service fee is set. An owner or admin sets it on the Settings tab; no amount is filled in for you.') %></p>
+    <% } else { %><p class="note"><%= st.fee_label || 'Service fee' %>: <%= w.feeText %><%= tr(', worked out from the other lines when you press the button.') %><%= feeLine ? ' This document has a fee line of ' + money(feeLine.line_total_cents) + '.' : '' %></p>
+      <% if (draft && x.canEdit) { %><div class="row"><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="apply-service-fee"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="btn-ghost" type="submit"><%= feeLine ? 'Work out the fee again' : 'Add service fee' %></button></form>
+        <% if (feeLine) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="remove-service-fee"><input type="hidden" name="document_id" value="<%= d.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove the fee') %></button></form><% } %></div>
+      <% } else if (!draft) { %><p class="note"><%= tr('Only a draft can change its fee.') %></p><% } %>
+    <% } %>
+  </section>
+  <% } %>
+<% } else if (part === 'settings') { %>
+  <% if (w.fee) { %>
+  <section class="panel" data-w64d-fee-rule><h3><%= tr('Service fee') %></h3>
+    <p class="note"><%= tr('One fee your team can add to a draft invoice or estimate with a button: a percent of the lines, a fixed amount, or both. It is not added on its own and nothing is charged here. Leave both amounts empty for no fee.') %></p>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-fee-rule">
+      <label><%= tr('Fee name') %><input name="fee_label" maxlength="80" value="<%= st.fee_label %>" placeholder="<%= tr('Service fee') %>"></label>
+      <label><%= tr('Percent of the lines') %><input name="fee_percent" inputmode="decimal" style="width:6em" value="<%= st.fee_percent_bp != null ? (Number(st.fee_percent_bp) / 100) : '' %>"></label>
+      <label><%= tr('Fixed amount ($)') %><input name="fee_fixed" inputmode="decimal" style="width:8em" value="<%= st.fee_fixed_cents != null ? dollars(st.fee_fixed_cents) : '' %>"></label>
+      <button class="btn" type="submit" <%= x.canManage ? '' : 'disabled' %>><%= tr('Save fee') %></button></form>
+    <% if (!x.canManage) { %><p class="note"><%= tr('Only an owner or admin can change this.') %></p><% } %>
+  </section>
+  <% } %>
+  <% if (w.redirect) { %>
+  <section class="panel" data-w64d-redirect><h3><%= tr('After paying an invoice') %></h3>
+    <p class="note"><%= tr('When a customer pays an invoice online and comes back, send them to this page of yours (for example a thank-you page). Leave it empty to show the invoice again.') %></p>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-pay-redirect">
+      <label>Web address (https://)<input name="pay_redirect_url" type="url" maxlength="500" value="<%= st.pay_redirect_url %>" placeholder="https://example.com/thank-you" style="width:24em"></label>
+      <button class="btn" type="submit" <%= x.canManage ? '' : 'disabled' %>><%= tr('Save') %></button></form>
+  </section>
+  <% } %>
+<% } %>

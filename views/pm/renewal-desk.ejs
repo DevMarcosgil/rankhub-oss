@@ -1,0 +1,146 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-renewal-desk.css') %>">
+<div class="pmo" data-pm-renewals>
+  <nav class="pmo-top" aria-label="<%= tr('Renewal navigation') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <a href="/pm/leases?project=<%= projectId %>&amp;queue=renewals"><%= tr('Expiring leases') %></a>
+    <% if(canUseForms){ %><a href="/pm/local-forms?project=<%= projectId %>"><%= tr('Local lease forms') %></a><% } %>
+    <a href="#review"><%= tr('Review proposals') %></a>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> · <%= today %> <%= tr('Eastern') %></p>
+  <h1><%= title %></h1>
+  <p><%= tr('Prepare editable lease drafts or plan a future increase. No notices are sent here. Verify applicable laws and each lease separately.') %></p>
+  <% if(preview){ const renew=preview.mode==='renewal'; %>
+    <section class="pmo-panel">
+      <h2><%= tr('Review') %> <%= preview.rows.length %> <%= renew?'renewal offer(s)':'rent proposal(s)' %></h2>
+      <p><%= tr('Policy #') %><%= preview.policyId %> · <%= preview.increase %><%= tr('% change. Each increase rounds down to whole cents.') %></p>
+      <% for(const row of preview.rows){ %>
+        <div class="pmo-row">
+          <span><b><%= row.property %> · <%= row.unit %></b> <%= tr('· Lease #') %><%= row.id %>
+            <small><%= tr('From') %> <%= row.start %><%= row.end?' through '+row.end:'' %> <%= tr('· Notice by') %> <%= row.deadline %> <%= tr('under this policy') %></small>
+          </span>
+          <b><%= money(row.previous) %> → <%= money(row.proposed) %></b>
+        </div>
+      <% } %>
+      <p><%= renew?'Each new draft copies the current household, deposit and fee terms. Review the lease and attach an offer document separately.':'Each increase stays a proposal until you verify notice and apply it to the lease.' %></p>
+      <form method="post" action="<%= base %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <% for(const row of preview.rows){ %><input type="hidden" name="leases" value="<%= row.id %>"><% } %>
+        <% for(const key of ['stamp','mode','months','increase','effective']){ %><input type="hidden" name="<%= key %>" value="<%= preview[key] %>"><% } %>
+        <label class="renew-check"><input type="checkbox" value="1" name="confirm" required><%= tr('I reviewed all selected terms. Save for review without activating a lease or posting charges.') %></label>
+        <div class="pmo-actions">
+          <button class="pmo-button pmo-primary" name="action" value="save"><%= renew?'Create renewal drafts':'Save proposals' %></button>
+          <a class="pmo-button" href="<%= base %>"><%= tr('Start over') %></a>
+        </div>
+      </form>
+    </section>
+  <% }else{ %>
+    <section class="pmo-panel">
+      <h2><%= tr('Business defaults') %></h2>
+      <% if(policy){ %>
+        <p class="pmo-good"><%= tr('Policy #') %><%= policy.id %> · <%= policy.term_months %> <%= tr('months ·') %> <%= bpText(policy.default_bp) %><%= tr('% default increase ·') %> <%= bpText(policy.cap_bp) %><%= tr('% maximum per change') %></p>
+        <p><%= tr('Allow at least') %> <%= policy.notice_days %> <%= tr('days for notice and') %> <%= policy.spacing_days %> <%= tr('days after the last rent change or lease start.') %></p>
+      <% }else{ %>
+        <p><%= tr('Set the term, cap and lead time before preparing a batch. An administrator with all-property access can set these defaults.') %></p>
+      <% } %>
+      <% if(administer){ %>
+        <details <%= policy?'':'open' %>>
+          <summary><%= policy?'Change':'Set' %> <%= tr('defaults for') %> <%= project.name %></summary>
+          <p><%= tr('These internal limits apply to new increases across all properties in this business. Staff will need to use this desk for increases. Existing proposals must be reviewed again after a policy change.') %></p>
+          <form method="post" action="<%= base %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <div class="pmo-grid">
+              <label><%= tr('Renewal length in months') %><input type="number" min="1" max="60" name="months" value="<%= policy?.term_months??12 %>" required></label>
+              <label><%= tr('Default increase (%)') %><input type="text" name="increase" inputmode="decimal" value="<%= policy?bpText(policy.default_bp):'0' %>" required></label>
+              <label><%= tr('Maximum per change (%)') %><input type="text" name="cap" inputmode="decimal" value="<%= policy?bpText(policy.cap_bp):'' %>" required></label>
+              <label><%= tr('Minimum notice in days') %><input type="number" name="notice" min="0" max="730" value="<%= policy?.notice_days??'' %>" required></label>
+              <label><%= tr('Minimum days between changes') %><input type="number" name="spacing" min="0" max="730" value="<%= policy?.spacing_days??'' %>" required></label>
+              <label><%= tr('Policy reason') %><input name="reason" maxlength="300" required></label>
+            </div>
+            <label class="renew-check"><input type="checkbox" value="1" name="confirm" required><%= tr('I checked the agreements and applicable rules for this business.') %></label>
+            <button class="pmo-button pmo-primary" name="action" value="policy"><%= tr('Save defaults') %></button>
+          </form>
+        </details>
+      <% } %>
+    </section>
+    <% if(policy && leases.length){ %>
+      <section class="pmo-panel">
+        <h2><%= tr('Prepare terms') %></h2>
+        <form method="post" action="<%= base %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <div class="pmo-grid">
+            <label><%= tr('Action') %><select name="mode">
+              <option value="renewal"><%= tr('Renew leases after their terms end') %></option>
+              <option value="step"><%= tr('Increase rent during current terms') %></option>
+            </select></label>
+            <label><%= tr('Increase (%)') %><input name="increase" required inputmode="decimal" value="<%= bpText(policy.default_bp) %>"><small><%= tr('Enter 0 for a flat renewal.') %></small></label>
+            <label><%= tr('Renewal length in months') %><input type="number" min="1" max="60" name="months" value="<%= policy.term_months %>" required></label>
+            <label><%= tr('Increase date during current terms') %><input type="date" name="effective" min="<%= addDays(today,1) %>"><small><%= tr('Leave blank for renewals.') %></small></label>
+          </div>
+          <fieldset>
+            <legend><%= tr('Select up to 100 leases') %></legend>
+            <div class="renew-list">
+              <% for(const lease of leases){ %>
+                <label class="renew-check">
+                  <input type="checkbox" name="leases" value="<%= lease.id %>" <%= lease.renewal||lease.proposal?'disabled':'' %>>
+                  <span><%= lease.property %> · <%= lease.unit %> <%= tr('· Lease #') %><%= lease.id %>
+                    <small><%= lease.end_on?'Ends '+fmtDate(lease.end_on):'Month to month · increases only' %>
+                    <%= lease.renewal?' · Renewal exists':lease.proposal?' · Proposal pending':'' %></small>
+                  </span>
+                </label>
+              <% } %>
+            </div>
+          </fieldset>
+          <p><%= tr('New rent uses the rate in effect immediately before the change, including existing dated steps.') %></p>
+          <button class="pmo-button pmo-primary" name="action" value="preview"><%= tr('Preview selected leases') %></button>
+        </form>
+      </section>
+    <% }else if(!leases.length){ %><p><a href="/pm/leases?project=<%= projectId %>"><%= tr('Open leases') %></a> <%= tr('to set up an active agreement.') %></p><% } %>
+  <% } %>
+  <h2 id="review"><%= tr('Review and history') %></h2>
+  <% const currentLeases=new Map(leases.map(lease=>[lease.id,lease])); %>
+  <% if(!records.length){ %><p><%= tr('No offers or increases prepared here yet.') %></p><% } %>
+  <% for(const row of records){ const renewal=row.action_type==='renewal',start=fmtDate(row.start_on); %>
+    <section class="pmo-panel">
+      <p class="pmo-kicker"><%= row.property %> · <%= row.unit %> · <a href="/pm/lease?project=<%= projectId %>&amp;id=<%= row.lease_id %>"><%= tr('Lease #') %><%= row.lease_id %></a></p>
+      <h2><%= renewal?'Renewal':row.state==='prepared'?'Pending increase':row.state==='withdrawn'?'Withdrawn increase':row.current_step?'Applied increase':'Removed rent step' %> · <%= start %></h2>
+      <p><%= tr('Originally proposed') %> <b><%= money(row.previous_cents) %> → <%= money(row.proposed_cents) %></b> <%= tr('· Policy #') %><%= row.policy_id %> <%= tr('· Staff #') %><%= row.created_by %> · <%= fmtDate(row.created_at) %></p>
+      <% if(renewal){ const scheduled=row.renewal_status==='draft'&&row.renewal_activated; %>
+        <a class="pmo-button" href="/pm/lease?project=<%= projectId %>&amp;id=<%= row.result_id %>"><%= tr('Review renewal #') %><%= row.result_id %> · <%= scheduled?'Scheduled from '+fmtDate(row.renewal_start):row.renewal_status %></a>
+        <% if(!scheduled&&row.renewal_status==='draft'){ %>
+          <p><%= tr('When you accept a renewal, current limits apply. Any draft edit resets the preparation date used to check lead time. Verify actual delivery separately.') %></p>
+        <% } %>
+        <% if(canUseForms&&!scheduled&&row.renewal_status==='draft'){ %>
+          <a class="pmo-button" href="/pm/local-forms?project=<%= projectId %>&amp;lease=<%= row.result_id %>"><%= tr('Find a renewal form') %></a>
+        <% } %>
+      <% }else if(row.state==='prepared'){ %>
+        <% const deadline=addDays(start,-Number(row.notice_days)),original=currentLeases.get(row.lease_id);
+           const valid=original&&!original.renewal&&original.revision===row.lease_revision&&row.policy_id===policy?.id&&start>today; %>
+        <% if(canUseForms&&valid&&deadline>=today){ %>
+          <p><a class="pmo-button" href="/pm/local-forms?project=<%= projectId %>&amp;lease=<%= row.lease_id %>&amp;proposal=<%= row.id %>#matches"><%= tr('Prepare a rent increase notice') %></a></p>
+        <% }else if(valid&&deadline<today){ %>
+          <p class="pmo-alert"><%= tr('The notice deadline has passed. Apply only if you can verify timely delivery. Otherwise withdraw and start again.') %></p>
+        <% } %>
+        <p><%= tr('Verify delivery by') %> <b><%= deadline %></b><%= tr('. Applying adds a rent step to the current lease. It changes future billing from') %> <%= start %> <%= tr('and leaves posted invoices alone.') %></p>
+        <% if(!valid){ %><p class="pmo-alert"><%= tr('The lease, policy or date changed. Withdraw this proposal and prepare another.') %></p><% } %>
+        <form method="post" action="<%= base %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="item" value="<%= row.id %>">
+          <div class="pmo-grid">
+            <label><%= tr('Date notice was delivered') %><input type="date" name="served" max="<%= deadline<today?deadline:today %>"><small><%= tr('Required to apply.') %></small></label>
+            <label><%= tr('Notice record or withdrawal reason') %><input name="reference" maxlength="300" required></label>
+          </div>
+          <label class="renew-check"><input type="checkbox" name="confirm" required value="1"><%= tr('I verified this decision against the lease, notice requirements and local rules.') %></label>
+          <div class="pmo-actions">
+            <% if(valid){ %><button class="pmo-button pmo-primary" name="action" value="apply"><%= tr('Apply dated rent step') %></button><% } %>
+            <button class="pmo-button" name="action" value="withdraw"><%= tr('Withdraw proposal') %></button>
+          </div>
+        </form>
+      <% }else{ %>
+        <small><%= tr('Reviewed by staff #') %><%= row.reviewed_by %> · <%= fmtDate(row.reviewed_at) %> · <%= row.noticed_on?'Notice '+fmtDate(row.noticed_on)+' · ':'' %><%= row.evidence_ref %></small>
+      <% } %>
+    </section>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

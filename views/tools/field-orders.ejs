@@ -1,0 +1,53 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Roofr walk lane K (RX-w4-22, 25): every material order across jobs. Logic src/field/order-list.js, tool src/tools/field-orders-list.js. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const L = x.list; const Q = x.query || {}; const SL = x.status_labels || {};
+   const money = c => '$' + (Number(BigInt(c || 0) / 100n)).toLocaleString('en-US') + '.' + String(BigInt(c || 0) % 100n).padStart(2, '0');
+   const day = v => v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : '';
+   const href = (o) => { const p = new URLSearchParams({ project: String(pid) }); const m = { ...Q, ...o }; for (const k of Object.keys(m)) if (m[k] !== '' && m[k] != null) p.set(k, String(m[k])); return '/field/orders?' + p.toString(); };
+   const sortHref = (key) => href({ osort: key + ':' + (L && L.sort.key === key && L.sort.dir === 'asc' ? 'desc' : 'asc'), opage: 1 });
+   const arrow = key => (L && L.sort.key === key ? (L.sort.dir === 'asc' ? ' ▲' : ' ▼') : ''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && L) { %>
+<section class="panel">
+  <form method="get" action="/field/order" class="inputs"><input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('+ Material order for a job') %><select name="job" required><option value="">Choose a job</option><% (x.recent_jobs || []).forEach(j => { %><option value="<%= j.id %>"><%= j.job_code %><%= j.address ? ' · ' + j.address : '' %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Start an order') %></button> <a class="btn-ghost" href="/field/board?project=<%= pid %>"><%= tr('Create a new job first') %></a>
+  </form>
+  <p class="note"><%= tr('Shows your 25 newest jobs. Pick one to start an order from a proposal or a template.') %></p>
+</section>
+<section class="panel">
+  <form method="get" action="/field/orders" class="inputs"><input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Find an order') %><input type="search" name="oq" value="<%= L.search %>" maxlength="60" placeholder="<%= tr('job address, job ID, supplier or order number') %>"></label>
+    <fieldset class="chips"><legend><%= tr('Status') %></legend><% Object.keys(SL).forEach(k => { %><label class="chip"><input type="checkbox" name="os" value="<%= k %>" <%= L.statuses.includes(k) ? 'checked' : '' %>> <%= SL[k] %> (<%= L.counts[k] %>)</label> <% }) %></fieldset>
+    <input type="hidden" name="osort" value="<%= Q.osort %>">
+    <button class="btn-ghost" type="submit"><%= tr('Apply') %></button><% if (L.statuses.length || L.search) { %> <a class="btn-ghost" href="/field/orders?project=<%= pid %>"><%= tr('Clear') %></a><% } %>
+  </form>
+  <p class="note"><%= L.total %> <%= tr('of') %> <%= L.all_count %> <%= tr('orders. Matching orders add up to') %> <%= money(L.total_cents) %> <%= tr('(quantity times unit cost; a line without a cost counts as zero). Orders start from a job or a proposal; this list shows them all.') %></p>
+  <% if (!L.total) { %><p class="note"><%= L.all_count ? 'Nothing matches these filters.' : 'No material orders yet. Start one from a proposal or a job page.' %></p><% } else { %>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th><a href="<%= sortHref('status') %>"><%= tr('Status') %><%= arrow('status') %></a></th><th><a href="<%= sortHref('order') %>"><%= tr('Supplier order #') %><%= arrow('order') %></a></th>
+      <th><a href="<%= sortHref('address') %>"><%= tr('Job address') %><%= arrow('address') %></a></th><th><a href="<%= sortHref('supplier') %>"><%= tr('Supplier') %><%= arrow('supplier') %></a></th>
+      <th class="num"><a href="<%= sortHref('total') %>"><%= tr('Total') %><%= arrow('total') %></a></th><th><a href="<%= sortHref('created') %>"><%= tr('Created') %><%= arrow('created') %></a></th><th><%= tr('Actions') %></th></tr></thead>
+    <tbody><% L.rows.forEach(r => { const copies = r.proposal_id && L.rows.filter(x => x.proposal_id === r.proposal_id).length > 1; const open = '/field/order?project=' + pid + (r.proposal_id && !copies ? '&proposal=' + r.proposal_id : '&order=' + r.id); %>
+      <tr><td><span class="pill status-<%= r.status %>"><%= SL[r.status] || r.status %></span></td>
+        <td class="mono"><%= r.supplier_ref || 'MO-' + r.id %></td><td><%= r.job_address || r.job_code || '' %></td><td><%= r.suppliers.join(', ') || 'No supplier set' %></td>
+        <td class="num mono"><%= money(r.total_cents) %><% if (r.unpriced) { %> <span class="note" title="<%= tr('Lines with no unit cost count as zero') %>"><%= r.unpriced %> <%= tr('unpriced') %></span><% } %></td>
+        <td class="mono"><%= day(r.created_at) %></td>
+        <td><a href="<%= open %>"><%= tr('Open') %></a>
+          <% if (x.can_edit) { %><form method="post" action="/field/orders" class="row"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="duplicate-order"><input type="hidden" name="order_id" value="<%= r.id %>"><button class="btn-ghost" type="submit" style="min-height:28px"><%= tr('Copy') %></button></form><% } %>
+          <% if (x.can_edit) { if (!r.guard.allowed) { %><span class="note" title="<%= r.guard.reason %>"><%= tr('Cannot delete') %></span><% } else { %>
+          <form method="post" action="/field/orders" class="row" onsubmit="return window.confirm(<%= JSON.stringify('Delete material order ' + (r.supplier_ref || 'MO-' + r.id) + '? ' + (r.guard.needs_confirm ? r.guard.warning : 'This cannot be undone.')) %>)"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="delete-order"><input type="hidden" name="order_id" value="<%= r.id %>">
+            <% if (r.guard.needs_confirm) { %><label class="note"><input type="checkbox" name="confirm_sent" value="1"> <%= r.guard.warning %></label><% } %>
+            <button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form><% } } %></td></tr>
+    <% }) %></tbody>
+  </table></div>
+  <nav class="pager" aria-label="<%= tr('Order pages') %>">
+    <% if (L.page > 1) { %><a class="btn-ghost" href="<%= href({ opage: L.page - 1 }) %>"><%= tr('Previous') %></a><% } %>
+    <span class="note"><%= tr('Page') %> <%= L.page %> <%= tr('of') %> <%= L.pages %> (<%= 30 %> <%= tr('per page)') %></span>
+    <% if (L.page < L.pages) { %><a class="btn-ghost" href="<%= href({ opage: L.page + 1 }) %>"><%= tr('Next') %></a><% } %>
+  </nav>
+  <% } %>
+</section>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

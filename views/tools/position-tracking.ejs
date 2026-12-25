@@ -1,0 +1,129 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/volume-switch.ejs') %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/charts.ejs') %>
+<% const ptTab = (vm.extra && vm.extra.tab) || 'overview'; %>
+<% const ptSum = vm.extra && vm.extra.summary; if (ptSum && ptSum.sentences && ptSum.sentences.length && (ptTab === 'overview' || ptTab === 'competitors')) { %>
+<section class="panel pt-summary">
+  <h3><%= tr('Summary') %></h3>
+  <p><%= ptSum.text %></p>
+  <% if (ptSum.competitor) { %><p class="note"><%= ptSum.competitor.kind === 'rising' ? 'Potential competitor' : 'Most present rival' %>: <strong class="mono"><%= ptSum.competitor.domain %></strong><% if (ptSum.competitor.kind === 'rising') { %> <%= tr('· presence') %> <%= ptSum.competitor.before %> <%= tr('to') %> <%= ptSum.competitor.after %> (+<%= ptSum.competitor.gain %>)<% } else { %> <%= tr('· top 10 in') %> <%= ptSum.competitor.keywords %> <%= tr('tracked SERPs') %><% } %>. <% if (ptTab !== 'competitors') { %><a href="/seo/position-tracking?project=<%= project.id %>&tab=competitors"><%= tr('See all competitors') %></a><% } %></p><% } %>
+  <p class="note"><%= tr('Written by rules from the numbers on this page, not by a model. See "How this is computed".') %></p>
+</section>
+<% } %>
+<% const spn = vm.extra && vm.extra.settingsPanel; const showUsd = vm.extra && vm.extra.serpUnit != null; const usd = (n) => '$' + (Math.round(Number(n) * 100000) / 100000); %>
+<% if (project && spn && (ptTab === 'settings' || ptTab === 'overview')) { const st = spn.settings; %>
+<details class="panel pt-settings" <%= ptTab === 'settings' ? 'open' : '' %>>
+  <summary><strong><%= tr('Check settings and cost') %></strong>: <%= st.schedule === 'off' ? 'no scheduled checks' : st.schedule + ' checks' %><%= tr(', top') %> <%= st.depth %>, <%= st.ownership ? 'AI Overview and local pack tracked' + (st.aioLoad ? ' (AI Overview loaded)' : '') : 'ownership tracking off' %><%= st.engines.length ? ', plus ' + st.engines.join(', ') : '' %></summary>
+  <form method="post" action="/seo/position-tracking?project=<%= project.id %>" class="stack">
+    <input type="hidden" name="action" value="save-settings">
+    <div class="row">
+      <label><%= tr('Scheduled checks') %><select name="schedule"><% spn.schedules.forEach(v => { %><option value="<%= v %>" <%= st.schedule === v ? 'selected' : '' %>><%= v === 'off' ? 'Off (check only when I press the button)' : v === 'weekly' ? 'Weekly (Mondays, UTC)' : 'Daily' %></option><% }) %></select></label>
+      <label><%= tr('How deep to look') %><select name="depth"><% spn.depthOptions.forEach(o => { %><option value="<%= o.depth %>" <%= st.depth === o.depth ? 'selected' : '' %>>Top <%= o.depth %> (<%= o.pages %> SERP page<%= o.pages === 1 ? '' : 's' %><%= showUsd ? ', ' + usd(o.perKeywordMin) + ' per keyword' : '' %>)</option><% }) %></select></label>
+    </div>
+    <label class="pt-check"><input type="hidden" name="ownership" value="0"><input type="checkbox" name="ownership" value="1" <%= st.ownership ? 'checked' : '' %>> <%= tr('Record whether we are cited in the AI Overview and listed in the local pack (uses the advanced SERP endpoint; same price per page as the regular one)') %></label>
+    <label class="pt-check"><input type="hidden" name="aio_load" value="0"><input type="checkbox" name="aio_load" value="1" <%= st.aioLoad ? 'checked' : '' %>> <%= tr('Also load the AI Overview content') %><%= showUsd ? ' (adds up to ' + usd(spn.pageUsd) + ' per keyword; the vendor returns it when the SERP has no AI Overview)' : '' %><%= tr('. Without it a "not cited" would be a guess.') %></label>
+    <fieldset class="pt-zip-list"><legend class="small"><%= tr('Also check on another engine') %><%= showUsd ? ' (up to ' + usd(spn.pageUsd) + ' per SERP page, per keyword)' : '' %></legend>
+      <% spn.engineChoices.forEach(e => { %><label class="pt-zip-opt"><input type="checkbox" name="engines" value="<%= e.key %>" <%= st.engines.includes(e.key) ? 'checked' : '' %>> <%= e.label %></label><% }) %>
+    </fieldset>
+    <label class="pt-check"><input type="checkbox" name="confirm" value="yes"> <%= tr('I understand scheduled checks spend my data allowance (needed when turning a schedule on)') %></label>
+    <div class="row"><button class="btn" type="submit"><%= tr('Save settings') %></button></div>
+  </form>
+  <% if (showUsd) { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Setting now') %></th><th class="num"><%= tr('Per keyword') %></th><th class="num"><%= tr('One check of') %> <%= spn.keywordCount %> <%= tr('keyword') %><%= spn.keywordCount === 1 ? '' : 's' %></th><th class="num"><%= tr('A month (') %><%= st.schedule %>)</th></tr></thead><tbody>
+    <tr><td><%= spn.quote.lines.join(' · ') %></td><td class="num mono"><%= usd(spn.quote.perKeywordMin) %><%= spn.quote.perKeywordMax > spn.quote.perKeywordMin ? ' to ' + usd(spn.quote.perKeywordMax) : '' %></td><td class="num mono"><%= usd(spn.quote.perCheckMin) %><%= spn.quote.perCheckMax > spn.quote.perCheckMin ? ' to ' + usd(spn.quote.perCheckMax) : '' %></td><td class="num mono"><%= st.schedule === 'off' ? '$0 (no schedule)' : usd(spn.quote.perMonthMin) + (spn.quote.perMonthMax > spn.quote.perMonthMin ? ' to ' + usd(spn.quote.perMonthMax) : '') %></td></tr>
+  </tbody></table></div>
+  <% } %>
+  <p class="note"><%= spn.priceSource %> <%= tr('Defaults stay as they were: no schedule, top 30. Saving changes nothing until a check runs; same-day repeats come from the cache at $0.') %></p>
+</details>
+<style>.pt-check{flex-direction:row;gap:8px;align-items:flex-start}</style>
+<% } %>
+<% if (project && ptTab === 'overview') { %>
+<section class="panel">
+  <h3><%= tr('Add keywords') %></h3>
+  <form method="post" action="/projects/<%= project.id %>/keywords" class="stack">
+    <input type="hidden" name="back" value="/seo/position-tracking">
+    <label><%= tr('Keywords, one per line') %><textarea name="keywords" rows="4" placeholder="<%= tr('roof repair richmond ky&#10;commercial roofing lexington') %>"></textarea></label>
+    <div class="row">
+      <label><%= tr('Location') %><select name="location_code"><% locations.forEach(l => { %><option value="<%= l.code %>" <%= project.location_code === l.code ? 'selected' : '' %>><%= l.short %></option><% }) %><% const pk = vm.extra && vm.extra.picker; if (pk && pk.townLocations && pk.townLocations.length) { %><optgroup label="More Kentucky towns and counties"><% pk.townLocations.forEach(l => { %><option value="<%= l.code %>"><%= l.short %></option><% }) %></optgroup><% } %></select></label>
+      <label><%= tr('Device') %><select name="device"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
+      <label><%= tr('Tags') %><input type="text" name="tags" placeholder="<%= tr('brand, service') %>"></label>
+      <button class="btn" type="submit"><%= tr('Add') %></button>
+    </div>
+    <% if (query && query.added != null) { %><p class="note"><%= tr('Added') %> <%= query.added %> <%= tr('keyword(s).') %></p><% } %>
+    <% if (query && query.removed != null) { %><p class="note"><%= tr('Removed') %> <%= query.removed %> <%= tr('keyword(s).') %></p><% } %>
+  </form>
+</section>
+<% const ptl = vm.extra && vm.extra.ptLocations; if (ptl) { %>
+<details class="panel pt-zip">
+  <summary><strong><%= tr('Track by ZIP or service-area city') %></strong></summary>
+  <% if (!ptl.state) { %>
+  <p class="note"><%= tr('This project\'s location is a country, so a ZIP cannot be placed in a state. Set the project to a city, county or state first.') %></p>
+  <% } else { %>
+  <form method="post" action="/seo/position-tracking?project=<%= project.id %>" class="stack">
+    <input type="hidden" name="action" value="add-locations">
+    <label><%= tr('Keywords, one per line') %><textarea name="keywords" rows="3" placeholder="<%= tr('roof repair&#10;metal roofing') %>"></textarea></label>
+    <% if (ptl.options.length) { %>
+    <fieldset class="pt-zip-list">
+      <legend class="small"><%= tr('Service areas (') %><%= ptl.custom ? 'from the project settings' : 'built-in market list; settings.service_areas overrides it' %>)</legend>
+      <% ptl.options.forEach(o => { %><label class="pt-zip-opt"><input type="checkbox" name="loc" value="<%= o.value %>"> <%= o.label %></label><% }) %>
+    </fieldset>
+    <% } %>
+    <div class="row">
+      <label><%= tr('Other ZIPs (') %><%= ptl.state %>)<input type="text" name="zips" inputmode="numeric" placeholder="40475, 40403"></label>
+      <label><%= tr('Device') %><select name="device"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
+      <label><%= tr('Tags') %><input type="text" name="tags" placeholder="<%= tr('zip') %>"></label>
+      <button class="btn" type="submit"><%= tr('Add') %></button>
+    </div>
+    <p class="note"><%= tr('Adding is free. Each keyword x location is its own SERP call when a check runs') %><% if (vm.extra.serpUnit) { %> <%= tr('(about $') %><%= vm.extra.serpUnit %> <%= tr('each per daily check)') %><% } %><%= tr('; the check button shows the total before you press it.') %></p>
+  </form>
+  <% } %>
+</details>
+<% const pk2 = vm.extra && vm.extra.picker; if (pk2) { %>
+<details class="panel pt-picker" <%= pk2.term ? 'open' : '' %>>
+  <summary><strong><%= tr('Track from any location (DataForSEO list)') %></strong></summary>
+  <p class="note"><%= pk2.status.count ? (pk2.status.count + ' US locations loaded from the DataForSEO list (free), including ZIP codes and neighborhoods.') : 'The full DataForSEO list is not loaded yet, so the search covers the built-in verified list: the project locations and named Kentucky towns and counties.' %> <%= tr('Searching costs nothing.') %></p>
+  <form method="get" action="/seo/position-tracking" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <label><%= tr('Find a place') %><input type="search" name="loc_q" value="<%= pk2.term %>" placeholder="<%= tr('Berea, 40475, Mount Sterling') %>"></label>
+    <label><%= tr('Kind') %><select name="loc_type"><option value="">Any</option><% pk2.pickerTypes.forEach(t => { %><option value="<%= t %>" <%= pk2.types.includes(t) ? 'selected' : '' %>><%= t %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Search') %></button>
+  </form>
+  <% if (pk2.term) { %>
+    <% if (pk2.result.note) { %><p class="note"><%= pk2.result.note %></p><% } %>
+    <% if (pk2.result.rows.length) { %>
+    <form method="post" action="/seo/position-tracking?project=<%= project.id %>" class="stack">
+      <input type="hidden" name="action" value="add-locations">
+      <label><%= tr('Keywords, one per line') %><textarea name="keywords" rows="3" placeholder="<%= tr('roof repair&#10;metal roofing') %>"></textarea></label>
+      <fieldset class="pt-zip-list"><legend class="small"><%= tr('Matches (') %><%= pk2.result.rows.length %>, <%= pk2.result.source %>)</legend>
+        <% pk2.result.rows.forEach(r => { %><label class="pt-zip-opt"><input type="checkbox" name="dfsloc" value="<%= r.code %>"> <%= r.name %> <span class="small">(<%= r.type %><%= tr(', code') %> <%= r.code %>)</span></label><% }) %>
+      </fieldset>
+      <div class="row">
+        <label><%= tr('Device') %><select name="device"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
+        <label><%= tr('Tags') %><input type="text" name="tags" placeholder="<%= tr('local') %>"></label>
+        <button class="btn" type="submit"><%= tr('Add') %></button>
+      </div>
+      <p class="note"><%= tr('Adding is free. Each keyword x location is its own SERP call when a check runs; the check button shows the total before you press it.') %></p>
+    </form>
+    <% } else { %><p class="note"><%= tr('No match.') %></p><% } %>
+  <% } %>
+  <form method="post" action="/seo/position-tracking?project=<%= project.id %>" class="row">
+    <input type="hidden" name="action" value="refresh-locations">
+    <button class="btn secondary" type="submit"><%= tr('Load the full DataForSEO location list (free)') %></button>
+  </form>
+</details>
+<% } %>
+<style>.pt-zip-list{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px 14px;min-width:0}.pt-zip-list legend{width:100%;padding:0;margin-bottom:4px}.pt-zip-opt{flex-direction:row;gap:6px;align-items:center;min-height:24px}</style>
+<% } %>
+<% } %>
+<%- include('../partials/tables.ejs') %>
+<% if (project && ptTab === 'overview' && vm.extra && vm.extra.keywords && vm.extra.keywords.length) { %>
+<details class="panel">
+  <summary><%= tr('Remove a keyword') %></summary>
+  <ul class="inline-list">
+    <% vm.extra.keywords.forEach(k => { %><li><span><%= k.keyword %></span> <%- include('./partials/pt-keyword-actions', { kw: k, project, csrfToken: (vm.extra && vm.extra.csrfToken) || '' }) %></li><% }) %>
+  </ul>
+</details>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,87 @@
+<%- include('../partials/page-head.ejs') %>
+<link rel="stylesheet" href="<%= asset('/static/crm-sites-w54.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/crm-sites-w53.css') %>">
+<% const x = vm.extra || {}; const pid = x.pid; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && x.picker) { %>
+<p class="note"><%= tr('Choose a page to edit.') %></p>
+<% x.picker.forEach(st => { %><section class="panel"><h3><%= st.name %> <span class="chip"><%= st.kind %></span></h3><ul><% st.pages.forEach(p => { %><li><a href="/crm/site-builder?project=<%= x.pid %>&page=<%= p.id %>"><%= p.title %></a> <code>/<%= p.slug %></code></li><% }) %></ul></section><% }) %>
+<% if (!x.picker.length) { %><p class="note"><%= tr('No sites yet.') %> <a href="/crm/sites?project=<%= x.pid %>"><%= tr('Create one') %></a>.</p><% } %>
+<% } else if (vm.state === 'ok' && x.page) { %>
+<style>
+.sb{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}@media(max-width:1000px){.sb{grid-template-columns:1fr}}
+.sb-sec{border:1px solid #0003;border-radius:8px;padding:10px;margin:10px 0;background:#00000005}.sb-sec-head{display:flex;justify-content:space-between}.sb-ctl{font-size:.85em}
+.sb-cols{display:grid;gap:10px;margin:8px 0}.sb-col{border:1px dashed #0004;border-radius:6px;padding:8px}.sb-col-head{font-size:.9em;margin-bottom:6px}.sb-col-head input{width:4.5em}
+.sb-el{border:1px solid #0002;border-radius:6px;padding:6px 8px;margin:6px 0;background:var(--bg,#fff)}.sb-el label,.sb-sec label,.sb-panel label{display:block;font-size:.9em;margin:6px 0 2px}.sb-el input:not([type=checkbox]),.sb-el textarea,.sb-el select,.sb-panel input:not([type=checkbox]),.sb-panel textarea,.sb-panel select,.sb-sec .sb-grid input:not([type=checkbox]),.sb-sec .sb-grid select{width:100%}
+.sb-check{display:flex!important;gap:6px;align-items:center}.sb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 12px}.sb-list{border:1px solid #0002;border-radius:6px;margin:8px 0}.sb-row{border-bottom:1px solid #0002;padding:4px 0}
+.sb-panel{border:1px solid #0003;border-radius:8px;padding:8px 10px;margin:12px 0}#sb-preview{width:100%;height:78vh;border:1px solid #0003;border-radius:8px;background:#fff}.sb-bar{position:sticky;top:0;z-index:5;background:var(--bg,#fff);padding:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+</style>
+<div class="sb-bar">
+  <strong><%= x.site.name %></strong> <span class="chip"><%= x.page.title %></span>
+  <% if (x.test && x.test.test && x.test.test.status === 'running') { %>
+    <% ['A','B','C','D'].filter(v => x.test.variants.some(t => t.variant === v)).forEach(v => { %><a class="<%= v === x.variant ? 'btn' : 'btn-ghost' %>" href="/crm/site-builder?project=<%= pid %>&page=<%= x.page.id %><%= v === 'A' ? '' : '&variant=' + v %>"><%= tr('Version') %> <%= v %></a><% }) %>
+  <% } %>
+  <span class="note" id="sb-outline"></span>
+</div>
+<div class="sb">
+  <div>
+    <form id="sb-form" method="post" action="/crm/site-builder">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="save-page"><input type="hidden" name="page_id" value="<%= x.page.id %>">
+      <input type="hidden" name="revision" value="<%= x.variant === 'A' ? x.page.revision : '' %>"><input type="hidden" name="variant" value="<%= x.variant %>">
+      <input type="hidden" name="content" id="sb-content-field" value="">
+      <div id="sb-root" data-admin="<%= x.isAdmin ? '1' : '0' %>"></div>
+      <p><button class="btn" type="submit"><%= tr('Save page') %></button> <span class="note"><%= tr('Saving updates the draft only. An owner or admin publishes the site from its page.') %></span></p>
+    </form>
+    <details class="sb-panel"><summary><strong><%= tr('Saved sections') %></strong></summary>
+      <form method="post" action="/crm/site-builder" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="save-section"><input type="hidden" name="page_id" value="<%= x.page.id %>">
+        <% const secs = (x.content.sections || []); %>
+        <label><%= tr('Save a section from this page (save the page first)') %><select name="section_id"><% secs.forEach((s, i) => { %><option value="<%= s.id %>">Section <%= i + 1 %></option><% }) %></select></label>
+        <label><%= tr('Name') %><input name="name" required maxlength="120"></label>
+        <label><%= tr('How it behaves') %><select name="kind"><option value="saved">Saved: copied each time it is added</option><option value="global">Global: shared, change once and every page changes</option></select></label>
+        <label><input type="checkbox" name="workspace_wide" value="1"> <%= tr('Available in every project of this workspace') %></label>
+        <button class="btn-ghost" type="submit" <%= secs.length ? '' : 'disabled' %>><%= tr('Save to the library') %></button></form>
+      <form method="post" action="/crm/site-builder" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="insert-saved"><input type="hidden" name="page_id" value="<%= x.page.id %>">
+        <label><%= tr('Add one to the end of this page') %><select name="saved_id"><% x.saved.forEach(sv => { %><option value="<%= sv.id %>"><%= sv.name %> (<%= sv.kind %>)</option><% }) %></select></label>
+        <button class="btn-ghost" type="submit" <%= x.saved.length ? '' : 'disabled' %>><%= tr('Add to page') %></button></form>
+    </details>
+    <details class="sb-panel"><summary><strong><%= tr('Version history') %></strong></summary>
+      <p class="w53-status" id="w53-autosave-status"><%= tr('While you edit, the draft is auto-saved every 45 seconds into its own slot. It changes nothing until you press Save page or restore it.') %></p>
+      <% if (!x.versions.length) { %><p class="note"><%= tr('No earlier versions yet. Each time you save a changed page, the version it replaces is kept here (the last 50).') %></p><% } %>
+      <ul class="w53-versions"><% x.versions.forEach(v => { %><li><span><%= v.kind === 'auto' ? 'Auto-saved' : v.kind === 'restore' ? 'Draft before a restore' : 'Earlier save' %> &middot; <%= new Date(v.created_at).toISOString().slice(0, 16).replace('T', ' ') %> &middot; <%= Math.max(1, Math.round(v.bytes / 1024)) %> <%= tr('KB') %></span>
+        <form method="post" action="/crm/site-builder"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="restore-version"><input type="hidden" name="page_id" value="<%= x.page.id %>"><input type="hidden" name="version_id" value="<%= v.id %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Put this version back as the draft? The draft you have now is kept in the history.')"><%= tr('Restore') %></button></form></li><% }) %></ul>
+    </details>
+    <details class="sb-panel"><summary><strong><%= tr('Saved elements') %></strong></summary>
+      <form method="post" action="/crm/site-builder" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="save-element"><input type="hidden" name="page_id" value="<%= x.page.id %>">
+        <label><%= tr('Save one element of this page (save the page first)') %><select name="element_id"><% x.pageElements.forEach(e => { %><option value="<%= e.id %>"><%= e.type %> <%= e.label ? '- ' + e.label : '' %></option><% }) %></select></label>
+        <label><%= tr('Name') %><input name="name" required maxlength="120"></label>
+        <label><input type="checkbox" name="workspace_wide" value="1"> <%= tr('Available in every project of this workspace') %></label>
+        <button class="btn-ghost" type="submit" <%= x.pageElements.length ? '' : 'disabled' %>><%= tr('Save to the library') %></button></form>
+      <form method="post" action="/crm/site-builder" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="insert-element"><input type="hidden" name="page_id" value="<%= x.page.id %>">
+        <label><%= tr('Add one to the end of this page') %><select name="saved_id"><% x.savedElements.forEach(sv => { %><option value="<%= sv.id %>"><%= sv.name %> (<%= sv.element_type %>)</option><% }) %></select></label>
+        <button class="btn-ghost" type="submit" <%= x.savedElements.length ? '' : 'disabled' %>><%= tr('Add to page') %></button></form>
+      <% if (x.savedElements.length) { %><form method="post" action="/crm/site-builder" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="delete-element"><input type="hidden" name="page_id" value="<%= x.page.id %>">
+        <label><%= tr('Remove from the library') %><select name="saved_id"><% x.savedElements.forEach(sv => { %><option value="<%= sv.id %>"><%= sv.name %></option><% }) %></select></label>
+        <button class="btn-ghost" type="submit" onclick="return window.confirm('Remove this saved element from the library? Pages that already use a copy keep it.')"><%= tr('Remove') %></button></form><% } %>
+    </details>
+    <details class="sb-panel"><summary><strong><%= tr('Link for a contact (pageview trigger)') %></strong></summary>
+      <p class="note"><%= tr('A visit through this link raises the Funnel/Website PageView workflow trigger for that contact. Only people you give the link to can start it.') %></p>
+      <form method="post" action="/crm/site-builder" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="pageview-link"><input type="hidden" name="page_id" value="<%= x.page.id %>">
+        <label><%= tr('Contact number') %><input name="contact_id" inputmode="numeric" pattern="[0-9]+" required></label><button class="btn-ghost" type="submit"><%= tr('Make the link') %></button></form>
+    </details>
+  </div>
+  <div>
+    <div class="w53-bar"><span><%= tr('Preview width:') %></span>
+      <button type="button" class="btn-ghost" data-w53-width="390"><%= tr('Phone') %></button><button type="button" class="btn-ghost" data-w53-width="768"><%= tr('Tablet') %></button><button type="button" class="btn-ghost" data-w53-width="1280"><%= tr('Laptop') %></button><button type="button" class="btn-ghost" data-w53-width="0"><%= tr('Full') %></button>
+      <label><%= tr('Pixels') %> <input type="number" id="w53-width" min="240" max="2000" step="10" placeholder="<%= tr('width') %>"></label></div>
+    <p><button type="button" class="btn-ghost" id="sb-refresh"><%= tr('Refresh preview') %></button> <span class="note"><%= tr('The preview shows the last saved draft.') %></span></p>
+    <div class="w53-frame-wrap"><iframe id="sb-preview" title="<%= tr('Draft preview') %>" sandbox="allow-scripts allow-forms" data-src="<%= x.previewUrl %>"></iframe></div>
+  </div>
+</div>
+<script type="application/json" id="sb-schema"><%- x.schemaJson %></script>
+<script type="application/json" id="sb-content"><%- x.contentJson %></script>
+<script src="<%= asset('/static/sites-builder.js') %>" defer></script>
+<script src="<%= asset('/static/sites-w53.js') %>" defer></script>
+<script>document.addEventListener('DOMContentLoaded', function () { /* the builder script starts itself */ });</script>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

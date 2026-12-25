@@ -1,0 +1,42 @@
+<%# Roofr L2 (RX-w3-29, RX-w3-30): added options and upgrades in the proposal template editor. Each form is its own POST (never
+    nested in the autosaved forms, never autosaved) and goes through src/field/template-options.js, which reuses the proposal
+    side's functions; a proposal made from the template starts with a copy. Expects t (the template), x (vm.extra), pid, hidden(),
+    rev (the template id and revision as hidden inputs) and usd(). %>
+<div class="panel inputs roofr lb-options" data-tpl-options>
+  <h3><%= tr('More options and upgrades') %></h3>
+  <p class="muted"><%= tr('A template can carry up to') %> <%= x.max_options %> <%= tr('options. An added option copies the lines of Good, Better or Best and gets its own label, profit type and rate; rename it or change its rate in the Options panel above. An upgrade is an optional add-on with its own price that the customer ticks on the proposal page (up to') %> <%= x.max_upgrades %> <%= tr('per option). A proposal made from this template starts with the same options and upgrades; changing the template later does not change a proposal already made.') %></p>
+  <% const withItems = x.options.filter(k => t.items.some(i => i.option === k)); const total = withItems.length + t.extras.length; %>
+  <% if (!withItems.length) { %><p class="muted"><%= tr('Add items to Good, Better or Best first: a new option starts as a copy of one of them.') %></p>
+  <% } else if (total < x.max_options) { %>
+  <form method="post" action="/field/templates" class="row lb-add-option"><%- hidden('option-add') %><%- rev %>
+    <label><%= tr('New option label') %><input name="label" maxlength="60" required placeholder="<%= tr('e.g. Metal accent') %>"></label>
+    <label><%= tr('Lines copied from') %><select name="copy_of"><% withItems.forEach(k => { %><option value="<%= k %>"><%= t.options[k].label %></option><% }) %></select></label>
+    <label><%= tr('Profit type') %><select name="profit_type"><option value="margin">Margin</option><option value="markup">Markup</option></select></label>
+    <label><%= tr('Default rate %') %><input name="rate_pct" inputmode="decimal" size="6" placeholder="<%= tr('copied option\'s rate') %>"></label>
+    <label><%= tr('Minimum rate %') %><input name="min_rate_pct" inputmode="decimal" size="6" placeholder="<%= tr('none') %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('New option') %></button>
+  </form>
+  <% } else { %><p class="muted"><%= tr('This template holds') %> <%= x.max_options %> <%= tr('options, the most it can.') %></p><% } %>
+  <% if (t.extras.length) { %><p><%= tr('Added options:') %>
+    <% t.extras.forEach(o => { %><form method="post" action="/field/templates" style="display:inline" onsubmit="return window.confirm('Remove this option and its upgrades from the template?')"><%- hidden('option-remove') %><%- rev %><input type="hidden" name="option" value="<%= o.key %>"><strong><%= o.label %></strong> <button class="btn-ghost" type="submit" aria-label="Remove <%= o.label %>"><%= tr('Remove') %></button></form> <% }) %></p><% } %>
+  <% if (withItems.length && total < x.max_options) { %><p><%= tr('Duplicate an option:') %>
+    <% withItems.map(k => ({ key: k, label: t.options[k].label })).concat(t.extras.map(e => ({ key: e.key, label: e.label }))).forEach(o => { %><form method="post" action="/field/templates" style="display:inline"><%- hidden('option-duplicate') %><%- rev %><input type="hidden" name="option" value="<%= o.key %>"><button class="btn-ghost" type="submit" aria-label="Duplicate <%= o.label %>"><%= o.label %></button></form> <% }) %></p><% } %>
+  <% x.options.map(k => ({ key: k, label: t.options[k].label, ups: t.options[k].upgrades || [] })).concat(t.extras.map(e => ({ key: e.key, label: e.label, ups: e.upgrades || [] }))).forEach(o => { %>
+  <details class="lb-upgrades"><summary><%= o.label %>: <%= o.ups.length %> <%= tr('upgrade') %><%= o.ups.length === 1 ? '' : 's' %></summary>
+    <% if (o.ups.length) { %><div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Upgrade') %></th><th class="num"><%= tr('Price') %></th><th class="num"><%= tr('Cost') %></th><th><%= tr('Default') %></th><th></th></tr></thead><tbody>
+    <% o.ups.forEach(u => { %><tr><td><%= u.name %><% if (u.description) { %> <span class="muted"><%= u.description %></span><% } %></td><td class="num"><%= usd(u.price_cents) %></td><td class="num"><%= u.cost_cents == null ? '—' : usd(u.cost_cents) %></td><td><%= u.default_on ? 'on' : 'off' %></td>
+      <td><form method="post" action="/field/templates" style="display:inline"><%- hidden('upgrade-remove') %><%- rev %><input type="hidden" name="option" value="<%= o.key %>"><input type="hidden" name="upgrade_id" value="<%= u.id %>"><button class="btn-ghost" type="submit" aria-label="Remove <%= u.name %>"><%= tr('Remove') %></button></form></td></tr><% }) %>
+    </tbody></table></div><% } %>
+    <% if (o.ups.length < x.max_upgrades) { %>
+    <form method="post" action="/field/templates" class="row lb-add-upgrade"><%- hidden('upgrade-add') %><%- rev %><input type="hidden" name="option" value="<%= o.key %>">
+      <label><%= tr('Upgrade') %><input name="name" maxlength="120" required placeholder="<%= tr('e.g. Ridge vent upgrade') %>"></label>
+      <label><%= tr('Description') %><input name="description" maxlength="1000" placeholder="<%= tr('optional') %>"></label>
+      <label><%= tr('Price $') %><input name="price" inputmode="decimal" size="8" required placeholder="0.00"></label>
+      <label><%= tr('Cost $') %><input name="cost" inputmode="decimal" size="8" placeholder="<%= tr('optional') %>"></label>
+      <label><input type="hidden" name="default_on" value="0"><input type="checkbox" name="default_on" value="1"> <%= tr('On by default') %></label>
+      <button class="btn-ghost" type="submit"><%= tr('Add upgrade') %></button>
+    </form>
+    <% } %>
+  </details>
+  <% }) %>
+</div>

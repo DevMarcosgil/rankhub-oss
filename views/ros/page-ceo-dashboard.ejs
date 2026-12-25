@@ -1,0 +1,147 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('CEO Dashboard') }) %>
+<link rel="stylesheet" href="<%= asset('/static/ros-ceo-dashboard.css') %>">
+<%
+  const { today, period, money: moneyPanel, pipeline, jobs, hiringSignal, scorecard, approvals, board, links } = view;
+  const books = moneyPanel.books;
+  const current = books.current;
+%>
+<article class="ceo-board">
+  <header class="ceo-header">
+    <div>
+      <p class="ros-eyebrow"><%= rosSchema.zones.topbar.project_name %> <%= tr('· Owner only') %></p>
+      <h1><%= tr('CEO Dashboard') %></h1>
+      <p><%= tr('As of') %> <%= today %> · <%= tr('Money figures cover') %> <%= period.from %> <%= tr('to') %> <%= period.to %></p>
+    </div>
+    <a class="ros-btn ros-btn-primary" href="<%= links.today %>"><%= tr('Open Today') %></a>
+  </header>
+
+  <div class="ceo-grid">
+    <section class="ceo-panel" id="ceo-money">
+      <p class="ros-eyebrow"><%= moneyPanel.source %></p>
+      <h2><%= tr('Money') %></h2>
+      <% if (books.status === 'ready' && current) { %>
+        <dl class="ceo-stats">
+          <div><dt><%= tr('Cash on hand') %></dt><dd><%= money(current.closing) %></dd><small><%= tr('Closing cash, Books balance') %></small></div>
+          <div><dt><%= tr('Net income') %></dt><dd><%= money(current.profit) %></dd><small><%= percent(current.margin) %> <%= tr('net margin this period') %></small></div>
+          <div><dt><%= tr('Open receivables') %></dt><dd><%= money(moneyPanel.receivables.open) %></dd><small><%= money(moneyPanel.receivables.overdue) %> <%= tr('past due') %></small><% if (moneyPanel.receivables.jobAr != null) { %><small><%= tr('Job A/R') %> <%= money(moneyPanel.receivables.jobAr) %> · <%= tr('Issued invoices') %> <%= money(moneyPanel.receivables.invoicesOpen) %></small><% } %></div>
+          <div><dt><%= tr('Invoiced this period') %></dt><dd><%= money(moneyPanel.billed) %></dd><small><%= moneyPanel.invoices %> <%= tr('issued USD invoices (CRM documents)') %></small></div>
+        </dl>
+      <% } else { %>
+        <p><%= tr('Books is not ready for this business yet, so no money figures are shown.') %></p>
+      <% } %>
+      <a class="ceo-link" href="<%= links.board %>"><%= tr('Open Business health and board') %></a>
+      <a class="ceo-link" href="<%= links.money %>"><%= tr('Open Money') %></a>
+    </section>
+
+    <section class="ceo-panel" id="ceo-pipeline">
+      <p class="ros-eyebrow"><%= pipeline.source %></p>
+      <h2><%= tr('Pipeline') %></h2>
+      <% if (pipeline.deals) { %>
+        <dl class="ceo-stats">
+          <div><dt><%= tr('Open deals') %></dt><dd><%= pipeline.deals %></dd><small><%= money(pipeline.amount) %> <%= tr('priced value') %></small></div>
+          <% if (pipeline.unpriced) { %><div><dt><%= tr('Unpriced deals') %></dt><dd><%= pipeline.unpriced %></dd><small><%= tr('No amount recorded yet') %></small></div><% } %>
+        </dl>
+        <ul class="ceo-rows">
+          <% for (const s of pipeline.stages) { %><li><span><%= s.stage %></span><strong><%= s.deals %> · <%= money(s.amount) %></strong></li><% } %>
+        </ul>
+      <% } else { %>
+        <p><%= tr('No open deals right now.') %></p>
+      <% } %>
+      <a class="ceo-link" href="<%= links.pipeline %>"><%= tr('Open Pipeline') %></a>
+    </section>
+
+    <section class="ceo-panel" id="ceo-jobs">
+      <p class="ros-eyebrow"><%= jobs.source %></p>
+      <h2><%= tr('Jobs in flight') %></h2>
+      <% if (jobs.total) { %>
+        <dl class="ceo-stats">
+          <div><dt><%= tr('In flight') %></dt><dd><%= jobs.inFlight %></dd><small><%= tr('Not yet paid or canceled') %></small></div>
+          <div><dt><%= tr('Needs Bid over 7 days') %></dt><dd><%= jobs.agedNeedsBid.count %></dd><small><% if (jobs.agedNeedsBid.oldestDays != null) { %><%= tr('Oldest is') %> <%= jobs.agedNeedsBid.oldestDays %> <%= tr('days old') %><% } else { %><%= tr('None waiting that long') %><% } %></small></div>
+        </dl>
+        <ul class="ceo-rows">
+          <% for (const r of jobs.byStatus) { %><li><span><%= r.status %></span><strong><%= r.count %></strong></li><% } %>
+        </ul>
+      <% } else { %>
+        <p><%= tr('No jobs on the board yet.') %></p>
+      <% } %>
+      <a class="ceo-link" href="<%= links.jobs %>"><%= tr('Open Jobs') %></a>
+    </section>
+
+    <section class="ceo-panel" id="ceo-hiring-signal">
+      <p class="ros-eyebrow"><%= hiringSignal.source %></p>
+      <h2><%= tr('Hiring signal') %></h2>
+      <dl class="ceo-stats">
+        <div><dt><%= tr('Signal') %></dt><dd><%= hiringSignal.label %></dd><small><%= hiringSignal.basis === 'backlog-only' ? tr('Backlog-only — capacity unknown') : tr('Backlog and capacity') %></small></div>
+        <div><dt><%= tr('Needs Bid older than 7 days') %></dt><dd><%= hiringSignal.agedNeedsBid.count %></dd><small><% if (hiringSignal.agedNeedsBid.oldestDays != null) { %><%= tr('Oldest is') %> <%= hiringSignal.agedNeedsBid.oldestDays %> <%= tr('days old') %><% } else { %><%= tr('None waiting that long') %><% } %></small></div>
+        <div><dt><%= tr('In flight') %></dt><dd><%= hiringSignal.inFlight %></dd><small><%= tr('Not yet paid or canceled') %></small></div>
+        <div><dt><%= tr('Active crew') %></dt><dd><%= hiringSignal.capacity.known ? hiringSignal.capacity.activeWorkers : tr('Capacity unknown') %></dd><small><% if (hiringSignal.capacity.known) { %><%= hiringSignal.inFlightPerCrew %> <%= tr('in flight per crew member') %><% } else { %><%= tr('No active crew records for this business') %><% } %></small></div>
+      </dl>
+      <% if (hiringSignal.capacityNote) { %><p><%= hiringSignal.capacityNote %></p><% } %>
+      <p><strong><%= tr('Rule:') %></strong> <%= hiringSignal.rule %></p>
+      <a class="ceo-link" href="<%= links.hiring %>"><%= tr('Open Hiring forecast') %></a>
+    </section>
+
+    <section class="ceo-panel" id="ceo-scorecard">
+      <p class="ros-eyebrow"><%= scorecard.source %></p>
+      <h2><%= tr('Weekly scorecard') %></h2>
+      <% if (scorecard.unavailable) { %>
+        <p><%= tr('The scorecard could not be read for this business.') %></p>
+      <% } else { %>
+        <dl class="ceo-stats">
+          <div><dt><%= tr('Goals met') %></dt><dd><%= scorecard.hits %></dd><small><%= tr('Week of') %> <%= scorecard.weekOf || '—' %></small></div>
+          <div><dt><%= tr('Goals missed') %></dt><dd><%= scorecard.misses %></dd><small><%= scorecard.missing %> <%= tr('missing readings') %> · <%= scorecard.unset %> <%= tr('without goals') %></small></div>
+          <div><dt><%= tr('Open actions') %></dt><dd><%= scorecard.openActions.length %></dd><small><%= scorecard.overdueActions %> <%= tr('overdue') %></small></div>
+        </dl>
+        <% if (scorecard.missedMeasures.length) { %>
+          <h3><%= tr('Missed measures') %></h3>
+          <ul class="ceo-rows">
+            <% for (const m of scorecard.missedMeasures) { %><li><span><%= m.label %></span><strong><%= m.streak %> <%= tr('week streak') %></strong></li><% } %>
+          </ul>
+        <% } %>
+        <% if (scorecard.openActions.length) { %>
+          <h3><%= tr('Corrective actions open') %></h3>
+          <ul class="ceo-rows">
+            <% for (const a of scorecard.openActions.slice(0, 5)) { %><li><span><%= a.label %> — <%= a.owner || tr('Unassigned') %> · <%= tr('due') %> <%= a.due %></span><strong><%= a.overdue ? tr('Overdue') : '' %></strong></li><% } %>
+          </ul>
+        <% } %>
+      <% } %>
+      <a class="ceo-link" href="<%= links.scorecard %>"><%= tr('Open Weekly scorecard') %></a>
+    </section>
+
+    <section class="ceo-panel" id="ceo-approvals">
+      <p class="ros-eyebrow"><%= approvals.source %></p>
+      <h2><%= tr('Approvals waiting') %></h2>
+      <% if (approvals.unavailable) { %>
+        <p><%= tr('The approval queue could not be read for this business.') %></p>
+      <% } else if (approvals.waiting) { %>
+        <dl class="ceo-stats">
+          <div><dt><%= tr('Waiting on the owner') %></dt><dd><%= approvals.waiting %></dd><small><%= tr('Pending in the RankHub approval queue') %></small></div>
+        </dl>
+        <ul class="ceo-rows">
+          <% for (const a of approvals.top) { %><li><span><%= a.title %></span><strong><%= a.due ? tr('expires') + ' ' + a.due : '' %></strong></li><% } %>
+        </ul>
+      <% } else { %>
+        <p><%= tr('Nothing is waiting for an owner decision.') %></p>
+      <% } %>
+      <a class="ceo-link" href="<%= links.approvals %>"><%= tr('Open RankHub approvals') %></a>
+    </section>
+
+    <section class="ceo-panel" id="ceo-board-items">
+      <p class="ros-eyebrow"><%= board.source %></p>
+      <h2><%= tr('Board items due') %></h2>
+      <dl class="ceo-stats">
+        <div><dt><%= tr('Overdue') %></dt><dd><%= board.overdue %></dd><small><%= tr('Open board items past due') %></small></div>
+        <div><dt><%= tr('Due in 30 days') %></dt><dd><%= board.dueSoon %></dd><small><%= tr('Open board items') %></small></div>
+      </dl>
+      <% if (board.next.length) { %>
+        <ul class="ceo-rows">
+          <% for (const i of board.next) { %><li><span><%= i.title %> — <%= i.lead %> · <%= tr('due') %> <%= i.due %></span><strong><%= i.late ? tr('Overdue') : i.kind %></strong></li><% } %>
+        </ul>
+      <% } else { %>
+        <p><%= tr('No open board items. Add filings, decisions and meetings in the board register.') %></p>
+      <% } %>
+      <a class="ceo-link" href="<%= links.board %>"><%= tr('Open Board register') %></a>
+    </section>
+  </div>
+</article>
+<%- include('../partials/ros-native-foot.ejs') %>

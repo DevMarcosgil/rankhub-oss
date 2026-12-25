@@ -1,0 +1,289 @@
+<%- include('../partials/page-head.ejs') %>
+<link rel="stylesheet" href="<%= asset('/static/crm-sites-w54.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/crm-sites-w53.css') %>">
+<script src="<%= asset('/static/sites-w53.js') %>" defer></script>
+<% const x = vm.extra || {}; const base = '/crm/sites'; const pid = x.pid; const hidden = (action, more) => '<input type="hidden" name="project" value="' + pid + '"><input type="hidden" name="action" value="' + action + '">' + (more || ''); %>
+<% const fmt = (d) => d ? new Date(d).toISOString().slice(0, 16).replace('T', ' ') : ''; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<% if (x.flashShare && x.flashShare.token) { %><p class="flash"><%= tr('Share link (shown once):') %> <code><%= x.appUrl %><%= x.flashShare.path %></code></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+
+<% if (x.mode === 'site') { const site = x.site; %>
+<section class="panel">
+  <h2><%= site.name %> <span class="chip"><%= site.kind %></span> <span class="chip <%= site.status === 'published' ? 'good' : '' %>"><%= site.status === 'published' ? 'Published' : 'Draft' %></span></h2>
+  <p class="note"><%= tr('Public address:') %> <code><%= x.liveUrl %></code><% if (site.status !== 'published') { %> <%= tr('(not public until published)') %><% } %><%= tr('. Editing never changes the live site; only Publish does.') %></p>
+  <div class="inputs">
+    <% if (x.isAdmin) { %>
+      <form method="post" action="<%= base %>"><%- hidden(site.status === 'published' ? 'publish-site' : 'publish-site', '<input type="hidden" name="site_id" value="' + site.id + '">') %><button class="btn" type="submit"><%= site.status === 'published' ? 'Publish changes' : 'Publish site' %></button></form>
+      <% if (site.status === 'published') { %><form method="post" action="<%= base %>"><%- hidden('unpublish-site', '<input type="hidden" name="site_id" value="' + site.id + '">') %><button class="btn-ghost" type="submit"><%= tr('Take offline') %></button></form><% } %>
+      <form method="post" action="<%= base %>"><%- hidden('share-link', '<input type="hidden" name="site_id" value="' + site.id + '">') %><button class="btn-ghost" type="submit"><%= tr('Make a private draft link') %></button></form>
+      <% if (site.share_hash) { %><form method="post" action="<%= base %>"><%- hidden('share-link', '<input type="hidden" name="site_id" value="' + site.id + '"><input type="hidden" name="revoke" value="1">') %><button class="link" type="submit"><%= tr('turn the draft link off') %></button></form><% } %>
+    <% } else { %><span class="note"><%= tr('Only an owner or admin can publish.') %></span><% } %>
+    <form method="post" action="<%= base %>"><%- hidden('duplicate-site', '<input type="hidden" name="site_id" value="' + site.id + '">') %><button class="btn-ghost" type="submit"><%= tr('Copy as a draft') %></button></form>
+    <% if (x.isAdmin) { %><form method="post" action="<%= base %>" onsubmit="return window.confirm('Move this site to the archive? It goes offline.')"><%- hidden('archive-site', '<input type="hidden" name="site_id" value="' + site.id + '"><input type="hidden" name="kind" value="' + site.kind + '">') %><button class="link" type="submit"><%= tr('archive') %></button></form><% } %>
+  </div>
+</section>
+
+<section class="panel"><h2><%= tr('Pages') %> <%= site.kind === 'funnel' || site.kind === 'webinar' ? '(steps, in order)' : '' %></h2>
+  <table class="table"><thead><tr><th>#</th><th><%= tr('Page') %></th><th><%= tr('Address') %></th><th><%= tr('Type') %></th><th><%= tr('Live') %></th><th></th></tr></thead><tbody>
+  <% site.pages.forEach((p, i) => { %>
+  <tr><td><%= i + 1 %></td><td><a href="/crm/site-builder?project=<%= pid %>&page=<%= p.id %>"><strong><%= p.title %></strong></a></td><td><code>/<%= p.slug %></code></td><td><%= p.step_kind %></td><td><%= p.live ? 'yes' : 'draft' %></td>
+  <td class="inputs">
+    <a class="btn-ghost" href="/crm/site-builder?project=<%= pid %>&page=<%= p.id %>"><%= tr('Edit') %></a>
+    <form method="post" action="<%= base %>"><%- hidden('move-page', '<input type="hidden" name="site_id" value="' + site.id + '"><input type="hidden" name="page_id" value="' + p.id + '"><input type="hidden" name="dir" value="up">') %><button class="link" type="submit" <%= i === 0 ? 'disabled' : '' %>><%= tr('up') %></button></form>
+    <form method="post" action="<%= base %>"><%- hidden('move-page', '<input type="hidden" name="site_id" value="' + site.id + '"><input type="hidden" name="page_id" value="' + p.id + '"><input type="hidden" name="dir" value="down">') %><button class="link" type="submit" <%= i === site.pages.length - 1 ? 'disabled' : '' %>><%= tr('down') %></button></form>
+    <a class="link" href="<%= base %>?project=<%= pid %>&site=<%= site.id %>&export=<%= p.id %>"><%= tr('export') %></a>
+    <form method="post" action="<%= base %>" onsubmit="return window.confirm('Delete this page?')"><%- hidden('delete-page', '<input type="hidden" name="site_id" value="' + site.id + '"><input type="hidden" name="page_id" value="' + p.id + '">') %><button class="link" type="submit"><%= tr('delete') %></button></form>
+  </td></tr>
+  <% }) %>
+  </tbody></table>
+  <% if (x.exported) { %><details open><summary><%= tr('Page file (copy this into another site\'s "Import a page file")') %></summary><textarea readonly rows="8" style="width:100%" class="mono"><%= x.exported %></textarea></details><% } %>
+  <details <%= site.pages.length ? '' : 'open' %>><summary><%= tr('Add a page') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden('create-page', '<input type="hidden" name="site_id" value="' + site.id + '">') %>
+      <label><%= tr('Title') %><input name="title" required maxlength="160"></label>
+      <label><%= tr('Address (optional)') %><input name="slug" maxlength="60" placeholder="<%= tr('thank-you') %>"></label>
+      <label><%= tr('Type') %><select name="step_kind"><% x.pageKinds.forEach(k => { %><option value="<%= k %>"><%= k.replace('_', ' ') %></option><% }) %></select></label>
+      <label><%= tr('Start from') %><select name="copy_from"><option value="">A blank page</option><% site.pages.forEach(p => { %><option value="<%= p.id %>">Copy of <%= p.title %></option><% }) %></select></label>
+      <button class="btn" type="submit"><%= tr('Add page') %></button></form></details>
+  <details><summary><%= tr('Import a page') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden('import-url', '<input type="hidden" name="site_id" value="' + site.id + '">') %>
+      <label><%= tr('From a web address (your own page; text, headings, images and buttons come in, nothing else)') %><input name="url" type="url" placeholder="https://example.com/page" required maxlength="1000"></label><button class="btn-ghost" type="submit"><%= tr('Import page') %></button></form>
+    <form method="post" action="<%= base %>"><%- hidden('import-page', '<input type="hidden" name="site_id" value="' + site.id + '">') %>
+      <label><%= tr('From a page file exported from another site') %><textarea name="document" rows="4" style="width:100%" class="mono" required></textarea></label><button class="btn-ghost" type="submit"><%= tr('Import page file') %></button></form>
+  </details>
+</section>
+
+<section class="panel"><h2><%= tr('Split tests') %></h2>
+  <p class="note"><%= tr('Test two to four versions of one page. Visitors are split by the shares below and keep the version they first saw. A winner is only named when the numbers support it (at least 100 visitors on each side).') %></p>
+  <% x.tests.forEach(t => { const pg = site.pages.find(p => p.id === t.page_id); if (!pg) return; %>
+  <div class="inputs"><strong><%= pg.title %></strong>
+    <% if (!t.test || t.test.status !== 'running') { %>
+      <form method="post" action="<%= base %>" class="inputs"><%- hidden('ab-start', '<input type="hidden" name="site_id" value="' + site.id + '"><input type="hidden" name="page_id" value="' + pg.id + '">') %>
+        <label><%= tr('A win is a') %><select name="goal"><option value="lead">form lead</option><option value="order">order</option><option value="click">button click</option></select></label><button class="btn-ghost" type="submit"><%= tr('Start a test') %></button></form>
+      <% if (t.test && t.test.status === 'stopped') { %><span class="note"><%= tr('Last test stopped') %><%= t.test.winner ? ', kept ' + t.test.winner : '' %>.</span><% } %>
+    <% } else { %>
+      <span class="chip good"><%= tr('running (goal:') %> <%= t.results.test ? t.results.test.goal : t.test.goal %>)</span>
+      <table class="table"><thead><tr><th><%= tr('Version') %></th><th><%= tr('Visitors') %></th><th><%= tr('Wins') %></th><th><%= tr('Rate') %></th><th><%= tr('Verdict') %></th><th></th></tr></thead><tbody>
+      <% t.results.rows.forEach(r => { %><tr><td><%= r.variant %></td><td><%= r.visitors %></td><td><%= r.wins %></td><td><%= r.rate == null ? '' : r.rate + '%' %></td><td><%= r.verdict %></td>
+        <td><% if (r.variant !== 'A') { %><a class="btn-ghost" href="/crm/site-builder?project=<%= pid %>&page=<%= pg.id %>&variant=<%= r.variant %>"><%= tr('Edit') %></a><% } else { %><a class="btn-ghost" href="/crm/site-builder?project=<%= pid %>&page=<%= pg.id %>"><%= tr('Edit') %></a><% } %></td></tr><% }) %>
+      </tbody></table>
+      <form method="post" action="<%= base %>" class="inputs"><%- hidden('ab-weights', '<input type="hidden" name="site_id" value="' + site.id + '"><input type="hidden" name="page_id" value="' + pg.id + '">') %>
+        <% t.variants.filter(v => v.variant !== 'A').forEach(v => { %><label><%= tr('Share for') %> <%= v.variant %> <%= tr('(0 to 100)') %><input name="w_<%= v.variant %>" type="number" min="0" max="100" value="<%= v.weight %>"></label><% }) %><button class="btn-ghost" type="submit"><%= tr('Save shares') %></button></form>
+      <form method="post" action="<%= base %>"><%- hidden('ab-add', '<input type="hidden" name="site_id" value="' + site.id + '"><input type="hidden" name="page_id" value="' + pg.id + '">') %><button class="btn-ghost" type="submit" <%= t.variants.length >= 4 ? 'disabled' : '' %>><%= tr('Add a version') %></button></form>
+      <% if (x.isAdmin) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden('stop-test', '<input type="hidden" name="site_id" value="' + site.id + '"><input type="hidden" name="page_id" value="' + pg.id + '">') %>
+        <label><%= tr('Stop and keep') %><select name="winner"><option value="">Nothing (keep the page as is)</option><% t.variants.forEach(v => { %><option value="<%= v.variant %>"><%= v.variant %><%= t.results.leader === v.variant ? ' (ahead)' : '' %></option><% }) %></select></label><button class="btn" type="submit"><%= tr('Stop test') %></button></form><% } %>
+    <% } %>
+  </div>
+  <% }) %>
+</section>
+
+<%- include('crm-sites-extra.ejs', { x, base, pid, hidden, fmt }) %>
+<section class="panel"><h2><%= tr('Site settings') %></h2>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('update-site', '<input type="hidden" name="site_id" value="' + site.id + '">') %>
+    <label><%= tr('Name') %><input name="name" value="<%= site.name %>" required maxlength="160"></label>
+    <label><%= tr('Site address (/site/...)') %><input name="slug" value="<%= site.slug %>" required maxlength="50"></label>
+    <label><%= tr('Folder') %><input name="folder" value="<%= site.folder %>" maxlength="80"></label><button class="btn" type="submit"><%= tr('Save') %></button></form>
+  <% const st = site.settings; const th = st.theme || {}; const sseo = st.seo || {}; const mt = sseo.meta_tags || []; %>
+  <form method="post" action="<%= base %>"><%- hidden('save-settings', '<input type="hidden" name="site_id" value="' + site.id + '">') %>
+    <div class="inputs">
+      <label><%= tr('Main color') %><input name="theme_primary" value="<%= th.primary || '#1f6feb' %>" pattern="#[0-9a-fA-F]{3,6}" maxlength="7"></label>
+      <label><%= tr('Page color') %><input name="theme_bg" value="<%= th.bg || '#ffffff' %>" pattern="#[0-9a-fA-F]{3,6}" maxlength="7"></label>
+      <label><%= tr('Text color') %><input name="theme_text" value="<%= th.text || '#1a1a1a' %>" pattern="#[0-9a-fA-F]{3,6}" maxlength="7"></label>
+      <label><%= tr('Font') %><select name="theme_font"><% x.fonts.forEach(f => { %><option value="<%= f %>" <%= (th.font || 'system') === f ? 'selected' : '' %>><%= f %></option><% }) %></select></label>
+      <label><%= tr('Corners') %><select name="theme_radius"><% ['sharp','soft','round'].forEach(f => { %><option value="<%= f %>" <%= (th.radius || 'soft') === f ? 'selected' : '' %>><%= f %></option><% }) %></select></label>
+      <label><%= tr('Language') %><input name="lang" value="<%= st.lang || 'en' %>" maxlength="5" size="5"></label>
+    </div>
+    <label><%= tr('Menu (one item per line:') %> <code><%= tr('Label | page:slug') %></code> <%= tr('or a full address; indent two spaces for a drop-down link;') %> <code><%= tr('[Title]') %></code> <%= tr('starts a mega-menu column)') %>
+      <textarea name="nav_text" rows="7" style="width:100%" class="mono"><%= x.nav %></textarea></label>
+    <label><%= tr('Footer text') %><textarea name="footer" rows="2" style="width:100%" maxlength="600"><%= st.footer || '' %></textarea></label>
+    <div class="inputs">
+      <label><%= tr('Default search description') %><input name="seo_description" value="<%= sseo.description || '' %>" maxlength="320" size="48"></label>
+      <label>Default share image (https://)<input name="seo_og_image" value="<%= sseo.og_image || '' %>" maxlength="500" size="40"></label>
+      <label>Favicon (https://)<input name="favicon" value="<%= st.favicon || '' %>" maxlength="500" size="40"></label>
+      <label><input type="checkbox" name="seo_noindex" value="1" <%= sseo.noindex ? 'checked' : '' %>> <%= tr('Ask search engines not to list this site') %></label>
+      <% if (site.kind === 'website' || site.kind === 'blog') { %>
+        <input type="hidden" name="agent_documents_present" value="1">
+        <label><input type="checkbox" name="agent_documents" value="1" <%= st.agent_documents ? 'checked' : '' %>> <%= tr('Include public page text in llms.txt and Markdown copies after publishing') %></label>
+      <% } %>
+      <label><input type="checkbox" name="white_label" value="1" <%= st.white_label ? 'checked' : '' %>> <%= tr('White label (nothing here names RankHub)') %></label>
+    </div>
+    <details><summary><%= tr('Custom meta tags') %></summary><div class="inputs"><% for (let i = 0; i < 4; i++) { const m = mt[i] || {}; %><label><%= tr('Name') %><input name="meta_name_<%= i %>" value="<%= m.name || '' %>" maxlength="40"></label><label><%= tr('Content') %><input name="meta_content_<%= i %>" value="<%= m.content || '' %>" maxlength="300" size="40"></label><% } %></div></details>
+    <details><summary><%= tr('Custom CSS and tracking code') %></summary>
+      <label>Custom CSS (no @import, no scripts)<textarea name="css" rows="5" style="width:100%" class="mono" maxlength="20000"><%= st.css || '' %></textarea></label>
+      <% if (x.isAdmin) { %>
+        <p class="note"><%= tr('Tracking code is yours: RankHub does not check it. A site with tracking code is sent without the page security policy, so only paste code from a service you trust.') %></p>
+        <label><%= tr('Code for the top of every page (head)') %><textarea name="head_code" rows="4" style="width:100%" class="mono" maxlength="20000"><%= st.head_code || '' %></textarea></label>
+        <label><%= tr('Code for the bottom of every page (body)') %><textarea name="body_code" rows="4" style="width:100%" class="mono" maxlength="20000"><%= st.body_code || '' %></textarea></label>
+      <% } else { %><p class="note"><%= tr('Only an owner or admin can add or change tracking code.') %></p><% } %>
+    </details>
+    <% const bz = st.business || {}; const ck = st.cookie || {}; %>
+    <details><summary><%= tr('Business details and automatic schema markup') %></summary>
+      <p class="note"><%= tr('Search engines read this as structured data (LocalBusiness or Organization). Only what you type here is used; blank fields are left out.') %></p>
+      <div class="inputs">
+        <label><input type="checkbox" name="biz_auto" value="1" <%= bz.auto ? 'checked' : '' %>> <%= tr('Add schema markup to every page automatically') %></label>
+        <label><%= tr('Type') %><select name="biz_type"><% ['LocalBusiness','Organization','RoofingContractor','HomeAndConstructionBusiness','GeneralContractor','RealEstateAgent','ProfessionalService'].forEach(t => { %><option <%= (bz.type || 'LocalBusiness') === t ? 'selected' : '' %>><%= t %></option><% }) %></select></label>
+        <label><%= tr('Business name') %><input name="biz_name" value="<%= bz.name || '' %>" maxlength="120"></label><label><%= tr('Phone') %><input name="biz_phone" value="<%= bz.phone || '' %>" maxlength="30"></label><label><%= tr('Email') %><input name="biz_email" value="<%= bz.email || '' %>" maxlength="120"></label>
+        <label><%= tr('Street') %><input name="biz_street" value="<%= bz.street || '' %>" maxlength="120"></label><label><%= tr('City') %><input name="biz_city" value="<%= bz.city || '' %>" maxlength="80"></label><label><%= tr('State') %><input name="biz_region" value="<%= bz.region || '' %>" maxlength="40" size="6"></label><label><%= tr('ZIP') %><input name="biz_postal" value="<%= bz.postal || '' %>" maxlength="12" size="8"></label>
+        <label>Web address (https://)<input name="biz_url" value="<%= bz.url || '' %>" maxlength="500"></label><label>Logo (https://)<input name="biz_logo" value="<%= bz.logo || '' %>" maxlength="500"></label>
+      </div>
+      <label>Profile addresses, one per line (https://)<textarea name="biz_same_as" rows="3" style="width:100%" maxlength="1200"><%= (bz.same_as || []).join('\n') %></textarea></label>
+    </details>
+    <details><summary><%= tr('Cookie banner') %></summary>
+      <p class="note"><%= tr('Shows visitors a choice before analytics or marketing code runs. Our own page counts store no personal data and are not held back.') %></p>
+      <div class="inputs">
+        <label><input type="checkbox" name="ck_enabled" value="1" <%= ck.enabled ? 'checked' : '' %>> <%= tr('Show the cookie banner') %></label>
+        <label><%= tr('Show it to') %><select name="ck_region"><option value="all" <%= (ck.region || 'all') === 'all' ? 'selected' : '' %>>Everyone</option><option value="eu" <%= ck.region === 'eu' ? 'selected' : '' %>>Visitors in Europe, the UK and Switzerland (and anyone whose country is unknown)</option></select></label>
+        <label><%= tr('Position') %><select name="ck_position"><option value="bottom" <%= (ck.position || 'bottom') === 'bottom' ? 'selected' : '' %>>Bottom bar</option><option value="center" <%= ck.position === 'center' ? 'selected' : '' %>>Center box</option></select></label>
+        <label><%= tr('Title') %><input name="ck_title" value="<%= ck.title || 'Cookies' %>" maxlength="80"></label>
+        <label><%= tr('Accept button') %><input name="ck_accept" value="<%= ck.accept_label || 'Accept all' %>" maxlength="30"></label><label><%= tr('Reject button') %><input name="ck_reject" value="<%= ck.reject_label || 'Reject all' %>" maxlength="30"></label><label><%= tr('Choices button') %><input name="ck_choices" value="<%= ck.choices_label || 'Choices' %>" maxlength="30"></label>
+        <label>Privacy policy address (https://)<input name="ck_policy" value="<%= ck.policy_url || '' %>" maxlength="500"></label>
+        <label><input type="checkbox" name="ck_analytics" value="1" <%= ck.offer_analytics === false ? '' : 'checked' %>> <%= tr('Offer an Analytics choice') %></label><label><input type="checkbox" name="ck_marketing" value="1" <%= ck.offer_marketing === false ? '' : 'checked' %>> <%= tr('Offer a Marketing choice') %></label>
+        <label><input type="checkbox" name="ck_gate" value="1" <%= ck.gate_code ? 'checked' : '' %>> <%= tr('Hold the tracking code above until the visitor agrees') %></label>
+        <label><%= tr('The tracking code counts as') %><select name="ck_code_cat"><option value="analytics" <%= (ck.code_category || 'analytics') === 'analytics' ? 'selected' : '' %>>Analytics</option><option value="marketing" <%= ck.code_category === 'marketing' ? 'selected' : '' %>>Marketing</option></select></label>
+      </div>
+      <label><%= tr('Banner text') %><textarea name="ck_body" rows="3" style="width:100%" maxlength="500"><%= ck.body || '' %></textarea></label>
+      <p class="note"><%= tr('Cookie list shown under Choices (up to 8):') %></p>
+      <div class="w53-cookie-rows"><% for (let i = 0; i < 8; i++) { const k = (ck.cookies || [])[i] || {}; %><div class="w53-cookie-row"><input name="ck_name_<%= i %>" value="<%= k.name || '' %>" placeholder="<%= tr('Name') %>" maxlength="60"><input name="ck_purpose_<%= i %>" value="<%= k.purpose || '' %>" placeholder="<%= tr('What it is for') %>" maxlength="160"><select name="ck_cat_<%= i %>"><% ['necessary','analytics','marketing'].forEach(c => { %><option <%= (k.category || 'necessary') === c ? 'selected' : '' %>><%= c %></option><% }) %></select><input name="ck_exp_<%= i %>" value="<%= k.expires || '' %>" placeholder="<%= tr('Lasts') %>" maxlength="30"></div><% } %></div>
+    </details>
+    <button class="btn" type="submit"><%= tr('Save settings') %></button>
+  </form>
+  <h3><%= tr('Fonts') %></h3>
+  <p class="note"><%= tr('Upload a font file (.woff2, .woff, .ttf or .otf, up to 400 KB). Then type its name in the Font box of any element or section in the page builder.') %></p>
+  <ul class="w53-fonts"><% (x.siteFonts || []).forEach(f => { %><li><strong><%= f.name %></strong> (<%= f.ext %>) <form method="post" action="<%= base %>" style="display:inline"><%- hidden('delete-font', '<input type="hidden" name="site_id" value="' + site.id + '"><input type="hidden" name="font_id" value="' + f.id + '">') %><button class="btn-ghost" type="submit" onclick="return window.confirm('Remove this font? Text that uses it falls back to the page font.')"><%= tr('Remove') %></button></form></li><% }) %></ul>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('upload-font', '<input type="hidden" name="site_id" value="' + site.id + '"><input type="hidden" name="data" value="">') %>
+    <label><%= tr('Font name') %><input name="name" required maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9 _-]*"></label>
+    <label><%= tr('Font file') %><input type="file" accept=".woff2,.woff,.ttf,.otf" data-w53-font required></label><button class="btn-ghost" type="submit"><%= tr('Add the font') %></button></form>
+</section>
+
+<section class="panel"><h2><%= tr('Domains for this site') %></h2>
+  <% if (!x.domains.length) { %><p class="note"><%= tr('No domain is connected.') %> <a href="<%= base %>?project=<%= pid %>&tab=domains"><%= tr('Connect a domain') %></a>.</p><% } %>
+  <ul><% x.domains.forEach(d => { %><li><code><%= d.domain %></code> <span class="chip <%= d.status === 'verified' ? 'good' : '' %>"><%= d.status %></span> <%= tr('HTTPS:') %> <%= d.ssl_status %></li><% }) %></ul>
+</section>
+
+<section class="panel"><h2><%= tr('Page views and conversions (30 days)') %></h2>
+  <table class="table"><thead><tr><th><%= tr('Page') %></th><th><%= tr('Views') %></th><th><%= tr('Visitors') %></th><th><%= tr('Clicks') %></th><th><%= tr('Leads') %></th><th><%= tr('Orders') %></th><th><%= tr('Rate') %></th></tr></thead><tbody>
+  <% x.pageStats.forEach(p => { %><tr><td><%= p.page_title %></td><td><%= p.views %></td><td><%= p.visitors %></td><td><%= p.clicks %></td><td><%= p.leads %></td><td><%= p.orders %></td><td><%= p.conversion_rate == null ? '' : p.conversion_rate + '%' %></td></tr><% }) %>
+  <% if (!x.pageStats.length) { %><tr><td colspan="7" class="note"><%= tr('No visits counted yet.') %></td></tr><% } %>
+  </tbody></table>
+</section>
+
+<section class="panel"><h2><%= tr('Recent changes') %></h2>
+  <table class="table"><tbody><% x.audit.slice(0, 15).forEach(a => { %><tr><td><%= fmt(a.created_at) %></td><td><%= a.actor || 'system' %></td><td><%= a.action %></td><td><%= a.detail %></td></tr><% }) %></tbody></table>
+  <a href="<%= base %>?project=<%= pid %>&tab=audit"><%= tr('Full audit log') %></a>
+</section>
+
+<% } else if (x.kind) { %>
+<details class="panel" <%= x.sites.length ? '' : 'open' %>><summary><%= tr('New') %> <%= x.kind %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('create-site', '<input type="hidden" name="kind" value="' + x.kind + '">') %>
+    <label><%= tr('Name') %><input name="name" required maxlength="160" placeholder="<%= x.kind === 'funnel' ? 'Free estimate offer' : x.kind === 'blog' ? 'Company blog' : x.kind === 'store' ? 'Online store' : x.kind === 'webinar' ? 'Roof care webinar' : 'Company website' %>"></label>
+    <label><%= tr('Start from') %><select name="template_key"><% x.templates.forEach(t => { %><option value="<%= t.key %>"><%= t.name %>: <%= t.blurb %></option><% }) %></select></label>
+    <label><%= tr('Put this form on the page') %><select name="form_token"><option value="">Add one later</option><% x.forms.forEach(f => { %><option value="<%= f.token %>"><%= f.title %></option><% }) %></select></label>
+    <label><%= tr('Folder (optional)') %><input name="folder" maxlength="80"></label>
+    <button class="btn" type="submit"><%= tr('Create') %> <%= x.kind %></button></form>
+  <p class="note"><%= tr('Everything starts as a draft. Nothing is public until an owner or admin publishes it.') %></p>
+</details>
+<% if (!x.sites.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: 'Nothing here yet', hint: 'Create one from a layout above, then open it to add pages and publish.' } }) %>
+<% } else { const folders = [...new Set(x.sites.map(s => s.folder))].sort(); %>
+<% folders.forEach(f => { %>
+<h3><%= f || 'No folder' %></h3>
+<table class="table"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Status') %></th><th><%= tr('Pages') %></th><th><%= tr('Views (30 days)') %></th><th><%= tr('Leads and orders') %></th><th><%= tr('Updated') %></th></tr></thead><tbody>
+<% x.sites.filter(s => s.folder === f).forEach(s => { %>
+<tr><td><a href="<%= base %>?project=<%= pid %>&site=<%= s.id %>"><strong><%= s.name %></strong></a><br><code><%= tr('/site/') %><%= s.slug %></code></td><td><span class="chip <%= s.status === 'published' ? 'good' : '' %>"><%= s.status === 'published' ? 'Published' : 'Draft' %></span></td><td><%= s.pages %></td><td><%= s.views_30d %></td><td><%= s.conversions_30d %></td><td><%= fmt(s.updated_at) %></td></tr>
+<% }) %></tbody></table>
+<% }) %>
+<% } %>
+<p><a href="<%= base %>?project=<%= pid %>&tab=<%= x.kind %>s&archived=1"><%= tr('Show archived') %></a></p>
+<% if (x.archived && x.archived.length) { %><ul><% x.archived.forEach(s => { %><li><%= s.name %> <form style="display:inline" method="post" action="<%= base %>"><%- hidden('archive-site', '<input type="hidden" name="site_id" value="' + s.id + '"><input type="hidden" name="restore" value="1"><input type="hidden" name="kind" value="' + s.kind + '">') %><button class="link" type="submit"><%= tr('restore') %></button></form></li><% }) %></ul><% } %>
+<%- include('crm-sites-extra.ejs', { x, base, pid, hidden, fmt }) %>
+
+<% } else if (x.tab === 'analytics') { const d = x.data; const max = Math.max(1, ...d.series.map(r => r.views)); %>
+<form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="analytics">
+  <label><%= tr('Site') %><select name="site_filter"><option value="">All sites</option><% x.sitesAll.forEach(s => { %><option value="<%= s.id %>" <%= String(s.id) === x.siteFilter ? 'selected' : '' %>><%= s.name %></option><% }) %></select></label>
+  <label><%= tr('Range') %><select name="range"><% ['7','30','90','365'].forEach(r => { %><option value="<%= r %>" <%= r === x.range ? 'selected' : '' %>>Last <%= r %> days</option><% }) %></select></label>
+  <%- include('crm-sites-analytics-w54.ejs', { x, d, part: 'filters' }) %><button class="btn-ghost" type="submit"><%= tr('Show') %></button></form>
+<p class="note"><%= tr('Counted from RankHub\'s own page logs. A visitor is counted once per day. No IP address is kept: only the browser\'s name, the channel the visit came from and, when your host\'s network sends it, the visitor\'s country, state and city.') %></p>
+<%- include('crm-sites-analytics-w54.ejs', { x, d, part: 'top' }) %>
+<table class="table"><thead><tr><th><%= tr('Day') %></th><th><%= tr('Views') %></th><th><%= tr('Conversions') %></th><th></th></tr></thead><tbody>
+<% d.series.forEach(r => { %><tr><td><%= r.day %></td><td><%= r.views %></td><td><%= r.conversions %></td><td><span style="display:inline-block;height:10px;background:#1f6feb;width:<%= Math.round(r.views / max * 200) %>px"></span></td></tr><% }) %>
+<% if (!d.series.length) { %><tr><td colspan="4" class="note"><%= tr('No visits in this range.') %></td></tr><% } %></tbody></table>
+<h3><%= tr('Pages') %></h3>
+<table class="table"><thead><tr><th><%= tr('Page') %></th><th><%= tr('Site') %></th><th><%= tr('Views') %></th><th><%= tr('Visitors') %></th><th><%= tr('Clicks') %></th><th><%= tr('Leads') %></th><th><%= tr('Orders') %></th><th><%= tr('Rating') %></th><th><%= tr('Rate') %></th></tr></thead><tbody>
+<% d.pages.forEach(p => { %><tr><td><%= p.page_title %></td><td><%= p.site_name %></td><td><%= p.views %></td><td><%= p.visitors %></td><td><%= p.clicks %></td><td><%= p.leads %></td><td><%= p.orders %></td><td><%= p.rating_avg == null ? '' : p.rating_avg + ' (' + p.ratings + ')' %></td><td><%= p.conversion_rate == null ? '' : p.conversion_rate + '%' %></td></tr><% }) %></tbody></table>
+<div class="inputs"><div><h3><%= tr('Where visitors came from') %></h3><table class="table"><tbody><% d.referrers.forEach(r => { %><tr><td><%= r.source %></td><td><%= r.views %></td></tr><% }) %></tbody></table></div>
+<div><h3><%= tr('Devices') %></h3><table class="table"><tbody><% Object.entries(d.devices).forEach(([k, v]) => { %><tr><td><%= k %></td><td><%= v %></td></tr><% }) %></tbody></table></div></div>
+<%- include('crm-sites-analytics-w54.ejs', { x, d, part: 'bottom' }) %>
+
+<% } else if (x.tab === 'domains') { %>
+<details class="panel" <%= x.domains.length ? '' : 'open' %>><summary><%= tr('Connect a domain') %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('add-domain', '<input type="hidden" name="back" value="domains">') %>
+    <label><%= tr('Domain (a root domain or a subdomain you own)') %><input name="domain" required maxlength="190" placeholder="www.example.com"></label>
+    <label><%= tr('Show this site') %><select name="site_id"><option value="">Choose later</option><% x.sitesAll.forEach(s => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %></select></label><button class="btn" type="submit"><%= tr('Add domain') %></button></form>
+  <p class="note"><%= tr('Only an owner or admin can connect a domain. Domain types: a') %> <strong><%= tr('root domain') %></strong> <%= tr('(example.com) needs an A or ALIAS record, a') %> <strong><%= tr('subdomain') %></strong> <%= tr('(www.example.com) needs a CNAME. Both point at') %> <code><%= x.hostTarget %></code>.</p>
+</details>
+<% x.domains.forEach(d => { %>
+<section class="panel"><h3><code><%= d.domain %></code> <span class="chip <%= d.status === 'verified' ? 'good' : '' %>"><%= d.status %></span> <span class="chip"><%= tr('HTTPS:') %> <%= d.ssl_status %></span> <span class="chip"><%= d.kind %></span></h3>
+  <% if (d.status !== 'verified') { %><p><%= tr('Step 1: add this DNS record at your domain provider to prove you own it.') %><br><code><%= tr('TXT') %> &nbsp; <%= d.txt_name %> &nbsp; <%= d.txt_value %></code></p><% } %>
+  <p><%= tr('Step 2: point the domain at') %> <code><%= d.host_target %></code> (<%= d.kind === 'root' ? 'A or ALIAS' : 'CNAME' %> <%= tr('record). HTTPS is issued by the web server once the domain is verified.') %></p>
+  <% if (d.last_check_detail) { %><p class="note"><%= tr('Last check') %> <%= fmt(d.last_check_at) %>: <%= d.last_check_detail %></p><% } %>
+  <div class="inputs">
+    <form method="post" action="<%= base %>"><%- hidden('verify-domain', '<input type="hidden" name="back" value="domains"><input type="hidden" name="domain_id" value="' + d.id + '">') %><button class="btn" type="submit"><%= tr('Check now') %></button></form>
+    <% if (x.dnsAuto) { %><form method="post" action="<%= base %>"><%- hidden('domain-dns-auto', '<input type="hidden" name="back" value="domains"><input type="hidden" name="domain_id" value="' + d.id + '">') %><button class="btn-ghost" type="submit"><%= tr('Add these records for me') %></button></form><% } %>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden('assign-domain', '<input type="hidden" name="back" value="domains"><input type="hidden" name="domain_id" value="' + d.id + '">') %>
+      <label><%= tr('Shows') %><select name="site_id"><option value="">Nothing</option><% x.sitesAll.forEach(s => { %><option value="<%= s.id %>" <%= String(d.site_id) === String(s.id) ? 'selected' : '' %>><%= s.name %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form>
+    <form method="post" action="<%= base %>" onsubmit="return window.confirm('Remove this domain?')"><%- hidden('remove-domain', '<input type="hidden" name="back" value="domains"><input type="hidden" name="domain_id" value="' + d.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form>
+  </div></section>
+<% }) %>
+<section class="panel"><h3><%= tr('Buy a domain') %></h3><p class="note"><%= tr('Buying a domain through RankHub needs a registrar account, and none is connected, so this is switched off. Buy the domain at your registrar and connect it above.') %></p></section>
+
+<% } else if (x.tab === 'timers') { %>
+<details class="panel" <%= x.timers.length ? '' : 'open' %>><summary><%= tr('New countdown timer') %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden('save-timer', '<input type="hidden" name="back" value="timers">') %>
+    <label><%= tr('Name') %><input name="name" required maxlength="120"></label>
+    <label><%= tr('Kind') %><select name="kind"><option value="fixed">Fixed: one deadline</option><option value="recurring">Recurring: the next weekly slot</option><option value="evergreen">Evergreen: counts down from each visitor's first visit</option></select></label>
+    <label><%= tr('Fixed: ends at') %><input name="at" placeholder="2026-12-31T23:59:00-05:00"></label>
+    <label><%= tr('Recurring: day') %><select name="weekday"><% ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].forEach((n, i) => { %><option value="<%= i %>"><%= n %></option><% }) %></select></label>
+    <label><%= tr('Recurring: time') %><input name="time" placeholder="18:00" maxlength="5" size="6"></label>
+    <label><%= tr('Recurring: time zone') %><input name="tz" placeholder="<%= tr('America/New_York') %>"></label>
+    <label><%= tr('Evergreen: minutes') %><input name="minutes" type="number" min="1" max="43200" value="60"></label>
+    <label><%= tr('When it ends, go to (optional)') %><input name="expiry_redirect" maxlength="500" placeholder="https://... or page:slug"></label>
+    <button class="btn" type="submit"><%= tr('Save timer') %></button></form>
+</details>
+<% x.timers.forEach(t => { %>
+<section class="panel"><h3><%= t.name %> <span class="chip"><%= t.kind %></span></h3>
+  <p class="note"><%= t.kind === 'fixed' ? 'Ends ' + t.config.at : t.kind === 'recurring' ? 'Every week: day ' + t.config.weekday + ' at ' + t.config.time + ' ' + t.config.tz : 'Counts ' + t.config.minutes + ' minutes from first view' %><%= t.expiry_redirect ? '. Sends visitors to ' + t.expiry_redirect + ' when it ends' : '' %>.</p>
+  <p><%= tr('On a page: add a') %> <strong><%= tr('Countdown timer') %></strong> <%= tr('element. In an email draft: put') %> <code>{{timer.<%= t.token %>}}</code> <%= tr('where the image goes; each contact gets an image of their own clock, and the page shows the same deadline when they arrive from the email.') %></p>
+  <form method="post" action="<%= base %>" onsubmit="return window.confirm('Remove this timer? Pages that use it stop showing it.')"><%- hidden('archive-timer', '<input type="hidden" name="back" value="timers"><input type="hidden" name="timer_id" value="' + t.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form></section>
+<% }) %>
+<p class="note"><%= tr('Some mail apps keep a copy of an image from the first time it was opened, so the clock in an email can lag. The page always shows the true time.') %></p>
+
+<% } else if (x.tab === 'embeds') { const em = x.embed; %>
+<p class="note"><%= tr('Put one of your forms on your own website. Paste the single script tag where the form should appear. The form stays inside a frame, so the page around it cannot read what people type.') %></p>
+<form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="embeds">
+  <label><%= tr('Form') %><select name="form_token"><option value="">Choose...</option><% x.forms.forEach(f => { %><option value="<%= f.token %>" <%= f.token === em.token ? 'selected' : '' %>><%= f.title %></option><% }) %></select></label>
+  <label><%= tr('Layout') %><select name="layout"><% em.layouts.forEach(l => { %><option value="<%= l %>" <%= l === em.o.layout ? 'selected' : '' %>><%= l === 'inline' ? 'Inline (in the page)' : l === 'popup' ? 'Popup' : l === 'slide' ? 'Slide-in (corner)' : 'Sticky bar (bottom)' %></option><% }) %></select></label>
+  <label><%= tr('Opens') %><select name="trigger"><% em.triggers.forEach(t => { %><option value="<%= t %>" <%= t === em.o.trigger ? 'selected' : '' %>><%= t === 'load' ? 'On page load' : t === 'delay' ? 'After a delay' : t === 'scroll' ? 'At a scroll depth' : t === 'exit' ? 'On exit intent' : 'When a visitor clicks a button you mark' %></option><% }) %></select></label>
+  <label><%= tr('Delay (seconds)') %><input name="delay" type="number" min="0" max="120" value="<%= em.o.delay %>"></label>
+  <label><%= tr('Scroll depth (percent)') %><input name="scroll" type="number" min="5" max="100" value="<%= em.o.scroll %>"></label>
+  <label><%= tr('Show again') %><select name="once"><option value="1" <%= em.o.once ? 'selected' : '' %>>No, once per visitor</option><option value="0" <%= em.o.once ? '' : 'selected' %>>Every visit</option></select></label>
+  <button class="btn" type="submit"><%= tr('Make the snippet') %></button></form>
+<% if (em.snippet) { %><label><%= tr('Paste this on your site') %><textarea readonly rows="3" style="width:100%" class="mono"><%= em.snippet %></textarea></label>
+<% if (em.o.trigger === 'click') { %><p class="note"><%= tr('Add') %> <code>data-rankhub-open</code> <%= tr('to any button or link on your site and the form opens when it is clicked.') %></p><% } %><% } %>
+<%- include('crm-sites-extra.ejs', { x, base, pid, hidden, fmt }) %>
+
+<% } else if (x.tab === 'sections') { %>
+<p class="note"><%= tr('Saved sections are made inside the page builder (Save this section). A') %> <strong><%= tr('global') %></strong> <%= tr('section is shared: change it once and every page that uses it changes. A') %> <strong><%= tr('saved') %></strong> <%= tr('section is copied into a page, then edited on its own. Workspace-wide ones are available in every project.') %></p>
+<table class="table"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Kind') %></th><th><%= tr('Available in') %></th><th><%= tr('Updated') %></th><th></th></tr></thead><tbody>
+<% x.saved.forEach(sv => { %><tr><td><%= sv.name %></td><td><%= sv.kind %></td><td><%= Number(sv.workspace_wide) ? 'every project' : 'this project' %></td><td><%= fmt(sv.updated_at) %></td>
+<td><% if (Number(sv.project_id) === Number(pid)) { %><form method="post" action="<%= base %>" onsubmit="return window.confirm('Remove from the library? Pages using a global copy stop showing it.')"><%- hidden('delete-section', '<input type="hidden" name="back" value="sections"><input type="hidden" name="saved_id" value="' + sv.id + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form><% } %></td></tr><% }) %>
+<% if (!x.saved.length) { %><tr><td colspan="5" class="note"><%= tr('None yet.') %></td></tr><% } %></tbody></table>
+
+<% } else if (x.tab === 'audit') { %>
+<table class="table"><thead><tr><th><%= tr('When') %></th><th><%= tr('Who') %></th><th><%= tr('What') %></th><th><%= tr('Detail') %></th></tr></thead><tbody>
+<% x.audit.forEach(a => { %><tr><td><%= fmt(a.created_at) %></td><td><%= a.actor || 'system' %></td><td><%= a.action %></td><td><%= a.detail %></td></tr><% }) %>
+<% if (!x.audit.length) { %><tr><td colspan="4" class="note"><%= tr('Nothing recorded yet.') %></td></tr><% } %></tbody></table>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,105 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  const knownNotice = value => [
+    'Pick a valid job or leave unassigned.',
+    'Enter a receipt amount greater than $0.00.',
+    'Pick a valid cost category.',
+    'A valid business (project) is required.'
+  ].includes(value) ? ct(value) : value; %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Job Profit & Costs') }) %>
+<div class="ros-page" data-ros-page="job-costing">
+  <header class="ros-page-head">
+    <div>
+      <h1><%= ct('Job Profit & Costs') %> — <%= vm.job_title %></h1>
+      <p class="ros-sub"><%= ct(vm.summary.health_label) %></p>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= jobId %><%= qs %>"><%= ct('Back to Job') %></a>
+    </div>
+  </header>
+
+  <%- include('./ros-job-subnav.ejs', { jobId, projectId, currentTool: 'costing' }) %>
+
+  <% if (saved) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= ct('Job cost saved.') %></div>
+  <% } %>
+  <% if (errorMsg) { %>
+    <div class="ros-banner ros-banner-warn" role="alert"><%= knownNotice(errorMsg) %></div>
+  <% } %>
+
+  <section class="ros-kpi-grid" aria-label="<%= ct('Profit summary') %>">
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Job Price') %></span>
+      <strong><%= vm.summary.quoted_display === 'Not priced' ? ct('Not priced') : vm.summary.quoted_display %></strong>
+    </div>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Total Costs') %></span>
+      <strong><%= vm.summary.total_cost_display %></strong>
+    </div>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Job Profit') %></span>
+      <strong><%= vm.summary.profit_display === 'Not priced' ? ct('Not priced') : vm.summary.profit_display %></strong>
+    </div>
+    <div class="ros-card">
+      <span class="ros-sub"><%= ct('Profit Margin') %></span>
+      <strong><%= vm.summary.margin_display %></strong>
+    </div>
+  </section>
+
+  <section class="ros-card" aria-label="<%= ct('Cost breakdown') %>">
+    <h2><%= ct('Cost Breakdown') %></h2>
+    <% (vm.summary.breakdown || []).forEach((b) => { %>
+      <div class="ros-row-between">
+        <span><%= ct(b.label) %></span>
+        <strong><%= b.display %></strong>
+      </div>
+    <% }) %>
+  </section>
+
+  <% if (vm.cost_entries && vm.cost_entries.length > 0) { %>
+  <section class="ros-card" aria-label="<%= ct('Logged receipts and costs') %>">
+    <h2><%= ct('Logged Receipts') %> &amp; <%= ct('Costs (') %><%= vm.cost_entries.length %>)</h2>
+    <div class="ros-list">
+      <% vm.cost_entries.forEach((c) => { %>
+        <div class="ros-row-between">
+          <div>
+            <strong><%= c.vendor %></strong>
+            <span class="ros-sub"> &middot; <%= String(c.category || 'materials').replace(/_/g, ' ') %></span>
+          </div>
+          <strong><%= c.amount_display %></strong>
+        </div>
+      <% }) %>
+    </div>
+  </section>
+  <% } %>
+
+  <section class="ros-card" aria-label="<%= ct('Add job expense') %>">
+    <h2><%= ct('Quick Receipt / Cost Entry') %></h2>
+    <form class="ros-form-grid" method="post" action="/ros/jobs/<%= jobId %>/costing<%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>">
+      <label class="ros-field">
+        <span><%= ct('Cost Category') %></span>
+        <select class="ros-input" name="category">
+          <% (vm.categories || []).forEach((cat) => { %>
+            <option value="<%= cat %>"><%= ct(cat.replace(/_/g, ' ')) %></option>
+          <% }) %>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Amount ($)') %></span>
+        <input class="ros-input" type="number" name="amount_dollars" step="0.01" min="0.01" required placeholder="<%= ct('e.g., 342.50') %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Supplier / Vendor') %></span>
+        <input class="ros-input" type="text" name="vendor" maxlength="100" placeholder="<%= ct('e.g., ABC Supply') %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Note') %></span>
+        <input class="ros-input" type="text" name="note" maxlength="300" placeholder="<%= ct('Optional receipt note') %>">
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Save Cost') %></button>
+      </div>
+    </form>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

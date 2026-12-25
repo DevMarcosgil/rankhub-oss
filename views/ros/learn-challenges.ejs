@@ -1,0 +1,146 @@
+<%
+const qa=quick, catalogUrl=home+'&tab=challenges', graphic=id=>asset('/static/play-learn/challenges/'+id+'.svg');
+const verticals={services:'Home services',realty:'Real estate',both:'All businesses'};
+const artwork=id=>{ %><img src="<%= graphic(id) %>" width="400" height="225" alt=""><% };
+%>
+<div class="qc" id="challenge-turn" tabindex="-1">
+<% if(qa.games){
+  const order=[...qa.games].sort((a,b)=>Number(b.playing)-Number(a.playing));
+%>
+  <div class="qc-head">
+    <div><span class="pl-tag"><%= tr('Practice room ·') %> <%= qa.games.length %> <%= tr('cases') %></span>
+      <h2><%= tr('Quick challenges') %></h2>
+      <p><%= tr('Take a role and make the calls. Each choice saves privately. Play again to see what a different decision costs.') %></p>
+    </div>
+    <div class="qc-progress">
+      <span><strong><%= qa.won %> / <%= qa.games.length %></strong> <%= tr('won') %></span>
+      <progress value="<%= qa.won %>" max="<%= qa.games.length %>"><%= qa.won %> <%= tr('won') %></progress>
+      <small><%= qa.started %> <%= tr('in progress ·') %> <%= qa.sessions %> <%= tr('finished') %> <%= qa.sessions===1?'run':'runs' %></small>
+    </div>
+  </div>
+  <fieldset class="qc-filter">
+    <legend><%= tr('Filter challenges') %></legend>
+    <% for(const [id,label,n] of [['all','All games',15],['services','Home services',10],['realty','Real estate',10],['active','Resume',qa.started]]){ %>
+      <label><input type="radio" name="qc-group" value="<%= id %>" <%= id==='all'?'checked':'' %>>
+        <span><%= label %> <small><%= n %></small></span></label>
+    <% } %>
+  </fieldset>
+  <div class="qc-grid">
+    <% for(const game of order){ %>
+      <a class="qc-card" href="<%= game.href %>" data-quick="<%= game.id %>" data-vertical="<%= game.vertical %>" data-playing="<%= game.playing %>">
+        <div class="qc-art"><% artwork(game.id); %>
+          <% if(game.playing||game.sessions){ %><span><%= game.playing?'In progress':game.wins?'Won':'Played' %></span><% } %>
+        </div>
+        <div class="qc-copy">
+          <span class="pl-tag"><%= verticals[game.vertical] %> · <%= game.minutes %> <%= tr('min') %></span>
+          <h3><%= game.title %></h3>
+          <p><%= game.mechanic %></p>
+          <div><b><%= game.playing?'Resume':game.sessions?'Review':'Play' %> →</b><small><%= game.sessions?'Best '+game.best+'/100':game.category %></small></div>
+        </div>
+      </a>
+    <% } %>
+    <% if(!qa.started){ %><p class="qc-empty"><%= tr('No unfinished games. Choose another filter to start a case.') %></p><% } %>
+  </div>
+<% }else{
+  const b=qa.board, result=b?.result, last=qa.journal.at(-1);
+  const previous=qa.comparison, was=previous?.choices[qa.journal.length-1];
+  const fields=(action)=>{ %>
+    <input type="hidden" name="action" value="<%= action %>">
+    <input type="hidden" name="revision" value="<%= qa.revision %>">
+    <input type="hidden" name="confirm" value="yes">
+  <% };
+  const starter=(action)=>{ %>
+    <form method="post" action="<%= qa.href %>" class="qc-start">
+      <% fields(action); %>
+      <% if(action==='restart'){ %><label><input type="checkbox" name="replace" value="yes" required> <%= tr('Replace this unfinished case') %></label><% } %>
+      <% if(action!=='replay'){ %><label><input type="checkbox" name="workshop" value="yes"> <%= tr('Workshop case 17 · Same scenario for everyone') %></label><% } %>
+      <button type="submit" class="pl-btn <%= action==='replay'||action==='restart'?'alt':'' %>"><%= action==='replay'?'Replay same case':action==='restart'?'Restart challenge':result?'New case':'Start challenge' %> →</button>
+    </form>
+  <% };
+%>
+  <div class="qc-nav">
+    <a href="<%= catalogUrl %>"><%= tr('← All challenges') %></a>
+    <span><%= qa.sessions?'Best '+qa.best+'/100 · ':'' %><%= qa.wins %> <%= qa.wins===1?'win':'wins' %> · <%= qa.sessions %> <%= qa.sessions===1?'run':'runs' %></span>
+  </div>
+  <section class="qc-intro <%= b?'qc-playing':'' %>" data-challenge="<%= qa.id %>">
+    <% artwork(qa.id); %>
+    <div>
+      <span class="pl-tag"><%= qa.role %> · <%= qa.minutes %> <%= tr('min') %></span>
+      <h2><%= qa.title %></h2>
+      <% if(!b){ %><p><%= qa.mechanic %></p><% } %>
+      <p><strong><%= tr('Goal') %></strong> · <%= qa.success %></p>
+      <% if(!b&&writable)starter('start'); %>
+    </div>
+  </section>
+  <% if(b){ %>
+    <div class="qc-step">
+      <strong><%= result?'Case finished':'Decision '+b.round+' of '+b.total %></strong>
+      <progress max="<%= b.total %>" value="<%= result?b.total:qa.journal.length %>"></progress>
+      <span><%= tr('Saved privately') %></span>
+    </div>
+    <% if(last){ %>
+      <div class="qc-feedback" role="status">
+        <strong><%= last.label %></strong> · <%= last.feedback %>
+        <% if(was&&was.choice!==last.choice){ %><p><%= tr('Last time you chose') %> <strong><%= was.label %></strong>.</p><% } %>
+      </div>
+    <% } %>
+    <dl class="pl-ledger">
+      <% for(const m of b.metrics){ %><div><dt><%= m.label %></dt><dd><%= m.value %></dd></div><% } %>
+    </dl>
+    <div class="qc-columns">
+      <div class="pl-panel">
+        <% if(result){ %>
+          <div class="qc-outcome">
+            <span class="pl-tag"><%= result.won?'Goal reached':'Case review' %></span>
+            <h2><%= result.score %> / 100</h2>
+            <p><%= result.summary %></p>
+            <% if(previous){const delta=result.score-previous.score; %>
+            <p><strong><%= delta>0?'+'+delta:delta %> <%= Math.abs(delta)===1?'point':'points' %></strong> <%= tr('compared with your last run of this case.') %></p><% } %>
+            <h3><%= tr('In your business') %></h3>
+            <p><%= result.lesson %></p>
+            <p><strong><%= qa.debrief.prompts[0].text %></strong></p>
+            <a class="pl-btn" data-debrief download href="<%= qa.debrief.href %>"><%= tr('Download debrief (PDF)') %></a>
+            <small><%= tr('Save your score and decisions before starting another run. Your notes stay in the PDF.') %></small>
+            <% if(writable){starter('replay');starter('start');} %>
+          </div>
+        <% }else{ %>
+          <h2><%= b.title %></h2>
+          <p><%= b.brief %></p>
+          <form method="post" action="<%= qa.href %>" class="qc-choices">
+            <% fields('choose'); %>
+            <% for(const [n,c] of b.choices.entries()){ %>
+              <button type="submit" id="move-<%= c.id %>" data-challenge-choice name="choice" value="<%= c.id %>" <%= writable?'':'disabled' %>>
+                <span><%= n+1 %></span><span><b><%= c.label %></b><small><%= c.detail %></small></span>
+              </button>
+            <% } %>
+          </form>
+        <% } %>
+      </div>
+      <aside class="pl-panel qc-facts">
+        <h3><%= result?'Case evidence':'What you know' %></h3>
+        <% if(qa.id==='comps'&&!result){ %>
+          <div class="qc-map" role="group" aria-label="<%= tr('Comparable sales by direction. Select a street to focus its choice.') %>">
+            <span><%= tr('Subject') %></span>
+            <% for(const street of ['Ash','Bay','Coral','Dune','Elm','Fir']){const id=street.toLowerCase(),target=b.choices.find(c=>c.id===id||c.id==='use-'+id); %>
+              <% if(target){ %><a href="#move-<%= target.id %>" data-street="<%= id %>"><%= street %></a>
+              <% }else{ %><span data-street="<%= id %>"><%= street %></span><% } %>
+            <% } %>
+          </div>
+          <small><%= tr('Street directions · Diagram only') %></small>
+        <% } %>
+        <ul><% for(const fact of b.evidence){ %><li><%= fact %></li><% } %></ul>
+      </aside>
+    </div>
+    <% if(qa.journal.length){ %>
+      <details class="qc-log" <%= result?'open':'' %>>
+        <summary><%= tr('Decision log ·') %> <%= qa.journal.length %></summary>
+        <ol><% for(const j of qa.journal){ %><li><strong><%= j.title %> · <%= j.label %></strong><p><%= j.feedback %></p></li><% } %></ol>
+      </details>
+    <% } %>
+    <% if(qa.history.length){ %><details class="qc-log"><summary><%= tr('Recent scores') %></summary>
+      <ol><% for(const r of qa.history){ %><li><%= r.day %> · <%= r.won?'Goal reached':'Finished' %> · <%= r.score %>/100</li><% } %></ol>
+    </details><% } %>
+    <% if(writable&&!result){ %><details class="qc-log"><summary><%= tr('Restart challenge') %></summary><% starter('restart'); %></details><% } %>
+  <% } %>
+<% } %>
+</div>

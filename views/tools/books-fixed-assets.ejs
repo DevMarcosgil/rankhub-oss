@@ -1,0 +1,42 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const P = x.perms || {}; const here = `/books/fixed-assets?project=${pid}`; %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.tables && vm.tables.length) { %><%- include('../partials/tables.ejs') %><% } %>
+<% if (P.books_edit) { %>
+<div class="panel">
+  <h3><%= tr('Record a fixed asset') %></h3>
+  <form method="post" action="<%= here %>" class="inputs">
+    <input type="hidden" name="action" value="add-asset"><label><%= tr('Asset name') %><input name="name" maxlength="120" required></label><label><%= tr('Serial number') %><input name="serial_no" maxlength="80"></label>
+    <label><%= tr('Acquired') %><input name="acquired_on" type="date" required></label><label><%= tr('Placed in service') %><input name="placed_in_service_on" type="date"></label>
+    <label><%= tr('Cost') %><input name="cost" inputmode="decimal" placeholder="0.00" required></label><label><%= tr('Salvage value') %><input name="salvage" inputmode="decimal" value="0.00"></label><label><%= tr('Useful life (months)') %><input name="useful_life_months" type="number" min="1" max="1200" required></label>
+    <label><%= tr('Fixed asset account') %><select name="asset_account_id" required><option value="">Choose account</option><% (x.fixed_accounts || []).forEach(a => { %><option value="<%= a.id %>"><%= a.number %> <%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Accumulated depreciation account') %><select name="accumulated_account_id" required><option value="">Choose account</option><% (x.accumulated_accounts || []).forEach(a => { %><option value="<%= a.id %>"><%= a.number %> <%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Depreciation expense account') %><select name="expense_account_id" required><option value="">Choose account</option><% (x.expense_accounts || []).forEach(a => { %><option value="<%= a.id %>"><%= a.number %> <%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Acquired from (bank, cash or payable)') %><select name="acquisition_account_id" required><option value="">Choose account</option><% (x.funding_accounts || []).forEach(a => { %><option value="<%= a.id %>"><%= a.number %> <%= a.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Record asset') %></button>
+  </form>
+</div>
+<div class="panel">
+  <h3><%= tr('Retire an asset without sale proceeds') %></h3>
+  <form method="post" action="<%= here %>" class="inputs" onsubmit="return window.confirm('Retire this asset and write off its remaining book value? This form records no sale proceeds.')">
+    <input type="hidden" name="action" value="retire-asset">
+    <label><%= tr('Asset') %><select name="asset_id" required><option value="">Choose asset</option><% (x.assets || []).filter(a => !a.disposed_on).forEach(a => { %><option value="<%= a.id %>"><%= a.name %> · book value $<%= (Number(a.book_value_cents) / 100).toFixed(2) %></option><% }) %></select></label>
+    <label><%= tr('Retirement date') %><input name="disposed_on" type="date" value="<%= new Date().toISOString().slice(0,10) %>" required></label>
+    <button class="btn" type="submit"><%= tr('Retire asset') %></button>
+  </form>
+  <p class="small"><%= tr('The entry removes the asset and accumulated depreciation, then writes off any remaining value to the depreciation expense account. Sale proceeds need a separate journal entry.') %></p>
+</div>
+<div class="panel">
+  <h3><%= tr('Post monthly depreciation') %></h3>
+  <form method="post" action="<%= here %>" class="inputs"><input type="hidden" name="action" value="post-depreciation">
+    <label><%= tr('Asset') %><select name="asset_id" required><option value="">Choose asset</option><% (x.assets || []).filter(a => !a.disposed_on).forEach(a => { %><option value="<%= a.id %>"><%= a.name %> · book value $<%= (Number(a.book_value_cents) / 100).toFixed(2) %></option><% }) %></select></label>
+    <label><%= tr('Period') %><input name="period" type="month" value="<%= x.period %>" required></label><button class="btn" type="submit"><%= tr('Post depreciation') %></button>
+  </form>
+  <p class="small"><%= tr('Straight-line depreciation posts through the selected month, including catch-up for earlier unposted months. A period can be posted once per asset.') %></p>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,79 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const L = x.listing || null; const usd = (n) => (n == null ? '—' : '$' + Math.round(Number(n)).toLocaleString('en-US')); const num = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US')); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Open a listing') %></h3>
+  <form method="post" action="/realty/listing" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="load">
+    <label><%= tr('MLS number') %> <input name="mls_number" value="<%= x.mls || '' %>" maxlength="20"></label>
+    <button class="btn" type="submit"><%= tr('Load') %></button>
+  </form>
+</div>
+<% if (L) { %>
+<div class="panel">
+  <h3><%= L.UnparsedAddress || L.ListingId %></h3>
+  <table>
+    <tbody>
+      <tr><th><%= tr('MLS #') %></th><td><%= L.ListingId || '' %></td><th><%= tr('Status') %></th><td><%= L.MlsStatus || '' %></td></tr>
+      <tr><th><%= tr('List price') %></th><td><%= usd(L.ListPrice) %></td><th><%= tr('Type') %></th><td><%= L.PropertySubType || L.PropertyType || '' %></td></tr>
+      <tr><th><%= tr('Beds') %></th><td><%= num(L.BedsTotal) %></td><th><%= tr('Baths') %></th><td><%= num(L.BathsTotal) %></td></tr>
+      <tr><th><%= tr('Sq ft') %></th><td><%= num(L.BuildingAreaTotal) %></td><th><%= tr('City') %></th><td><%= L.City || '' %><%= L.StateOrProvince ? ', ' + L.StateOrProvince : '' %> <%= L.PostalCode || '' %></td></tr>
+      <% if (L.ClosePrice != null) { %><tr><th><%= tr('Close price') %></th><td><%= usd(L.ClosePrice) %></td><th><%= tr('Close date') %></th><td><%= L.CloseDate || '' %></td></tr><% } %>
+    </tbody>
+  </table>
+  <% if (L.PublicRemarks) { %><p><%= L.PublicRemarks %></p><% } %>
+  <% if (L.FlexmlsLink) { %><p class="row"><a class="btn-ghost" href="<%= L.FlexmlsLink %>" target="_blank" rel="noopener"><%= tr('Open in FlexMLS') %></a>
+    <a class="btn-ghost" href="/realty/cma?project=<%= pid %>"><%= tr('Run a CMA') %></a></p><% } %>
+</div>
+<% if ((x.photos || []).length) { %>
+<div class="panel">
+  <h3><%= tr('Photos') %></h3>
+  <p class="row"><% x.photos.forEach(p => { %><a href="<%= p.url %>" target="_blank" rel="noopener"><img src="<%= p.url %>" alt="<%= p.caption || p.name || '' %>" width="180" loading="lazy"></a><% }) %></p>
+</div>
+<% } %>
+<% if ((x.open_houses || []).length) { %>
+<div class="panel">
+  <h3><%= tr('Open houses') %></h3>
+  <ul><% x.open_houses.forEach(o => { %><li><%= JSON.stringify(o) %></li><% }) %></ul>
+</div>
+<% } %>
+<div class="panel">
+  <h3><%= tr('Share link') %></h3>
+  <% if (x.share) { %><p><%= tr('Public link:') %> <a href="<%= typeof x.share === 'string' ? x.share : (x.share.url || x.share.Link || '') %>" target="_blank" rel="noopener"><%= typeof x.share === 'string' ? x.share : (x.share.url || x.share.Link || JSON.stringify(x.share)) %></a></p><% } %>
+  <form method="post" action="/realty/listing" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="share"><input type="hidden" name="mls_number" value="<%= L.ListingId || '' %>">
+    <label><%= tr('Type') %> <select name="type"><option>Direct</option><option>Indirect</option></select></label>
+    <label><input type="checkbox" name="confirm" value="1"> <%= tr('I confirm: create a public link to this listing') %></label>
+    <button class="btn" type="submit"><%= tr('Create share link') %></button>
+  </form>
+</div>
+<div class="panel">
+  <h3><%= tr('Save to CRM') %></h3>
+  <form method="post" action="/realty/listing">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="to-crm"><input type="hidden" name="mls_number" value="<%= L.ListingId || '' %>">
+    <label><%= tr('Name') %> <input name="name" maxlength="120"></label>
+    <label><%= tr('Email') %> <input name="email" maxlength="160"></label>
+    <label><%= tr('Phone') %> <input name="phone" maxlength="40"></label>
+    <label><%= tr('Role') %> <select name="role"><option value="seller"><%= tr('Seller') %></option><option value="buyer"><%= tr('Buyer') %></option></select></label>
+    <label><input type="checkbox" name="confirm" value="1"> <%= tr('I confirm: save this contact with an MLS note') %></label>
+    <button class="btn" type="submit"><%= tr('Save contact') %></button>
+  </form>
+  <p class="muted"><%= tr('The contact is tagged mls-') %><%= String(L.ListingId || '').toLowerCase() %> <%= tr('with the address, price, status and FlexMLS link as a note.') %></p>
+</div>
+<div class="panel">
+  <h3><%= tr('Social post draft') %></h3>
+  <form method="post" action="/realty/listing" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="draft"><input type="hidden" name="mls_number" value="<%= L.ListingId || '' %>">
+    <button class="btn-ghost" type="submit"><%= tr('Draft a post') %></button>
+  </form>
+  <% if (x.draft) { %>
+  <pre><%= x.draft.caption %></pre>
+  <p class="muted"><%= x.draft.review %></p>
+  <% if ((x.draft.missing_fields || []).length) { %><p class="muted"><%= tr('Missing from the MLS:') %> <%= x.draft.missing_fields.join(', ') %></p><% } %>
+  <% } %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

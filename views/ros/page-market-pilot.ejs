@@ -1,0 +1,246 @@
+<% if(!classicTraining){ %><%- include('../partials/ros-native-head.ejs',{pageTitle: tr('30-day experiment')}) %><% } %>
+<% for(const file of ['play-learn','market-game','market-pilot']){ %>
+  <link rel="stylesheet" href="<%= asset('/static/'+file+'.css') %>">
+<% } %>
+<script defer src="<%= asset('/static/market-pilot.js') %>"></script>
+<%
+const {today,active,history,ideas,revision,gameRevision,href,csvHref,calendarHref}=pilot;
+const money=n=>(n/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
+const hours=minutes=>Math.floor(minutes/60)+'h '+minutes%60+'m';
+const industry=v=>v==='services'?'Home services':'Real estate';
+const decisions={adopt:'Adopt',adjust:'Adjust',stop:'Stop'};
+const signed=n=>(n>0?'+':'')+n;
+const display=d=>new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+const span=(a,b)=>display(a)+' – '+display(b);
+const val=(k,fallback='')=>['string','number'].includes(typeof draft[k])?draft[k]:fallback;
+const start=val('startDay',today);
+function tools(id){const links=related(id); if(links.length){ %>
+  <div class="pl-actions mp-tools"><% for(const t of links){ %><a href="<%= t.href %>"><%= t.label %> ↗</a><% } %></div>
+<% }}
+function fields(action){ %>
+  <input type="hidden" name="revision" value="<%= revision %>">
+  <input type="hidden" name="action" value="<%= action %>">
+<% }
+function measure(label,name,value,max,decimal=false){ %>
+  <label><span><%= label %></span><input type="number" name="<%= name %>" value="<%= value %>" min="<%= name==='target'?1:0 %>" max="<%= max %>" step="<%= decimal?'0.01':1 %>" inputmode="<%= decimal?'decimal':'numeric' %>" required></label>
+<% }
+function action(title,prompt){ %>
+  <label class="mg-check"><input type="checkbox" name="confirm" value="yes" required> <%= prompt %></label>
+  <button type="submit" class="pl-btn"><%= title %></button>
+<% }
+function pending(){ %>
+  <div class="mp-edits" hidden>
+    <span data-pilot-message></span>
+    <button type="button" class="pl-btn alt" data-pilot-action></button>
+  </div>
+<% }
+function stats(c){
+  const t=c.totals;
+  const label=t.recorded===0?'Awaiting results':t.complete?'Final result':'Partial result'; %>
+  <dl class="mp-stats">
+    <div><dt><%= label %></dt><dd><%= t.recorded?t.count:'—' %> / <%= c.target %></dd>
+      <% if(t.recorded){ %><progress value="<%= Math.min(t.count,c.target) %>" max="<%= c.target %>" aria-label="<%= tr('Results against target') %>"></progress><% } %>
+      <small><%= c.idea.unit %> · <%= c.review?'Monthly target':t.met?'Target reached':t.recorded?(c.target-t.count)+' to go':'Monthly target' %></small></div>
+    <div><dt><%= tr('Prior 30 days') %></dt><dd><%= c.baseline %></dd>
+      <small><%= t.complete?signed(t.delta)+' vs. prior period':'Compare after day 30 and four entries' %></small></div>
+    <div class="<%= t.overBudget?'mp-over':'' %>"><dt><%= tr('Cost') %></dt><dd><%= t.recorded?money(t.spendCents):'—' %></dd>
+      <small><%= money(c.budgetCents) %> <%= tr('cap') %><%= t.overBudget&&!c.review?' · '+money(t.spendCents-c.budgetCents)+' over':'' %></small>
+      <% if(t.costPerResultCents!==null){ %><small><%= money(t.costPerResultCents) %> <%= tr('per result') %></small><% } %></div>
+    <div class="<%= t.overHours?'mp-over':'' %>"><dt><%= tr('Time spent') %></dt><dd><%= t.recorded?hours(t.minutes):'—' %></dd>
+      <small><%= c.hoursLimit %><%= tr('h cap') %><%= t.overHours&&!c.review?' · '+hours(t.minutes-c.hoursLimit*60)+' over':'' %></small></div>
+  </dl>
+<% }
+function review(c){
+  const r=c.review;
+  if(!r)return;
+  const closed=r.status==='closed';
+  const titles={collect:'Track results','check-in':'Time to check in',overdue:'Check-in overdue',
+    limits:'Review your limits',decide:'Choose your next step',closed:c.totals.complete?'Final review':'Partial review'};
+  const date=closed?c.closedDay:r.dueDay;
+  const previous=c.totals.complete&&r.comparison;
+  const balance=(n,format)=>n===0?'At limit':format(Math.abs(n))+(n<0?' over':closed?' unused':' left');
+  const change=(n,format)=>(n<0?'−':n>0?'+':'')+format(Math.abs(n));
+  const gap=r.targetGap;
+%>
+  <div class="mp-review" data-review-status="<%= r.status %>" role="group" aria-label="Owner review for <%= c.idea.title %>">
+    <div class="mp-review-head">
+      <h3><%= titles[r.status] %></h3>
+      <% if(date){ %>
+        <span><% if(!closed&&r.week){ %><%= tr('Week') %> <%= r.week %> · <% } %><%= closed?'Closed':date<today?'Was due':'Due' %>
+          <time datetime="<%= date %>"><%= display(date) %></time> <%= tr('UTC') %></span>
+      <% } %>
+    </div>
+    <p><%= r.message %></p>
+    <% if(c.totals.recorded){ %>
+      <dl class="mp-review-values">
+        <div><dt><%= tr('Target') %></dt><dd><%= gap==null?'Unmeasured':gap===0?'Reached':gap+(closed||c.totals.complete?' short':' to go') %></dd></div>
+        <div><dt><%= tr('Budget') %></dt><dd class="<%= r.remainingCents<0?'mp-exceeded':'' %>"><%= balance(r.remainingCents,money) %></dd></div>
+        <div><dt><%= tr('Time') %></dt><dd class="<%= r.remainingMinutes<0?'mp-exceeded':'' %>"><%= balance(r.remainingMinutes,hours) %></dd></div>
+      </dl>
+    <% } %>
+    <% if(previous){ %>
+      <div class="mp-comparison">
+        <p><strong><%= tr('Change from the previous 30-day test') %></strong> · <%= span(previous.startDay,previous.endDay) %></p>
+        <dl class="mp-review-values">
+          <div><dt><%= c.idea.unit %></dt><dd><%= change(previous.countDelta,String) %></dd></div>
+          <div><dt><%= tr('Spending') %></dt><dd><%= change(previous.spendDeltaCents,money) %></dd></div>
+          <div><dt><%= tr('Time spent') %></dt><dd><%= change(previous.minutesDelta,hours) %></dd></div>
+        </dl>
+        <small><%= tr('Both tests used the same measure. Demand and seasonality can also change results.') %></small>
+      </div>
+    <% } %>
+  </div>
+<% } %>
+<div class="pl mg mp" id="pilot">
+  <header class="pl-top">
+    <div><a href="<%= home %>"><%= tr('← Play') %> &amp; <%= tr('Learn') %></a><h1><%= tr('30-day experiment') %></h1></div>
+    <nav class="pl-tabs" aria-label="<%= tr('Experiment links') %>">
+      <a href="<%= url %>"><%= tr('Market campaign') %></a>
+      <% if(history.length){ %><a href="#pilot-history"><%= tr('Past decisions (') %><%= history.length %>)</a><% } %>
+      <% if(csvHref){ %><a href="<%= csvHref %>" download><%= tr('Download CSV') %></a><% } %>
+    </nav>
+  </header>
+  <% if(error){ %><div class="pl-note" tabindex="-1" role="alert"><%= error %> <a href="<%= href %>"><%= tr('Reload tracker') %></a></div><% } %>
+  <% if(active){
+    const c=active,t=c.totals;
+    const open=c.weeks.filter(w=>w.open);
+    const next=open.find(w=>!w.entry)||open.at(-1);
+    const day=Math.min(30,1+Math.floor((Date.parse(today)-Date.parse(c.startDay))/86400000));
+    const finishing=t.complete||today>=c.endDay;
+  %>
+    <section class="pl-panel mp-progress" id="pilot-progress" tabindex="-1">
+      <div class="pl-bar"><span class="pl-tag"><%= industry(c.vertical) %> <%= tr('· Private business results') %></span>
+        <strong><%= today>c.endDay?'Review due':'Day '+day+' of 30' %></strong></div>
+      <h2><%= c.idea.title %></h2>
+      <p><%= c.idea.measure %> <strong><%= span(c.startDay,c.endDay) %> <%= tr('UTC') %></strong></p>
+      <% stats(c); review(c); %>
+      <p><strong><%= t.recorded %> <%= tr('of 4 weeks logged') %></strong> · <%= t.done %> <%= tr('tasks complete · Baseline period') %> <%= span(pilotDay(c.startDay,-30),pilotDay(c.startDay,-1)) %>.</p>
+      <% if(!c.review&&(t.overBudget||t.overHours)){ %><p class="mp-alert"><%= tr('You exceeded a limit. Review the cost and workload before doing more.') %></p><% } %>
+      <div class="pl-actions">
+        <% if(t.recorded<4){ %><a class="pl-btn" href="#pilot-week-<%= next.week %>"><%= next.entry?'Review':'Log' %> <%= tr('week') %> <%= next.week %></a><% } %>
+        <a class="pl-btn <%= finishing?'':'alt' %>" href="#pilot-decision"><%= tr('Review decision') %></a>
+        <a href="<%= calendarHref %>" download><%= tr('Calendar reminders (.ics)') %></a>
+      </div>
+      <details class="mg-more"><summary><%= tr('Why this experiment? · Campaign month') %> <%= c.month %></summary>
+        <p><%= c.idea.why %></p><p><%= c.idea.caution %></p>
+        <% tools(c.idea.id); %>
+      </details>
+    </section>
+    <section class="pl-panel" aria-labelledby="pilot-log">
+      <h2 id="pilot-log"><%= tr('Weekly check-ins') %></h2>
+      <p><%= tr('Use actual figures for each date range. Enter zero if you measured no results. Leave an unmeasured week blank. Updating a week replaces its totals.') %></p>
+      <p><%= tr('Save each week before editing another or closing the experiment. Each save reloads the page.') %></p>
+      <span class="mp-announcement" role="status" data-pilot-status></span>
+      <% for(const w of c.weeks){
+        const e=w.entry,editing=val('action')==='record'&&Number(val('week'))===w.week;
+        const edit=(k,f)=>editing?val(k,f):f;
+        const current=editing||(!error&&w.week===next.week&&!e); %>
+        <details class="mp-week" id="pilot-week-<%= w.week %>" <%= current?'open':'' %>>
+          <summary><span><%= tr('Week') %> <%= w.week %> · <%= span(w.startDay,w.endDay) %></span>
+            <strong><%= !w.open?'Upcoming':e?e.count+' '+c.idea.unit+' · '+(e.done?'Done':'In progress'):w.endDay<today?'Missing entry':'Ready to log' %></strong></summary>
+          <p><%= c.idea.steps[w.week-1] %></p>
+          <% if(w.open){ %>
+            <form action="<%= href %>" method="post" autocomplete="off" aria-label="Week <%= w.week %> results" data-editor="week <%= w.week %>"
+              data-saved="<%= JSON.stringify({count:String(e?.count??''),spend:e?(e.spendCents/100).toFixed(2):'',minutes:String(e?.minutes??''),done:!!e?.done}) %>">
+              <% fields('record'); %><input type="hidden" name="week" value="<%= w.week %>">
+              <div class="mg-fields">
+                <% measure('Weekly '+c.idea.unit,'count',edit('count',e?.count??''),1000000);
+                   measure('Spent this week ($)','spend',edit('spend',e?(e.spendCents/100).toFixed(2):''),1000000,true);
+                   measure('Minutes this week','minutes',edit('minutes',e?.minutes??''),w.week===4?12960:10080); %>
+              </div>
+              <label class="mg-check"><input type="checkbox" name="done" value="yes" <%= (editing?draft.done==='yes':e?.done)?'checked':'' %>> <%= tr('I completed this week’s task.') %></label>
+              <% action((e?'Update':'Save')+' week '+w.week,e?'Replace this week’s figures with these actuals.':'I checked these figures for this week.'); %>
+              <% pending(); %>
+            </form>
+          <% } %>
+        </details>
+      <% } %>
+    </section>
+    <section class="pl-panel" id="pilot-decision">
+      <span class="pl-tag"><%= tr('Owner review') %></span>
+      <h2><%= t.complete?(t.met?'You reached the target':'You finished '+(c.target-t.count)+' short of the target'):'What have you learned so far?' %></h2>
+      <% if(t.complete){ %>
+        <p><%= tr('Results changed by') %> <strong><%= signed(t.delta) %> <%= c.idea.unit %></strong><%= tr('. Check demand, seasonality and the work involved before attributing the change to this test.') %></p>
+        <% if(t.done<4){ %><p class="mp-alert"><%= tr('You marked') %> <%= t.done %> <%= tr('of the four tasks complete. Review what you actually tested before adopting it.') %></p><% } %>
+      <% }else{ %>
+        <p><%= tr('Adopt becomes available on') %> <%= display(c.endDay) %> <%= tr('after logging all four weeks. You can stop at any time or choose to adjust after one entry.') %></p>
+      <% } %>
+      <p><%= c.idea.caution %></p>
+      <form method="post" action="<%= href %>" autocomplete="off" aria-label="<%= tr('Experiment decision') %>" data-editor="decision" data-saved='{"decision":""}'>
+        <% fields('finish'); %>
+        <label><span><%= tr('Decision') %></span>
+          <select required name="decision">
+            <option value="">Choose a decision</option>
+            <option value="adopt" <%= t.complete?'':'disabled' %>>Adopt the change</option>
+            <option value="adjust" <%= t.recorded?'':'disabled' %>>Adjust and test again</option>
+            <option value="stop">Stop the experiment</option>
+          </select>
+        </label>
+        <% action('Save decision','I reviewed the results and want to close this experiment.'); %>
+        <% pending(); %>
+      </form>
+      <small><%= tr('Closing locks the weekly entries. Your 12 most recent decisions stay in this private log. Download a CSV to keep an older copy.') %></small>
+    </section>
+  <% }else if(ideas.length){ %>
+    <section class="pl-panel" aria-labelledby="pilot-choose">
+      <span class="pl-tag"><%= industry(pilot.vertical) %> <%= tr('· From campaign month') %> <%= pilot.month %></span>
+      <h2 id="pilot-choose"><%= tr('Choose one change to test') %></h2>
+      <p><%= tr('Use the simulation to pick a question. Bring your own business counts for the baseline and weekly results. Your private tracker survives game restarts.') %></p>
+      <form method="post" id="pilot-start" action="<%= href %>">
+        <% fields('start'); %>
+        <input type="hidden" name="gameRevision" value="<%= gameRevision %>">
+        <div class="mp-ideas" role="radiogroup" aria-labelledby="pilot-choose">
+          <% for(const item of ideas){ %>
+            <div class="mp-idea">
+              <label><input type="radio" name="idea" required value="<%= item.id %>" data-unit="<%= item.unit %>" <%= val('idea')===item.id?'checked':'' %>>
+                <span><%= item.title %></span>
+              </label>
+              <p><%= item.why %></p><p><strong><%= item.measure %></strong></p>
+              <details class="mg-more">
+                <summary><%= tr('See the four weekly tasks') %></summary>
+                <ol><% for(const step of item.steps){ %><li><%= step %></li><% } %></ol>
+                <p><%= item.caution %></p>
+                <% tools(item.id); %>
+              </details>
+            </div>
+          <% } %>
+        </div>
+        <h3><%= tr('Set your limits') %></h3>
+        <p data-baseline-note aria-live="polite"><%= tr('Use the same counting rule for the 30 days immediately before your start date.') %></p>
+        <div class="mg-fields">
+          <label><span><%= tr('Start date (UTC)') %></span><input type="date" name="startDay" min="<%= pilotDay(today,-29) %>" max="<%= today %>" value="<%= start %>" required></label>
+          <% measure('Prior 30-day count','baseline',val('baseline'),999999);
+             measure('Higher target','target',val('target'),1000000);
+             measure('Spending cap ($)','budget',val('budget'),1000000,true);
+             measure('Hour limit','hoursLimit',val('hoursLimit'),720); %>
+        </div>
+        <% action('Start experiment','I chose one test and verified the baseline from my own records.'); %>
+      </form>
+    </section>
+  <% }else{ %>
+    <section class="pl-panel">
+      <span class="pl-tag"><%= tr('Private fieldwork') %></span><h2><%= tr('Play one month to get your first ideas') %></h2>
+      <p><%= tr('Choose home services or real estate in Market Campaign. After your first turn, pick a lesson to test for 30 days using your own numbers.') %></p>
+      <a class="pl-btn" href="<%= url %>"><%= tr('Open campaign →') %></a>
+    </section>
+  <% } %>
+  <% if(history.length){ %>
+    <section class="pl-panel" id="pilot-history" tabindex="-1">
+      <h2><%= tr('Past decisions') %></h2>
+      <p><%= tr('Showing') %> <%= history.length %> <%= tr('of up to 12 private experiments. Partial periods are labeled separately.') %></p>
+      <% for(const c of history){ %>
+        <details class="mg-more">
+          <summary><%= decisions[c.decision] %> · <%= c.idea.title %> · <%= display(c.closedDay) %></summary>
+          <p><%= industry(c.vertical) %> · <%= span(c.startDay,c.endDay) %> <%= tr('planned ·') %> <%= c.totals.recorded %> <%= tr('of 4 weeks logged') %></p>
+          <p><%= c.idea.measure %></p>
+          <% stats(c); review(c); %>
+          <ol><% for(const w of c.weeks){const e=w.entry; %>
+            <li><%= e?e.count+' '+c.idea.unit+' · '+money(e.spendCents)+' · '+hours(e.minutes)+(e.done?' · Task complete':' · Task unfinished'):'No entry' %></li>
+          <% } %></ol>
+        </details>
+      <% } %>
+    </section>
+  <% } %>
+  <p class="pl-foot"><%= tr('Visible only to your owner account and its authorized tools. This log never posts to the books, contacts customers or runs campaigns. Only import reminders into a calendar you trust.') %></p>
+</div>
+<% if(!classicTraining){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

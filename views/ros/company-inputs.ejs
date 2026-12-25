@@ -1,0 +1,106 @@
+<%
+  const scope=(action)=>{ %>
+    <input type="hidden" name="action" value="<%= action %>"><input type="hidden" name="domain" value="<%= domain %>">
+  <% };
+  const citation=()=>{ %>
+    <label><%= tr('Source organization') %><input name="source" required maxlength="120"></label>
+    <label><%= tr('Public source URL') %><input name="url" type="url" placeholder="https://" required maxlength="500"></label>
+    <label><%= tr('Observed on') %><input name="observedOn" type="date" max="<%= today %>" value="<%= today %>" required></label>
+  <% };
+  const permission=()=>{ %>
+    <details data-cp-bbb><summary><%= tr('BBB access') %></summary>
+      <p><%= tr('Use only with written authorization for this commercial use. Do not enter review text, complaints, personal profiles or private contacts.') %></p>
+      <label class="cp-check"><input name="permission" type="checkbox" value="yes"><%= tr('Written permission covers this use of BBB data.') %></label>
+      <label><%= tr('License reference') %><input name="rights" maxlength="100" placeholder="<%= tr('Public license or agreement ID') %>"></label>
+    </details>
+    <label class="cp-check"><input name="confirm" type="checkbox" required value="yes"><%= tr('I confirmed this business match and the right to keep and display these measurements commercially.') %></label>
+  <% };
+  const file=(header)=>{ %>
+    <label data-cp-picker hidden><%= tr('Choose a UTF-8 CSV file') %><input data-cp-file type="file" accept=".csv,text/csv"></label>
+    <label><%= tr('Or paste comma-separated data') %><textarea name="csv" rows="5" maxlength="60000" placeholder="<%= header %>" required></textarea></label>
+    <p data-cp-file-status role="status"><%= tr('Include the header and use double quotes around values containing commas.') %></p>
+  <% };
+%>
+<details id="cp-measure" open>
+  <summary><%= tr('Record a measurement') %></summary>
+  <p><%= tr('Keep one source link per comparable series. Record company figures only. Measure ads observed on a specific day, without inferring spend or conversions.') %></p>
+  <form method="post" action="<%= base %>" data-cp-form>
+    <% scope('measure') %>
+    <label><%= tr('Measure') %><select required name="metric">
+      <% for(const [code,m] of Object.entries(metrics)){ %>
+        <option value="<%= code %>" data-platform="<%= m.platform %>" data-unit="<%= m.unit||'' %>" data-options="<%= JSON.stringify(m.options||[]) %>" data-max="<%= m.max||'' %>" data-step="<%= m.decimal?'0.01':'1' %>"><%= m.label %></option>
+      <% } %>
+    </select></label>
+    <label><%= tr('Channel') %><select name="channel" required>
+      <% for(const [platform,items] of Object.entries(channels)){ %>
+        <optgroup label="<%= platform %>" data-platform="<%= platform %>">
+          <% for(const channel of items){ %><option><%= channel %></option><% } %>
+        </optgroup>
+      <% } %>
+    </select></label>
+    <label><%= tr('Market or jurisdiction') %><input name="market" maxlength="64" placeholder="<%= tr('Louisville, KY') %>" required></label>
+    <label><%= tr('Value') %> <span data-cp-unit></span><input name="value" maxlength="40" required></label>
+    <label data-cp-registry><%= tr('Public business registration or license number') %><input name="recordRef" maxlength="40" placeholder="<%= tr('Company credentials only') %>"></label>
+    <label data-cp-expiry><%= tr('License expiry if listed') %><input type="date" name="expiresOn"></label>
+    <% citation(); permission(); %>
+    <button class="tr-primary"><%= tr('Save measurement') %></button>
+  </form>
+</details>
+<details id="cp-upload">
+  <summary><%= tr('Import measurement history') %></summary>
+  <p><%= tr('One company per file. Include up to 120 authorized readings. A later correction on the same day supersedes the earlier value in comparisons. Identical submissions are skipped.') %></p>
+  <details><summary><%= tr('Columns, codes and allowed values') %></summary>
+    <p><code><%= metricHeader %></code></p>
+    <p><%= tr('Dates use YYYY-MM-DD. Paste a full public HTTPS source link. Choose a channel below for the metric.') %></p>
+    <% for(const [key,m] of Object.entries(metrics)){ %>
+      <p><b><%= m.label %></b> · <code><%= key %></code><br>
+      <%= channels[m.platform].join(', ') %><br>
+      <%= m.options?m.options.join(' / '):m.unit+' · 0 to '+m.max %></p>
+    <% } %>
+  </details>
+  <a href="<%= base %>&amp;template=metrics" download><%= tr('Download CSV header') %></a>
+  <form method="post" action="<%= base %>#cp-preview">
+    <% scope('previewMetrics'); file(metricHeader); permission(); %>
+    <button><%= tr('Preview measurements') %></button>
+  </form>
+</details>
+<details id="cp-role">
+  <summary><%= tr('Verify a business position') %></summary>
+  <p><%= tr('Use only a professional name and role explicitly published by this business on its website. Do not enter personal links, contact details, private individuals or employment histories.') %></p>
+  <form method="post" action="<%= base %>">
+    <% scope('add') %>
+    <input type="hidden" name="kind" value="team">
+    <label><%= tr('Department') %><select name="department">
+      <% for(const d of departments){ %><option><%= d %></option><% } %>
+    </select></label>
+    <label><%= tr('Public position') %><input name="label" maxlength="80" required placeholder="<%= tr('Operations director') %>"></label>
+    <label><%= tr('Professional name') %><input name="value" maxlength="80" required></label>
+    <% citation() %>
+    <label class="cp-check"><input type="checkbox" name="publicRole" value="yes" required><%= tr('I verified this business representative and title on') %> <%= domain %> <%= tr('and have permission to store the information.') %></label>
+    <button><%= tr('Save position') %></button>
+  </form>
+</details>
+<details id="cp-permit-file">
+  <summary><%= tr('Authorized permit file') %></summary>
+  <p><%= tr('Use an authorized monthly summary for one exact registered company. Deduplicate permits across trades before export. Never upload addresses, applicants, site coordinates or raw permit rows.') %></p>
+  <p><%= tr('Include verified zeros. Omit missing counts. The file can contain up to 500 totals for 100 city months. It stays local to this workspace.') %></p>
+  <details><summary><%= tr('City and trade codes') %></summary>
+    <p><code><%= permitHeader %></code></p>
+    <p><%= tr('Month must use YYYY-MM. Count must be a whole number.') %></p>
+    <p><b><%= tr('Trade') %></b> · <%= trades.join(', ') %></p>
+    <% for(const [code,row] of Object.entries(cityCenters)){ %>
+      <div><%= row[0] %> · <code><%= code %></code></div>
+    <% } %>
+  </details>
+  <a href="<%= base %>&amp;template=permits" download><%= tr('Download CSV header') %></a>
+  <form method="post" action="<%= base %>#cp-preview">
+    <% scope('previewPermits') %>
+    <label><%= tr('Registered business name') %><input name="company" maxlength="120" required placeholder="<%= tr('Exact name with LLC or Inc.') %>"></label>
+    <label><%= tr('Counting method') %><select name="basis"><option value="issued">Issued in each month</option><option value="active">Active at each month end</option></select></label>
+    <label><%= tr('Dataset version or release') %><input name="version" maxlength="60" required></label>
+    <% citation(); file(permitHeader); %>
+    <p><%= tr('Louisville’s active inventory cannot establish all prior issuances. Use a retained month-end snapshot or an authorized history. Lexington requires a separate authorized source.') %></p>
+    <label class="cp-check"><input type="checkbox" name="confirm" value="yes" required><%= tr('I verified the business, deduplicated totals and commercial reuse rights, including permission to display them.') %></label>
+    <button><%= tr('Preview permit totals') %></button>
+  </form>
+</details>

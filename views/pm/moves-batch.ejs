@@ -1,0 +1,55 @@
+<% const close=batch.kind==='close'; %>
+<h2><%= actions[batch.kind] %> · #<%= batch.id %></h2>
+<p><b><%= states[batch.state] %></b> <%= tr('· Prepared') %> <%= fmtDate(batch.created_at) %> <%= tr('by staff #') %><%= batch.created_by %>
+  <% if(batch.decided_by){ %> <%= tr('· Decision by staff #') %><%= batch.decided_by %> <%= tr('on') %> <%= fmtDate(batch.decided_at) %><% } %>
+</p>
+<% if(batch.state==='running'){ %><p class="pmo-alert"><%= tr('Refresh to see progress. Check each lease before starting a new review if processing stops.') %></p><% } %>
+<div class="pmo-panel pmo-list">
+  <% for(const p of batch.plan){ const outcome=batch.results.find(r=>r.id===p.id); %>
+    <div class="pmo-row">
+      <span><a href="/pm/lease?project=<%= projectId %>&amp;id=<%= p.id %>"><b><%= tr('Unit') %> <%= p.unit %> <%= tr('· Lease #') %><%= p.id %></b></a>
+        <small><%= tr('Move-out') %> <%= p.when %></small>
+        <% if(close){ %>
+          <small><%= p.handoff?'Handover #'+p.handoff+' · Inspection #'+p.inspection+' · Review by '+p.due:'Review the move-out evidence before closing' %></small>
+          <a href="<%= root+'&exit='+p.id %>"><%= tr('Verify handover') %></a>
+        <% } %>
+      </span>
+      <% if(outcome){ %>
+        <span><b><%= outcome.ok?'Recorded':'Needs attention' %></b>
+          <% if(outcome.reason){ %><small><%= outcome.reason %></small><% } %>
+          <% if(outcome.turn){ %><small><a href="/pm/turns?project=<%= projectId %>&amp;id=<%= outcome.turn %>"><%= tr('Open turnover') %></a></small><% } %>
+        </span>
+      <% } %>
+    </div>
+  <% } %>
+</div>
+<% if(batch.state==='review'){ %>
+  <section class="pmo-panel">
+    <h2><%= tr('Confirm') %> <%= batch.plan.length %> <%= tr('selected leases') %></h2>
+    <p><%= tr('Each lease is processed separately. If one fails, successful changes remain in place. The report shows what to check.') %></p>
+    <p class="pmo-alert"><%= close?'Closing ends each lease and revokes its tenant portal. Handle deposit deductions and any refunds separately.':'Recording notice changes lease status and opens or links turnover work. No legal notice or email is sent.' %></p>
+    <form method="post" action="<%= base %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="property" value="<%= property.id %>">
+      <input type="hidden" name="batch" value="<%= batch.id %>">
+      <input type="hidden" name="stamp" value="<%= batch.stamp %>">
+      <label class="pmm-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('I verified the selected leases, dates and notices.') %></label>
+      <% if(close){ %>
+        <label class="pmm-check"><input type="checkbox" name="handoff" value="1" required> <%= tr('I confirmed possession, keys, inspection evidence and deposit follow-up for each lease.') %></label>
+      <% } %>
+      <button class="pmo-button pmo-primary" name="action" value="commit"><%= actions[batch.kind] %></button>
+    </form>
+    <details>
+      <summary><%= tr('Cancel the review') %></summary>
+      <form method="post" action="<%= base %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="property" value="<%= property.id %>">
+        <input type="hidden" name="batch" value="<%= batch.id %>">
+        <input type="hidden" name="stamp" value="<%= batch.stamp %>">
+        <label class="pmm-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('Discard this review without changing any leases.') %></label>
+        <button class="pmo-button" name="action" value="discard"><%= tr('Discard review') %></button>
+      </form>
+    </details>
+  </section>
+<% } %>
+<div class="pmo-actions"><a class="pmo-button" href="<%= root %>"><%= tr('Return to move desk') %></a></div>

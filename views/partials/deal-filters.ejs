@@ -1,0 +1,39 @@
+<%# W1.2 (GHL-106, GHL-110, GHL-105): saved deal views, the extra board filters, and the list columns. locals: x, base, pid, hidden, listView %>
+<% const df = x.dealFilters || {}; const lists = x.dealLists || []; const active = x.activeDealList;
+   const keep = (extraObj) => new URLSearchParams(Object.assign({ project: String(pid), pipeline_id: String(x.pipeline_id) }, listView ? { view: 'list' } : {}, extraObj || {})).toString(); %>
+<% if (x.dealFilterError) { %><p class="flash flash-error" role="alert"><%= x.dealFilterError %></p><% } %>
+<nav class="list-chips deal-views" aria-label="<%= tr('Saved deal views') %>">
+  <a class="<%= active ? '' : 'active' %>" href="<%= base %>?<%= keep() %>"><%= tr('All') %></a>
+  <% lists.forEach(l => { %><a class="<%= active && active.id === l.id ? 'active' : '' %>" href="<%= base %>?<%= new URLSearchParams(Object.assign({ project: String(pid), deal_list: String(l.id) }, l.layout === 'list' ? { view: 'list' } : {})).toString() %>"><%= l.name %></a><% }) %>
+  <% if (active && x.canWrite) { %><form method="post" action="<%= base %>" style="display:inline" onsubmit="return window.confirm('Delete this saved view?')"><%- hidden %><input type="hidden" name="action" value="delete-deal-list"><input type="hidden" name="list_id" value="<%= active.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete view') %></button></form><% } %>
+</nav>
+<details class="deal-filters" <%= Object.keys(df).some(k => ['stage_from', 'stage_to', 'field_key', 'follower'].includes(k)) ? 'open' : '' %>><summary><%= tr('Filters and saved views') %></summary>
+  <form method="get" action="<%= base %>" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="pipeline_id" value="<%= x.pipeline_id %>"><% if (listView) { %><input type="hidden" name="view" value="list"><% } %><% if (active) { %><input type="hidden" name="deal_list" value="<%= active.id %>"><% } %>
+    <label><%= tr('Stage changed from') %><input type="date" name="stage_from" value="<%= df.stage_from || '' %>"></label>
+    <label><%= tr('to') %><input type="date" name="stage_to" value="<%= df.stage_to || '' %>"></label>
+    <label><%= tr('Custom field') %><select name="field_key"><option value="">Any</option><% (x.fields || []).filter(f => !f.archived_at).forEach(f => { %><option value="<%= f.field_key %>" <%= df.field_key === f.field_key ? 'selected' : '' %>><%= f.label %></option><% }) %></select></label>
+    <label><%= tr('is') %><select name="field_op"><% [['eq', 'equal to'], ['contains', 'contains'], ['not_empty', 'filled in'], ['empty', 'empty']].forEach(([v, l]) => { %><option value="<%= v %>" <%= df.field_op === v ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label><%= tr('value') %><input name="field_value" maxlength="500" value="<%= df.field_value || '' %>"></label>
+    <label><%= tr('Follower') %><select name="follower"><option value="">Anyone</option><option value="me" <%= df.follower === 'me' ? 'selected' : '' %>>Me</option><% (x.members || []).forEach(m => { %><option value="<%= m.id %>" <%= df.follower === String(m.id) ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select></label>
+    <% if (df.search) { %><input type="hidden" name="search" value="<%= df.search %>"><% } %><% if (df.owner) { %><input type="hidden" name="owner" value="<%= df.owner %>"><% } %><% if (df.stale_days) { %><input type="hidden" name="stale_days" value="<%= df.stale_days %>"><% } %>
+    <button class="btn" type="submit"><%= tr('Apply filters') %></button>
+    <a class="btn-ghost" href="<%= base %>?<%= keep() %>"><%= tr('Clear') %></a>
+  </form>
+  <% if (x.canWrite) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-deal-list"><input type="hidden" name="layout" value="<%= listView ? 'list' : 'board' %>">
+    <% Object.entries(df).forEach(([k, v]) => { %><input type="hidden" name="<%= k %>" value="<%= v %>"><% }) %>
+    <label><%= tr('Save this view as') %><input name="name" required maxlength="80" value="<%= active ? active.name : '' %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save view') %></button>
+  </form>
+  <% } %>
+</details>
+<% if (listView) { %>
+<details class="deal-cols"><summary><%= tr('Columns') %></summary>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="view" value="list"><input type="hidden" name="action" value="save-deal-columns">
+    <% x.dealColumnChoices.forEach(([id, label]) => { %><label><input type="checkbox" name="columns" value="<%= id %>" <%= x.dealColumns.includes(id) ? 'checked' : '' %>> <%= label %></label><% }) %>
+    <button class="btn" type="submit"><%= tr('Save columns') %></button>
+    <button class="btn-ghost" type="submit" name="reset" value="1"><%= tr('Back to the defaults') %></button>
+  </form>
+</details>
+<% } %>

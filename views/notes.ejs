@@ -1,0 +1,101 @@
+<% const job = notesJob;
+   const api = job ? '/api/v1/field/jobs/' + job.id + '/notes?project=' + job.projectId : '/api/v1/notes';
+   const local = typeof notesSource !== 'undefined' && notesSource==='rankhub';
+   const connected = typeof notesConnected !== 'undefined' && notesConnected;
+   const route = job ? '/field/jobs/' + job.id + '/notes?project=' + job.projectId + '&source=' : '/notes?source=';
+   const editable = job ? job.canEdit : notesCanEdit; %>
+<% if (job) { %><link rel="stylesheet" href="<%= asset('/static/skin-notes.css') %>"><% } %>
+<section class="notebook" data-notebook data-source="<%= local ? 'rankhub' : 'polymath' %>" data-api="<%= api %>" data-editable="<%= editable ? 'yes' : 'no' %>" data-workspace="<%= auth.workspace.id %>" data-user="<%= auth.user.id %>">
+  <header class="nb-head">
+    <div>
+      <% if (job) { %><a class="nb-context" href="/field/job?project=<%= job.projectId %>&amp;job=<%= job.id %>">‹ <%= job.label %></a>
+      <% } else { %><p class="nb-context"><%= local ? 'RankHub' : 'Polymath' %> <%= tr('· Personal vault') %></p><% } %>
+      <h1><%= job ? tr('Job notes') : tr('Notes') %></h1>
+    </div>
+    <% if (!local && !job && editable) { %><button type="button" class="nb-secondary" id="notes-open-import"><%= tr('Import from Keep') %></button><% } %>
+  </header>
+  <section class="nb-storage" aria-label="<%= tr('Notebook storage') %>">
+    <% if (local) { %>
+      <div><strong><%= tr('Saved in RankHub') %></strong>
+        <p><%= job ? tr('Shared with authorized team members for this job.') : tr('Private to this login and workspace.') %> <%= tr('Encrypted notes stay here.') %></p>
+      </div>
+      <% if (connected) { %>
+        <details><summary><%= tr('Use Polymath') %></summary>
+          <p><%= tr('Open a separate notebook. Edits there save directly to Polymath. RankHub notes stay here.') %></p>
+          <a href="<%= route %>polymath"><%= tr('Open Polymath notebook') %></a>
+        </details>
+      <% } else { %><span><%= tr('Polymath disconnected') %></span><% } %>
+    <% } else { %>
+      <div><strong><%= tr('Polymath notebook') %></strong><p><%= tr('Edits and imports go directly to Polymath. RankHub notes stay separate.') %></p></div>
+      <a href="<%= route %>rankhub"><%= tr('Open RankHub notebook') %></a>
+    <% } %>
+  </section>
+  <% if (editable) { %>
+  <button type="button" class="nb-compose" id="notes-compose"><span class="nb-plus" aria-hidden="true">+</span>
+    <span><%= job ? tr('Take a job note…') : tr('Take a note…') %></span></button>
+  <% } %>
+  <div class="nb-controls">
+    <div class="nb-filters" role="group" aria-label="<%= tr('Show notes') %>">
+      <button type="button" aria-pressed="true" data-archive="false"><%= tr('Notes') %></button>
+      <button type="button" aria-pressed="false" data-archive="true"><%= tr('Archive') %></button>
+    </div>
+    <input type="search" id="notes-search" aria-label="<%= tr('Search this notebook') %>" placeholder="<%= tr('Search this notebook') %>" autocomplete="off">
+  </div>
+  <p id="notes-message" class="nb-message" role="status"></p>
+  <button type="button" class="nb-secondary" id="notes-reload" hidden><%= tr('Retry loading notes') %></button>
+  <div id="notes-list"></div>
+  <button type="button" id="notes-more" class="nb-secondary" hidden><%= tr('Load more') %></button>
+  <noscript><%= tr('Enable JavaScript to open this notebook.') %></noscript>
+  <dialog id="note-editor" class="nb-dialog" aria-labelledby="note-heading">
+    <div class="nb-dialog-head"><h2 id="note-heading"><%= tr('Note') %></h2><button type="button" id="note-close" class="nb-secondary"><%= tr('Done') %></button></div>
+    <p id="note-reference" class="nb-reference" hidden></p>
+    <p id="note-money-access" class="nb-message" hidden><%= tr('Your role hides prices. Fields containing a hidden price are read-only.') %></p>
+    <label class="nb-label" for="note-title"><%= tr('Title') %></label>
+    <input id="note-title" class="nb-title" maxlength="512" placeholder="<%= tr('Untitled note') %>" <%= editable ? '' : 'readonly' %>>
+    <label class="nb-label" for="note-body"><%= tr('Note') %></label>
+    <textarea id="note-body" class="nb-body" maxlength="250000" placeholder="<%= tr('Write something…') %>" <%= editable ? '' : 'readonly' %>></textarea>
+    <% if (!job) { %><div id="note-attachments" hidden>
+      <p class="nb-label"><%= tr('Attachments') %></p><ul class="nb-files"></ul>
+    </div><% } %>
+    <label class="nb-label" for="note-tags"><%= tr('Labels') %> <span><%= tr('(comma separated)') %></span></label>
+    <input id="note-tags" <%= editable ? '' : 'readonly' %>>
+    <div id="note-related" class="nb-related" hidden></div>
+    <% if (editable) { %><div class="nb-options">
+      <label><input type="checkbox" id="note-pinned"> <%= tr('Pin note') %></label>
+      <label><input type="checkbox" id="note-archived"> <%= tr('Archive') %></label>
+    </div><% } %>
+    <% if (local) { %>
+      <% if (connected && editable && !job) { %>
+        <details class="nb-history" id="note-transfer" hidden>
+          <summary><%= tr('Copy to Polymath') %></summary>
+          <p><%= tr('Send this saved title, text and labels to your personal Polymath notebook. Later edits stay separate. Each new revision you choose to copy creates a new note.') %></p>
+          <button type="button" id="note-send" class="nb-secondary"><%= tr('Review and copy') %></button>
+          <p role="status" id="note-transfer-result"></p>
+        </details>
+      <% } %>
+      <details class="nb-history" id="note-history" hidden>
+        <summary><%= tr('Version history') %></summary>
+        <p><%= tr('Up to 20 previous saves. Restoring a version keeps the current version in history.') %></p>
+        <div id="note-versions"></div>
+      </details>
+    <% } %>
+    <p id="note-state" class="nb-message" role="status"></p>
+    <div class="nb-recovery">
+      <button type="button" id="note-retry" class="nb-secondary" hidden><%= tr('Retry save') %></button>
+      <button type="button" id="note-copy" class="nb-secondary" hidden><%= tr('Save draft as a new note') %></button>
+      <button type="button" id="note-discard" class="nb-secondary" hidden><%= tr('Discard unsaved changes') %></button>
+    </div>
+  </dialog>
+  <% if (!local && !job && editable) { %><dialog id="notes-import" class="nb-dialog nb-import" aria-labelledby="import-heading">
+    <div class="nb-dialog-head"><h2 id="import-heading"><%= tr('Import from Google Keep') %></h2><button type="button" class="nb-secondary" id="import-close"><%= tr('Close') %></button></div>
+    <p><%= tr('Export Keep from') %> <a href="https://takeout.google.com/" target="_blank" rel="noopener noreferrer"><%= tr('Google Takeout') %></a><%= tr(', then choose the ZIP file. Reimporting an archive skips notes already in this notebook.') %></p>
+    <form id="notes-upload">
+      <label class="nb-label" for="import-file"><%= tr('Takeout ZIP · up to') %> <%= notesMaxImportBytes / 1024 ** 2 %> <%= tr('MiB') %></label>
+      <input id="import-file" type="file" accept=".zip,application/zip" data-max-bytes="<%= notesMaxImportBytes %>" required>
+      <button type="submit" class="nb-primary"><%= tr('Import notes') %></button>
+    </form>
+    <p id="import-state" class="nb-message" role="status"></p>
+  </dialog><% } %>
+</section>
+<script>window.RH_NOTES_I18N = <%- JSON.stringify({ 'No notes for this job yet.': tr('No notes for this job yet.'), 'Your notebook is empty.': tr('Your notebook is empty.') }).replace(/</g, '\\u003c') %>;</script>
+<script type="module" src="<%= asset('/static/notes.js') %>"></script>

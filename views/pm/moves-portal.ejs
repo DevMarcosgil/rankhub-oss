@@ -1,0 +1,62 @@
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-moves.css') %>">
+<div class="pmo pm-moves" data-service-portal>
+  <nav class="pmo-top" aria-label="<%= tr('Resident navigation') %>">
+    <a href="<%= portal %>"><%= tr('Your home') %></a>
+    <span><%= property %></span>
+  </nav>
+  <h1><%= tr('Move-in services') %></h1>
+  <p><%= tr('Suggest a time for help with utilities, internet, insurance or key pickup. Anyone with your household link can see and respond to these requests.') %></p>
+  <p><%= tr('Times use the property’s local clock. Return here to review the office’s proposal. Wait for “Office confirmed” before making plans. The office coordinates providers separately.') %></p>
+  <% if(problem){ %><p class="pmo-alert" role="alert"><%= problem %></p><% }
+    else if(saved){ %><p class="pmo-good" role="status"><%= tr('Response saved. Check the updated status below.') %></p><% } %>
+  <% for(const r of services){ %>
+    <section class="pmo-panel" id="<%= r.key %>">
+      <h2><%= r.label %></h2>
+      <% if(r.state){ %>
+        <p class="<%= ['declined','canceled','unavailable'].includes(r.state)?'pmo-alert':'pmo-good' %>">
+          <b><%= responseStates[r.state] %></b>
+          <% if(r.offered&&['accepted','confirmed','offered','done'].includes(r.state)){ %>
+            · <%= r.offered %> <%= tr('at') %> <%= r.offeredTime %>
+          <% }else if(r.state==='requested'){ %>
+            · <%= r.requested %> <%= tr('at') %> <%= r.time %>
+          <% } %>
+        </p>
+      <% } %>
+      <% if(r.closed){ %><p><%= tr('This task is closed. Contact the office with questions.') %></p>
+      <% }else if(r.state==='confirmed'){ %>
+        <p><%= tr('Contact the office directly if your plans change.') %></p>
+      <% }else if(r.state!=='done'){ %>
+        <% if(['requested','offered','accepted'].includes(r.state)){ %>
+          <form method="post" action="<%= base %>" class="pmo-actions">
+            <input type="hidden" name="service" value="<%= r.key %>">
+            <input type="hidden" name="revision" value="<%= r.revision %>">
+            <% if(r.state==='offered'){ %>
+              <% if(r.offered>=today&&r.offered<=latest){ %>
+                <button class="pmo-button pmo-primary" name="action" value="accept"><%= tr('Accept proposed time') %></button>
+              <% }else{ %><p><%= tr('This proposal expired. Choose another time.') %></p><% } %>
+              <button class="pmo-button" name="action" value="decline"><%= tr('Decline') %></button>
+            <% }else{ %>
+              <button class="pmo-button" name="action" value="withdraw"><%= tr('Withdraw request') %></button>
+            <% } %>
+          </form>
+        <% } %>
+        <% if(r.state==='accepted'){ %>
+          <p><%= tr('The office still needs to confirm the appointment.') %></p>
+        <% }else{ %>
+          <form method="post" action="<%= base %>">
+            <input type="hidden" name="service" value="<%= r.key %>">
+            <input type="hidden" name="revision" value="<%= r.revision %>">
+            <div class="pmo-grid">
+              <label><%= tr('Preferred date') %><input type="date" name="date" min="<%= today %>" max="<%= latest %>" required></label>
+              <label><%= tr('Preferred time') %><input type="time" name="time" required></label>
+            </div>
+            <button name="action" value="request" class="pmo-button <%= r.state?'':'pmo-primary' %>">
+              <%= r.state?'Suggest another time':'Request help' %>
+            </button>
+          </form>
+        <% } %>
+      <% } %>
+    </section>
+  <% } %>
+</div>

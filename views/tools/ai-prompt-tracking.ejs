@@ -1,0 +1,60 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (project) { %>
+<section class="panel">
+  <h3><%= tr('Add prompts') %></h3>
+  <form method="post" action="/x/ai/prompts" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <label><%= tr('Prompts, one per line (max 500 characters each)') %><textarea name="prompts" rows="4" placeholder="<%= tr('best roofing company in Richmond KY&#10;who repairs flat roofs in Lexington Kentucky') %>"><%= vm.extra.add %></textarea></label>
+    <div class="row">
+      <label><%= tr('Engines') %><span class="row"><% Object.keys(vm.extra.engines).filter(k => !vm.extra.engines[k].parked).forEach(k => { %><label style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" name="engines" value="<%= k %>" <%= vm.extra.engines[k].optIn ? '' : 'checked' %>> <%= vm.extra.engines[k].label %><%= vm.extra.status[k].ok ? '' : ' (needs key)' %></label><% }) %></span></label>
+      <button class="btn" type="submit"><%= tr('Add') %></button>
+    </div>
+  </form>
+</section>
+<section class="panel">
+  <h3><%= tr('Price before you run') %></h3>
+  <% const qt = vm.extra.quote; const sp = showPrices(auth); %>
+  <% if (qt.lines.length) { %>
+  <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Engine') %></th><th class="num"><%= tr('Runs') %></th><% if (sp) { %><th class="num"><%= tr('Per run') %></th><th class="num"><%= tr('Total') %></th><% } %><th><%= tr('Basis') %></th></tr></thead><tbody>
+    <% qt.lines.forEach(l => { %><tr><td><%= l.engine %></td><td class="num mono"><%= l.runs %></td><% if (sp) { %><td class="num mono">$<%= l.per.toFixed(4) %></td><td class="num mono">$<%= l.total.toFixed(4) %></td><% } %><td class="small muted"><%= l.basis %></td></tr><% }) %>
+    <tr><td><strong><%= tr('All active prompts') %></strong></td><td class="num mono"><%= qt.runs %></td><% if (sp) { %><td></td><td class="num mono"><strong>$<%= qt.total.toFixed(4) %></strong></td><% } %><td class="small muted"><%= tr('Estimate. Each stored run keeps the cost the provider reported (or tokens x published rate for direct keys).') %></td></tr>
+  </tbody></table></div>
+  <% } else { %><p class="small muted"><%= tr('No engine is ready, so nothing can be priced.') %></p><% } %>
+  <% vm.extra.needsKeys.forEach(n => { %><div class="needs-card"><strong><%= n.engine %><%= tr(': needs a key.') %></strong> <%= tr('Requires') %> <code><%= n.needs %></code><%= tr('. Nothing runs and no number is shown for it until then.') %></div><% }) %>
+</section>
+<section class="panel">
+  <div class="row">
+    <form method="post" action="/x/ai/run" class="stack"><input type="hidden" name="project" value="<%= project.id %>">
+      <span class="row"><% vm.extra.runChoices.forEach(c => { %><label style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" name="engines" value="<%= c.key %>" <%= c.checked ? 'checked' : '' %> <%= c.ok ? '' : 'disabled' %>> <%= c.label %><%= c.optIn ? ' (extra)' : '' %><%= c.ok ? '' : ' (needs key)' %><% if (sp && c.ok && c.per != null) { %> <span class="small muted mono">$<%= c.per.toFixed(4) %><%= tr('/run') %></span><% } %></label><% }) %></span>
+      <button class="btn" type="submit" <%= Object.values(vm.extra.status).some(s => s.ok) && vm.extra.prompts.length ? '' : 'disabled' %>><%= tr('Run active prompts on the ticked engines') %><%- include('../partials/price-hint.ejs', { usd: vm.extra.quote.total }) %> <%= tr('now') %></button>
+      <span class="note"><%= tr('Google AI Mode and ChatGPT (as users see it) run only when ticked. The price above covers the engines each prompt already has; ticked extras add the per-run price shown beside them, times your active prompts (') %><%= vm.extra.prompts.filter(p => p.active).length %>).</span>
+    </form>
+    <p class="note"><%= tr('Engines:') %> <% Object.keys(vm.extra.status).forEach(k => { const s = vm.extra.status[k]; %><span class="badge <%= s.ok ? 'good' : 'muted' %>"><%= vm.extra.engines[k].label %>: <%= s.ok ? s.via + ' · ' + s.model : 'needs ' + s.needs %></span> <% }) %></p>
+  </div>
+  <% if (vm.extra.jobs.length) { %><p class="note"><%= tr('Recent jobs:') %> <% vm.extra.jobs.forEach(j => { %><span class="mono">#<%= j.id %> <%= j.state %><%= j.last_error ? ' (' + j.last_error.slice(0, 80) + ')' : '' %></span> <% }) %></p><% } %>
+</section>
+<% } %>
+<%- include('../partials/tables.ejs') %>
+<% if (project && vm.extra.prompts.length) { %>
+<details class="panel">
+  <summary><%= tr('Manage prompts') %></summary>
+  <ul class="inline-list">
+    <% vm.extra.prompts.forEach(p => { %><li><form method="post" action="/x/ai/prompts/<%= p.id %>/delete"><input type="hidden" name="project" value="<%= project.id %>"><span><%= p.prompt %></span> <button class="link danger" type="submit"><%= tr('remove') %></button></form></li><% }) %>
+  </ul>
+</details>
+<% } %>
+<% if (vm.extra.lastRuns && vm.extra.lastRuns.length) { %>
+<details class="panel">
+  <summary><%= tr('Latest answers (') %><%= vm.extra.lastRuns.length %>)</summary>
+  <% vm.extra.lastRuns.forEach(r => { %>
+    <div style="margin:10px 0;border-top:1px solid var(--line);padding-top:8px">
+      <p class="small"><span class="badge <%= r.error ? 'warn' : r.mentions_brand ? 'good' : 'muted' %>"><%= r.engine %></span> <span class="mono small"><%= fmtLocal(r.run_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></span> · <strong><%= r.prompt %></strong><% if (r.error) { %> · <span class="muted"><%= tr('error:') %> <%= r.error %></span><% } %></p>
+      <% if (r.answer) { %><p class="small" style="white-space:pre-wrap;max-height:160px;overflow:auto"><%= r.answer %></p><% } %>
+      <% if (r.cited && r.cited.length) { %><p class="note"><%= tr('Sources:') %> <%= r.cited.join(', ') %></p><% } %>
+    </div>
+  <% }) %>
+</details>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

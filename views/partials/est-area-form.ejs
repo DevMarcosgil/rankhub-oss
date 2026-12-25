@@ -1,0 +1,58 @@
+<%# Add or edit one area (W18 header, W12 diagram objects): room, roof, exterior or general. One form, one POST: action area-save.
+    Params: E { est, x, pid, base, hid }, a (the area being edited, or null for a new one), kind (the kind a new area starts as). %>
+<% const { est, x, base, hid } = E; const voc = x.vocabulary || {}; const g = (a && a.geometry) || {}; const k0 = a ? a.kind : (kind || 'room');
+   const OP = { door: 'Door', window: 'Window', opening: 'Opening', missing_wall: 'Missing wall' };
+   const CE = { flat: 'Flat', sloped: 'Sloped', peaked: 'Peaked', half_peaked: 'Half peaked', flat_peaked: 'Flat and peaked' };
+   const val = (v) => (v == null ? '' : v);
+   const ops = (Array.isArray(g.openings) ? g.openings : []).concat([{}, {}, {}]); %>
+<form method="post" action="/field/estimate" class="inputs est-area-form" id="area-form" data-kind-form>
+  <%- hid('area-save', '<input type="hidden" name="a_form" value="1">' + (a ? `<input type="hidden" name="a_id" value="${Number(a.id)}">` + (a.parent_id ? `<input type="hidden" name="a_parent_id" value="${Number(a.parent_id)}">` : '') + `<input type="hidden" name="a_sort_order" value="${Number(a.sort_order) || 0}">` : '')) %>
+  <h4><%= a ? 'Edit area' : 'Add an area' %></h4>
+  <label><%= tr('Kind') %><select name="a_kind" data-kind-select aria-label="<%= tr('Area kind') %>"><% (voc.area_kinds || ['room', 'roof', 'exterior', 'stair', 'general']).forEach(k => { %><option value="<%= k %>"<%= k === k0 ? ' selected' : '' %>><%= k === 'stair' ? 'Stairway' : k.charAt(0).toUpperCase() + k.slice(1) %></option><% }) %></select></label>
+  <label><%= tr('Name') %><input name="a_name" value="<%= a ? a.name : '' %>" maxlength="120" placeholder="<%= tr('Kitchen, Main roof, North wall') %>" required></label>
+  <fieldset data-for-kind="room"><legend><%= tr('Room (feet)') %></legend>
+    <label><%= tr('Length') %><input name="a_length" value="<%= val(g.length_ft) %>" inputmode="decimal"></label>
+    <label><%= tr('Width') %><input name="a_width" value="<%= val(g.width_ft) %>" inputmode="decimal"></label>
+    <label><%= tr('Height') %><input name="a_height" value="<%= val(g.height_ft) %>" inputmode="decimal" placeholder="8"></label>
+    <label><%= tr('Ceiling') %><select name="a_ceiling_type" aria-label="<%= tr('Ceiling type') %>"><% (voc.ceiling_types || Object.keys(CE)).forEach(c => { %><option value="<%= c %>"<%= (g.ceiling_type || 'flat') === c ? ' selected' : '' %>><%= CE[c] || c %></option><% }) %></select></label>
+    <label><%= tr('Ceiling area (SF, when not flat)') %><input name="a_ceiling_area" value="<%= val(g.ceiling_area_sf) %>" inputmode="decimal"></label>
+  </fieldset>
+  <fieldset data-for-kind="roof"><legend><%= tr('Roof') %></legend>
+    <label><%= tr('Measure of this job') %><select name="a_measure_id" aria-label="<%= tr('Measure') %>"><option value="">No measure (all zero)</option><% (x.measures || []).forEach(m => { %><option value="<%= m.id %>"<%= Number(a ? a.measure_id : E.query?.from_measure) === Number(m.id) ? ' selected' : '' %>>Measure #<%= m.id %> · <%= m.status %> · <%= m.source %><%= m.area_sqft ? ' · ' + Number(m.area_sqft).toLocaleString('en-US') + ' SF' : '' %></option><% }) %></select></label>
+    <% if (!(x.measures || []).length) { %><p class="muted"><%= tr('This job has no measure yet. Draw or import one on the') %> <a href="/field/measure?project=<%= E.pid %>&job=<%= est.job_id %>"><%= tr('Measure page') %></a><%= tr(', then pick it here.') %></p><% } %>
+    <label><%= tr('Soffit width (ft)') %><input name="a_soffit_width" value="<%= val(g.soffit_width_ft) %>" inputmode="decimal"></label>
+    <label><%= tr('Fascia height (ft, 0 = none)') %><input name="a_fascia_height" value="<%= val(g.fascia_height_ft) %>" inputmode="decimal"></label>
+  </fieldset>
+  <fieldset data-for-kind="exterior"><legend><%= tr('Exterior (typed)') %></legend>
+    <label><%= tr('Wall area (SF)') %><input name="a_wall_area" value="<%= val(g.wall_area_sf) %>" inputmode="decimal"></label>
+    <label><%= tr('Footprint (SF)') %><input name="a_footprint" value="<%= val(g.footprint_sf) %>" inputmode="decimal"></label>
+    <label><%= tr('Building perimeter (ft)') %><input name="a_perimeter" value="<%= val(g.perimeter_ft) %>" inputmode="decimal"></label>
+  </fieldset>
+  <fieldset data-for-kind="stair"><legend><%= tr('Stairway') %></legend>
+    <p class="muted"><%= tr('Type every number. Stair floor area and Stair edge length are not calculated. Leave a box empty and it stays empty.') %></p>
+    <label><%= tr('Type') %><select name="a_stair_type" aria-label="<%= tr('Stairway type') %>"><% ((voc.stair_types) || []).forEach(s => { %><option value="<%= s.id %>"<%= (g.stair_type || 'stairway') === s.id ? ' selected' : '' %>><%= s.label %></option><% }) %></select></label>
+    <label><%= tr('Risers') %><input name="a_risers" value="<%= val(g.risers) %>" inputmode="numeric" autocomplete="off"></label>
+    <label><%= tr('Rise (ft)') %><input name="a_rise" value="<%= val(g.rise_ft) %>" inputmode="decimal" autocomplete="off"></label>
+    <label><%= tr('Run (ft)') %><input name="a_run" value="<%= val(g.run_ft) %>" inputmode="decimal" autocomplete="off"></label>
+    <label><%= tr('Overhang (ft)') %><input name="a_overhang" value="<%= val(g.overhang_ft) %>" inputmode="decimal" autocomplete="off"></label>
+    <label><%= tr('Ceiling type') %><select name="a_stair_ceiling" aria-label="<%= tr('Stair ceiling type') %>"><option value="">—</option><% (voc.ceiling_types || []).forEach(c => { %><option value="<%= c %>"<%= g.ceiling_type === c ? ' selected' : '' %>><%= CE[c] || c %></option><% }) %></select></label>
+    <label><%= tr('Base molding (in)') %><input name="a_stair_base" value="<%= val(g.base_in) %>" inputmode="decimal" autocomplete="off"></label>
+    <label><%= tr('Stair floor area') %><input name="a_floor_surface" value="<%= val(g.floor_surface_sf) %>" inputmode="decimal" autocomplete="off" aria-label="<%= tr('Stair floor area') %>"></label>
+    <label><%= tr('Stair edge length') %><input name="a_floor_perimeter" value="<%= val(g.floor_perimeter_ft) %>" inputmode="decimal" autocomplete="off" aria-label="<%= tr('Stair edge length') %>"></label>
+  </fieldset>
+  <fieldset data-for-kind="room exterior"><legend><%= tr('Openings') %></legend>
+    <p class="muted"><%= tr('Doors, windows and openings come off the net wall area; a missing wall comes off the wall and the ceiling perimeter. Leave a row\'s kind empty to skip it. Blank width and height use the standard size.') %></p>
+    <table class="est-openings"><thead><tr><th><%= tr('Kind') %></th><th><%= tr('Width (ft)') %></th><th><%= tr('Height (ft)') %></th><th><%= tr('Count') %></th><th><%= tr('Reaches floor') %></th><th><%= tr('Wall') %></th></tr></thead><tbody>
+    <% ops.forEach((o) => { %><tr>
+      <td><select name="a_op_kind" aria-label="<%= tr('Opening kind') %>"><option value="">—</option><% (voc.opening_kinds || Object.keys(OP)).forEach(k => { %><option value="<%= k %>"<%= o.kind === k ? ' selected' : '' %>><%= OP[k] || k %></option><% }) %></select></td>
+      <td><input name="a_op_w" value="<%= o.kind ? val(o.width_ft) : '' %>" inputmode="decimal" aria-label="<%= tr('Opening width') %>"></td>
+      <td><input name="a_op_h" value="<%= o.kind ? val(o.height_ft) : '' %>" inputmode="decimal" aria-label="<%= tr('Opening height') %>"></td>
+      <td><input name="a_op_qty" value="<%= o.kind ? val(o.qty) : '' %>" inputmode="numeric" placeholder="1" aria-label="<%= tr('Opening count') %>"></td>
+      <td><select name="a_op_floor" aria-label="<%= tr('Reaches the floor') %>"><option value="">Standard</option><option value="1"<%= o.to_floor === true ? ' selected' : '' %>>Yes</option><option value="0"<%= o.to_floor === false ? ' selected' : '' %>>No</option></select></td>
+      <td><select name="a_op_wall" aria-label="<%= tr('Wall') %>"><% ['', 'N', 'E', 'S', 'W'].forEach(w => { %><option value="<%= w %>"<%= (o.wall || '') === w ? ' selected' : '' %>><%= w || 'Any' %></option><% }) %></select></td>
+    </tr><% }) %>
+    </tbody></table>
+  </fieldset>
+  <button class="btn" type="submit"><%= a ? 'Save area' : 'Add area' %></button>
+  <a class="btn-ghost" href="<%= base %>&tab=estimate"><%= tr('Cancel') %></a>
+</form>

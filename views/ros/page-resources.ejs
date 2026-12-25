@@ -1,0 +1,230 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Resource board') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<%
+  const here = '/ros/grow/resources?project='+projectId;
+  const groups = [['people','People'],['equipment','Tools & fleet'],['inventory','Stock']];
+  const live = view.allocations.filter(a=>a.status==='active');
+  const date = v=>new Date(v).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+%>
+<div class="rs-board">
+  <% if (error) { %><p role="alert" class="rs-warn"><%= error %></p><% } %>
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Grow') %> &nbsp; / &nbsp; <%= view.name %></span>
+    <h1><%= tr('Resource board') %></h1>
+    <p><%= tr('Plan who and what you can assign next. Choose a resource below to reserve it for a territory.') %></p>
+    <nav class="rs-totals" aria-label="<%= tr('Available now') %>">
+      <% for (const [key,label] of groups) { const ready=view[key].filter(i=>i.available!=='0').length; %>
+        <a href="#<%= key %>"><strong><%= ready %> <small>/ <%= view[key].length %></small></strong><%= label %></a>
+      <% } %>
+    </nav>
+    <p class="rs-caption"><%= tr('Available now · Stock counts distinct items with units free.') %></p>
+    <nav class="rs-tools" aria-label="<%= tr('Manage resources') %>"><% for(const tool of tools) { %>
+      <a href="<%= tool.href %>"><%= tool.title %></a>
+    <% } %></nav>
+  </header>
+
+  <nav class="rs-links" aria-label="<%= tr('Board sections') %>">
+    <a href="#coverage"><%= tr('Territories') %></a>
+    <a href="#allocations"><%= tr('Holds (') %><%=live.length%>)</a>
+    <a href="#shortages"><%= tr('Alerts (') %><%=view.shortages.length%>)</a>
+    <a href="#history"><%= tr('History') %></a>
+  </nav>
+
+  <section id="coverage" class="ros-card">
+    <h2><%= tr('Territory coverage') %></h2>
+    <% if (!view.territories.length) { %>
+      <p><%= tr('Start with a ZIP code, city or service area. Holds stay here until you release or use them.') %></p>
+    <% } else { %>
+      <p><%= tr('A filled segment means at least one resource in that category has a covered reservation.') %></p>
+      <% for (const t of view.territories) { %>
+        <div class="rs-line">
+          <div class="rs-row"><strong><%= t.name %></strong>
+            <% if (t.shortages) { %><span class="rs-alert"><%= t.shortages %> <%= tr('open') %></span><% } %>
+          </div>
+          <div class="rs-meter">
+            <% for (const [key,label] of groups) { %><span class="<%= t[key] ? 'rs-filled':'' %>"><%=label%> · <%=t[key]%></span><% } %>
+          </div>
+        </div>
+      <% } %>
+    <% } %>
+    <details class="rs-new">
+      <summary><%= tr('Plan a field visit') %></summary>
+      <p><%= tr('Choose any combination. All selections must be available for the visit to be saved.') %></p>
+      <form method="post" action="<%=here%>" class="rs-grid">
+        <input type="hidden" name="revision" value="<%=view.revision%>">
+        <label><%= tr('Service area') %><input name="territory" list="rs-areas" placeholder="<%= tr('City or ZIP') %>" maxlength="80" required></label>
+        <% for (const [key,label] of groups) { %>
+          <label><%=label%>
+            <select name="<%=key%>">
+              <option value=""><%= tr('Skip') %></option>
+              <% for(const i of view[key].filter(i=>i.available!=='0')) { %>
+                <option value="<%=i.key%>"><%=i.name%> · <%=i.sku || i.source%><%=i.skills?' · '+i.skills:''%><%=key==='inventory'?' · '+i.available+' '+i.unit+' free':''%></option>
+              <% } %>
+            </select>
+          </label>
+        <% } %>
+        <label><%= tr('Stock quantity') %><input name="quantity" type="number" min="0.001" step="0.001" inputmode="decimal"></label>
+        <label><%= tr('Visit purpose') %><input name="note" maxlength="240"></label>
+        <button name="action" value="visit"><%= tr('Reserve selections') %></button>
+      </form>
+    </details>
+    <p><%= tr('These holds only affect this project’s board. Check work schedules and other projects before dispatching.') %></p>
+  </section>
+
+  <% if (view.shortages.length) { %>
+    <section id="shortages" class="ros-card">
+      <h2><%= tr('Needs attention') %></h2>
+      <% for (const s of view.shortages) { %>
+        <a class="rs-line rs-alert-link" href="#<%=s.id ? 'hold-'+s.id : s.key%>">
+          <strong><%=s.name%><%=s.territory?' · '+s.territory:''%></strong>
+          <span><%=s.reason%></span>
+        </a>
+      <% } %>
+    </section>
+  <% } else { %><p id="shortages"><%= tr('No open requests or stock alerts.') %></p><% } %>
+
+  <section id="allocations" class="ros-card">
+    <h2><%= tr('Holds') %> &amp; <%= tr('requests') %></h2>
+    <p><%= tr('Requests mark a need without tying up resources. Reserve them when ready.') %></p>
+    <% for (const a of view.allocations) { %>
+      <article id="hold-<%=a.id%>" class="rs-line">
+        <div class="rs-row">
+          <strong><%=a.territory%> · <%=a.name%></strong>
+          <span class="<%= a.issue ? 'rs-alert' : 'rs-ok'%>"><%=a.issue || 'Reserved'%></span>
+        </div>
+        <p><%=a.quantity%> <%=a.unit%> · <%= date(a.createdAt) %><%=a.note?' · '+a.note:''%></p>
+        <% if(a.equipmentOnly){ %>
+          <% if(a.equipmentHref){ %><p><a href="<%= a.equipmentHref %>"><%= tr('Manage part #') %><%= a.id %> <%= tr('in Equipment and parts') %></a></p>
+          <% } else { %><p><%= tr('Manage this hold in Equipment and parts. Check property status and access first.') %></p><% } %>
+        <% } else { %>
+        <form method="post" action="<%=here%>" class="rs-actions">
+          <input type="hidden" name="revision" value="<%=view.revision%>">
+          <input type="hidden" name="id" value="<%=a.id%>">
+          <% if(a.canFill) { %><button name="action" value="fill"><%= tr('Reserve now') %></button><% } %>
+          <% if(a.canUse) { %><button name="action" value="use"><%= tr('Use') %> <%=a.quantity%> <%=a.unit%> <%= tr('from stock') %></button><% } %>
+          <button class="rs-secondary" name="action" value="release"><%=a.status==='needed'?'Cancel request':'Release'%></button>
+        </form>
+        <% } %>
+      </article>
+    <% } %>
+  </section>
+
+  <datalist id="rs-areas">
+    <% for (const name of view.suggestions) { %><option value="<%=name%>"></option><% } %>
+  </datalist>
+  <div hidden data-rs-filter>
+    <label><%= tr('Find a resource') %>
+      <input type="search" placeholder="<%= tr('Name, skill, crew, location or SKU') %>" data-rs-query>
+    </label>
+    <label class="rs-check"><input type="checkbox" data-rs-ready> <%= tr('Available only') %></label>
+    <span role="status" data-rs-total></span>
+  </div>
+  <% for (const [key,label] of groups) { %>
+    <section id="<%=key%>" class="ros-card">
+      <div class="rs-row">
+        <h2><%=label%></h2>
+        <% if (key==='people') { %><a data-allow-classic="true" href="/field/timesheets?project=<%=projectId%>"><%= tr('Manage workers') %></a><% } %>
+        <% if (key==='equipment') { %><a href="/ros/equipment?project=<%=projectId%>"><%= tr('Add equipment') %></a><% } %>
+        <% if (key==='inventory' && view.books) { %><a href="/books/inventory?project=<%=projectId%>"><%= tr('Manage Books stock') %></a><% } %>
+      </div>
+      <% if(key==='people') { %><p><%= tr('Team accounts, active workers and crews. Linked logins count once. Running timers and current work orders block new holds.') %></p><% } %>
+      <% if(key==='equipment') { %><p><%= tr('Pause tools under repair. Check vehicle insurance and registration before use.') %></p><% } %>
+      <% if(key==='inventory') { %>
+        <p><%= tr('Track supplies outside Books here. Record financial stock receipts and usage in Books, then release the hold here.') %></p>
+        <details class="rs-new">
+          <summary><%= tr('Add a supply') %></summary>
+          <form action="<%=here%>" method="post" class="rs-grid">
+            <input type="hidden" name="revision" value="<%=view.revision%>">
+            <label><%= tr('Supply name') %><input name="name" maxlength="120" required></label>
+            <label><%= tr('SKU') %><input name="sku" maxlength="64" required></label>
+            <label><%= tr('Unit') %><input name="unit" placeholder="<%= tr('e.g. rolls') %>" maxlength="24" required></label>
+            <label><%= tr('On hand') %><input name="quantity" type="number" inputmode="decimal" step="0.001" min="0" required></label>
+            <label><%= tr('Minimum stock') %><input name="minimum" type="number" inputmode="decimal" step="0.001" min="0" value="0" required></label>
+            <button name="action" value="create"><%= tr('Save supply') %></button>
+          </form>
+        </details>
+      <% } %>
+      <% for (const i of view[key]) { %>
+        <article id="<%=i.key%>" class="rs-line" data-rs-item data-ready="<%=i.available!=='0'%>">
+          <div data-rs-search>
+            <div class="rs-row"><h3><%=i.name%></h3>
+              <span class="<%=i.blocked || i.available==='0' || i.low ? 'rs-alert' : 'rs-ok'%>">
+                <%=i.blocked || (i.group==='inventory' ? i.available+' '+i.unit+' free' : i.available==='0' ? 'Reserved':'Available')%>
+              </span>
+            </div>
+            <% const assignment=coverage.get(i.key); if(assignment){ %>
+              <p><%= assignment.label %>
+                <% if(assignment.id){ %><a href="/ros/grow/hiring?project=<%= projectId %>&amp;worker=<%= assignment.id %>#employee"><%= tr('Review training') %></a><% } %>
+              </p>
+            <% } %>
+            <% if(i.serviceStatus && !i.blocked){ %><p><%= tr('Service ·') %> <%= i.serviceStatus==='unconfigured'?'No service plan':i.serviceStatus %><%= i.serviceDue?' · Next date '+i.serviceDue:'' %></p><% } %>
+            <p><%=[i.source,i.sku,i.location,...(i.crews||[]),i.skills].filter(Boolean).join(' · ')%></p>
+            <% if (i.group==='inventory') { %>
+              <p><%=i.onHand%> <%= tr('on hand ·') %> <%=i.held%> <%= tr('held ·') %> <%=i.minimum%> <%= tr('minimum') %></p>
+              <% if(i.locations.length) { %><p><%=i.locations.map(l=>l.name+' '+l.quantity).join(' · ')%></p><% } %>
+            <% } %>
+          </div>
+          <details>
+            <summary><%=i.available!=='0'?'Reserve or request':'Request'%></summary>
+            <form action="<%=here%>" method="post" class="rs-grid">
+              <input type="hidden" name="revision" value="<%=view.revision%>">
+              <input type="hidden" name="key" value="<%=i.key%>">
+              <label><%= tr('Territory') %><input name="territory" list="rs-areas" maxlength="80" placeholder="<%= tr('City or ZIP') %>" required></label>
+              <% if(i.group==='inventory') { %>
+                <label><%= tr('Quantity in') %> <%=i.unit%><input type="number" name="quantity" min="0.001" step="0.001" inputmode="decimal" required></label>
+              <% } %>
+              <label><%= tr('Purpose (optional)') %><input name="note" maxlength="240"></label>
+              <div class="rs-actions">
+                <% if(i.available!=='0') { %><button name="action" value="reserve"><%= tr('Reserve') %></button><% } %>
+                <button name="action" value="need" class="rs-secondary"><%= tr('Request') %></button>
+              </div>
+            </form>
+          </details>
+          <% if (i.local) { %>
+            <details>
+              <summary><%= tr('Restock or recount') %></summary>
+              <form action="<%=here%>" method="post" class="rs-grid">
+                <input type="hidden" name="revision" value="<%=view.revision%>">
+                <input type="hidden" name="key" value="<%=i.key%>">
+                <label><%= tr('Units received') %><input name="quantity" type="number" inputmode="decimal" step="0.001" min="0.001" required></label>
+                <button name="action" value="restock"><%= tr('Add to stock') %></button>
+              </form>
+              <form action="<%=here%>" method="post" class="rs-grid">
+                <input type="hidden" name="revision" value="<%=view.revision%>">
+                <input type="hidden" name="key" value="<%=i.key%>">
+                <label><%= tr('Actual total') %><input name="quantity" type="number" inputmode="decimal" step="0.001" min="0" value="<%=i.onHand%>" required></label>
+                <label><%= tr('Minimum stock') %><input name="minimum" type="number" inputmode="decimal" step="0.001" min="0" value="<%=i.minimum%>" required></label>
+                <button name="action" value="count" class="rs-secondary"><%= tr('Replace count') %></button>
+              </form>
+            </details>
+          <% } %>
+          <details>
+            <summary><%=key==='people'?'Skills':'Tags'%> &amp; <%= tr('availability') %></summary>
+            <form action="<%=here%>" method="post" class="rs-grid">
+              <input type="hidden" name="revision" value="<%=view.revision%>">
+              <input type="hidden" name="key" value="<%=i.key%>">
+              <label><%=key==='people'?'Skills':'Tags'%><input name="skills" value="<%=i.skills%>" maxlength="240"></label>
+              <label class="rs-check"><input type="checkbox" name="paused" value="1" <%=i.paused?'checked':''%>> <%= tr('Pause reservations') %></label>
+              <button name="action" value="profile"><%= tr('Save availability') %></button>
+            </form>
+          </details>
+        </article>
+      <% } %>
+    </section>
+  <% } %>
+  <details class="ros-card" id="history">
+    <summary><%= tr('Recent activity') %></summary>
+    <h2><%= tr('Closed holds and requests') %></h2>
+    <% if (!view.history.length) { %><p><%= tr('Nothing closed yet.') %></p><% } %>
+    <% for (const a of view.history) { %>
+      <p class="rs-line"><%=date(a.closedAt)%> · <%=a.territory%> · <%=a.name%> · <%=a.quantity%> <%=a.unit%> <%=a.status%></p>
+    <% } %>
+    <h2><%= tr('Supply changes') %></h2>
+    <% if (!view.changes.length) { %><p><%= tr('No changes recorded.') %></p><% } %>
+    <% for (const c of view.changes) { %>
+      <p class="rs-line"><%=date(c.createdAt)%> · <%=c.name%> · <%=c.action%> · <%=Number(c.delta)>0?'+':''%><%=c.delta%> <%=c.unit%></p>
+    <% } %>
+  </details>
+</div>
+<script defer src="<%=asset('/static/strategy-resources.js')%>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

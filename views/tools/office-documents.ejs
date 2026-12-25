@@ -1,0 +1,62 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const rows = x.rows || []; const templates = x.templates || []; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<link rel="stylesheet" href="<%= asset('/static/office.css') %>">
+<div class="panel">
+  <h3><%= tr('New document') %></h3>
+  <form method="post" action="/office/documents" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="create">
+    <label><%= tr('Title') %> <input name="title" maxlength="191" placeholder="<%= tr('Untitled document') %>"></label>
+    <button class="btn" type="submit"><%= tr('Start blank') %></button>
+  </form>
+  <% if (templates.length) { %>
+  <form method="post" action="/office/documents" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="create-from-template">
+    <label><%= tr('From a template') %> <select name="template_id"><% templates.forEach(t => { %><option value="<%= t.id %>"><%= t.title %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Use template') %></button>
+  </form>
+  <% } %>
+</div>
+<div class="panel">
+  <h3><%= tr('Document library') %></h3>
+  <form method="get" action="/office/documents" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Search') %> <input name="q" value="<%= x.search || '' %>" maxlength="120"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Search') %></button>
+  </form>
+  <% if (!rows.length) { %><p class="muted"><%= x.search ? tr('No documents match that search.') : tr('No documents yet. Start one above — it stays with this business, linked to its job or customer.') %></p><% } else { %>
+  <table>
+    <thead><tr><th><%= tr('Title') %></th><th><%= tr('Linked to') %></th><th><%= tr('Updated') %></th><th></th></tr></thead>
+    <tbody>
+    <% rows.forEach(d => { %><tr>
+      <td><a href="/office/document?project=<%= pid %>&id=<%= d.id %>"><%= d.title %></a></td>
+      <td><%= d.job_label || d.contact_label || '' %></td>
+      <td><%= d.updated_label %></td>
+      <td><a class="btn-ghost" href="/office/document-view?project=<%= pid %>&id=<%= d.id %>"><%= tr('View') %></a>
+        <form method="post" action="/office/documents" class="inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<%= d.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form></td>
+    </tr><% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+<div class="panel">
+  <h3><%= tr('Templates') %></h3>
+  <% if (!templates.length) { %><p class="muted"><%= tr('No templates yet. Open any document and choose Save as template — the next document can start from it.') %></p><% } else { %>
+  <table>
+    <thead><tr><th><%= tr('Template') %></th><th><%= tr('Updated') %></th><th></th></tr></thead>
+    <tbody>
+    <% templates.forEach(t => { %><tr>
+      <td><a href="/office/document?project=<%= pid %>&id=<%= t.id %>"><%= t.title %></a></td>
+      <td><%= t.updated_label %></td>
+      <td><form method="post" action="/office/documents" class="inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="create-from-template"><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Use template') %></button></form>
+        <form method="post" action="/office/documents" class="inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form></td>
+    </tr><% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+<p class="row"><a class="btn-ghost" href="/ros/office?project=<%= pid %>"><%= tr('Open in ROS') %></a></p>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

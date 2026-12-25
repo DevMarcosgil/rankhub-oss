@@ -1,0 +1,429 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/send-off.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/workflows'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const tlabel = k => { const t = x.catalogue.triggers.find(t => t.key === k); return t ? tr(t.label) : (k || tr('No trigger yet')); };
+   const alabel = k => k === 'end' ? tr('End workflow') : tr((x.catalogue.actions.find(a => a.key === k) || {}).label || k);
+   const statusChip = st => ({ published: 'chip-good', paused: 'chip-muted', draft: 'chip-muted' }[st] || 'chip-muted'); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (x.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+
+<% if (!x.workflow) { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (x.listTab === 'catalogue') { %>
+<p class="blurb"><%= tr('Every workflow trigger and action GoHighLevel documents, and where RankHub stands on each.') %> <strong><%= tr('Live') %></strong> <%= tr('runs today.') %> <strong><%= tr('Blocked') %></strong> <%= tr('exists but cannot reach anyone until its flag and a provider are approved.') %> <strong><%= tr('Planned') %></strong> <%= tr('is not built yet.') %></p>
+<% [['trigger', 'Triggers', x.catalogue.triggers], ['action', 'Actions', x.catalogue.actions]].forEach(([k, title, list]) => { %>
+<section class="table-block"><div class="table-head"><h3><%= tr(title) %> <span class="count mono"><%= list.length %></span> <%= tr('· live') %> <%= list.filter(i => i.status === 'live').length %><%= k === 'action' ? ' · blocked ' + list.filter(i => i.status === 'blocked').length : '' %></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Name') %></th><th><%= tr('Group') %></th><th><%= tr('Status') %></th><th><%= tr('Flag') %></th><th><%= tr('Source') %></th></tr></thead>
+  <tbody><% list.forEach(i => { %><tr><td><%= tr(i.label) %></td><td><%= tr(i.category) %></td><td><span class="chip <%= i.status === 'live' ? 'chip-good' : i.status === 'blocked' ? 'chip-bad' : 'chip-muted' %>"><%= i.status %></span></td><td class="mono"><%= i.flag || '' %></td><td><% if (i.source_url) { %><a href="<%= i.source_url %>" target="_blank" rel="noopener"><%= tr('doc') %></a><% } %></td></tr><% }) %></tbody>
+</table></div></section>
+<% }) %>
+<% } else if (x.listTab === 'connections') { %>
+<%- include('../partials/crm-wf-connections.ejs', { x, base, pid, hidden }) %>
+<% } else if (x.listTab === 'admin') { %>
+<%- include('../partials/crm-wf-admin.ejs', { x, base, pid, hidden }) %>
+<% } else if (x.listTab === 'contact') { %><%- include('../partials/crm-wf-contact.ejs', { x, base, pid, hidden }) %>
+<% } else if (x.listTab === 'trash') { %>
+<p class="blurb"><%= tr('Workflows you moved to the trash. They stop enrolling and are hidden from the list. Restore brings one back paused; Delete forever removes it and its history (only when nothing is running).') %></p>
+<% if (!x.workflows.length) { %><p class="note"><%= tr('The trash is empty.') %></p><% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Workflow') %></th><th><%= tr('Folder') %></th><th><%= tr('Trigger') %></th><th><%= tr('Deleted') %></th><th></th></tr></thead>
+  <tbody><% x.workflows.forEach(w => { %><tr><td><%= w.name %></td><td><%= w.folder || tr('No folder') %></td><td><%= tlabel(w.trigger_type) %></td><td class="mono"><%= fmt(w.deleted_at, 'date') %></td>
+    <td><% if (x.canManage) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="restore-workflow"><input type="hidden" name="workflow_id" value="<%= w.id %>"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form>
+      <form method="post" action="<%= base %>" style="display:inline" onsubmit="return window.confirm('Delete this workflow, its versions and its enrollment history for good? This cannot be undone.')"><%- hidden %><input type="hidden" name="action" value="delete-workflow"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="confirm" value="1"><button class="link" type="submit"><%= tr('Delete forever') %></button></form><% } %></td></tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+<% } else { %>
+<% if (x.canManage) { %>
+<details class="panel" <%= x.adding || !x.workflows.length ? 'open' : '' %>><summary><%= tr('Create workflow') %></summary>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="create-workflow">
+    <label><%= tr('Name') %><input name="name" required maxlength="120" placeholder="<%= tr('New lead follow-up') %>"></label>
+    <label><%= tr('Folder') %><input name="folder" maxlength="80" placeholder="<%= tr('Leads') %>"></label>
+    <label><%= tr('Trigger') %><select name="trigger_type"><option value=""><%= tr('Choose later') %></option><% x.catalogue.triggers.filter(t => t.status === 'live').forEach(t => { %><option value="<%= t.key %>"><%= tr(t.label) %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Create') %></button>
+  </form>
+</details>
+<% } %>
+<% if (x.canManage && (x.templates || []).length) { %>
+<details class="panel"><summary><%= tr('Start from a plan template') %></summary>
+  <p class="note"><%= tr('Original RankHub automation plans for working your contacts: first touch, revival, check-ins, review asks. Each one creates a draft in the Templates folder — nothing runs or sends until you review and publish it. Customer messages in these plans are drafts, never sends.') %></p>
+  <ul class="inline-list"><% x.templates.forEach(r => { %><li><strong><%= r.name %></strong> <span class="note"><%= r.blurb %></span>
+    <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="from-template"><input type="hidden" name="template" value="<%= r.key %>"><button class="link" type="submit"><%= tr('Create draft') %></button></form></li><% }) %></ul>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="save-default-assignee">
+    <label><%= tr('Default assignee for workflow tasks') %><select name="user_id"><option value=""><%= tr('Nobody — leave unassigned') %></option><% (x.users || []).forEach(u => { %><option value="<%= u.id %>" <%= Number(x.defaultAssignee) === Number(u.id) ? 'selected' : '' %>><%= u.name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save default assignee') %></button>
+    <span class="note"><%= tr('When a workflow task step names no assignee, the task lands on this person instead.') %></span>
+  </form>
+</details>
+<% } %>
+<% if (x.canManage && (x.recipes || []).length) { %>
+<details class="panel" <%= !x.workflows.length ? 'open' : '' %>><summary><%= tr('Start from a recipe') %></summary>
+  <p class="note"><%= tr('Each recipe creates a draft workflow in the Recipes folder. Nothing runs until you publish it. Steps that email customers stay blocked while Outbound email is off (Connections).') %></p>
+  <ul class="inline-list"><% x.recipes.forEach(r => { %><li><strong><%= r.name %></strong> <span class="chip chip-muted"><%= tlabel(r.definition.trigger.type) %></span> <span class="note"><%= r.description %></span>
+    <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="from-recipe"><input type="hidden" name="recipe" value="<%= r.key %>"><button class="link" type="submit"><%= tr('Create draft') %></button></form></li><% }) %></ul>
+</details>
+<% } %>
+<% if (!x.workflows.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: tr('No workflows yet'), hint: tr('Start with "Contact Created" or "Form Submitted" and add tags, tasks and waits. Messages are drafted, never sent, while sending is off.'), primary: x.canManage ? { label: tr('+ Create workflow'), href: base + '?project=' + pid + '&add=1' } : null, secondary: { label: tr('See triggers & actions'), href: base + '?project=' + pid + '&tab=catalogue' } } }) %>
+<% } else { let folder = null; const limited = new Set((x.folderList || []).filter(f => f.restricted).map(f => f.name)); %>
+<% if (x.bulk) { %><section class="panel"><p><strong><%= x.bulk.ok.length %></strong> <%= tr('done') %><% if (x.bulk.failed.length) { %>, <strong><%= x.bulk.failed.length %></strong> <%= tr('could not be changed:') %></p><ul><% x.bulk.failed.forEach(f => { %><li><%= tr('Workflow') %> <%= f.id %>: <%= f.reason %></li><% }) %></ul><% } else { %>.</p><% } %></section><% } %>
+<p class="note" data-wf-summary><strong><%= x.summary.total %></strong> <%= tr('automation') %><%= x.summary.total === 1 ? '' : 's' %>, <strong><%= x.summary.enabled %></strong> <%= tr('turned on,') %> <%= x.summary.disabled %> <%= tr('off.') %></p>
+<form method="post" action="<%= base %>" id="wf-bulk"><%- hidden %><input type="hidden" name="action" value="bulk"></form>
+<% if (x.canManage) { %><div class="inputs" style="margin:0 0 8px"><label><%= tr('With the ticked workflows') %><select name="op" form="wf-bulk"><option value="publish"><%= tr('Publish') %></option><option value="pause"><%= tr('Pause') %></option><option value="trash"><%= tr('Move to trash') %></option><option value="move"><%= tr('Move to folder') %></option></select></label>
+  <label><%= tr('Folder (for move)') %><input name="folder" form="wf-bulk" maxlength="80" list="wf-folders" placeholder="<%= tr('Leads') %>"></label><datalist id="wf-folders"><% (x.folderList || []).forEach(f => { %><option value="<%= f.name %>"><% }) %></datalist>
+  <button class="btn-ghost" type="submit" form="wf-bulk"><%= tr('Apply') %></button></div><% } %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><% if (x.canManage) { %><th><span class="note"><%= tr('Pick') %></span></th><% } %><th><%= tr('Workflow') %></th><th><%= tr('Trigger') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Enrolled') %></th><th class="num"><%= tr('Active') %></th><th class="num"><%= tr('Failed') %></th><th><%= tr('Updated') %></th><%_ if (x.perf) { %><th title="<%= tr('Enrollments started, finished and failed in the last 30 days, and message steps that ran') %>"><%= tr('Last 30 days') %></th><%_ } _%></tr></thead>
+  <tbody><% x.workflows.forEach(w => { if (w.folder !== folder) { folder = w.folder; %><tr><td colspan="<%= x.perf ? 9 : 8 %>"><strong><%= folder || tr('No folder') %></strong><% if (limited.has(folder)) { %> <span class="chip chip-muted" title="<%= tr('Only the people set in Admin can open this folder') %>"><%= tr('limited') %></span><% } %></td></tr><% } %><tr>
+    <% if (x.canManage) { %><td><input type="checkbox" name="ids" value="<%= w.id %>" form="wf-bulk" aria-label="Pick <%= w.name %>"></td><% } %>
+    <td><a href="<%= base %>?project=<%= pid %>&w=<%= w.id %>"><%= w.name %></a><% if (w.external_source === 'ghl') { %> <span class="chip chip-muted" title="<%= tr('Imported from GoHighLevel: steps not available from GHL API, rebuild here') %>">GHL<%= w.external_status ? ': ' + w.external_status : '' %></span><% } %></td><td><%= tlabel(w.trigger_type) %></td><td><span class="chip <%= statusChip(w.status) %>"><%= w.status %></span></td>
+    <td class="num mono"><%= w.enrolled %></td><td class="num mono"><%= w.active %></td><td class="num mono"><%= w.failed %></td><td class="mono"><%= fmt(w.updated_at, 'date') %></td>
+    <%_ if (x.perf) { const pf = x.perf[w.id]; %><td class="mono"><%= pf ? `${pf.started} ${tr('started ·')} ${pf.done} ${tr('finished ·')} ${pf.failed} ${tr('failed ·')} ${pf.messages} ${tr('message step(s) run')}` : tr('No activity') %></td><%_ } _%>
+  </tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+<% } %>
+
+<% } else { const w = x.workflow; const def = w.draft; %>
+<% if (w.external_source === 'ghl') { %><p class="note"><span class="chip chip-muted">GHL</span> <strong><%= tr('Steps not available from GHL API — rebuild here.') %></strong> <%= w.import_note %> <%= tr('GoHighLevel id') %> <span class="mono"><%= w.external_id %></span>, <%= tr('status there:') %> <%= w.external_status || 'unknown' %><%= w.external_version != null ? ', version ' + w.external_version : '' %>.</p><% } %>
+<p class="note"><%= tr('Status:') %> <span class="chip <%= statusChip(w.status) %>"><%= w.status %></span><% if (w.published_version_id) { %> · <%= tr('live version') %> <%= (w.versions[0] || {}).version %><% } %> · <%= tr('draft revision') %> <%= w.revision %>. <%= tr('Editing the draft never changes the live version.') %></p>
+
+<% if (x.tab === 'builder') { %>
+<section class="panel"><h3><%= tr('Trigger') %></h3>
+  <p><strong><%= tlabel(def.trigger.type) %></strong><% Object.entries(def.trigger.filters || {}).forEach(([k, v]) => { %> <span class="chip chip-muted"><%= k %> = <%= v %></span><% }) %></p>
+  <% if (x.canManage) { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="save-trigger"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+    <label><%= tr('When') %><select name="trigger_type"><% x.catalogue.triggers.forEach(t => { %><option value="<%= t.key %>" <%= t.key === def.trigger.type ? 'selected' : '' %> <%= t.status === 'live' ? '' : 'disabled' %>><%= tr(t.label) %><%= t.status === 'live' ? '' : tr(' (not yet)') %></option><% }) %></select></label>
+    <% (x.triggerFilters[def.trigger.type] || []).forEach(k => { const v = (def.trigger.filters || {})[k] || ''; %>
+      <% if (k === 'form_id' && x.classicFormPicker) { const picker = x.classicFormPicker; %>
+      <input type="hidden" name="w" value="<%= w.id %>">
+      <input type="hidden" name="workflow_form_source" value="<%= def.trigger.type %>">
+      <% if (picker.mode === 'preserve') { %>
+        <input type="hidden" name="workflow_form_mode" value="preserve">
+        <p class="note"><%= tr('Saved form choices are kept but cannot be edited in this picker. Changing the trigger clears these choices.') %></p>
+      <% } else { %>
+      <fieldset aria-describedby="wf-classic-form-help">
+        <legend><%= tr('Forms') %></legend>
+        <p id="wf-classic-form-help" class="note"><%= tr('Choose Any form to remove this filter, or choose Selected forms and tick the options to match. Changing the trigger type clears these choices.') %></p>
+        <label><input type="radio" name="workflow_form_mode" value="any" <%= picker.selected.length ? '' : 'checked' %>> <%= tr('Any form') %></label>
+        <label><input type="radio" name="workflow_form_mode" value="selected" <%= picker.selected.length ? 'checked' : '' %>> <%= tr('Selected forms') %></label>
+        <% if (picker.options.length) { %>
+        <div style="max-height:16rem;overflow:auto" role="group" aria-label="<%= tr('Forms in this project') %>" tabindex="0">
+          <% picker.options.forEach(f => { %><label><input type="checkbox" name="workflow_form_ids" value="<%= f.id %>" <%= picker.selected.includes(String(f.id)) ? 'checked' : '' %>> <%= f.title %></label><% }) %>
+        </div>
+        <% } else { %><p class="note"><%= tr('No forms in this project.') %></p><% } %>
+      </fieldset>
+      <% } %>
+      <% } else if (k === 'form_id') { %><label><%= tr('Form') %><select name="f_form_id"><option value=""><%= tr('Any form') %></option><% x.forms.forEach(f => { %><option value="<%= f.id %>" <%= String(f.id) === v ? 'selected' : '' %>><%= f.title %></option><% }) %></select></label>
+      <% } else if (k === 'stage_id') { %><label><%= tr('Stage') %><select name="f_stage_id"><option value=""><%= tr('Any stage') %></option><% x.stages.forEach(st => { %><option value="<%= st.id %>" <%= String(st.id) === v ? 'selected' : '' %>><%= st.name %></option><% }) %></select></label>
+      <% } else if (k === 'calendar_id') { %><label><%= tr('Calendar') %><select name="f_calendar_id"><option value=""><%= tr('Any calendar') %></option><% x.calendars.forEach(c => { %><option value="<%= c.id %>" <%= String(c.id) === v ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+      <% } else if (k === 'change') { %><label><%= tr('Change') %><select name="f_change"><option value=""><%= tr('Added or removed') %></option><option value="added" <%= v === 'added' ? 'selected' : '' %>><%= tr('Added') %></option><option value="removed" <%= v === 'removed' ? 'selected' : '' %>><%= tr('Removed') %></option></select></label>
+      <% } else { %><label><%= k.replace('_', ' ') %><input name="f_<%= k %>" value="<%= v %>" maxlength="80"></label><% } %>
+    <% }) %>
+    <button class="btn-ghost" type="submit"><%= tr('Save trigger') %></button>
+  </form>
+  <p class="note"><%= tr('Filters appear after you save a trigger that has them.') %></p>
+  <% } %>
+</section>
+
+<%# 2026-10-17: the canvas is the editor. It edits the same draft the form below edits (one definition format); the form stays as the fallback. %>
+<% if (x.builder) { const cv = x.view; const vq = v => base + '?project=' + pid + '&w=' + w.id + '&view=' + v; %>
+<style>
+  .wf-views { margin: 0 0 8px; }
+  .wf-builder { padding: 0; overflow: hidden; }
+  .wf-b-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--col); }
+  .wf-b-bar h3 { margin: 0 8px 0 0; font-size: 14px; }
+  .wf-b-spacer { flex: 1 1 auto; }
+  .wf-b-dirty { color: var(--warn); font-size: 12px; }
+  .wf-b-body { display: flex; align-items: stretch; min-height: 420px; position: relative; }
+  .wf-b-scroll { flex: 1 1 auto; min-width: 0; overflow: auto; max-height: 76vh; background: var(--col); background-image: radial-gradient(var(--line-2) 1px, transparent 1px); background-size: 18px 18px; padding: 18px 12px 40px; }
+  .wf-b-flow { display: flex; flex-direction: column; align-items: center; margin: 0 auto; max-width: 760px; min-width: 0; }
+  .wf-b-col, .wf-b-arm { display: flex; flex-direction: column; align-items: center; min-width: 0; width: 100%; }
+  .wf-b-node { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; width: min(300px, 100%); padding: 9px 12px; border: 1.5px solid var(--line-2); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+  .wf-b-node:hover { border-color: var(--ink-2); }
+  .wf-b-node:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  .wf-b-current { border-color: var(--link); box-shadow: 0 0 0 2px var(--link-soft); }
+  .wf-b-trigger { background: var(--accent-soft); border-color: var(--accent-line); }
+  .wf-b-branch { border-color: var(--link-line); }
+  .wf-b-blocked { background: var(--bad-soft); border-color: var(--bad-line); border-style: dashed; }
+  .wf-b-off { opacity: .6; border-style: dashed; }
+  .wf-b-miss { border-color: var(--bad); }
+  .wf-b-kicker { font-size: 11px; color: var(--muted); }
+  .wf-b-title { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+  .wf-b-sub { font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+  .wf-b-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .wf-b-chips:empty { display: none; }
+  .wf-b-conn { display: flex; flex-direction: column; align-items: center; }
+  .wf-b-line { width: 2px; height: 14px; background: var(--line-2); }
+  .wf-b-plus { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line-2); background: var(--surface); color: var(--ink-2); font: 600 17px/1 var(--font); cursor: pointer; padding: 0; }
+  .wf-b-plus:hover, .wf-b-plus:focus-visible { border-color: var(--link); color: var(--link); outline: none; background: var(--link-soft); }
+  .wf-b-end, .wf-b-jump { padding: 3px 12px; border-radius: 999px; background: var(--neutral-soft); color: var(--ink-2); font-size: 12px; }
+  .wf-b-arms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; width: 100%; align-items: start; border-top: 2px solid var(--line-2); padding-top: 6px; }
+  .wf-b-armlabel { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--neutral-soft); color: var(--ink-2); }
+  .wf-b-arm-then, .wf-b-arm-next { background: var(--good-soft); color: var(--good); }
+  .wf-b-arm-else, .wf-b-arm-timeout { background: var(--bad-soft-2); color: var(--bad); }
+  .wf-b-arm .wf-b-node { width: 100%; }
+  .wf-b-orphans { margin-top: 18px; padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: 8px; background: var(--surface); width: min(420px, 100%); }
+  .wf-b-orphans ul { margin: 6px 0 0; padding-left: 18px; }
+  .wf-b-panel { flex: 0 0 360px; max-width: 100%; border-left: 1px solid var(--line); background: var(--surface); overflow: auto; max-height: 76vh; }
+  .wf-b-panel[hidden] { display: none; }
+  .wf-b-phead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); z-index: 1; }
+  .wf-b-phead h3 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .wf-b-pbody { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .wf-b-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-2); }
+  .wf-b-field[hidden] { display: none; }
+  .wf-b-field input[type=text], .wf-b-field input[type=number], .wf-b-field select, .wf-b-field textarea, .wf-b-search { width: 100%; max-width: 100%; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
+  .wf-b-search { display: block; }
+  .wf-b-check { flex-direction: row; align-items: center; gap: 6px; }
+  .wf-b-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .wf-b-warn { margin: 0; padding: 6px 8px; border-radius: var(--radius); background: var(--bad-soft); color: var(--bad); font-size: 12px; }
+  .wf-b-pfoot { display: flex; gap: 6px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--surface); }
+  .wf-b-del { color: var(--bad); }
+  .wf-b-cat { border: 1px solid var(--line); border-radius: var(--radius); margin: 6px 0; }
+  .wf-b-cat > summary { padding: 6px 8px; cursor: pointer; font-weight: 600; font-size: 12px; }
+  .wf-b-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; padding: 7px 10px; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+  .wf-b-pick:hover, .wf-b-pick:focus-visible { background: var(--link-soft); outline: none; }
+  .wf-b-pick.wf-b-blocked { background: var(--bad-soft); }
+  .wf-b-pickname { font-weight: 600; font-size: 13px; }
+  .wf-b-pickwhat { font-size: 11px; color: var(--muted); }
+  .wf-b-status { padding: 6px 12px; min-height: 28px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+  .wf-view-list .wf-builder { display: none; }
+  /* W4.4 D-A3-051: a router draws one arm per rule (up to five) and its default path */
+  @media (min-width: 768px) { .wf-b-arms[data-arms="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wf-b-arms[data-arms="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wf-b-arms[data-arms="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); } .wf-b-arms[data-arms="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+  .wf-b-armlabel[class*="wf-b-arm-r"] { background: var(--link-soft); color: var(--link); }
+  /* W4.4 D-A3-006: sticky notes above the flow; colours are tokens */
+  .wf-b-stickies { display: flex; flex-direction: column; gap: 8px; width: min(760px, 100%); margin: 0 0 14px; }
+  .wf-b-sticky { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--warn-soft); }
+  .wf-b-sticky[data-color="blue"] { background: var(--link-soft); }
+  .wf-b-sticky[data-color="green"] { background: var(--good-soft); }
+  .wf-b-sticky[data-color="pink"] { background: var(--bad-soft); }
+  .wf-b-sticky textarea { width: 100%; font: inherit; font-size: 13px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface); color: var(--ink); padding: 6px 8px; }
+  /* W4.4 D-A3-012: a step that failed in a recent run */
+  .wf-b-run-error { border-color: var(--bad); }
+  @media (max-width: 767px) {
+    .wf-b-body { flex-direction: column; min-height: 0; }
+    .wf-b-scroll { max-height: none; padding: 12px 8px 24px; }
+    .wf-b-arms { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .wf-b-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; flex: none; width: 100%; max-height: 82vh; border-left: 0; border-top: 2px solid var(--line-2); box-shadow: 0 -8px 24px var(--line-2); z-index: 30; }
+    .wf-b-bar h3 { width: 100%; }
+    .wf-b-node { width: 100%; }
+  }
+</style>
+<div class="<%= cv === 'list' ? 'wf-view-list' : '' %>">
+<nav class="list-chips wf-views" aria-label="<%= tr('Builder view') %>"><a class="<%= cv !== 'list' ? 'active' : '' %>" href="<%= vq('canvas') %>"><%= tr('Canvas') %></a><a class="<%= cv === 'list' ? 'active' : '' %>" href="<%= vq('list') %>"><%= tr('List') %></a><span class="note"> <%= tr('The canvas and the list edit the same draft.') %></span></nav>
+<section class="panel wf-builder" data-wf-builder data-can-edit="<%= x.canManage ? '1' : '0' %>" data-project="<%= pid %>">
+  <div class="wf-b-bar">
+    <h3><%= tr('Builder') %></h3>
+    <button class="btn-ghost" type="button" data-wf-undo disabled><%= tr('Undo') %></button><button class="btn-ghost" type="button" data-wf-redo disabled><%= tr('Redo') %></button><button class="btn-ghost" type="button" data-wf-tools><%= tr('Tools') %></button>
+    <span class="wf-b-spacer"></span>
+    <span class="wf-b-dirty" data-wf-dirty hidden><%= tr('Unsaved changes') %></span><span class="wf-b-dirty" data-wf-problems hidden></span>
+    <% if (x.canManage) { %><button class="btn-ghost" type="button" data-wf-save disabled><%= tr('Save') %></button><button class="btn" type="button" data-wf-publish><%= tr('Publish') %></button><% } else { %><span class="note"><%= tr('Read-only: only an owner or admin can edit.') %></span><% } %>
+  </div>
+  <%_ if (x.triggerLine) { %><p class="note" data-wf-trigger-line><%= x.triggerLine %></p><%_ } _%>
+  <%_ if (x.stats) { %><p class="note" data-wf-stats><%= tr('Last') %> <%= x.stats.days %> <%= tr('days: trigger tried') %> <strong><%= x.stats.trigger.attempted %></strong>, <%= tr('matched') %> <strong><%= x.stats.trigger.matched %></strong>, <%= tr('did not match') %> <strong><%= x.stats.trigger.unmatched %></strong>; <strong><%= x.stats.started %></strong> <%= tr('enrollment(s) started. The number on each step is the contacts that reached it.') %></p><%_ } _%>
+  <div class="wf-b-body">
+    <div class="wf-b-scroll" tabindex="0" aria-label="<%= tr('Workflow steps') %>"><div class="wf-b-flow" data-wf-flow><noscript><p class="note"><%= tr('The canvas needs JavaScript. The step list below has every step and control.') %></p></noscript></div></div>
+    <aside class="wf-b-panel" data-wf-panel hidden aria-label="<%= tr('Step settings') %>"></aside>
+  </div>
+  <div class="wf-b-status" data-wf-status aria-live="polite"><%= x.canManage ? tr('Click a step to edit it, or + to add one. Ctrl+Z undoes, Ctrl+S saves. The forms below do the same and reload the page, so save first.') : '' %></div>
+  <script type="application/json" id="wf-builder-data"><%- x.builderJson %></script>
+</section>
+</div>
+<%_ if (x.canvas && x.canvas.free_canvas) { /* Batch R1 D-A3-009/006: the position-based free canvas (CRM_WORKFLOW_FREE_CANVAS). Layout only: dragging never changes the run order. */ %>
+<section class="panel" data-wf-freecanvas>
+  <h3><%= tr('Free canvas') %></h3>
+  <p class="note"><%= tr('Drag steps and sticky notes anywhere. Positions are layout only — the run order stays the step order.') %> <button class="btn-ghost" type="button" data-wfc-tidy><%= tr('Tidy up') %></button> <button class="btn-ghost" type="button" data-wfc-out aria-label="<%= tr('Zoom out') %>">−</button> <button class="btn-ghost" type="button" data-wfc-in aria-label="<%= tr('Zoom in') %>">+</button> <button class="btn" type="button" data-wfc-save><%= tr('Save positions') %></button> <span data-wfc-status aria-live="polite"></span></p>
+  <div data-wfc-board style="position:relative;height:480px;overflow:auto;border:1px solid #ccc;border-radius:8px">
+    <div data-wfc-world style="position:relative;width:2400px;height:1600px;transform-origin:0 0"></div>
+  </div>
+  <script type="application/json" id="wf-freecanvas-data"><%- JSON.stringify(x.canvas).replace(/</g, '\\u003c') %></script>
+  <script>
+  (() => {
+    const data = JSON.parse(document.getElementById('wf-freecanvas-data').textContent);
+    const world = document.querySelector('[data-wfc-world]'); const board = document.querySelector('[data-wfc-board]');
+    const status = document.querySelector('[data-wfc-status]');
+    let zoom = 1; const pos = {}; const stickyPos = {};
+    const mk = (txt, style, cls) => { const d = document.createElement('div'); d.textContent = txt; d.className = cls || ''; Object.assign(d.style, style); return d; };
+    const nodeStyle = { position: 'absolute', width: (data.node.w || 220) + 'px', minHeight: (data.node.h || 64) + 'px', border: '1px solid #888', borderRadius: '8px', padding: '6px 8px', background: 'Canvas', color: 'CanvasText', cursor: 'grab', fontSize: '13px', userSelect: 'none', touchAction: 'none' };
+    for (const n of data.nodes || []) { pos[n.id] = { x: n.x, y: n.y }; const el = mk(`${n.order}. ${n.label}${n.disabled ? ' (off)' : ''}${n.blocked ? ' — blocked' : ''}`, { ...nodeStyle, left: n.x + 'px', top: n.y + 'px' }); el.dataset.wfcId = n.id; world.appendChild(el); }
+    for (const s of data.stickies || []) { const x = s.x == null ? 900 : s.x; const y = s.y == null ? 40 : s.y; stickyPos[s.id] = { x, y }; const el = mk(s.text, { ...nodeStyle, left: x + 'px', top: y + 'px', background: '#fff3a6', width: '180px' }); el.dataset.wfcSticky = s.id; world.appendChild(el); }
+    let drag = null;
+    world.addEventListener('pointerdown', (e) => { const el = e.target.closest('[data-wfc-id],[data-wfc-sticky]'); if (!el) return; drag = { el, dx: e.clientX / zoom - parseFloat(el.style.left), dy: e.clientY / zoom - parseFloat(el.style.top) }; el.setPointerCapture(e.pointerId); });
+    world.addEventListener('pointermove', (e) => { if (!drag) return; const x = Math.max(0, Math.round(e.clientX / zoom - drag.dx)); const y = Math.max(0, Math.round(e.clientY / zoom - drag.dy)); drag.el.style.left = x + 'px'; drag.el.style.top = y + 'px'; const store = drag.el.dataset.wfcId ? pos : stickyPos; store[drag.el.dataset.wfcId || drag.el.dataset.wfcSticky] = { x, y }; });
+    world.addEventListener('pointerup', () => { drag = null; });
+    let pan = null;
+    board.addEventListener('pointerdown', (e) => { if (e.target === board || e.target === world) pan = { x: e.clientX, y: e.clientY, l: board.scrollLeft, t: board.scrollTop }; });
+    board.addEventListener('pointermove', (e) => { if (!pan) return; board.scrollLeft = pan.l - (e.clientX - pan.x); board.scrollTop = pan.t - (e.clientY - pan.y); });
+    board.addEventListener('pointerup', () => { pan = null; });
+    const setZoom = (z) => { zoom = Math.min(1.5, Math.max(0.5, z)); world.style.transform = `scale(${zoom})`; };
+    document.querySelector('[data-wfc-in]').addEventListener('click', () => setZoom(zoom + 0.1));
+    document.querySelector('[data-wfc-out]').addEventListener('click', () => setZoom(zoom - 0.1));
+    const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
+    async function post(body) {
+      const r = await fetch(`${location.pathname}?format=json&project=${encodeURIComponent('<%= pid %>')}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json', 'x-csrf-token': csrf() }, body: JSON.stringify(body) });
+      return r.ok;
+    }
+    document.querySelector('[data-wfc-save]').addEventListener('click', async () => { status.textContent = 'Saving…'; const okSave = await post({ action: 'save-canvas', workflow_id: data.workflow_id, revision: data.revision, positions: pos, sticky_positions: stickyPos }); status.textContent = okSave ? 'Saved.' : 'Could not save — refresh and try again.'; if (okSave) setTimeout(() => location.reload(), 400); });
+    document.querySelector('[data-wfc-tidy]').addEventListener('click', async () => { status.textContent = 'Tidying…'; const okTidy = await post({ action: 'save-canvas', workflow_id: data.workflow_id, revision: data.revision, tidy: '1' }); status.textContent = okTidy ? 'Tidied.' : 'Could not tidy.'; if (okTidy) setTimeout(() => location.reload(), 400); });
+  })();
+  </script>
+</section>
+<%_ } _%>
+<%_ if (x.g && x.g.workflowCopySteps && x.canManage) { %>
+<section class="panel" data-wf-copy><h3><%= tr('Copy steps from another workflow') %></h3>
+  <p class="note"><%= tr('Choose a workflow, pick its steps, and they are added to the end of this draft with new ids. They are not connected to the flow: open "Not connected" on the canvas and wire them in, then publish.') %></p>
+  <form method="get" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="w" value="<%= w.id %>">
+    <label><%= tr('From') %><select name="copy_from"><% x.workflows.filter(o => o.id !== w.id).forEach(o => { %><option value="<%= o.id %>" <%= x.copySource && x.copySource.id === o.id ? 'selected' : '' %>><%= o.name %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Show its steps') %></button></form>
+  <%_ if (x.copySource) { %>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="copy-steps"><input type="hidden" name="to_workflow_id" value="<%= w.id %>"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="from_workflow_id" value="<%= x.copySource.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+    <% x.copySource.steps.forEach(st => { %><label class="check"><input type="checkbox" name="step_ids" value="<%= st.id %>"> <%= st.index %>. <%= st.label %> <span class="note">(<%= st.type %>)</span></label><% }) %>
+    <%_ if (!x.copySource.steps.length) { %><p class="note"><%= tr('That workflow has no steps.') %></p><%_ } _%>
+    <button class="btn" type="submit"><%= tr('Copy checked steps into this draft') %></button></form>
+  <%_ } _%>
+</section>
+<%_ } _%>
+<% if (x.builder && x.builder.w44) { %><link rel="stylesheet" href="<%= asset('/static/crm-workflow-w44.css') %>"><% } %>
+<script>window.RH_WF_I18N = <%- JSON.stringify(Object.fromEntries(['Full screen', 'Exit full screen', 'Add a step', 'Add a step here', 'Search actions', 'Trigger', 'Choose a trigger', 'When this happens', 'Save trigger', 'Cancel', 'This step has no settings.', 'This trigger has no filters.', 'No action matches that.'].map(k => [k, tr(k)]))).replace(/</g, '\\u003c') %>;</script>
+<script src="<%= asset('/static/workflow-graph.js') %>" defer></script>
+<script src="<%= asset('/static/workflow-builder.js') %>" defer></script>
+<% } %>
+<section class="panel"><h3><%= tr('Steps') %></h3>
+  <% if (!def.steps.length) { %><p class="note"><%= tr('No steps yet.') %></p><% } %>
+  <ol class="wf-steps"><% def.steps.forEach((st, i) => { const kind = x.catalogue.actions.find(a => a.key === st.type); %>
+    <li class="kanban-card"><span class="mono"><%= st.id %></span> · <strong><%= alabel(st.type) %></strong><% if (kind && kind.status === 'blocked') { %> <span class="chip chip-bad"><%= tr('blocked:') %> <%= kind.flag %></span><% } %><% if (st.type === 'draft_sms' || st.type === 'draft_email') { %> <span class="chip chip-muted"><%= tr('drafts only') %></span><% } %>
+      <span class="note"><%= Object.entries(st.config || {}).map(([k, v]) => k + ': ' + v).join(' · ') %></span>
+      <% if (x.canManage) { %>
+      <span class="row">
+        <a href="<%= base %>?project=<%= pid %>&w=<%= w.id %>&edit=<%= st.id %>"><%= tr('Edit') %></a>
+        <% [['up', '↑'], ['down', '↓']].forEach(([dir, l]) => { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="move-step"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>"><input type="hidden" name="step_id" value="<%= st.id %>"><input type="hidden" name="dir" value="<%= dir %>"><button class="link" type="submit" aria-label="Move <%= st.id %> <%= dir %>"><%= l %></button></form><% }) %>
+        <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="delete-step"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>"><input type="hidden" name="step_id" value="<%= st.id %>"><button class="link" type="submit"><%= tr('delete') %></button></form>
+      </span>
+      <% if (x.editStep === st.id) { %><%- include('../partials/crm-wf-step-form.ejs', { st, type: st.type, action: 'update-step', w, x, hidden }) %><% } %>
+      <% } %>
+    </li><% }) %></ol>
+  <% if (x.canManage) { %>
+  <form method="get" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="w" value="<%= w.id %>">
+    <label><%= tr('Add a step') %><select name="add_type"><% x.catalogue.actions.filter(a => a.status !== 'planned').concat([{ key: 'end', label: 'End workflow', status: 'live', category: 'Internal Tools' }]).forEach(a => { %><option value="<%= a.key %>" <%= x.addType === a.key ? 'selected' : '' %>><%= tr(a.category) %>: <%= tr(a.label) %><%= a.status === 'blocked' ? tr(' (blocked)') : '' %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Next') %></button>
+  </form>
+  <% if (x.addType) { %><%- include('../partials/crm-wf-step-form.ejs', { st: { id: '', config: {} }, type: x.addType, action: 'add-step', w, x, hidden }) %><% } %>
+  <% } %>
+</section>
+
+<% if (x.canManage) { %>
+<section class="panel row">
+  <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="publish"><input type="hidden" name="workflow_id" value="<%= w.id %>"><button class="btn" type="submit"><%= tr('Publish draft') %></button></form>
+  <% if (w.published_version_id) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="set-status"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="status" value="<%= w.status === 'published' ? 'paused' : 'published' %>"><button class="btn-ghost" type="submit"><%= w.status === 'published' ? tr('Pause new enrollments') : tr('Resume') %></button></form><% } %>
+</section>
+<details class="panel"><summary><%= tr('Advanced: edit the draft as JSON') %></summary>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-json"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+    <textarea name="definition" rows="12" class="mono"><%= JSON.stringify(def, null, 2) %></textarea><button class="btn-ghost" type="submit"><%= tr('Save draft') %></button></form>
+</details>
+<% } %>
+
+<% } else if (x.tab === 'settings') { %>
+<section class="panel"><h3><%= tr('Settings') %></h3>
+  <% if (x.canManage) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="save-settings"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+    <label><%= tr('Name') %><input name="name" value="<%= w.name %>" required maxlength="120"></label>
+    <label><%= tr('Folder') %><input name="folder" value="<%= w.folder %>" maxlength="80"></label>
+    <label><input type="checkbox" name="allow_reentry" value="1" <%= w.allow_reentry ? 'checked' : '' %>> <%= tr('Run every time it happens (leave off to run only once per job, or once per customer for customer triggers)') %></label>
+    <%_ if (x.stopOnReply !== null && x.stopOnReply !== undefined) { %><input type="hidden" name="stop_on_response" value="0"><label><input type="checkbox" name="stop_on_response" value="1" <%= x.stopOnReply ? 'checked' : '' %>> <%= tr('Stop when the contact replies to a message this workflow sent (the run ends; a wait for a reply that this very reply satisfies is not stopped)') %></label><%_ } _%>
+    <button class="btn" type="submit"><%= tr('Save') %></button></form>
+  <%_ if (x.triggerLine) { %><p class="note" data-wf-trigger-line><%= x.triggerLine %></p><%_ } _%>
+  <%_ if (x.g && x.g.workflowErrorAlerts) { %>
+  <h4><%= tr('Email when a step fails') %></h4>
+  <p class="note"><%= tr('Team members (people with a login here) whose address is listed get a notification and an email when any step of any workflow in this project fails. Addresses that are not team logins are ignored. Separate with commas. These emails are sent even when a person turned email off for Workflow notifications. To protect the mailbox, a workflow sends at most one such email every 15 minutes and 20 a day; every failure still shows in the notification bell and Enrollment History, and the next email says how many were held back.') %></p>
+  <form method="post" action="<%= base %>" class="inputs" data-wf-error-emails><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="save-error-emails"><input type="hidden" name="workflow_id" value="<%= w.id %>">
+    <label><%= tr('Addresses') %><input name="error_emails" value="<%= x.errorEmails || '' %>" maxlength="500" placeholder="office@example.com, estimator@example.com"></label><button class="btn-ghost" type="submit"><%= tr('Save addresses') %></button></form>
+  <%_ } _%>
+  <form method="post" action="<%= base %>" onsubmit="return window.confirm('Delete this workflow, its versions and its enrollment history? This cannot be undone.')"><%- hidden %><input type="hidden" name="action" value="delete-workflow"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit"><%= tr('Delete workflow') %></button> <span class="note"><%= tr('Refused while enrollments are active: pause it first.') %></span></form><%# r12-crm BUG-057 %>
+  <% } else { %><p class="note"><%= tr('Only an owner or admin can change settings.') %></p><% } %>
+  <h4><%= tr('Versions') %></h4>
+  <% if (!w.versions.length) { %><p class="note"><%= tr('Not published yet.') %></p><% } %>
+  <ul class="inline-list"><% w.versions.forEach(v => { %><li>v<%= v.version %> · <span class="mono"><%= fmtLocal(v.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></span><% if (x.canManage) { %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="restore-version"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="version_id" value="<%= v.id %>"><button class="link" type="submit"><%= tr('restore into draft') %></button></form><% } %></li><% }) %></ul>
+</section>
+<% if (x.canManage) { const tw = x.timeWindow; const dn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; %>
+<section class="panel"><h3><%= tr('Time window') %></h3>
+  <p class="note"><%= tr('Messages to customers (texts, emails, review requests, documents) wait outside these days and hours and go out when the window next opens, in the workspace time zone. Other steps are not held. Saving a window changes the draft; publish for it to apply.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="save-window"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+    <label class="check"><input type="checkbox" name="tw_on" value="1" <%= tw ? 'checked' : '' %>> <%= tr('Only send messages inside a window') %></label>
+    <% dn.forEach((d, i) => { %><label class="check"><input type="checkbox" name="tw_days" value="<%= i %>" <%= (tw ? tw.days.includes(i) : i >= 1 && i <= 5) ? 'checked' : '' %>> <%= tr(d) %></label><% }) %>
+    <label><%= tr('From') %><input type="time" name="tw_start" value="<%= tw ? tw.start : '09:00' %>"></label><label><%= tr('Until') %><input type="time" name="tw_end" value="<%= tw ? tw.end : '17:00' %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save window') %></button></form>
+</section>
+<section class="panel"><h3><%= tr('Find and replace') %></h3>
+  <p class="note"><%= tr('Searches the settings and names of every step and the trigger filters of the saved draft. Step order and connections are never touched. Preview first to see how many places match.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="find-replace"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+    <label><%= tr('Find') %><input name="find" required maxlength="200"></label><label><%= tr('Replace with') %><input name="replace" maxlength="500"></label>
+    <label class="check"><input type="checkbox" name="case_sensitive" value="1"> <%= tr('Match case') %></label><label class="check"><input type="checkbox" name="dry" value="1" checked> <%= tr('Preview only (untick to replace)') %></label>
+    <button class="btn-ghost" type="submit"><%= tr('Go') %></button></form>
+  <% if (vm.result && vm.result.matches) { %><p class="note"><%= vm.result.total %> match<%= vm.result.total === 1 ? '' : 'es' %><%= vm.result.dry ? ' (preview, nothing changed)' : ', replaced' %>: <%= [...new Set(vm.result.matches.map(m => m.step_id))].join(', ') %></p><% } %>
+</section>
+<section class="panel"><h3><%= tr('Trash') %></h3>
+  <p class="note"><%= tr('Move to trash stops new enrollments and hides this workflow. You can restore it from the Trash tab.') %></p>
+  <form method="post" action="<%= base %>" onsubmit="return window.confirm('Move this workflow to the trash?')"><%- hidden %><input type="hidden" name="action" value="trash-workflow"><input type="hidden" name="workflow_id" value="<%= w.id %>"><button class="btn-ghost" type="submit"><%= tr('Move to trash') %></button></form>
+</section>
+<% } %>
+<section class="panel"><h3><%= tr('Add contacts') %></h3>
+  <% if (w.status !== 'published') { %><p class="note"><%= tr('Publish the workflow first.') %></p><% } else if (!x.contacts.length) { %><p class="note"><%= tr('No contacts yet.') %></p><% } else { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="history"><input type="hidden" name="action" value="enroll"><input type="hidden" name="workflow_id" value="<%= w.id %>">
+    <label><%= tr('Contact') %><select name="contact_ids"><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Add to workflow') %></button></form>
+  <% } %>
+</section>
+
+<% } else if (x.tab === 'history') { %>
+<%_ const hf = x.historyFilter; const filtered = !!(hf && (hf.from || hf.to || hf.status)); _%>
+<%_ if (hf) { %>
+<section class="panel"><form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="w" value="<%= w.id %>"><input type="hidden" name="tab" value="history">
+  <label><%= tr('Started from (UTC date)') %><input type="date" name="from" value="<%= hf.from %>"></label>
+  <label><%= tr('Started to (UTC date)') %><input type="date" name="to" value="<%= hf.to %>"></label>
+  <label><%= tr('Status') %><select name="status"><option value=""><%= tr('Any status') %></option><% ['active', 'waiting', 'done', 'failed', 'cancelled'].forEach(st => { %><option value="<%= st %>" <%= hf.status === st ? 'selected' : '' %>><%= st %></option><% }) %></select></label>
+  <button class="btn-ghost" type="submit"><%= tr('Filter') %></button> <a href="<%= base %>?project=<%= pid %>&w=<%= w.id %>&tab=history"><%= tr('Clear filters') %></a></form></section>
+<%_ } _%>
+<%_ if (!x.runs.length && filtered) { %>
+<p class="note"><%= tr('No enrollments match these filters.') %></p>
+<%_ } else if (!x.runs.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: tr('No enrollments yet'), hint: tr('Contacts appear here when the trigger fires or when you add them by hand.'), primary: { label: tr('Add contacts'), href: base + '?project=' + pid + '&w=' + w.id + '&tab=settings' }, secondary: { label: tr('Back to builder'), href: base + '?project=' + pid + '&w=' + w.id } } }) %>
+<% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Contact') %></th><th><%= tr('Trigger') %></th><th><%= tr('Status') %></th><th><%= tr('Next step') %></th><th><%= tr('Resumes') %></th><th><%= tr('Started') %></th><th></th></tr></thead>
+  <tbody><% x.runs.forEach(r => { %><tr><td><a href="/crm/contacts?project=<%= pid %>&contact=<%= r.contact_id %>"><%= r.contact_name %></a></td><td><%= tlabel(r.trigger_type) %></td><td><%= r.status %><%= r.last_error ? ': ' + r.last_error : '' %></td><td class="mono"><%= r.current_step %></td><td class="mono"><%= r.next_run_at ? fmtLocal(r.next_run_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) : '' %></td><td class="mono"><%= fmtLocal(r.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></td>
+    <td><a href="<%= base %>?project=<%= pid %>&w=<%= w.id %>&tab=logs&run_id=<%= r.id %>">log</a><% if (r.status === 'failed' && x.g && x.g.workflowRetryRun && x.canManage) { %> <form method="post" action="<%= base %>" style="display:inline" data-wf-retry onsubmit="var f=this;if(f.step_id.value){if(!window.confirm('Replay from this step? Every step from there to the failed one runs again: messages are sent again and a saved card can be charged again.'))return false;f.confirm.value='1';f.confirm_repeat.value='1';}return true;"><%- hidden %><input type="hidden" name="tab" value="history"><input type="hidden" name="action" value="retry-run"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="run_id" value="<%= r.id %>"><input type="hidden" name="confirm" value=""><input type="hidden" name="confirm_repeat" value=""><select name="step_id" aria-label="<%= tr('Replay from') %>"><option value="">Failed step (<%= r.current_step %>)</option><% ((x.runSteps && x.runSteps[r.id]) || []).forEach(st => { %><option value="<%= st.id %>">From <%= st.name %> (<%= st.id %>)</option><% }) %></select> <button class="link" type="submit">Retry</button></form><% } %>
+    <% if (['active', 'waiting'].includes(r.status)) { %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="tab" value="history"><input type="hidden" name="action" value="cancel-run"><input type="hidden" name="workflow_id" value="<%= w.id %>"><input type="hidden" name="run_id" value="<%= r.id %>"><button class="link" type="submit">cancel</button></form><% } %></td></tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+
+<% } else if (x.tab === 'logs') { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('When') %></th><th><%= tr('Contact') %></th><th><%= tr('Step') %></th><th><%= tr('Outcome') %></th><th><%= tr('Detail') %></th></tr></thead>
+  <tbody><% if (!x.logs.length) { %><tr><td colspan="5" class="empty-row"><%= tr('No steps have run yet.') %></td></tr><% } %><% x.logs.forEach(l => { %><tr<%- x.runAnchors ? ' id="step-' + Number(l.seq) + '"' : '' %>><td class="mono"><%= fmtLocal(l.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %></td><td><%= l.contact_name %></td><td><span class="mono"><%= l.step_id %></span> <%= alabel(l.step_type) %></td><td><span class="chip <%= l.outcome === 'ok' ? 'chip-good' : ['blocked', 'failed'].includes(l.outcome) ? 'chip-bad' : 'chip-muted' %>"><%= l.outcome %></span></td><td><%= l.detail %></td></tr><% }) %></tbody>
+</table></div></section>
+
+<% } else { %>
+<section class="panel"><h3><%= tr('Test the draft') %></h3>
+  <p class="note"><%= tr('Walks the draft for one contact using their real tags and fields, and changes nothing. It stops at the first wait.') %></p>
+  <% if (!x.contacts.length) { %><p class="note"><%= tr('Add a contact first.') %></p><% } else { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="tab" value="test"><input type="hidden" name="w" value="<%= w.id %>"><input type="hidden" name="action" value="test"><input type="hidden" name="workflow_id" value="<%= w.id %>">
+    <label><%= tr('Contact') %><select name="contact_id"><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label><button class="btn" type="submit"><%= tr('Run test') %></button></form>
+  <% } %>
+  <%_ if (x.g && x.g.workflowRetryRun) { %>
+  <h4><%= tr('Test one step or one trigger') %></h4>
+  <form method="post" action="<%= base %>" class="inputs" data-wf-test-step><%- hidden %><input type="hidden" name="tab" value="test"><input type="hidden" name="w" value="<%= w.id %>"><input type="hidden" name="action" value="test-step"><input type="hidden" name="workflow_id" value="<%= w.id %>">
+    <label><%= tr('Step') %><select name="step_id"><% (w.draft.steps || []).forEach((st, i) => { %><option value="<%= st.id %>"><%= i + 1 %>. <%= st.name || alabel(st.type) %></option><% }) %></select></label>
+    <label><%= tr('Contact') %><select name="contact_id"><option value=""><%= tr('No contact') %></option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Test this step') %></button></form>
+  <form method="post" action="<%= base %>" class="inputs" data-wf-test-trigger><%- hidden %><input type="hidden" name="tab" value="test"><input type="hidden" name="w" value="<%= w.id %>"><input type="hidden" name="action" value="test-trigger"><input type="hidden" name="workflow_id" value="<%= w.id %>">
+    <label><%= tr('Sample event fields (JSON)') %><input name="payload" value="{}" maxlength="2000" class="mono"></label><button class="btn-ghost" type="submit"><%= tr('Does the trigger match?') %></button></form>
+  <%_ if (x.partTest && x.partTest.action === 'test-step') { %><p class="note" data-wf-part-result><span class="mono"><%= x.partTest.step %></span> · <strong><%= x.partTest.outcome %></strong> · <%= x.partTest.detail %> <%= tr('(nothing was changed or sent)') %></p><%_ } _%>
+  <%_ if (x.partTest && x.partTest.action === 'test-trigger') { %><p class="note" data-wf-part-result><%= x.partTest.line %> <strong><%= x.partTest.matches ? tr('This event would start it.') : tr('This event would not start it.') %></strong> <%= x.partTest.note %></p><%_ } _%>
+  <%_ } _%>
+  <% if (x.trace) { %><ol class="inline-list"><% x.trace.forEach(t => { %><li><span class="mono"><%= t.step %></span> <%= alabel(t.type) %> · <strong><%= t.outcome %></strong> · <%= t.detail %></li><% }) %></ol><% } %>
+</section>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

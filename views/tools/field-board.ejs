@@ -1,0 +1,246 @@
+<style>@media (max-width: 767px) { .field-board { display: flex; flex-direction: column; gap: 14px; overflow-x: hidden; margin-bottom: 96px; } .field-board .field-col { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; } .field-board .field-card a, .field-board button, #new-job summary, #new-job input, #new-job select, #new-job button { min-height: 48px; font-size: 16px; } }</style>
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/classic-ros-escape-bar.ejs') %>
+<% const bt = typeof tr === 'function' ? tr : (x => x); %>
+<% const x = vm.extra || {}; const P = Object.assign({ jobs_edit: true, money_view: true, money_edit: true, time_edit: true }, x.perms || {}); /* field-permissions-enforce: denied controls are not rendered */ const pid = project ? project.id : ''; const money = c => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
+   // jobs-org (095): labels, star, groups, templates, custom card values
+   const f = x.filters || {}; const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+   const labelChip = l => `<span class="chip" style="background:${esc(l.color)};color:#fff" title="${bt('Label')}">${esc(l.name)}</span>`;
+   const show = f => (x.card_fields || []).includes(f); const filters = x.board_filters || {};
+   const listMode = x.layout === 'list';
+   const layoutQuery = listMode ? { view: 'list', columns: (x.list_selected || []).join(',') } : {};
+   const actionUrl = x.board_url || '/field/board';
+   const boardLink = (values) => '/field/board?' + new URLSearchParams({ project: pid, ...layoutQuery, ...values }); %>
+<% if (vm.flash) { %><p class="flash<%= vm.error ? ' flash-error' : '' %>" role="<%= vm.error ? 'alert' : 'status' %>"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= bt('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (x.sync_alert) { /* sheets (114): Roofing Books sync needs a look */ %><p class="error" role="alert"><%= x.sync_alert.message %> <a href="<%= x.sync_alert.url %>"><%= bt('Open Sheet sync') %></a></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<button type="button" class="btn-ghost m-filter-toggle" data-board-filters-toggle aria-expanded="false" aria-controls="board-filters"><%= bt('Search & filters') %></button>
+<div class="panel board-filters" id="board-filters">
+  <form class="inputs" method="get" action="/field/board">
+    <input type="hidden" name="project" value="<%= pid %>"><% Object.entries(layoutQuery).forEach(([key, value]) => { %><input type="hidden" name="<%= key %>" value="<%= value %>"><% }) %>
+    <% if (x.workflows && x.workflows.length > 1) { %><label><%= bt('Workflow') %><select name="workflow"><% x.workflows.forEach(w => { %><option value="<%= w.id %>" <%= x.workflow && w.id === x.workflow.id ? 'selected' : '' %>><%= w.name %><%= w.is_default ? ' ' + bt('(default)') : '' %></option><% }) %></select></label><% } else if (x.workflow) { %><input type="hidden" name="workflow" value="<%= x.workflow.id %>"><% } %>
+    <label><%= bt('Board') %><select name="preset"><option value=""><%= bt('All columns') %></option><% (x.presets || []).forEach(p => { %><option value="<%= p.key %>" <%= x.preset === p.key ? 'selected' : '' %>><%= p.label %></option><% }) %></select></label>
+    <label><%= bt('Search') %><input type="search" name="search" value="<%= filters.search || x.search || '' %>" placeholder="<%= bt('Name, job ID, address, type or description') %>"></label>
+    <label><%= bt('Label') %><select name="label"><option value=""><%= bt('Any') %></option><% (x.labels || []).forEach(l => { %><option value="<%= l.id %>" <%= Number(f.label) === Number(l.id) ? 'selected' : '' %>><%= l.name %> (<%= l.used %>)</option><% }) %></select></label>
+    <label><%= bt('Group') %><select name="group"><option value=""><%= bt('Any') %></option><% (x.groups || []).forEach(g => { %><option value="<%= g.id %>" <%= Number(f.group) === Number(g.id) ? 'selected' : '' %>><%= g.name %> (<%= g.count %>)</option><% }) %></select></label>
+    <label><input type="checkbox" name="starred" value="1" <%= f.starred ? 'checked' : '' %>> <%= bt('Starred') %><%= x.starred_count ? ` (${x.starred_count})` : '' %></label>
+    <label><input type="checkbox" name="no_address" value="1" <%= f.no_address ? 'checked' : '' %>> <%= bt('No address') %><%= x.no_address_count ? ` (${x.no_address_count})` : '' %></label>
+    <label><%= bt('Status') %><select name="status"><option value=""><%= bt('Any') %></option><% (x.statuses || []).forEach(st => { %><option <%= st === (x.view_qs?.status || filters.status) ? 'selected' : '' %>><%= st %></option><% }) %></select></label>
+    <label><%= bt('Type') %><select name="type"><option value=""><%= bt('Any') %></option><% x.types.forEach(t => { %><option <%= t === filters.type ? 'selected' : '' %>><%= t %></option><% }) %></select></label>
+    <% if ((x.work_types || []).length || f.work_type) { /* r13-field: Roofr #7 work types */ %><label><%= bt('Work type') %><select name="work_type"><option value=""><%= bt('Any') %></option><option value="(none)" <%= f.work_type === '(none)' ? 'selected' : '' %>><%= bt('No work type') %></option><% (x.work_types || []).forEach(w => { %><option <%= w === f.work_type ? 'selected' : '' %>><%= w %></option><% }) %></select></label><% } %>
+    <label><%= bt('Sales Rep') %><input name="sales_rep" value="<%= filters.sales_rep || '' %>" maxlength="80"></label>
+    <label><%= bt('Crew') %><input name="crew" value="<%= filters.crew || '' %>" maxlength="120"></label>
+    <label><%= bt('Received from') %><input type="date" name="from" value="<%= filters.from || '' %>"></label>
+    <label><%= bt('Received through') %><input type="date" name="to" value="<%= filters.to || '' %>"></label>
+    <label><input type="checkbox" name="mine" value="1" <%= x.mine ? 'checked' : '' %>> <%= bt('My jobs') %></label>
+    <% if (x.locations && x.locations.length) { /* 109: location filter */ %><label><%= bt('Location') %><select name="location"><option value=""><%= bt('All') %></option><option value="0" <%= x.location === 0 ? 'selected' : '' %>><%= bt('No location') %></option><% x.locations.forEach(l => { %><option value="<%= l.id %>" <%= x.location === Number(l.id) ? 'selected' : '' %>><%= l.name %></option><% }) %></select></label><% } %>
+    <%# lane E (RX-w1-11, 15, 27, 29): sort, stage multi-select, updated and close-date presets, lead source, created-by, owner %>
+    <details class="board-view-drawer" <%= (x.view_summary && x.view_summary !== 'None') || (x.view_state && x.view_state.sort !== 'updated_desc') ? 'open' : '' %>><summary><%= bt('Sort and more filters') %> <span class="chip chip-muted"><%= x.view_summary || 'None' %></span></summary>
+      <label><%= bt('Sort') %><select name="sort"><% Object.entries(x.sorts || {}).forEach(([k, l]) => { %><option value="<%= k %>" <%= x.view_state && x.view_state.sort === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+      <fieldset><legend><%= bt('Stages') %></legend><% (x.statuses || []).forEach(st => { %><label><input type="checkbox" name="stages" value="<%= st %>" <%= x.view_state && (x.view_state.stages || []).includes(st) ? 'checked' : '' %>> <%= st %></label> <% }) %></fieldset>
+      <label><%= bt('Updated') %><select name="updated"><option value=""><%= bt('Any time') %></option><% Object.entries(x.updated_presets || {}).forEach(([k, l]) => { %><option value="<%= k %>" <%= x.view_state && x.view_state.updated === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+      <label><%= bt('Close date') %><select name="close"><option value=""><%= bt('Any') %></option><% Object.entries(x.close_presets || {}).forEach(([k, l]) => { %><option value="<%= k %>" <%= x.view_state && x.view_state.close === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+      <label><%= bt('Lead source') %><select name="lead_source"><option value=""><%= bt('Any') %></option><option value="<%= x.unassigned_key %>" <%= x.view_state && x.view_state.lead_source === x.unassigned_key ? 'selected' : '' %>><%= bt('Unassigned') %></option><% (x.lead_sources || []).forEach(l => { %><option <%= x.view_state && x.view_state.lead_source === l ? 'selected' : '' %>><%= l %></option><% }) %></select></label> <% if (x.lead_source_manage) { %><a class="muted" data-manage-lead-sources href="<%= x.lead_source_manage %>"><%= bt('Manage all sources') %></a><% } %>
+      <label><%= bt('Created by') %><select name="source"><option value=""><%= bt('Any') %></option><% Object.entries(x.creation_sources || {}).forEach(([k, l]) => { %><option value="<%= k %>" <%= x.view_state && x.view_state.source === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+      <label><%= bt('Job owner') %><select name="owner"><option value=""><%= bt('Anyone') %></option><% (x.members || []).forEach(u => { %><option value="<%= u.id %>" <%= x.view_state && x.view_state.owner === String(u.id) ? 'selected' : '' %>><%= u.name %></option><% }) %></select></label>
+    </details>
+    <button class="btn" type="submit"><%= bt('Apply filters') %></button>
+    <% if (x.jobs_csv_table != null) { %><a class="btn-ghost" href="<%= boardLink({ ...x.view_qs, format: 'csv', table: x.jobs_csv_table }) %>"><%= bt('Export these jobs (CSV)') %></a><% } %>
+    <a class="btn-ghost" href="<%= boardLink({ reset: '1' }) %>"><%= bt('Clear filters') %></a>
+  </form>
+  <% if (x.view_state) { /* lane E (RX-w1-12): keep these filters for next time; board and list are saved separately */ %>
+  <form method="post" action="<%= actionUrl %>" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="save-view"><input type="hidden" name="layout" value="<%= x.layout %>">
+    <input type="hidden" name="sort" value="<%= x.view_state.sort %>">
+    <% ['updated','close','lead_source','source','owner'].forEach(k => { if (x.view_state[k]) { %><input type="hidden" name="<%= k %>" value="<%= x.view_state[k] %>"><% } }) %><% if ((x.view_state.stages || []).length) { %><input type="hidden" name="stages" value="<%= x.view_state.stages.join(',') %>"><% } %>
+    <% if (x.layout === 'list') { (x.list_selected || []).forEach(k => { %><input type="hidden" name="columns" value="<%= k %>"><% }) } %>
+    <button class="btn-ghost" type="submit"><%= bt('Keep this view for next time') %></button><% if (x.view_saved) { %> <span class="chip chip-muted"><%= bt('Using your saved view') %></span><% } %>
+  </form>
+  <% } %>
+  <p class="muted"><a href="/field/organize?project=<%= pid %>"><%= bt('Organize') %></a><%= bt(': labels, groups, job templates and custom fields') %> · <a href="/field/map?project=<%= pid %>"><%= bt('Job Map') %></a> · <a href="/field/trash?project=<%= pid %>"><%= bt('Trash') %></a> · <a href="/field/archived?project=<%= pid %>"><%= bt('Archived') %></a></p>
+  <% if (x.saved_filters && x.saved_filters.length) { %><div class="row board-saved-filters" aria-label="<%= bt('Saved filters') %>"><%= bt('Saved filters') %> <% x.saved_filters.forEach(saved => { %><form method="post" action="<%= actionUrl %>" class="board-saved-filter"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="remove-filter"><input type="hidden" name="name" value="<%= saved.name %>"><a class="btn-ghost" href="<%= boardLink(saved.query) %>"><%= saved.name %></a><button class="btn-ghost" type="submit" aria-label="<%= bt('Remove saved filter') %> <%= saved.name %>" title="<%= bt('Remove saved filter') %>">×</button></form><% }) %></div><% } %>
+  <details><summary><%= bt('Save this filter · Card fields') %></summary>
+    <form method="post" action="<%= actionUrl %>" class="inputs">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="save-filter">
+      <label><%= bt('Name') %><input name="name" required maxlength="40" placeholder="<%= bt('Jose\'s crew this month') %>"></label>
+      <button class="btn-ghost" type="submit"><%= bt('Save filter') %></button>
+    </form>
+    <form method="post" action="<%= actionUrl %>" class="inputs">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="save-card-fields">
+      <% (x.all_card_fields || []).forEach(f => { %><label><input type="checkbox" name="card_fields" value="<%= f %>" <%= show(f) ? 'checked' : '' %>> <%= bt((x.card_field_labels || {})[f] || f) %></label><% }) %>
+      <button class="btn-ghost" type="submit"><%= bt('Save card fields') %></button>
+    </form>
+  </details>
+  <% if (x.money_hidden) { %><p class="muted"><%= x.money_note %></p><% } %>
+  <% if (x.mine && !x.jobs.length) { %><p class="muted"><%= bt('No jobs are assigned to you (or a group you are in). Assignments are made on a job\'s') %> <strong><%= bt('Team') %></strong> <%= bt('tab.') %></p><% } %>
+  <% if (x.computed) { %><p class="muted"><%= bt('Billing board: columns come from each job\'s A/R (not invoiced, invoiced, partly paid, paid). Record invoices and payments on the job\'s A/R tab; cards are not dragged here.') %></p><% } %>
+  <p class="muted"><%= bt('Statuses and workflows are managed on') %> <a href="/field/workflows?project=<%= pid %>"><%= bt('Workflows') %></a>.</p>
+</div>
+<% if (P.jobs_edit && x.jobs?.length) { %>
+<%- include('../partials/roofr-2026-controls.ejs', { roofrWidget: 'bulk-jobs', x, pid, bulkDefaultStage: (x.board_filters && x.board_filters.status) || '', bulkItems: x.jobs.filter(j => !j.archived_at).map(j => ({ id: j.id, status: j.status || '', label: [j.structured_job_code || j.job_code, j.customer_name].filter(Boolean).join(' · ') })) }) %>
+<% } %>
+<% if (P.jobs_edit) { %>
+<details class="panel" id="new-job" <%= query?.new || (query?.action === 'create' && vm.error) ? 'open' : '' %>><summary><%= bt('New job form') %></summary>
+  <form method="post" action="/field/board" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="create">
+    <label><%= bt('Customer name') %><input name="customer_name" required maxlength="160" autocomplete="off"></label>
+    <label><%= bt('Phone') %><input name="customer_phone" maxlength="40" inputmode="tel"></label>
+    <label><%= bt('Email') %><input name="customer_email" type="email" maxlength="254"></label>
+    <label><%= bt('Address') %><input name="address" maxlength="255" data-address-autocomplete="/address/suggest"></label>
+    <label><%= bt('Type') %><select name="type"><option value="">—</option><% x.types.forEach(t => { %><option><%= t %></option><% }) %></select></label>
+    <%# sheet-dropdowns (146): the Roofing Books' Company / Lead Source / Sales Rep dropdowns, shown once the sheet has them %>
+    <% const SL = x.sheet_lists || {}; [['company', 'Company', 80], ['sales_rep', 'Sales Rep', 80]].forEach(([k, label, max]) => { if (SL[k]) { %><label><%= bt(label) %><%- include('../partials/sheet-dropdown.ejs', { name: k, value: '', max, lists: SL }) %></label><% } }) %>
+    <%# RX-w1-17: Lead Source from the project's managed list (the sheet's own dropdown still wins); shown when either exists %>
+    <% if (SL.lead_source || (x.lead_source_options || []).length || x.lead_source_seed_empty) { %><label><%= bt('Lead Source') %><%- include('../partials/lead-source-field.ejs', { value: '', lists: SL, options: x.lead_source_options, manage: x.lead_source_manage, seed: x.lead_source_seed_empty, key: 'new' }) %></label><% } %>
+    <% if (x.workflows && x.workflows.length > 1) { %><label><%= bt('Workflow') %><select name="workflow_id"><option value=""><%= bt('By type / default') %></option><% x.workflows.forEach(w => { %><option value="<%= w.id %>"><%= w.name %></option><% }) %></select></label><% } %>
+    <% if (P.money_edit) { %><label><%= bt('Repair Price ($)') %><input name="price" inputmode="decimal" placeholder="14,200"></label><% } %>
+    <label><%= bt('Estimated labor (minutes)') %><input type="number" min="0" step="1" name="estimated_minutes"></label>
+    <label><%= bt('Repair Description') %><textarea name="description" maxlength="5000" rows="2"></textarea></label>
+    <%# r11-jobs BQ-31: optional pin from the phone's location (a manual pin; the geocoder is skipped) %>
+    <input type="hidden" name="lat"><input type="hidden" name="lng">
+    <%# Roofr help center HC-06 (2026-10-31): a pin at job create. Typed or pasted "lat, lng" (a map app's share link carries it), or the phone's
+        location; the Measure page's "Set job location" moves it on the map later. The pin, not the typed address, is what the measure centres on. %>
+    <label><%= bt('Pin (lat, lng)') %><input name="pin" maxlength="60" inputmode="decimal" placeholder="37.75, -84.29" autocomplete="off"></label>
+    <p class="row"><button class="btn-ghost" type="button" data-use-location hidden><%= bt('Use my location') %></button> <small class="muted" data-location-note></small></p>
+    <button class="btn" type="submit"><%= bt('Create job') %></button>
+  </form>
+  <script>(function () { /* r11-jobs BQ-31: fill lat/lng from the phone's location; nothing is sent until the form is saved */
+  document.querySelectorAll('[data-use-location]').forEach(function (btn) {
+    btn.hidden = !navigator.geolocation;
+    btn.addEventListener('click', function () {
+      var form = btn.closest('form'); var note = form.querySelector('[data-location-note]');
+      if (note) note.textContent = 'Finding you...';
+      navigator.geolocation.getCurrentPosition(function (p) {
+        form.querySelector('[name=lat]').value = p.coords.latitude.toFixed(6); form.querySelector('[name=lng]').value = p.coords.longitude.toFixed(6);
+        if (note) note.textContent = 'Location set (about ' + Math.round(p.coords.accuracy) + ' m). Save to keep it.';
+      }, function (e) { if (note) note.textContent = 'Location not available: ' + e.message; }, { enableHighAccuracy: true, timeout: 15000 });
+    });
+  });
+})();</script>
+  <p class="muted"><%= bt('Address is optional: a job without one shows a') %> <span class="chip chip-warn"><%= bt('no address') %></span> <%= bt('badge until you add it.') %></p>
+</details>
+<% if (x.templates && x.templates.length) { %>
+<details class="panel" id="new-job-from-template" <%= query && query.template ? 'open' : '' %>><summary><%= bt('New job from template') %></summary>
+  <form method="post" action="/field/board" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="create-from-template">
+    <label><%= bt('Template') %><select name="template_id" required><% x.templates.forEach(t => { %><option value="<%= t.id %>" <%= query && String(query.template) === String(t.id) ? 'selected' : '' %>><%= t.name %><%= t.checklist_templates.length ? ` (+${t.checklist_templates.length} ${bt(t.checklist_templates.length === 1 ? 'checklist' : 'checklists')})` : '' %></option><% }) %></select></label>
+    <label><%= bt('Customer name') %><input name="customer_name" required maxlength="160" autocomplete="off"></label>
+    <label><%= bt('Phone') %><input name="customer_phone" maxlength="40" inputmode="tel"></label>
+    <label><%= bt('Email') %><input name="customer_email" type="email" maxlength="254"></label>
+    <label><%= bt('Address') %><input name="address" maxlength="255" data-address-autocomplete="/address/suggest"></label>
+    <% if (P.money_edit) { %><label><%= bt('Repair Price ($)') %><input name="price" inputmode="decimal" placeholder="14,200"></label><% } %>
+    <button class="btn" type="submit"><%= bt('Create from template') %></button>
+  </form>
+  <p class="muted"><%= bt('The template fills status, type, description, lead source, crew and labels, and adds its checklists. What you type here wins.') %></p>
+</details>
+<% } %>
+<form id="field-move" method="post" action="<%= actionUrl %>" hidden>
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="move">
+  <input type="hidden" name="job_id"><input type="hidden" name="expected_status"><input type="hidden" name="status">
+</form>
+<% } /* end jobs.edit: new job, move */ %>
+<%# r9 mobile: on a phone the board shows one status column at a time; these tabs (with counts) pick it, and a swipe
+    moves to the next. public/mobile.js wires them; above 768 px they are hidden and every column shows as before. %>
+<% if (listMode) { /* 2026-10-06: the phone Jobs tab. A plain list of jobs (Job ID, customer, status), each row one link to the Job page; the same jobs and filters as the board. */ %>
+<p class="row field-joblist-switch"><span class="muted"><%= bt(x.jobs.length === 1 ? '{n} job' : '{n} jobs', { n: x.jobs.length }) %></span></p>
+<% if (x.list_grid) { /* lane E (RX-w1-22, 23, 24): the list grid with selectable columns, sortable headers, row actions */ const rows = x.list_grid.rows; %>
+<details class="panel"><summary><%= bt('Columns') %></summary>
+  <form method="get" action="/field/board" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="view" value="list">
+    <% Object.entries(x.view_qs || {}).forEach(([k, v]) => { %><input type="hidden" name="<%= k %>" value="<%= v %>"><% }) %>
+    <% x.list_columns.forEach(c => { %><label><input type="checkbox" name="columns" value="<%= c.key %>" <%= x.list_selected.includes(c.key) ? 'checked' : '' %>> <%= bt(c.label) %></label> <% }) %>
+    <button class="btn-ghost" type="submit"><%= bt('Show selected columns') %></button> <a class="btn-ghost" href="<%= boardLink({ ...x.view_qs, columns: 'default' }) %>"><%= bt('Use default columns') %></a>
+  </form>
+</details>
+<section class="table-block"><div class="table-wrap table-scroll"><table class="data field-list-grid stack-m">
+  <thead><tr><% x.list_grid.head.forEach(h => { const sorted = h.sort && x.view_state.sort.startsWith(h.sort + '_'); const ascending = x.view_state.sort.endsWith('_asc'); %><th scope="col"<% if (sorted) { %> aria-sort="<%= ascending ? 'ascending' : 'descending' %>"<% } %>><% if (h.sort) { %><a href="<%= boardLink({ ...x.view_qs, ...x.view_state, stages: (x.view_state.stages || []).join(','), sort: x.next_sort[h.sort] }) %>"><%= h.label %><% if (sorted) { %><span aria-hidden="true"><%= ascending ? ' ▲' : ' ▼' %></span><% } %></a><% } else { %><%= h.label %><% } %></th><% }) %><th scope="col"><%= bt('Actions') %></th></tr></thead>
+  <tbody>
+    <% if (!rows.length) { %><tr><td colspan="<%= x.list_grid.head.length + 1 %>" class="empty-row"><%= bt('No jobs match.') %></td></tr><% } %>
+    <% rows.forEach(r => { const acts = (x.row_actions || {})[r.id] || []; %><tr>
+      <% r.cells.forEach((c, i) => { %><td data-label="<%= x.list_grid.head[i] ? x.list_grid.head[i].label : '' %>"><% if (i === 0) { %><a href="/field/job?project=<%= pid %>&job=<%= r.id %>"><%= c || bt('Open') %></a><% } else { %><%= c %><% } %></td><% }) %>
+      <td data-label="<%= bt('Actions') %>"><% acts.forEach(a => { %><% if (a.disabled) { %><span class="chip chip-muted" title="<%= a.reason %>"><%= a.label %></span> <% } else { %><a class="btn-ghost" href="<%= a.href %>"><%= a.label %></a> <% } %><% }) %></td>
+    </tr><% }) %>
+  </tbody>
+</table></div></section>
+<details class="panel"><summary><%= bt('Compact list') %></summary>
+<% } %>
+<ul class="field-joblist" aria-label="<%= bt('Jobs') %>">
+  <% x.jobs.forEach(j => { %><li><a class="field-joblist-row" href="/field/job?project=<%= pid %>&job=<%= j.id %>"><strong class="mono"><%= j.structured_job_code || j.job_code %></strong> <span class="field-joblist-name"><%= j.customer_name || bt('No name') %></span> <span class="chip"><%= bt(j.status_label || j.status || '—') %></span></a></li>
+  <% }) %>
+</ul>
+<% if (x.list_grid) { %></details><% } %>
+<% } else { %>
+
+<% const stageCats = []; (x.columns || []).forEach(c => { if (c.category && !stageCats.includes(c.category)) stageCats.push(c.category); }); const stageCount = (x.columns || []).filter(c => c.status).length; %>
+<% if (stageCats.length) { %><p class="note" id="stage-categories"><%= bt('{n} stages in {m} categories:', { n: stageCount, m: stageCats.length }) %> <% stageCats.forEach(c => { %><span class="chip"><%= bt((x.category_labels || {})[c] || c) %></span> <% }) %></p><% } %>
+<nav class="m-status-tabs" data-board-tabs aria-label="<%= bt('Status columns') %>" aria-describedby="field-status-scroll-hint">
+  <% x.columns.forEach((col, ci) => { const n = col.count != null ? col.count : x.jobs.filter(j => j.status === col.status).length; %><button type="button" data-col="<%= ci %>" aria-pressed="false"><%= bt(col.label) %> <span class="count-pill"><%= n %></span></button><% }) %>
+</nav>
+<p class="m-status-hint" id="field-status-scroll-hint"><%= bt('Swipe to see every job stage.') %></p>
+<% if (!(typeof libView !== 'undefined' && libView === 'app')) { %><% if (P.jobs_edit) { %><a class="m-fab" href="/field/board?project=<%= pid %>&amp;new=1#new-job" aria-label="<%= bt('New Job') %>"><%= bt('+ New job') %></a><% } %><% } %>
+<% if (!x.jobs.length) { %><p class="note" role="status"><%= bt('No jobs to show. Use Search & filters to change this view.') %></p><% } %>
+<% const w = x.crm_waiting; if (w && (w.leads || w.bids)) { %>
+<p class="field-crm-strip"><%= bt('From the CRM:') %> <a href="/crm/opportunities?project=<%= pid %>"><%= bt(w.leads === 1 ? '{n} lead waiting' : '{n} leads waiting', { n: w.leads }) %>, <%= bt(w.bids === 1 ? '{n} bid out' : '{n} bids out', { n: w.bids }) %></a></p>
+<% } %>
+<div class="field-board" data-project="<%= pid %>">
+  <% x.columns.forEach(col => { const jobs = x.jobs.filter(j => j.status === col.status); %>
+  <section class="panel field-col" data-status="<%= col.computed || col.other ? '' : col.status %>" <%- col.color ? `style="border-top: var(--field-col-accent-width) solid ${col.color}"` : '' %>>
+    <h3><%= bt(col.label) %> <span class="count-pill"><%= col.count != null ? col.count : jobs.length %></span><% if (col.category) { %> <small class="muted"><%= bt((x.category_labels || {})[col.category] || col.category) %></small><% } else if (col.kind && col.kind !== 'billing') { %> <small class="muted"><%= col.kind %></small><% } %></h3>
+    <% if (!x.money_hidden && (col.price_cents != null || col.outstanding_cents != null)) { %><p class="muted mono field-col-totals" title="<%= bt('Sum of Repair Price · what is still owed on A/R') %>"><%= money(col.price_cents || 0) %><% if (col.outstanding_cents) { %> · <%= bt('owed') %> <%= money(col.outstanding_cents) %><% } %></p><% } %>
+    <% jobs.forEach(j => { %>
+    <article class="panel field-card" draggable="<%= P.jobs_edit && !col.computed ? 'true' : 'false' %>" data-job="<%= j.id %>" data-status="<%= col.computed ? '' : j.status %>">
+      <% if (P.jobs_edit) { %><form method="post" action="<%= actionUrl %>" class="row field-star" style="float:right"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="star"><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="starred" value="<%= Number(j.starred) ? 0 : 1 %>"><button class="btn-ghost" type="submit" title="<%= bt(Number(j.starred) ? 'Unstar' : 'Star') %>" aria-label="<%= bt(Number(j.starred) ? 'Unstar' : 'Star') %>" aria-pressed="<%= Number(j.starred) ? 'true' : 'false' %>"><%= Number(j.starred) ? '★' : '☆' %></button></form><% } else if (Number(j.starred)) { %><span class="chip" style="float:right">★</span><% } %>
+      <% const cov = (x.covers || {})[j.id]; if (cov) { /* r13-field: JN #17 cover photo */ %><a class="r13-card-cover" href="/field/job?project=<%= pid %>&job=<%= j.id %>" tabindex="-1" aria-hidden="true"><img src="<%= cov.thumb_url %>" alt="" loading="lazy"></a><% } %>
+      <%# Marcos 10/07: the Job ID is the card title (it is how he names the job everywhere: folders, bids, invoices); the customer sits under it %>
+      <% const familiarId = String(j.job_code || '').trim(); const reference = String(j.structured_job_code || '').trim(); const cardId = familiarId || reference || ('Job #' + j.id); const secondaryId = reference && reference !== cardId ? reference : ''; %>
+      <a class="field-card-open" href="/field/job?project=<%= pid %>&job=<%= j.id %>"><strong class="mono"><%= cardId %></strong></a><% if (secondaryId) { %> <small class="muted mono field-card-reference"><%= bt('Ref.') %> <%= secondaryId %></small><% } %><% if (!j.contact_id) { %> <a class="chip chip-warn" href="/field/job?project=<%= pid %>&job=<%= j.id %>&tab=overview"><%= bt('no customer') %></a><% } %><br>
+      <%# One card never prints the same text twice: each line below is skipped when its trimmed text is already on the card. %>
+      <% const seen = new Set([cardId, secondaryId].filter(Boolean)); const fresh = s => { const t = String(s || '').trim(); if (!t || seen.has(t)) return false; seen.add(t); return true; }; %>
+      <% const cc = (x.card_chips || {})[j.id]; if (cc) { /* lane E (RX-w1-10): name, measurement + proposal state, time in stage, updated, owner */ %><% if (cc.title_from === 'customer' && fresh(cc.title)) { /* Roofr L5 (RX-w6-48), customer mode: the customer is the headline (the same 17px customer line, moved up); the job name stays under it */ %><span class="field-card-id"><%= cc.title %></span><br><% if (fresh(j.job_name)) { %><strong class="field-card-name"><%= String(j.job_name).trim() %></strong><br><% } %><% } else if ((cc.title_from === 'name' || (cc.title_from === 'address' && !show('address'))) && fresh(cc.title)) { /* the job name; an address title prints only when the Address card field is off */ %><strong class="field-card-name"><%= cc.title %></strong><br><% } %><span class="field-card-chips"><% cc.chips.forEach(ch => { %><span class="chip chip-muted" data-chip="<%= ch.key %>"><%= ch.text %></span> <% }) %><% if (cc.in_stage) { %><span class="chip chip-muted"><%= cc.in_stage %></span> <% } %><% if (cc.owner_initials) { %><span class="chip" title="<%= bt('Job owner') %>: <%= cc.owner %>"><%= cc.owner_initials %></span> <% } %><% if (j.creation_source && j.creation_source !== 'user') { %><span class="chip chip-muted" title="<%= bt('How this job was created') %>"><%= (x.creation_sources || {})[j.creation_source] || j.creation_source %></span> <% } %><% if (cc.updated) { %><small class="muted"><%= bt('Updated') %> <%= cc.updated %></small><% } %></span><br><% } %>
+      <% const cust = String(j.customer_name || '').trim(); if (!cust || fresh(cust)) { /* customer mode: dropped when the title is the customer */ %><span class="field-card-id"><%= cust || bt('No name') %></span><% } %> <button type="button" class="btn-ghost field-peek" data-job="<%= j.id %>" title="<%= bt('Job summary: scope, contact, dates and money') %>"><%= bt('Quick look') %></button><br>
+      <% const addr = String(j.address || '').trim(); if (show('address') && (!addr || fresh(addr))) { %><small><%= addr %></small><% if (!addr) { %><span class="chip chip-warn"><%= bt('no address') %></span><% } %><br><% } %>
+      <% const lbs = (x.labels_by_job || {})[j.id] || []; if (lbs.length) { %><div class="field-labels"><%- lbs.map(labelChip).join(' ') %></div><% } %>
+      <% const cvs = (x.card_values || {})[j.id] || []; if (cvs.length) { %><small class="muted field-card-fields"><%= cvs.map(v => `${v.name}: ${v.display}`).join(' · ') %></small><br><% } %>
+      <% if (show('price') && !x.money_hidden) { %><span class="mono"><%= money(j.price_cents) %></span><% } %><% if (show('days') && j.days_in_status != null) { %> <span class="chip" title="<%= bt('Days in') %> <%= bt(j.status_label || j.status) %>"><%= j.days_in_status %>d</span><% } %><% if (show('type') && j.type) { %> <span class="chip"><%= j.type %></span><% } %><% if (j.work_type) { /* r13-field */ %> <span class="chip" title="<%= bt('Work type') %>"><%= j.work_type %></span><% } %><% if (show('sales_rep') && j.sales_rep) { %> <span class="chip" title="<%= bt('Sales Rep') %>"><%= j.sales_rep %></span><% } %><% if (show('crew') && j.crew) { %> <span class="chip" title="<%= bt('Crew') %>"><%= j.crew %></span><% } %><% if (show('assignees')) { ((x.assignees || {})[j.id] || []).forEach(a => { %> <span class="chip" title="<%= a.role_label %>"><%= a.kind === 'group' ? '👥 ' : '' %><%= a.name %></span><% }) } %><% const cp = (x.checklist_progress || {})[j.id]; if (show('checklist') && cp) { %> <span class="chip <%= cp.done === cp.total ? 'chip-good' : '' %>" title="<%= bt('Checklist items done') %>"><%= cp.label %></span><% } %><% const tm = (x.time_by_job || {})[j.id]; if (show('hours') && tm) { %> <span class="chip" title="<%= bt('Hours tracked') %>"><%= tm.label %></span><% } %>
+      <% if (!show('price') && !x.money_hidden && P.money_view && j.price_cents != null) { %><span class="mono m-only-inline"><%= money(j.price_cents) %></span><% } %>
+      <% const nd = (x.next_dates || {})[j.id]; if (nd) { %><small class="m-next m-only-block"><%= bt('Next:') %> <%= nd.label %> <%= nd.date %></small><% } %>
+      <% if (!col.computed && P.jobs_edit) { %>
+      <details class="field-card-status"><summary><%= bt('Change status') %></summary>
+      <form method="post" action="<%= actionUrl %>" class="row">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="move">
+        <input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="expected_status" value="<%= j.status %>">
+        <%# Explicit submit retains the existing offline-queue submit event and expected_status contract. %>
+        <select name="status" aria-label="<%= bt('Status') %>"><% x.statuses.forEach(st => { %><option <%= st === j.status ? 'selected' : '' %>><%= st %></option><% }) %></select>
+        <button class="btn-ghost" type="submit"><%= bt('Update status') %></button>
+      </form>
+      </details>
+      <% const nm = (x.next_moves || {})[j.id]; if (nm) { %>
+      <form method="post" action="<%= actionUrl %>" class="journey-actions">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="move">
+        <input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="expected_status" value="<%= j.status %>">
+        <%# "Next step:", not "Next:", which the r9 phone card already uses for the next date ("Next: Build start ...") %>
+        <button class="journey-btn primary" type="submit" name="status" value="<%= nm %>"><%= bt('Next step:') %> <%= bt(nm) %></button>
+      </form>
+      <% } %>
+      <% } else if (col.computed) { %><small class="muted"><%= bt(j.status_label) %></small><% } %>
+    </article>
+    <% }) %>
+    <% if (!jobs.length) { %><p class="field-column-empty"><%= bt('No jobs in this stage.') %></p><% } %>
+  </section>
+  <% }) %>
+</div>
+<% } /* end board vs list view */ %>
+<div id="field-slideover-backdrop" class="field-slideover-backdrop" hidden></div>
+<aside id="field-slideover" class="panel field-slideover" hidden aria-label="<%= bt('Job summary') %>" aria-modal="true">
+  <p class="row field-slideover-bar"><button type="button" class="btn-ghost" id="field-slideover-close"><%= bt('Close') %></button></p>
+  <div id="field-slideover-body" aria-live="polite"><p class="muted"><%= bt('Loading…') %></p></div>
+</aside>
+<script type="module" src="<%= asset('/static/field-peek.js') %>"></script>
+<script type="module" src="<%= asset('/static/field-bulk-filter.js') %>"></script>
+<script type="module" src="<%= asset('/static/address-autocomplete.js') %>"></script>
+<script src="<%= asset('/static/field-modal.js') %>" defer></script>
+<script src="<%= asset('/static/vendor/Sortable.min.js') %>" defer></script>
+<script src="<%= asset('/static/field-board.js') %>" defer></script>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

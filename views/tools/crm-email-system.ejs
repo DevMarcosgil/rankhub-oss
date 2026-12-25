@@ -1,0 +1,59 @@
+<%# GHL parity W2.3: System emails and the block library. Handler src/tools/crm-email-w23.js, stores src/crm/email-diag-w23.js. Nothing here sends mail. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/email-system'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+
+<% if (x.tab === 'system') { %>
+  <p class="note"><%= tr('These are the emails RankHub sends by itself. You can change the wording. The sentence that tells a person to ignore an email they did not ask for stays at the end of each one, and the sign-in link or code can not be removed. If a brand board is marked as used for emails and has a logo, the logo appears at the top.') %></p>
+  <% x.system.editable.forEach(e => { %>
+  <section class="panel" data-system-email="<%= e.key %>"><h3><%= e.label %> <% if (e.customised) { %><span class="chip chip-good"><%= tr('reworded') %></span><% } %></h3>
+    <p class="note"><%= tr('Sent when:') %> <%= e.when %> <%= tr('You can use') %> <%= e.vars.map(v => '{{' + v + '}}').join(', ') %><%= tr('. Always added at the end: "') %><%= e.security %>"</p>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=save-system-email" class="stack"><%- hidden %><input type="hidden" name="key" value="<%= e.key %>">
+      <label><%= tr('Subject') %><input name="subject" required maxlength="200" value="<%= e.subject %>"></label>
+      <label><%= tr('Message (plain text; keep') %> <%= e.required.map(v => '{{' + v + '}}').join(' and ') %>)<textarea name="body" rows="5" required maxlength="2000"><%= e.body %></textarea></label>
+      <div class="row"><button class="btn" type="submit"><%= tr('Save wording') %></button></div></form>
+    <% if (e.customised) { %><form method="post" action="<%= base %>?action=reset-system-email" class="row"><%- hidden %><input type="hidden" name="key" value="<%= e.key %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Go back to the standard wording?')"><%= tr('Back to standard wording') %></button></form><% } %>
+    <% } else { %><p><strong><%= e.subject %></strong></p><pre style="white-space:pre-wrap"><%= e.body %></pre><% } %>
+    <% if (x.preview && x.editKey === e.key) { %><div data-preview><strong><%= x.preview.subject %></strong><pre style="white-space:pre-wrap"><%= x.preview.text %></pre></div><% } %>
+    <form method="get" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="preview"><input type="hidden" name="key" value="<%= e.key %>"><input type="hidden" name="subject" value="<%= e.subject %>"><input type="hidden" name="body" value="<%= e.body %>"><button class="btn-ghost" type="submit"><%= tr('Preview the saved wording') %></button></form>
+  </section>
+  <% }) %>
+  <section class="panel" data-fixed-emails><h3><%= tr('Emails whose legal parts are fixed') %></h3>
+    <ul><% x.system.fixed.forEach(f => { %><li><strong><%= f.label %></strong> (<%= f.when %>) <%= f.fixed %></li><% }) %></ul>
+  </section>
+<% } %>
+
+<% if (x.tab === 'documents') { %>
+  <p class="note">These are the emails that carry a document: the proposal, a change order and a document to sign. Each has a button that opens the document. You can change the subject and the message. The button and its address are added by RankHub: keep {{button}} once in the message and do not type web addresses. Nothing is sent from this page; mail only goes out through the send buttons on the document, while Outbound email is on.</p>
+  <% x.docs.forEach(e => { %>
+  <section class="panel" data-doc-email="<%= e.key %>"><h3><%= e.label %> <% if (e.customised) { %><span class="chip chip-good"><%= tr('reworded') %></span><% } %></h3>
+    <p class="note"><%= tr('Sent when:') %> <%= e.when %> <%= tr('You can use') %> <%= e.vars.map(v => '{{' + v + '}}').join(', ') %> and {{button}} (the "<%= e.button %><%= tr('" button).') %></p>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=save-doc-template" class="stack"><%- hidden %><input type="hidden" name="key" value="<%= e.key %>">
+      <label><%= tr('Subject') %><input name="subject" required maxlength="200" value="<%= e.subject %>"></label>
+      <label>Message (plain text; keep {{button}} once)<textarea name="body" rows="8" required maxlength="2000"><%= e.body %></textarea></label>
+      <div class="row"><button class="btn" type="submit"><%= tr('Save wording') %></button></div></form>
+    <% if (e.customised) { %><form method="post" action="<%= base %>?action=reset-doc-template" class="row"><%- hidden %><input type="hidden" name="key" value="<%= e.key %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Go back to the standard wording?')"><%= tr('Reset to default') %></button></form><% } %>
+    <% } else { %><p><strong><%= e.subject %></strong></p><pre style="white-space:pre-wrap"><%= e.body %></pre><% } %>
+    <% if (x.preview && x.editKey === e.key) { %><div data-preview><strong><%= x.preview.subject %></strong><pre style="white-space:pre-wrap"><%= x.preview.text %></pre></div><% } %>
+    <form method="get" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="documents"><input type="hidden" name="action" value="preview"><input type="hidden" name="key" value="<%= e.key %>"><input type="hidden" name="subject" value="<%= e.subject %>"><input type="hidden" name="body" value="<%= e.body %>"><button class="btn-ghost" type="submit"><%= tr('Preview') %></button></form>
+  </section>
+  <% }) %>
+<% } %>
+
+<% if (x.tab === 'blocks') { %>
+  <section class="panel" data-block-library-list><h3><%= tr('Block library') %></h3>
+    <p class="note"><%= tr('Save a block from the email editor ("Save to library" on any block) and add it to another campaign or template from "Add a saved block".') %></p>
+    <% if (!x.blocks.length) { %><p class="note"><%= tr('No saved blocks yet.') %></p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Kind') %></th><th></th></tr></thead><tbody>
+      <% x.blocks.forEach(b => { %><tr data-saved-block="<%= b.id %>"><td><%= b.name %></td><td><%= b.type %></td>
+        <td><% if (x.canManage) { %><form method="post" action="<%= base %>?action=delete-block"><%- hidden %><input type="hidden" name="saved_id" value="<%= b.id %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Remove this block from the library?')"><%= tr('Remove') %></button></form><% } %></td></tr><% }) %></tbody></table></div>
+    <% } %>
+  </section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

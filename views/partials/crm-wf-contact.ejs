@@ -1,0 +1,32 @@
+<%# Automation > Contact trace (GHL parity W4.6, D-A3-025): every workflow one contact entered, the step it reached and what each step did. locals: x, base, pid, hidden %>
+<% const h = x.contactHistory; const fmtAt = (v) => v ? new Date(v).toISOString().replace('T', ' ').slice(0, 16) : ''; %>
+<p class="blurb"><%= tr('Trace one contact: each workflow they entered, the step it reached and what each step did. Nothing is changed or sent. Only workflows you may open are listed.') %></p>
+<section class="panel"><form method="get" action="<%= base %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="contact">
+  <label><%= tr('Contact number') %><input name="contact_id" inputmode="numeric" maxlength="18" value="<%= x.contactId || '' %>"></label>
+  <button class="btn-ghost" type="submit"><%= tr('Trace') %></button>
+</form></section>
+<% if (x.contactError) { %><p class="note"><%= x.contactError %></p><% } %>
+<% if (h) { %>
+  <section class="panel"><h3><%= h.contact.name %></h3>
+  <p class="note"><strong><%= h.count %></strong> <%= tr('workflow run') %><%= h.count === 1 ? '' : 's' %><% if (h.truncated) { %><%= tr(', the newest 200 shown') %><% } %>.</p>
+  <% if (!h.runs.length) { %><p class="note"><%= tr('This contact has not entered any workflow.') %></p><% } else { %>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th><%= tr('Workflow') %></th><th><%= tr('Folder') %></th><th><%= tr('Status') %></th><th><%= tr('Started') %></th><th><%= tr('Last step reached') %></th><th class="num"><%= tr('Steps') %></th><th></th></tr></thead>
+    <tbody><% h.runs.forEach(r => { %><tr>
+      <td><%= r.workflow_name %><% if (r.in_trash) { %> <span class="chip chip-muted"><%= tr('in the trash') %></span><% } %></td>
+      <td><%= r.folder || 'No folder' %></td>
+      <td><span class="chip"><%= r.status %></span><% if (r.last_error) { %> <span class="note"><%= r.last_error %></span><% } %></td>
+      <td class="mono"><%= fmtAt(r.started_at) %></td>
+      <td><% if (r.last_step) { %><%= r.last_step.step_type %> · <%= r.last_step.outcome %><% if (r.last_step.detail) { %> — <span class="note"><%= r.last_step.detail %></span><% } %><% } else { %><span class="note"><%= tr('none yet') %><%= r.current_step ? ' (waiting at ' + r.current_step + ')' : '' %></span><% } %></td>
+      <td class="num"><%= r.steps_total %></td>
+      <td><% if (!r.in_trash) { %><a href="<%= base %>?project=<%= pid %>&w=<%= r.workflow_id %>&tab=logs&run_id=<%= r.run_id %>"><%= tr('log') %></a><% } %></td>
+    </tr><% }) %></tbody>
+  </table></div>
+  <% h.runs.filter(r => r.steps.length).forEach(r => { %>
+    <details><summary><%= r.workflow_name %>: <%= r.steps_total %> <%= tr('step') %><%= r.steps_total === 1 ? '' : 's' %></summary>
+      <ol><% r.steps.forEach(s => { %><li><span class="mono"><%= fmtAt(s.at) %></span> <%= s.step_type %> · <%= s.outcome %><% if (s.detail) { %> — <%= s.detail %><% } %></li><% }) %></ol>
+    </details>
+  <% }) %>
+  <% } %>
+  </section>
+<% } %>

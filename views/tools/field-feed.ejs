@@ -1,0 +1,136 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; %>
+<% if (vm.flash) { %><p class="flash" role="status"><%= vm.flash %></p><% } else if (query && query.saved === 'star') { %><p class="flash" role="status"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { const f = x.feed; const F = f.filters;
+   const qs = (extra) => new URLSearchParams(Object.fromEntries(Object.entries({ project: pid, view: f.view, tag: F.tag, user: F.user, stage: F.stage, from: F.from, to: F.to, job: F.job, q: F.q, ...extra }).filter(([, v]) => v !== '' && v != null))).toString();
+   /* r13-photos: grid / list / timeline / by user / starred (remembered per login), star a job, the Daily Recap AI paragraph */
+   const views = f.views || ['grid', 'list', 'timeline', 'user', 'starred']; const labels = f.view_labels || {};
+   const starJobs = new Set((f.starred_jobs || []).map(Number)); const starPhotos = new Set((f.starred_photos || []).map(Number));
+   const keepFields = `<input type="hidden" name="project" value="${pid}">` + ['view', 'tag', 'user', 'stage', 'from', 'to', 'job', 'q'].map(k => { const v = k === 'view' ? f.view : F[k]; return v ? `<input type="hidden" name="${k}" value="${String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])}">` : ''; }).join('');
+   const starForm = (kind, id, on) => `<form method="post" action="/field/feed" class="feed-star">${keepFields}<input type="hidden" name="action" value="star"><input type="hidden" name="kind" value="${kind}"><input type="hidden" name="id" value="${id}"><input type="hidden" name="on" value="${on ? 1 : 0}"><button type="submit" class="btn-ghost" aria-pressed="${!on}" title="${on ? 'Star' : 'Unstar'} this ${kind}">${on ? '☆ Star' : '★ Starred'}</button></form>`;
+   const RA = x.recap_ai;
+   const filterCount = ['q', 'tag', 'user', 'stage', 'job', 'from', 'to'].filter(key => F[key]).length; %>
+<div class="photo-toolbar">
+  <details class="photo-filters"><summary><%= tr('Filters') %><% if (filterCount) { %> (<%= filterCount %>)<% } %></summary>
+  <form method="get" action="/field/feed" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="view" value="<%= f.view %>">
+    <label><%= tr('Search') %><input type="search" name="q" value="<%= F.q %>" placeholder="<%= tr('Caption, tag, job or address') %>"></label>
+    <label><%= tr('Tag') %><select name="tag"><option value="">Any</option><% f.tags.forEach(t => { %><option <%= t.name === F.tag ? 'selected' : '' %>><%= t.name %></option><% }) %></select></label>
+    <label><%= tr('User') %><select name="user"><option value="">Anyone</option><% f.users.forEach(u => { %><option value="<%= u.id %>" <%= String(u.id) === F.user ? 'selected' : '' %>><%= u.name %></option><% }) %></select></label>
+    <label><%= tr('Stage') %><select name="stage"><option value="">Any</option><% f.stages.forEach(s => { %><option <%= s === F.stage ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
+    <label><%= tr('Job') %><select name="job"><option value="">All jobs</option><option value="none" <%= F.job === 'none' ? 'selected' : '' %>>Needs job</option><% f.jobs.forEach(j => { %><option value="<%= j.id %>" <%= String(j.id) === F.job ? 'selected' : '' %>><%= j.job_code %> <%= j.customer_name || '' %></option><% }) %></select></label>
+    <label><%= tr('From') %><input type="date" name="from" value="<%= F.from %>"></label>
+    <label><%= tr('To') %><input type="date" name="to" value="<%= F.to %>"></label>
+    <button class="btn" type="submit"><%= tr('Show photos') %></button>
+  </form>
+  </details>
+  <% if (filterCount) { %><a class="photo-clear" href="/field/feed?<%= new URLSearchParams({ project: pid, view: f.view }) %>"><%= tr('Clear filters') %></a><% } %>
+  <nav class="field-tabs feed-views" aria-label="<%= tr('View') %>">
+    <% views.forEach(k => { %><a href="/field/feed?<%= qs({ view: k }) %>" <%- k === f.view ? 'aria-current="page"' : '' %>><%= labels[k] || k %></a><% }) %>
+  </nav>
+</div>
+
+<% if (f.view === 'starred') { const st = f.starred || { jobs: [], photos: [] }; %>
+<section class="panel feed-starred">
+  <h3><%= tr('Starred jobs') %> <span class="chip"><%= st.jobs.length %></span></h3>
+  <% if (!st.jobs.length) { %><p class="muted"><%= tr('No starred jobs. Star a job from its group heading in the Grid or List view.') %></p><% } %>
+  <ul class="feed-rows" style="list-style:none;padding:0;margin:0">
+  <% st.jobs.forEach(j => { %><li class="feed-row" style="overflow-wrap:anywhere"><a class="mono" href="/field/photos?project=<%= pid %>&job=<%= j.id %>"><%= j.job_code %></a> <%= j.customer_name || '' %> <span class="muted"><%= j.address || '' %> · <%= j.photos %> <%= tr('photo') %><%= j.photos === 1 ? '' : 's' %> · <%= j.status %></span> <%- starForm('job', j.id, false) %></li><% }) %>
+  </ul>
+  <h3><%= tr('Starred photos') %> <span class="chip"><%= st.photos.length %></span></h3>
+  <% if (!st.photos.length) { %><p class="muted"><%= tr('No starred photos. Open a photo and press Star.') %></p><% } %>
+  <div class="ph-grid">
+  <% st.photos.forEach(p => { %>
+    <figure class="ph-cell feed-card" data-id="<%= p.id %>" style="min-width:0">
+      <% if (p.has_thumb) { %><a class="feed-image" href="/field/photo?project=<%= pid %>&amp;id=<%= p.id %>"><img loading="lazy" alt="<%= p.caption || ('Photo ' + p.id) %>" src="<%= p.thumb_url %>"></a><% } else { %><span class="ph-nothumb"><%= p.kind %></span><% } %>
+      <figcaption style="overflow-wrap:anywhere"><span class="ph-cap"><%= p.caption || '' %></span><span class="muted"><%= p.job_code || 'Needs job' %> · <%= p.stage %></span><a href="/field/photo?project=<%= pid %>&id=<%= p.id %>"><%= tr('Open') %></a></figcaption>
+    </figure>
+  <% }) %>
+  </div>
+</section>
+<% } else { %>
+<% if (!f.items.length) { %><p class="muted"><%= tr('No photos match. Clear a filter or take some with the Camera.') %></p><% } %>
+<div class="feed feed-<%= f.view %>">
+<% f.groups.forEach(g => { %>
+<section class="feed-group">
+  <h3 style="overflow-wrap:anywhere">
+    <% if (f.view === 'user') { %><%= g.user %><% } else if (f.view === 'timeline') { %><span class="chip"><%= g.day %></span><% } else { %>
+      <% if (g.job_id) { %><a class="mono" href="/field/photos?project=<%= pid %>&job=<%= g.job_id %>"><%= g.job_code %></a> <span class="muted"><%= g.job_address || '' %></span><% } else { %><%= tr('Needs job') %><% } %>
+      <span class="chip"><%= g.day %></span>
+    <% } %>
+    <span class="chip"><%= g.items.length %></span>
+  </h3>
+  <% if ((f.view === 'grid' || f.view === 'list') && g.job_id) { %><%- starForm('job', g.job_id, !starJobs.has(Number(g.job_id))) %><% } %>
+  <% (g.pairs || []).forEach(pr => { %>
+  <figure class="ph-pair feed-pair" data-pair="<%= pr.id %>">
+    <div class="ph-pair-row">
+      <div><img loading="lazy" alt="<%= tr('Before') %>" src="/api/v1/field/photos/<%= pr.before_photo_id %>/thumb?project=<%= pid %>"><span class="chip"><%= tr('Before') %></span></div>
+      <div><img loading="lazy" alt="<%= tr('After') %>" src="/api/v1/field/photos/<%= pr.after_photo_id %>/thumb?project=<%= pid %>"><span class="chip chip-good"><%= tr('After') %></span></div>
+    </div>
+    <% if (pr.title) { %><figcaption><%= pr.title %></figcaption><% } %>
+  </figure>
+  <% }) %>
+  <% if (f.view === 'timeline') { %>
+  <ol class="feed-timeline" style="list-style:none;padding:0;margin:0">
+  <% g.items.forEach(p => { %><li class="feed-tl-item" data-id="<%= p.id %>" style="display:flex;gap:10px;align-items:flex-start;border-left:2px solid var(--line);padding:6px 0 6px 10px;min-width:0">
+    <span class="mono muted" style="flex:0 0 auto"><%= p.time_et || '' %></span>
+    <% if (p.has_thumb) { %><img loading="lazy" alt="" src="<%= p.thumb_url %>" style="width:64px;height:48px;object-fit:cover;flex:0 0 auto;border-radius:4px"><% } %>
+    <span style="min-width:0;overflow-wrap:anywhere"><a href="/field/photo?project=<%= pid %>&id=<%= p.id %>"><%= p.caption || ('Photo ' + p.id) %></a><br><span class="muted small"><%= p.job_code || 'Needs job' %> · <%= p.stage %> · <%= p.by %><%= starPhotos.has(Number(p.id)) ? ' · ★' : '' %></span></span>
+  </li><% }) %>
+  </ol>
+  <% } else { %>
+  <div class="<%= f.view === 'list' ? 'feed-rows' : 'ph-grid' %>">
+  <% g.items.forEach(p => { %>
+    <% if (f.view === 'list') { %>
+    <div class="feed-row" style="overflow-wrap:anywhere"><% if (p.has_thumb) { %><img loading="lazy" alt="" src="<%= p.thumb_url %>"><% } %><a href="/field/photo?project=<%= pid %>&id=<%= p.id %>"><%= p.caption || ('Photo ' + p.id) %></a> <span class="muted"><%= p.stage %> · <%= p.by %><%= starPhotos.has(Number(p.id)) ? ' · ★' : '' %></span> <% (p.tags || []).forEach(t => { %><span class="chip"><%= t %></span> <% }) %></div>
+    <% } else { %>
+    <figure class="ph-cell feed-card" data-id="<%= p.id %>" style="min-width:0">
+      <% if (p.has_thumb) { %><a class="feed-image" href="/field/photo?project=<%= pid %>&amp;id=<%= p.id %>"><img loading="lazy" alt="<%= p.caption || ('Photo ' + p.id) %>" src="<%= p.thumb_url %>"></a><% } else { %><span class="ph-nothumb"><%= p.kind %></span><% } %>
+      <figcaption style="overflow-wrap:anywhere">
+        <span class="ph-cap"><%= p.caption || '' %></span>
+        <span class="muted"><%= p.stage %> · <%= p.by %><%= starPhotos.has(Number(p.id)) ? ' · ★' : '' %></span>
+        <% (p.tags || []).forEach(t => { %><span class="chip"><%= t %></span> <% }) %>
+        <a href="/field/photo?project=<%= pid %>&id=<%= p.id %>"><%= tr('Open') %></a>
+      </figcaption>
+    </figure>
+    <% } %>
+  <% }) %>
+  </div>
+  <% } %>
+</section>
+<% }) %>
+</div>
+<% if (f.next) { %><p><a class="btn-ghost" href="/field/feed?<%= qs({ cursor: f.next }) %>"><%= tr('Older photos') %></a></p><% } %>
+<% } %>
+<details class="panel photo-activity" <%= vm.result || (RA && RA.paragraph) ? 'open' : '' %>>
+  <summary><%= tr('Photo activity and daily recap') %></summary>
+  <%- include('../partials/kpis.ejs') %>
+  <label class="feed-recap"><input type="checkbox" id="recap-toggle" data-project="<%= pid %>" <%= f.recap.on ? 'checked' : '' %>> <%= tr('Email recap') %><% if (f.recap.email) { %> <%= tr('to') %> <%= f.recap.email %><% } %></label>
+  <span id="recap-msg" class="muted" role="status"></span>
+
+<% if (RA && RA.visible) { const nd = RA.ai_needs && RA.ai_needs.needs; %>
+<details class="panel feed-recap-ai" <%= RA.paragraph || vm.result ? 'open' : '' %>>
+  <summary><%= tr('Daily recap: AI summary') %><% if (RA.paragraph) { %> <%= tr('for') %> <%= RA.day %><% } %></summary>
+  <% if (RA.paragraph) { %><p style="overflow-wrap:anywhere"><%= RA.paragraph %></p><p class="muted small"><%= tr('Written by the AI model from that day\'s photo counts and captions only. Check before acting.') %></p><% } %>
+  <% if (RA.can_run) { %>
+  <form method="post" action="/field/feed" class="row" style="flex-wrap:wrap"><%- keepFields %><input type="hidden" name="action" value="recap-ai">
+    <label><%= tr('Day') %><input type="date" name="day" value="<%= RA.day %>" required></label>
+    <button class="btn-ghost" type="submit" <%= RA.ai_ready ? '' : 'disabled' %> title="<%= RA.ai_ready ? 'Runs the AI model once for this day (a day already written costs nothing)' : (nd ? `Needs ${nd.what}` : '') %>"><%= tr('Write AI summary') %></button>
+  </form>
+  <p class="muted small"><%= RA.cost %><% if (!RA.ai_ready && nd) { %> <%= tr('AI is off until it is set up:') %> <%= nd.what %>.<% } %></p>
+  <% } %>
+  <% if (RA.owner && RA.settings) { %>
+  <form method="post" action="/field/feed" class="row" style="flex-wrap:wrap"><%- keepFields %><input type="hidden" name="action" value="recap-ai-optin">
+    <label class="row" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="on" value="1" <%= RA.settings.on ? 'checked' : '' %>> <%= tr('Add the AI summary to the daily recap email automatically') %></label>
+    <label><%= tr('Monthly cap ($)') %><input type="number" name="cap_usd" min="0.01" max="50" step="0.01" value="<%= RA.settings.cap_usd %>" inputmode="decimal" style="max-width:8em"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+  </form>
+  <p class="muted small"><%= tr('Owner only. Off by default. The recap email\'s recipients and schedule do not change; the paragraph is added only while this month\'s AI recap spend stays under the cap') %><% if (RA.month_spend_usd != null) { %> <%= tr('(spent this month: $') %><%= RA.month_spend_usd.toFixed(2) %>)<% } %>.</p>
+  <% } %>
+</details>
+<% } %>
+</details>
+<script src="<%= asset('/static/field-photos.js') %>" defer></script>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

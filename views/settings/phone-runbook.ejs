@@ -1,0 +1,52 @@
+<div class="page-head">
+  <div><p class="crumbs"><a href="/settings/apps"><%= tr('Settings') %></a> <%= tr('· Operator') %></p>
+    <h1><%= tr('Phone setup') %></h1>
+    <p class="blurb"><%= tr('Check one business at a time. This page never buys a number, files a registration, places a call or sends a text.') %></p>
+  </div>
+</div>
+<section class="panel">
+  <h2><%= tr('Choose a business') %></h2>
+  <form class="stack" method="get" action="/settings/phone-runbook">
+    <label><%= tr('Workspace ID') %><input required name="workspace_id" inputmode="numeric" pattern="[1-9][0-9]*" value="<%= runbook?.workspaceId || '' %>"></label>
+    <label><%= tr('Project ID') %><input required name="project_id" inputmode="numeric" pattern="[1-9][0-9]*" value="<%= runbook?.projectId || '' %>"></label>
+    <button class="btn" type="submit"><%= tr('Check saved settings') %></button>
+  </form>
+</section>
+<% if (runbook) { const r = runbook; const next = r.steps.find(s=>s.state !== 'verified'); %>
+<section class="panel">
+  <h2><%= r.name %></h2>
+  <p class="note"><%= tr('Workspace') %> <%= r.workspaceId %> <%= tr('· Project') %> <%= r.projectId %></p>
+  <% if (r.snapshot) { %>
+    <p role="status"><strong><%= r.snapshot.connection_state === 'checks_passed' ? 'Setup checks passed.' : r.snapshot.connection_state === 'check_failed' ? 'Carrier check failed.' : 'Setup is incomplete.' %></strong>
+      <%= new Date(r.snapshot.updated_at).toISOString().slice(0,16).replace('T',' ') %> <%= tr('UTC') %></p>
+    <p><%= tr('Call and text callbacks') %> <strong><%= r.webhooks ? 'verified' : 'unconfirmed' %></strong></p>
+  <% } %>
+  <p><strong><%= next ? 'Next check' : 'Next step' %></strong> · <%= next?.title || (!r.webhooks ? 'Verify callback addresses' : 'Arrange a separately authorized live test') %></p>
+  <p class="note"><%= tr('Recorded means the information is saved locally. Only a carrier check can confirm the account, number and registrations.') %></p>
+  <ol>
+    <% for (const step of r.steps) { %>
+      <li data-step="<%= step.key %>" data-state="<%= step.state %>">
+        <strong><%= step.title %></strong> · <%= step.state %>
+        <p><%= step.detail %></p>
+      </li>
+    <% } %>
+  </ol>
+</section>
+<section class="panel">
+  <h2><%= tr('Verify with Twilio') %></h2>
+  <p><%= tr('Read the carrier records and save a checklist result. No live test will run.') %></p>
+  <% if (r.canCheck) { %>
+    <form class="stack" method="post" action="/settings/phone-runbook">
+      <input type="hidden" name="action" value="verify">
+      <input type="hidden" name="workspace_id" value="<%= r.workspaceId %>">
+      <input type="hidden" name="project_id" value="<%= r.projectId %>">
+      <% if (r.options.length > 1) { %>
+        <label><%= tr('Phone record') %> <select name="number_id" required><option value="">Choose a record</option>
+          <% for (const id of r.options) { %><option value="<%= id %>" <%= id===r.selected?'selected':'' %>>Record <%= id %></option><% } %>
+        </select></label>
+      <% } %>
+      <button class="btn" type="submit"><%= tr('Verify carrier records') %></button>
+    </form>
+  <% } else { %><p class="note"><%= tr('Save a valid project connection and enable carrier access before running this check.') %></p><% } %>
+</section>
+<% } %>

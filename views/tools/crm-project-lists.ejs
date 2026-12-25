@@ -1,0 +1,83 @@
+<%# GHL parity W10.9 D-A1-063: Project Lists. Handler src/tools/crm-project-lists.js; rules src/crm/project-lists.js. Every user value is escaped. %>
+<link rel="stylesheet" href="<%= asset('/static/crm-project-lists.css') %>">
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const mq = x.mineOnly ? '&mine=1' : ''; const base = '/crm/project-lists'; const pid = x.projectId || ''; const act = (a, extra) => base + '?project=' + pid + '&action=' + a + (extra || ''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (x.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="project-lists">
+<%- include('../partials/kpis.ejs') %>
+<% if (x.notFound) { %><p class="note"><%= tr('That list was not found.') %> <a href="<%= base %>?project=<%= pid %>"><%= tr('Back to your lists') %></a></p><% } %>
+<% if (x.board) { const b = x.board; %>
+<p><a href="<%= base %>?project=<%= pid %>">&larr; <%= tr('All lists') %></a> <strong><%= b.list.name %></strong> <% if (b.list.private) { %><span class="chip chip-muted"><%= tr('Private') %></span><% } %>
+  <a href="<%= base %>?project=<%= pid %>&amp;list=<%= b.list.id %>&amp;mine=<%= x.mineOnly ? '0' : '1' %>"><%= x.mineOnly ? 'Show everyone' : 'Show only mine' %></a></p>
+<% if (x.canWrite && (b.list.mine || x.isAdmin)) { %>
+<details class="panel"><summary><%= tr('Rename this list') %></summary>
+  <form method="post" action="<%= act('save-list', '&list=' + b.list.id + mq) %>" class="stack"><input type="hidden" name="list_id" value="<%= b.list.id %>">
+    <label><%= tr('Name') %><input name="name" required maxlength="120" value="<%= b.list.name %>"></label><button class="btn" type="submit"><%= tr('Rename') %></button></form>
+</details>
+<% } %>
+<% if (x.canWrite) { %>
+<details class="panel" <%= b.total ? '' : 'open' %>><summary><%= tr('Add an item') %></summary>
+  <form method="post" action="<%= act('save-item', '&list=' + b.list.id + mq) %>" class="stack"><input type="hidden" name="list_id" value="<%= b.list.id %>">
+    <label><%= tr('What needs doing') %><input name="title" required maxlength="200"></label>
+    <label><%= tr('Who') %><select name="assignee_id"><option value="">Nobody yet</option><% x.members.forEach(m => { %><option value="<%= m.id %>"><%= m.name %></option><% }) %></select></label>
+    <label><%= tr('Due') %><input type="date" name="due_date"></label>
+    <label><%= tr('Column') %><select name="status"><% x.statuses.forEach(k => { %><option value="<%= k %>"><%= x.statusLabels[k] %></option><% }) %></select></label>
+    <label><%= tr('Notes') %><textarea name="notes" rows="2" maxlength="4000"></textarea></label>
+    <button class="btn" type="submit"><%= tr('Add') %></button></form>
+</details>
+<% } %>
+<% if (!b.total) { %><p class="note"><%= x.mineOnly ? 'Nothing on this board is assigned to you.' : 'Nothing on this board yet. Add the first item above.' %></p><% } %>
+<div class="pl-board">
+<% b.columns.forEach(col => { %>
+  <section class="pl-col" data-col="<%= col.key %>"><h4><%= col.label %> <span class="count mono"><%= col.items.length %></span></h4>
+  <% col.items.forEach(it => { %>
+    <div class="pl-card<%= it.overdue ? ' overdue' : '' %>" data-item="<%= it.id %>">
+      <strong><%= it.title %></strong>
+      <div class="note"><%= it.assignee || 'Unassigned' %><% if (it.due_date) { %> &middot; <%= tr('due') %> <%= it.due_date %><%= it.overdue ? ' (overdue)' : '' %><% } %><% if (it.contact_name) { %> &middot; <%= it.contact_name %><% } %></div>
+      <% if (it.notes) { %><div><%= it.notes %></div><% } %>
+      <% if (x.canWrite) { %><div class="pl-moves">
+        <% x.statuses.filter(k => k !== it.status).forEach(k => { %><form method="post" action="<%= act('move-item', '&list=' + b.list.id + mq) %>"><input type="hidden" name="item_id" value="<%= it.id %>"><input type="hidden" name="status" value="<%= k %>"><button class="btn-ghost" type="submit">&rarr; <%= x.statusLabels[k] %></button></form><% }) %>
+      </div>
+      <details class="pl-more"><summary><%= tr('Edit or remove') %></summary>
+        <form method="post" action="<%= act('save-item', '&list=' + b.list.id + mq) %>" class="stack"><input type="hidden" name="item_id" value="<%= it.id %>">
+          <label><%= tr('What needs doing') %><input name="title" required maxlength="200" value="<%= it.title %>"></label>
+          <label><%= tr('Who') %><select name="assignee_id"><option value="">Nobody yet</option><% x.members.forEach(m => { %><option value="<%= m.id %>"<%= Number(it.assignee_id) === Number(m.id) ? ' selected' : '' %>><%= m.name %></option><% }) %></select></label>
+          <label><%= tr('Due') %><input type="date" name="due_date" value="<%= it.due_date || '' %>"></label>
+          <label><%= tr('Notes') %><textarea name="notes" rows="2" maxlength="4000"><%= it.notes %></textarea></label>
+          <button class="btn" type="submit"><%= tr('Save changes') %></button></form>
+        <form method="post" action="<%= act('archive-item', '&list=' + b.list.id + mq) %>"><input type="hidden" name="item_id" value="<%= it.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove from board') %></button></form>
+      </details><% } %>
+    </div>
+  <% }) %>
+  </section>
+<% }) %>
+</div>
+<% if (x.canWrite) { %><p><a href="<%= base %>?project=<%= pid %>&amp;list=<%= b.list.id %><%= mq.replace('&', '&amp;') %>&amp;removed=<%= x.showRemoved ? '0' : '1' %>"><%= x.showRemoved ? 'Hide removed items' : 'Removed items' %></a></p>
+<% if (x.showRemoved) { %><section class="panel" data-removed><h3><%= tr('Removed items') %></h3>
+<% if (!x.removed.length) { %><p class="note"><%= tr('Nothing has been removed from this list.') %></p><% } %>
+<ul><% x.removed.forEach(it => { %><li><%= it.title %> <form method="post" action="<%= act('archive-item', '&list=' + b.list.id + mq) %>" style="display:inline"><input type="hidden" name="item_id" value="<%= it.id %>"><input type="hidden" name="archived" value="0"><button class="btn-ghost" type="submit"><%= tr('Bring back') %></button></form></li><% }) %></ul>
+</section><% } %><% } %>
+<% } else { %>
+<% if (!x.archived && x.mine.length) { %>
+<section class="panel" data-my-items><h3><%= tr('Assigned to me') %> <span class="count mono"><%= x.mine.length %></span></h3>
+  <ul><% x.mine.forEach(it => { %><li><a href="<%= base %>?project=<%= pid %>&amp;list=<%= it.list_id %>&amp;mine=1"><%= it.title %></a> <span class="note"><%= it.list_name %> &middot; <%= it.status_label %><% if (it.due_date) { %> &middot; <%= tr('due') %> <%= it.due_date %><%= it.overdue ? ' (overdue)' : '' %><% } %></span></li><% }) %></ul>
+</section>
+<% } %>
+<% if (x.canWrite && !x.archived) { %>
+<details class="panel" <%= x.lists.length ? '' : 'open' %>><summary><%= tr('New list') %></summary>
+  <form method="post" action="<%= act('save-list') %>" class="stack"><label><%= tr('Name') %><input name="name" required maxlength="120" placeholder="<%= tr('Johnson roof tear-off') %>"></label>
+    <label><input type="checkbox" name="private" value="1"> <%= tr('Private (only you and the owner or admins see it)') %></label><button class="btn" type="submit"><%= tr('Create list') %></button></form>
+</details>
+<% } %>
+<% if (!x.lists.length) { %><p class="note"><%= x.archived ? 'No archived lists.' : 'No lists yet. A list is one body of work, like a roof job or a month of open houses. Create the first one above.' %></p>
+<% } else { %>
+<div class="table-wrap"><table class="data"><thead><tr><th><%= tr('List') %></th><th class="num"><%= tr('Open') %></th><th class="num"><%= tr('Done') %></th><th class="num"><%= tr('Overdue') %></th><th></th></tr></thead><tbody>
+<% x.lists.forEach(l => { %><tr data-list="<%= l.id %>"><td><a href="<%= base %>?project=<%= pid %>&amp;list=<%= l.id %>"><%= l.name %></a> <% if (l.private) { %><span class="chip chip-muted"><%= tr('Private') %></span><% } %></td><td class="num mono"><%= l.open_items %></td><td class="num mono"><%= l.done_items %></td><td class="num mono"><%= l.overdue %></td>
+  <td><% if (x.canWrite) { %><form method="post" action="<%= act('archive-list') %>"><input type="hidden" name="list_id" value="<%= l.id %>"><input type="hidden" name="archived" value="<%= x.archived ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= x.archived ? 'Bring back' : 'Archive' %></button></form><% } %></td></tr><% }) %>
+</tbody></table></div>
+<% } %>
+<% } %>
+</div>
+<% } %>

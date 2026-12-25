@@ -1,0 +1,60 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; const base = '/concierge/request'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && x.request) { const r = x.request; const m = x.move; const p = x.perms || {}; const rid = '<input type="hidden" name="request_id" value="' + r.id + '">'; const tradeOpts = (cur) => x.trades.map(t => '<option value="' + t.key + '"' + (t.key === cur ? ' selected' : '') + '>' + t.label + ' (' + t.who + ')</option>').join(''); const catOpts = (cur) => x.catalog.map(c => '<option value="' + c.id + '"' + (Number(c.id) === cur ? ' selected' : '') + '>' + String(c.name).replace(/[<>&"]/g, '') + '</option>').join(''); %>
+<div class="panel" data-request="head">
+  <p class="muted"><a href="/concierge/move?project=<%= pid %>&id=<%= m.id %>"><%= tr('Move:') %> <%= m.address %></a> · <%= r.kind %> <%= tr('· filed by the') %> <%= r.submitted_by %></p>
+  <h2><%= r.title %> <span class="chip"><%= r.status %></span><% if (r.urgency === 'emergency') { %> <span class="chip chip-bad"><%= tr('emergency') %></span><% } %></h2>
+  <% if (r.description) { %><p><%= r.description %></p><% } %>
+  <% if (r.document_id) { %><p><a href="/field/documents?project=<%= pid %>"><%= tr('Inspection report (Documents)') %></a></p><% } %>
+  <% if (p.jobs_edit && ['new', 'reviewed'].includes(r.status)) { %><div class="row">
+    <form method="post" action="<%= base %>"><%- hidden %><%- rid %><input type="hidden" name="action" value="accept-request"><button class="btn" type="submit"><%= tr('Accept request') %></button></form>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><%- rid %><input type="hidden" name="action" value="decline-request"><input name="reason" maxlength="300" placeholder="<%= tr('Why (optional)') %>" aria-label="<%= tr('Reason') %>"><button class="btn-ghost" type="submit"><%= tr('Decline') %></button></form>
+  </div><% } %>
+  <% if (m.job_id) { %><p><a href="/field/job?project=<%= pid %>&job=<%= m.job_id %>"><%= tr('Open the job') %></a></p><% } %>
+</div>
+<div class="panel" data-request="items">
+  <h3><%= tr('Repairs') %> <span class="count mono"><%= x.items.length %></span></h3>
+  <div class="table-wrap"><table class="table"><thead><tr><th>#</th><th><%= tr('Repair') %></th><th><%= tr('Trade') %></th><th><%= tr('Catalog') %></th><th><%= tr('Qty') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+  <% x.items.forEach(i => { const cat = x.catalog.find(c => Number(c.id) === i.catalog_id); %>
+  <tr><td class="mono"><%= i.seq %></td><td><%= i.text %><% if (i.page_ref) { %> <small class="muted">p. <%= i.page_ref %></small><% } %></td><td><%= i.trade %></td><td><%= cat ? cat.name : '' %></td><td class="mono"><%= i.qty == null ? '' : i.qty %></td>
+    <td><%= i.status %><% if (i.work_order_id) { %> <a href="/field/work-orders?project=<%= pid %>&mine=0"><%= tr('WO #') %><%= i.work_order_id %></a><% } %></td>
+    <td><% if (p.jobs_edit && i.status === 'proposed') { %>
+      <form method="post" action="<%= base %>" class="row"><%- hidden %><%- rid %><input type="hidden" name="item_id" value="<%= i.id %>"><input type="hidden" name="action" value="accept-item"><input type="hidden" name="route" value="crew"><select name="crew_id" aria-label="<%= tr('Crew') %>"><option value="">No crew yet</option><% x.crews.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('To a crew') %></button></form>
+      <form method="post" action="<%= base %>"><%- hidden %><%- rid %><input type="hidden" name="item_id" value="<%= i.id %>"><input type="hidden" name="action" value="decline-item"><button class="link" type="submit"><%= tr('Decline') %></button></form>
+    <% } %>
+    <% if (p.jobs_edit && !['done', 'declined'].includes(i.status)) { %><details><summary><%= tr('Edit') %></summary>
+      <form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- rid %><input type="hidden" name="item_id" value="<%= i.id %>"><input type="hidden" name="action" value="set-item">
+        <label><%= tr('Trade') %> <select name="trade"><option value="">None</option><%- tradeOpts(i.trade) %></select></label>
+        <label><%= tr('Catalog item') %> <select name="catalog_id"><option value="">None (unpriced)</option><%- catOpts(i.catalog_id) %></select></label>
+        <label><%= tr('Qty') %> <input name="qty" inputmode="decimal" value="<%= i.qty == null ? '' : i.qty %>"></label>
+        <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+      </form></details><% } %></td></tr>
+  <% }) %>
+  </tbody></table></div>
+  <% if (p.jobs_edit && !['done', 'cancelled'].includes(r.status)) { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- rid %><input type="hidden" name="action" value="add-item">
+    <label><%= tr('Repair') %> <input name="text" required maxlength="500"></label>
+    <label><%= tr('Trade') %> <select name="trade"><option value="">None</option><%- tradeOpts('') %></select></label>
+    <label><%= tr('Catalog item') %> <select name="catalog_id"><option value="">None (unpriced)</option><%- catOpts(null) %></select></label>
+    <label><%= tr('Qty') %> <input name="qty" inputmode="decimal"></label>
+    <label><%= tr('Report page') %> <input name="page_ref" maxlength="40"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Add repair') %></button>
+  </form><% } %>
+</div>
+<% if (p.money_view) { %>
+<div class="panel" data-request="money">
+  <h3><%= tr('Price and invoice') %></h3>
+  <% if (x.proposal) { %><p><%= tr('Proposal') %> <a href="/field/proposal?project=<%= pid %>&id=<%= x.proposal.id %>"><%= x.proposal.number || ('#' + x.proposal.id) %></a> <span class="chip"><%= x.proposal.status %></span></p><% } %>
+  <% if (p.money_edit && m.job_id && ['accepted', 'in_progress', 'done'].includes(r.status) && (!x.proposal || x.proposal.status === 'draft')) { %>
+  <form method="post" action="<%= base %>" class="row"><%- hidden %><%- rid %><input type="hidden" name="action" value="price">
+    <select name="template_id" aria-label="<%= tr('Template') %>" required><% (x.templates || []).forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select>
+    <button class="btn-ghost" type="submit"><%= x.proposal ? 'Price again' : 'Price the catalog repairs' %></button>
+  </form><% if (!(x.templates || []).length) { %><p class="muted"><%= tr('Make a proposal template first (Jobs › Templates); its Good option sets the margin or markup.') %></p><% } %><% } %>
+  <% if (x.invoice) { %><p><%= tr('Invoice') %> <a href="/field/payments?project=<%= pid %>&tab=invoices&doc=<%= x.invoice.id %>"><%= x.invoice.number || ('#' + x.invoice.id) %></a> <span class="chip"><%= x.invoice.status %></span></p>
+  <% } else if (r.status === 'done' && p.money_edit) { %><form method="post" action="<%= base %>"><%- hidden %><%- rid %><input type="hidden" name="action" value="make-invoice"><button class="btn-ghost" type="submit"><%= tr('Make the draft invoice') %></button></form><% } %>
+</div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

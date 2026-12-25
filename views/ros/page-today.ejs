@@ -1,0 +1,88 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Today') }) %>
+<div class="ros-page" data-ros-page="today">
+  <header class="ros-page-head ros-screen-header">
+    <div>
+      <h1 class="ros-h1"><%= tr('Today') %> &mdash; <%= view.business_name || 'RankHub' %></h1>
+      <p class="ros-sub"><%= view.today_iso %> &middot; <%= tr('Live jobs, schedule, unpaid invoices, calls, and field drafts.') %></p>
+    </div>
+    <div class="ros-head-actions ros-action-row">
+      <a class="ros-btn ros-btn-secondary" href="/ros/apps?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= tr('All Apps') %></a>
+      <a class="ros-btn ros-btn-primary" href="/ros/jobs?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= tr('Open Jobs') %></a>
+      <a class="ros-btn ros-btn-secondary" href="/ros/schedule/dispatch?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= tr('Morning Dispatch') %></a>
+    </div>
+  </header>
+  <%- include('../partials/ros-practice-links.ejs') %>
+
+  <section class="ros-kpi-strip ros-kpi-grid" aria-label="<%= tr('Today KPIs') %>">
+    <% (view.kpis || []).forEach((kpi) => { %>
+      <a class="ros-kpi ros-kpi-card" href="<%= kpi.href %>">
+        <span class="ros-kpi-label"><%= tr(kpi.label) %></span>
+        <strong class="ros-kpi-value"><%= kpi.value %></strong>
+        <% if (kpi.sublabel) { %><span class="ros-meta"><%= tr(kpi.sublabel.replace(/^\d+ /, '{n} '), { n: parseInt(kpi.sublabel, 10) }) %></span><% } %>
+      </a>
+    <% }) %>
+  </section>
+
+  <% if (typeof setupBanner !== 'undefined' && setupBanner) { %>
+  <section class="ros-section" data-setup-banner aria-label="<%= tr('Finish setting up') %>">
+    <div class="ros-empty">
+      <p><strong><%= tr('Finish setting up') %></strong> &mdash; <%= setupBanner.fresh ? tr('Welcome to RankHub. A few quick steps and your business is ready to run.') : tr('Setup is {handled} of {total} handled. Next: {label}.', setupBanner) %></p>
+      <p><a class="ros-btn ros-btn-primary" href="/ros/setup/<%= setupBanner.next %>?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= tr('Continue setup') %></a></p>
+    </div>
+  </section>
+  <% } else if (typeof setupCta !== 'undefined' && setupCta) { %>
+  <section class="ros-section" data-setup-banner aria-label="<%= tr('Get started') %>">
+    <div class="ros-empty">
+      <p><strong><%= tr('Get started') %></strong> &mdash; <%= tr('Set up your business and add your first job -- every step can be skipped.') %></p>
+      <p><a class="ros-btn ros-btn-primary" href="/ros/setup?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= tr('Start setup') %></a>
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= tr('Add your first job') %></a></p>
+    </div>
+  </section>
+  <% } %>
+  <%- include('morning-pulse.ejs', { pulse: view.pulse, showLog: view.showWorkLog, pid: projectId }) %>
+  <section class="ros-section" aria-label="<%= tr('Action queue') %>">
+    <h2><%= tr('Priority Queue') %></h2>
+    <% if (!view.action_queue || view.action_queue.length === 0) { %>
+      <div class="ros-empty"><p><%= tr(view.pulse?.items?.length ? 'No other priority items today.' : (view.zeroData ? 'Nothing here yet -- start with setup or add your first job above.' : 'You are all caught up for today.')) %></p></div>
+    <% } else { %>
+      <div class="ros-list">
+        <% view.action_queue.forEach((item) => { %>
+          <article class="ros-card" data-queue-kind="<%= item.kind %>">
+            <div class="ros-card-head">
+              <div>
+                <span class="ros-pill"><%= tr(item.badge) %></span>
+                <strong><%= item.title %></strong>
+                <% if (item.subtitle) { %><p class="ros-meta"><%= item.subtitle %></p><% } %>
+              </div>
+              <% if (item.cta_href && (item.cta_href !== '/ros/flows' || typeof flowsEnabled === 'undefined' || flowsEnabled)) { %>
+                <a class="ros-btn ros-btn-secondary" href="<%= item.cta_href %>"><%= tr(item.cta_label || 'Open') %></a>
+              <% } %>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+  <% if (view.routines && view.routines.open_count > 0) { %>
+  <section class="ros-section" aria-label="<%= tr('Routine findings') %>">
+    <h2><%= tr('From Your Routines') %></h2>
+    <div class="ros-list">
+      <% view.routines.items.forEach((f) => { %>
+        <article class="ros-card" data-routine-key="<%= f.routine_key %>">
+          <div class="ros-card-head">
+            <div>
+              <span class="ros-pill"><%= tr('Routine') %></span>
+              <strong><%= f.title %></strong>
+            </div>
+            <% if (typeof flowsEnabled === 'undefined' || flowsEnabled) { %>
+            <a class="ros-btn ros-btn-secondary" href="/ros/flows?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= tr('Open Automations') %></a>
+            <% } %>
+          </div>
+        </article>
+      <% }) %>
+    </div>
+  </section>
+  <% } %>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

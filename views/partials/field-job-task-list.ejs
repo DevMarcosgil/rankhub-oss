@@ -1,0 +1,57 @@
+<%# Roofr RX-w1-33 (migration 509): the inline task list on the job page Tasks tab. locals: x (vm.extra), j (the job), pid.
+    Plain forms only: the checkbox, pencil, Move up / Move down and delete all post to /field/job and work without a script.
+    public/field-job-tasks.js adds the drag handle, the delete confirmation and remembers "Hide completed" per user. %>
+<% if (x.tab === 'tasks' && x.tasks) { const T = x.tasks; const P = Object.assign({ jobs_edit: true }, x.perms || {});
+   const hid = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}"><input type="hidden" name="job_id" value="${j.id}"><input type="hidden" name="tab" value="tasks">${T.hide_done ? '<input type="hidden" name="hide_done" value="1">' : ''}`;
+   const dateOf = v => v ? new Date(v).toISOString().slice(0, 10) : '';
+   const today = new Date().toISOString().slice(0, 10);
+   const doneCount = T.flat.filter(t => t.completed_at).length;
+   const openTop = T.list.filter(t => !t.completed_at).map(t => t.id); %>
+<section class="jt" id="jt" data-user="<%= T.me %>" data-job="<%= j.id %>">
+  <% if (P.jobs_edit) { %>
+  <form method="post" action="/field/job" class="jt-add"><%- hid('quick-add-task') %>
+    <input name="title" required maxlength="160" placeholder="<%= tr('What needs to get done?') %>" aria-label="<%= tr('What needs to get done?') %>">
+    <input type="date" name="due_date" aria-label="<%= tr('Due date') %>" title="<%= tr('Due date (optional)') %>">
+    <label class="jt-blocking"><input type="checkbox" name="is_blocking" value="1"> <%= tr('Blocking') %></label>
+    <button class="btn" type="submit"><%= tr('Add task') %></button>
+  </form>
+  <% } %>
+  <p class="jt-bar">
+    <span class="note"><%= T.flat.length - doneCount %> <%= tr('open') %><% if (doneCount) { %>, <%= doneCount %> <%= tr('completed') %><% } %></span>
+    <% if (doneCount) { %><a class="jt-hide-link" id="jt-hide-link" href="/field/job?project=<%= pid %>&amp;job=<%= j.id %>&amp;tab=tasks<%= T.hide_done ? '' : '&hide_done=1' %>"><%= T.hide_done ? 'Show completed' : 'Hide completed' %></a><% } %>
+  </p>
+  <ul class="jt-list<%= T.hide_done ? ' jt-hide-done' : '' %>" id="jt-list">
+  <% if (!T.list.length) { %><li class="empty-row"><%= tr('No tasks on this job yet.') %></li><% } %>
+  <% const row = (t, sub) => { const isDone = !!t.completed_at; const idx = openTop.indexOf(t.id); %>
+    <li class="jt-row<%= isDone ? ' jt-done' : '' %><%= sub ? ' jt-sub' : '' %>" data-id="<%= t.id %>" data-done="<%= isDone ? 1 : 0 %>"<%- !sub && !isDone ? ' data-top="1"' : '' %>>
+      <% if (P.jobs_edit && !sub && !isDone) { %><span class="jt-handle" title="<%= tr('Drag to reorder') %>" aria-hidden="true">&#8942;&#8942;</span><% } %>
+      <form method="post" action="/field/job" class="jt-inline"><%- hid('complete-task') %><input type="hidden" name="task_id" value="<%= t.id %>"><input type="hidden" name="completed" value="<%= isDone ? '0' : '1' %>"><button class="jt-check" type="submit" aria-label="<%= isDone ? 'Mark not done' : 'Mark done' %>: <%= t.title %>" title="<%= isDone ? 'Mark not done' : 'Mark done' %>"><%- isDone ? '&#9745;' : '&#9744;' %></button></form>
+      <span class="jt-title"><%= t.title %></span>
+      <% if (Number(t.is_blocking)) { %><span class="chip chip-bad"><%= tr('Blocking') %></span><% } %>
+      <% if (t.due_at) { %><span class="chip <%= !isDone && dateOf(t.due_at) < today ? 'chip-bad' : 'chip-muted' %>"><%= tr('Due') %> <%= dateOf(t.due_at) %></span><% } %>
+      <% if (t.assignee_name) { %><span class="chip chip-muted"><%= t.assignee_name %></span><% } %>
+      <% if (P.jobs_edit) { %>
+      <span class="jt-tools">
+        <details class="jt-edit"><summary title="<%= tr('Edit') %>" aria-label="Edit: <%= t.title %>">&#9998;</summary>
+          <form method="post" action="/field/job" class="jt-edit-form"><%- hid('edit-task') %><input type="hidden" name="task_id" value="<%= t.id %>">
+            <label><%= tr('Task') %><input name="title" required maxlength="160" value="<%= t.title %>"></label>
+            <label><%= tr('Due date') %><input type="date" name="due_date" value="<%= dateOf(t.due_at) %>"></label>
+            <label><%= tr('Blocking') %><select name="is_blocking"><option value="0"<%- Number(t.is_blocking) ? '' : ' selected' %>>No</option><option value="1"<%- Number(t.is_blocking) ? ' selected' : '' %>>Yes</option></select></label>
+            <button class="btn" type="submit"><%= tr('Save') %></button>
+          </form>
+        </details>
+        <% if (!sub && !isDone) { %>
+        <form method="post" action="/field/job" class="jt-inline"><%- hid('move-task') %><input type="hidden" name="task_id" value="<%= t.id %>"><% if (idx > 0) { %><button class="jt-move" type="submit" name="direction" value="up" aria-label="Move up: <%= t.title %>" title="<%= tr('Move up') %>">&#8593;</button><% } %><% if (idx >= 0 && idx < openTop.length - 1) { %><button class="jt-move" type="submit" name="direction" value="down" aria-label="Move down: <%= t.title %>" title="<%= tr('Move down') %>">&#8595;</button><% } %></form>
+        <% } %>
+        <form method="post" action="/field/job" class="jt-inline" data-confirm="Delete this task? It goes to the trash on the Tasks page."><%- hid('delete-task') %><input type="hidden" name="task_id" value="<%= t.id %>"><button class="jt-del" type="submit" aria-label="Delete: <%= t.title %>" title="<%= tr('Delete') %>">&times;</button></form>
+      </span>
+      <% } %>
+    </li>
+  <% }; %>
+  <% T.list.forEach(t => { row(t, false); (t.subtasks || []).forEach(st => row(st, true)); }) %>
+  </ul>
+  <% if (P.jobs_edit) { %><form id="jt-reorder" method="post" action="/field/job" hidden><%- hid('reorder-tasks') %><input type="hidden" name="order"></form>
+  <script src="<%= asset('/static/vendor/Sortable.min.js') %>" defer></script><% } %>
+  <script src="<%= asset('/static/field-job-tasks.js') %>" defer></script>
+</section>
+<% } %>

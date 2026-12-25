@@ -1,0 +1,79 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  const profileErrors = [
+    'Select a business before editing company settings.',
+    'Remove placeholder tokens or retired group names before saving.',
+    'Proposal PDF logos must be PNG or JPEG base64 data-URLs (remote https://, WebP, and GIF logos are skipped offline).',
+    'Business name must be at least 2 characters.',
+  ];
+%><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('My Business & Branding') }) %>
+<div class="ros-page" data-ros-page="settings-company" data-brand-key="<%= brandKey || 'default' %>">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'settings', active: 'company', projectId }) %>
+  <header class="ros-page-head ros-screen-header">
+    <div>
+      <h1><%= ct('My Business & Proposal Branding') %></h1>
+      <p class="ros-sub"><%= ct('Saved strictly for this business only — never shared across your other companies.') %></p>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-secondary" href="/ros/settings<%= qs %>"><%= ct('Back to Settings') %></a>
+    </div>
+  </header>
+
+  <% if (view.flash) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= view.flash === 'Business profile & branding saved for this company only.' ? ct('Business profile & branding saved for this company only.') : view.flash %></div>
+  <% } %>
+  <% if (view.error) { %>
+    <div class="ros-alert-banner" role="alert"><%= profileErrors.includes(view.error) ? ct(view.error) : view.error %></div>
+  <% } %>
+
+  <% if (view.branding_check && !view.branding_check.ok) { %>
+    <section class="ros-card" aria-label="<%= ct('Proposal readiness checklist') %>">
+      <h2><%= ct('Before Sending Proposals') %></h2>
+      <ul>
+        <% view.branding_check.issues.forEach((issue) => { %>
+          <li><%= ct(issue) %></li>
+        <% }) %>
+      </ul>
+    </section>
+  <% } %>
+
+  <section class="ros-card" aria-label="<%= ct('Per-business company profile') %>">
+    <form class="ros-form-grid" method="post" action="/ros/settings/company<%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>">
+      <label class="ros-field">
+        <span><%= ct('Business Name') %></span>
+        <input class="ros-input" type="text" name="company_name" maxlength="120" required value="<%= view.settings.company_name %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Business Phone') %></span>
+        <input class="ros-input" type="tel" name="phone" maxlength="40" value="<%= view.settings.phone %>" placeholder="e.g., (555) 010-1234">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Business Email') %></span>
+        <input class="ros-input" type="email" name="email" maxlength="120" value="<%= view.settings.email %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Business Address') %></span>
+        <input class="ros-input" type="text" name="address" maxlength="240" value="<%= view.settings.address %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Brand Color Theme') %></span>
+        <select class="ros-input" name="brand_key">
+          <% (view.palettes || []).forEach((pal) => { %>
+            <option value="<%= pal.key %>" <%= view.settings.brand_key === pal.key ? 'selected' : '' %>><%= ct(pal.label) %></option>
+          <% }) %>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Proposal Logo (PNG or JPEG, Optional)') %><% if (view.has_saved_logo) { %> — <%= ct('Logo Saved') %><% } %></span>
+        <input class="ros-input" type="file" id="ros-logo-file" accept="image/png,image/jpeg" data-ros-logo-upload>
+        <input type="hidden" name="logo_data_url" value="" data-ros-logo-value>
+        <small class="ros-muted" data-ros-logo-status><%= view.has_saved_logo ? ct('Current logo is saved. Choose a new image to replace it.') : ct('Choose a PNG or JPEG logo image from your device.') %></small>
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Save Business Profile') %></button>
+      </div>
+    </form>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

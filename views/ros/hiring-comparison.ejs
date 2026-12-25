@@ -1,0 +1,124 @@
+<%
+  const { inputs:p, pick, observed, options, pressure } = estimate;
+  const recommended = options[pick];
+  const hire = options.hire;
+  const start = observed.months[p.lead].month;
+  const selected = plan.choice || pick;
+  const contribution = p.revenue-p.variable;
+  const signedInPeriod = observed.months.reduce((n,row) => n+row.signed,0);
+%>
+<section class="hp-panel" id="comparison">
+  <p class="hp-kicker"><%= tr('Forecast #') %><%= plan.id %> · <%= observed.date %> · <%= month(observed.months[0].month) %> – <%= month(observed.months.at(-1).month) %></p>
+  <h2><%= plan.role_name %></h2>
+  <div class="hp-advice">
+    <p class="hp-kicker"><%= tr('Suggested direction') %></p>
+    <h3><%= optionName(pick) %></h3>
+    <p>
+      <% if (pick === 'defer') { %>
+        <%= tr('Neither expansion clears the demand, profit and cash checks. Review the concerns below before committing.') %>
+      <% } else { %>
+        <%= tr('This option has the highest projected net among those that clear the checks. The gain over waiting is') %> <strong><%= money(recommended.total.delta) %></strong><%= tr(', or') %> <strong><%= money(recommended.total.downsideDelta) %></strong> <%= tr('in the downside case.') %>
+      <% } %>
+    </p>
+  </div>
+  <dl class="hp-metrics">
+    <div><dt><%= tr('Months over capacity') %></dt><dd><%= pressure.length %> <%= tr('of 12') %></dd></div>
+    <div><dt><%= tr('First shortage') %></dt><dd><%= pressure.length ? month(pressure[0]) : 'None' %></dd></div>
+    <div><dt><%= tr('If hiring, first payroll') %></dt><dd><%= month(start) %></dd></div>
+    <div><dt><%= tr('If hiring, monthly cost') %></dt><dd><%= money(hire.monthlyLabor) %></dd></div>
+  </dl>
+  <p><%= signedInPeriod %> <%= tr('signed jobs were dated in these months when you saved this forecast.') %> <%= observed.early %> <%= tr('earlier and') %> <%= observed.undated %> <%= tr('undated jobs rely on your carry estimate of') %> <%= p.carry %> <%= tr('hours.') %>
+    <% if (observed.exhausted) { %><strong><%= observed.exhausted %> <%= tr('jobs have used the full estimated hours. Check the remaining work.') %></strong><% } %>
+  </p>
+  <p><%= tr('One extra delivered hour contributes') %> <strong><%= money(contribution) %></strong> <%= tr('before additional labor.') %>
+    <% if (hire.breakEvenMinutes) { %>
+      <%= tr('Covering payroll for') %> <%= p.count %> <%= tr('new') %> <%= p.count === 1 ? 'employee requires' : 'employees requires' %> <strong><%= hours(hire.breakEvenMinutes) %></strong> <%= tr('of extra work each month out of') %> <%= hours(hire.added) %> <%= tr('at full speed. Setup adds') %> <%= money(hire.total.setup) %> <%= tr('in the first paid month.') %>
+    <% } else { %><%= tr('Review pricing before expanding. Current hourly revenue does not cover direct costs.') %><% } %>
+  </p>
+  <% if (estimate.caution.length) { %><ul class="hp-alert"><% for (const issue of estimate.caution) { %><li><%= issue %></li><% } %></ul><% } %>
+  <% if (estimate.staffing) { const { jobsToCover, monthsCovered, best, tested } = estimate.staffing; %>
+    <section class="hp-timing">
+      <h3><%= tr('How many people and when?') %></h3>
+      <% if (jobsToCover) { %>
+        <p><%= tr('At your proposed headcount, the current team plus the extra work needed to cover payroll would take about') %> <strong><%= jobsToCover %> <%= tr('average jobs each month') %></strong><%= tr('. Your employee scenario covers the extra pay in') %> <%= monthsCovered.length %> <%= tr('of') %> <%= 12-p.lead %> <%= tr('paid months, before setup.') %></p>
+      <% } %>
+      <% if (best) { %>
+        <p><%= tr('Of') %> <%= tested %> <%= tr('staffing plans tested,') %> <strong><%= best.count %> <%= best.count === 1 ? 'person' : 'people' %> <%= tr('starting in') %> <%= month(best.start) %></strong> <%= tr('produced the highest annual net among hires that passed the checks. The projected gain over waiting is') %> <%= money(best.delta) %><%= tr('. Downside cash stays at or above') %> <%= money(best.downsideLow) %>.</p>
+        <% if (best.count !== p.count || best.lead !== p.lead) { %>
+          <a href="<%= planUrl %>&amp;edit=1&amp;variant=1"><%= tr('Try this headcount and start date') %></a>
+        <% } %>
+      <% } else { %>
+        <p><%= tr('None of the') %> <%= tested %> <%= tr('hiring plans tested passed all demand, pay and cash checks. Verify signed work, pricing and reserve before adding payroll.') %></p>
+      <% } %>
+      <p><%= tr('We checked starts from') %> <%= month(start) %> <%= tr('through') %> <%= month(observed.months.at(-1).month) %> <%= tr('with up to') %> <%= p.count %> <%= tr('new') %> <%= p.count === 1 ? 'person' : 'people' %><%= tr('. Headcounts above 25 are sampled. The comparison below keeps your original dates and headcount.') %></p>
+    </section>
+  <% } %>
+  <div class="hp-options">
+    <% for (const [key, scenario] of Object.entries(options)) { const t = scenario.total; %>
+      <article class="hp-option <%= key === pick ? 'hp-suggested' : '' %>">
+        <h3><%= optionName(key) %></h3>
+        <p class="hp-kicker"><%= key === pick ? 'Suggested' : key === selected ? 'Your decision' : 'Alternative' %></p>
+        <dl class="hp-pairs">
+          <dt><%= tr('Annual revenue') %></dt><dd><%= money(t.revenue) %></dd>
+          <dt><%= tr('Added labor') %></dt><dd><%= money(t.labor) %></dd>
+          <dt><%= tr('One-time cost') %></dt><dd><%= money(t.setup) %></dd>
+          <dt><%= tr('Annual net') %></dt><dd><%= money(t.net) %></dd>
+          <dt><%= tr('Net margin') %></dt><dd><%= t.margin == null ? '—' : t.margin+'%' %></dd>
+          <dt><%= tr('Gain over waiting') %></dt><dd><%= money(t.delta) %></dd>
+          <dt><%= tr('Extra work done') %></dt><dd><%= hours(t.extra) %></dd>
+          <dt><%= tr('Work left') %></dt><dd><%= hours(t.backlog) %></dd>
+          <dt><%= tr('Lowest cash') %></dt><dd><%= money(t.low) %></dd>
+          <dt><%= tr('Cash needed') %></dt><dd><%= money(t.gap) %></dd>
+          <dt><%= tr('Cash at end') %></dt><dd><%= money(t.cash) %></dd>
+          <dt><%= tr('Still to collect') %></dt><dd><%= money(t.outstanding) %></dd>
+          <dt><%= tr('Downside net') %></dt><dd><%= money(t.downsideNet) %></dd>
+          <dt><%= tr('Downside low') %></dt><dd><%= money(t.downsideLow) %></dd>
+          <dt><%= tr('Downside need') %></dt><dd><%= money(t.downsideGap) %></dd>
+        </dl>
+        <% for (const reason of scenario.reasons) { %><p class="hp-warning"><%= reason %></p><% } %>
+      </article>
+    <% } %>
+  </div>
+  <details>
+    <summary><%= tr('See assumptions and calculation rules') %></summary>
+    <p><%= tr('Revenue accrues on delivered hours. Work above capacity carries forward, with no cancellations or late penalties. Net subtracts direct costs, current fixed costs, additional labor and setup. Net margin divides that result by revenue.') %></p>
+    <p><%= tr('Each month uses 52/12 weeks. Payroll includes burden and benefits. The first paid month has reduced output. The reserve test pays all monthly costs before collecting invoices. “Cash needed” is the shortfall below your protected') %> <%= money(p.reserve) %><%= tr('. Taxes, overtime premiums and debt payments only count if included in your inputs.') %></p>
+    <p><%= tr('The downside assumes 25% fewer new hours and one extra month to collect new invoices. Signed jobs, carry and opening receivables stay fixed. Expansion must protect cash, cover costs and outperform waiting in both cases. Employees also need three months above current capacity, evidence of work and enough productive hours to cover pay.') %></p>
+    <% for (const group of sections) { %>
+      <h3><%= group.title %></h3>
+      <dl class="hp-pairs"><% for (const [key,title,,, ,unit] of group.fields) { %>
+        <dt><%= title %></dt><dd><%= unit === '$' ? money(p[key]) : p[key]+(unit || '') %></dd>
+      <% } %></dl>
+    <% } %>
+  </details>
+  <div class="hp-actions">
+    <a class="hp-button" href="<%= planUrl %>&amp;edit=1"><%= tr('Run another comparison') %></a>
+    <a href="<%= planUrl %>&amp;format=csv" download><%= tr('Download all three forecasts') %></a>
+  </div>
+</section>
+
+<section class="hp-panel" id="months">
+  <h2><%= tr('Monthly workforce plan') %></h2>
+  <p><%= tr('Selected rows show the hours to deliver, including earlier unfinished work. The forecast uses the records available when saved. Run another comparison to use today\'s workload.') %></p>
+  <% for (const [key, scenario] of Object.entries(options)) { %>
+    <details <%= key === selected ? 'open' : '' %>>
+      <summary><%= optionName(key) %> · <%= hours(scenario.total.backlog) %> <%= tr('remaining') %></summary>
+      <div class="hp-scroll" tabindex="0" role="region" aria-label="<%= optionName(key) %> by month">
+        <table>
+          <thead><tr>
+            <th><%= tr('Month') %></th><th><%= tr('New jobs') %></th><th><%= tr('Booked') %></th><th><%= tr('To deliver') %></th><th><%= tr('Capacity') %></th><th><%= tr('Delivered') %></th><th><%= tr('Waiting') %></th>
+            <th><%= tr('Revenue') %></th><th><%= tr('Collected') %></th><th><%= tr('Added labor') %></th><th><%= tr('Costs') %></th><th><%= tr('Net') %></th><th><%= tr('Cash') %></th><th><%= tr('Low') %></th><th><%= tr('Downside cash') %></th>
+          </tr></thead>
+          <tbody><% for (const [i,r] of scenario.rows.entries()) { %>
+            <tr><th><%= month(r.month) %></th><td><%= p.season[i] ?? p.jobs %></td><td><%= hours(r.booked) %></td><td><%= hours(r.demand) %></td><td><%= hours(r.capacity) %></td><td><%= hours(r.served) %></td>
+              <td class="<%= r.backlog ? 'hp-warning' : '' %>"><%= hours(r.backlog) %></td>
+              <% for (const field of ['revenue','receipts','labor','out','net','cash','low','downsideCash']) { %>
+                <td class="<%= field === 'low' && r.low < p.reserve ? 'hp-warning' : '' %>"><%= money(r[field]) %></td>
+              <% } %>
+            </tr>
+          <% } %></tbody>
+        </table>
+      </div>
+    </details>
+  <% } %>
+</section>

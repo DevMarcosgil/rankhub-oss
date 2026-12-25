@@ -1,0 +1,35 @@
+<%# program P1 (2026-10-07): the six apps and their status for this workspace. Links come only from env; a missing one says so. The server adds the _csrf field to every POST form. %>
+<div class="page-head"><div><p class="crumbs"><%= tr('Settings') %></p><h1><%= tr('Apps') %></h1><p class="blurb"><%= tr('RankHub is six apps on one login. Each one is switched on per workspace by its subscription.') %></p></div></div>
+<% if (typeof showPhoneRunbook !== 'undefined' && showPhoneRunbook) { %><p><a class="btn" href="/settings/phone-runbook"><%= tr('Phone setup') %></a></p><% } %><% if (saved) { %><p class="flash ok"><%= appLabels[saved] || saved %> <%= tr('saved.') %></p><% } %>
+<% if (error) { %><p class="flash bad"><%= error %></p><% } %>
+<% if (typeof showFeaturePanel !== 'undefined' && showFeaturePanel) { %><p><a class="btn" href="/settings/feature-switches?project=<%= project.id %>"><%= tr('Feature switches') %></a></p>
+<% } %><section class="cards apps-grid">
+  <% cards.forEach((c) => { %>
+  <article class="card app-card" data-app="<%= c.key %>">
+    <h3><%= c.label %></h3>
+    <p class="status">
+      <% if (c.temporary) { %>
+        <strong><%= c.temporary.decision === 'allow' ? 'Temporary access' : 'Access paused' %> <%= tr('until') %> <%= c.temporary.expires_at.toISOString().slice(0,16).replace('T',' ') %> <%= tr('UTC') %></strong><br><%= tr('Subscription') %>
+      <% } %>
+      <% if (c.status === 'active') { %><span class="chip good"><%= tr('On') %></span><% } else if (c.status === 'past_due') { %><span class="chip warn"><%= tr('Payment past due') %></span><% } else if (c.status === 'expired') { %><span class="chip warn"><%= tr('Access expired') %></span><% } else if (c.status === 'canceled') { %><span class="chip"><%= tr('Off (canceled)') %></span><% } else { %><span class="chip"><%= tr('Off') %></span><% } %>
+      <% if (!c.built) { %><span class="chip"><%= tr('Coming soon') %></span><% } %>
+    </p>
+    <dl class="kv">
+      <% if (c.since) { %><dt><%= tr('Since') %></dt><dd class="mono"><%= String(c.since).slice(0, 10) %></dd><% } %>
+      <% if (c.source) { %><dt><%= tr('Via') %></dt><dd><%= { billing: 'subscription', internal: 'internal workspace', legacy: 'included', owner: 'switched by the owner' }[c.source] || c.source %></dd><% } %>
+      <% if (c.subscription && canSeeBilling) { %><dt><%= tr('Subscription') %></dt><dd class="mono"><%= c.subscription %></dd><% } %>
+    </dl>
+    <% if (c.status !== 'active') { %>
+      <% if (c.link && canSeeBilling) { %><p><a class="btn primary" href="<%= c.link %>" rel="noopener"><%= tr('Get') %> <%= c.label %></a></p><% } else if (!canSeeBilling) { %><p class="note"><%= tr('Ask the workspace owner to add') %> <%= c.label %>.</p><% } else { %><p class="note"><%= tr('No checkout link is set for') %> <%= c.label %> <%= tr('yet. Ask the workspace owner.') %></p><% } %>
+    <% } %>
+    <% if (canToggle) { %>
+    <form method="post" action="/settings/apps" class="inline">
+      <input type="hidden" name="toggle" value="<%= c.key %>">
+      <input type="hidden" name="on" value="<%= c.status === 'active' ? '0' : '1' %>">
+      <button class="btn" type="submit"><%= c.status === 'active' ? 'Switch off' : 'Switch on' %></button>
+    </form>
+    <% } %>
+  </article>
+  <% }) %>
+</section>
+<p class="note"><%= tr('Switching an app off keeps every record; the pages open again the moment it is back on.') %></p>

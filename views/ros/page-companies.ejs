@@ -1,0 +1,134 @@
+<%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Company profiles')}) %>
+<link rel="stylesheet" href="<%= asset('/static/territory-board.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/company-profiles.css') %>">
+<%
+const qs='?project='+projectId, base='/ros/grow/companies'+qs;
+const domain=data.domain;
+const fields=(action)=>{ %><input type="hidden" name="action" value="<%= action %>"><input type="hidden" name="domain" value="<%= domain %>"><% };
+const group=k=>data.facts.filter(f=>f.kind===k);
+%>
+<div class="territory profiles">
+  <header class="tr-top">
+    <div><small><%= tr('Market research ·') %> <%= project.name %></small><h1><%= tr('Company profiles') %></h1></div>
+    <nav><a href="/ros/grow/territories<%= qs %>"><%= tr('Territory board') %></a>
+      <a href="/ros/grow/market<%= qs %>"><%= tr('Monthly reports') %></a>
+      <a href="/traffic/competitor-monitoring<%= qs %>"><%= tr('Manage watchlist →') %></a></nav>
+  </header>
+  <% if(saved||error){ %><p class="tr-note" role="status"><%= error||'Company evidence updated.' %></p><% } %>
+  <form class="tr-filters" method="get" action="/ros/grow/companies">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <label><%= tr('Company website') %><input name="domain" value="<%= domain||'' %>" placeholder="<%= tr('example.com') %>" list="known-companies" required maxlength="191" autocapitalize="off"></label>
+    <datalist id="known-companies"><% for(const c of data.choices){ %><option value="<%= c %>"><% } %></datalist>
+    <label>Compare with another site<input name="peer" value="<%= data.peer||'' %>" placeholder="<%= tr('Optional domain') %>" list="known-companies" maxlength="191" autocapitalize="off"></label>
+    <label>Comparison month<input type="month" name="month" min="2000-01" max="<%= today.slice(0,7) %>" value="<%= data.month %>" required></label>
+    <button>Compare saved evidence</button>
+  </form>
+  <% if(!domain){ %>
+    <h2>Compare the businesses customers find</h2>
+    <p>Enter a company domain to bring together saved ranking, site, review and advertising evidence. Opening a profile won’t refresh paid providers. Add a domain to the watchlist to start monitoring.</p>
+    <div class="cp-list"><% for(const c of data.choices){ %>
+      <a href="<%= base %>&amp;domain=<%= c %>"><%= c %> →</a>
+    <% } %></div>
+  <% }else{ %>
+  <% if(preview){ %><%- include('./company-preview.ejs',{domain,base}) %><% } %>
+  <nav class="cp-list cp-shortcuts" aria-label="<%= tr('Company research') %>">
+    <a href="#cp-trends">Trends</a><a href="#cp-measure">Add metric</a><a href="#cp-upload">Import history</a>
+    <a href="#cp-roles">Business roles</a><a href="#cp-permit-file">Import permits</a><a href="#cp-add">Add source</a>
+  </nav>
+  <div class="tr-grid">
+    <div>
+      <div class="tr-move">
+        <small>Evidence in the last 90 days</small>
+        <h2><%= domain %></h2>
+        <p><%= data.coverage %> / <%= Object.keys(categories).length %> categories have a recent observation. Categories measure research coverage. A gap gives no information about a company’s strength.</p>
+        <progress max="<%= Object.keys(categories).length %>" value="<%= data.coverage %>"></progress>
+      </div>
+      <%- include('./company-comparison.ejs',{domain,base}) %>
+      <h2>Source records</h2>
+      <p>Latest records across all dates. Monthly comparisons above use only the selected period and history. Remove outdated observations here.</p>
+      <nav class="cp-list"><% for(const [k,v] of Object.entries(categories)){ %><a href="#e-<%= k %>"><%= v %> · <%= group(k).length||'?' %></a><% } %></nav>
+      <% for(const [k,v] of Object.entries(categories)){ %>
+        <section class="tr-result" id="e-<%= k %>">
+          <h3><%= v %></h3>
+          <% if(!group(k).length){ %><p>No saved evidence. <a href="#cp-add">Add a source</a></p><% } %>
+          <% for(const f of group(k)){ %>
+            <article class="cp-row">
+              <% if(k==='team'&&f.manual&&!f.metric){ %><span class="cp-avatar" aria-hidden="true"><%= f.value.split(' ').map(n=>n[0]).slice(0,2).join('').toUpperCase() %></span><% } %>
+              <div>
+                <strong><%= f.zone?f.zone+' · ':'' %><%= f.label %></strong><div><%= f.value %></div>
+                <% if(f.channel){ %><p><%= f.channel %> · <%= f.market %><%= f.recordRef?' · #'+f.recordRef:'' %><%= f.expiresOn?' · expiry '+f.expiresOn:'' %></p><% } %>
+                <% if(f.rights){ %><p>License reference · <%= f.rights %></p><% } %>
+                <% if(f.version){ %><p>Release · <%= f.version %> · whole-city aggregate</p><% } %>
+                <p><%= f.observedOn||'Undated' %> · <%= f.manual?'Owner record':'Saved signal' %> ·
+                  <% if(f.url){ %><a rel="noreferrer" href="<%= f.url %>" target="_blank"><%= f.source %></a><% }else{ %><%= f.source %><% } %>
+                  <% if(f.stale){ %> · Check again<% } %>
+                </p>
+                <% if(f.manual){ %><details><summary>Correct record</summary>
+                  <form method="post" action="<%= base %>"><% fields('remove') %><input name="id" type="hidden" value="<%= f.id %>"><button>Delete this observation</button></form></details><% } %>
+              </div>
+            </article>
+          <% } %>
+        </section>
+      <% } %>
+    </div>
+    <aside>
+      <%- include('./company-inputs.ejs',{domain,base}) %>
+      <small>Next sources</small>
+      <h3>Check the company match</h3>
+      <p>Match the official site, legal name and service market before attributing an ad, filing or permit. Brand, franchise and parent companies can have different names.</p>
+      <div class="cp-links">
+        <a href="/seo/domain-overview<%= qs %>&amp;domain=<%= domain %>">Domain research</a>
+        <a href="/ros/grow/market<%= qs %>#schedule">Manage Firecrawl consent</a>
+        <a target="_blank" rel="noreferrer" href="https://www.nass.org/business-services/corporate-registration">Business registries</a>
+        <a target="_blank" rel="noreferrer" href="https://sosbes.sos.ky.gov/BusSearchNProfile/search.aspx">Kentucky business registry</a>
+        <a target="_blank" rel="noreferrer" href="https://dhbc.ky.gov/Search/HBC_List_Licensees.aspx">Kentucky trade licensing</a>
+        <a target="_blank" rel="noreferrer" href="https://data.louisvilleky.gov/datasets/0251a88cefdc4ab3a0d85943074e6d7b_0">Louisville active construction permits</a>
+        <a target="_blank" rel="noreferrer" href="https://www.lexingtonky.gov/government/laws-ordinances/open-records-request">Lexington records and eligibility</a>
+        <a target="_blank" rel="noreferrer" href="https://www.bbb.org/">BBB directory</a>
+        <a target="_blank" rel="noreferrer" href="https://www.bbb.org/terms-of-use">BBB terms of use</a>
+        <a target="_blank" rel="noreferrer" href="https://library.tiktok.com/ads">TikTok Commercial Content Library</a>
+        <a target="_blank" rel="noreferrer" href="https://adstransparency.google.com/?domain=<%= domain %>">Google Ads Transparency Center</a>
+        <a target="_blank" rel="noreferrer" href="https://www.facebook.com/ads/library/?active_status=active&amp;ad_type=all&amp;country=US&amp;q=<%= domain %>">Meta Ad Library</a>
+        <a target="_blank" rel="noreferrer" href="https://www.linkedin.com/ad-library/home">LinkedIn Ad Library</a>
+      </div>
+      <p>Review external terms. A social account does not establish ad spend or geographic targeting. Do not copy restricted records.</p>
+      <details id="cp-add"><summary>Add a dated observation</summary>
+        <form method="post" action="<%= base %>"><% fields('add') %>
+          <label>Category<select name="kind"><% for(const [k,v] of Object.entries(categories).filter(([k])=>k!=='team')){ %><option value="<%= k %>"><%= v %></option><% } %></select></label>
+          <label>Field label<input name="label" maxlength="80" required placeholder="<%= tr('Legal structure') %>"></label>
+          <label>Public business observation<input name="value" required maxlength="240" placeholder="<%= tr('Limited liability company') %>"></label>
+          <label>Source organization<input name="source" maxlength="120" required></label>
+          <label>Public source URL<input name="url" type="url" placeholder="https://" required maxlength="500"></label>
+          <label>Observed on<input name="observedOn" type="date" required max="<%= today %>" value="<%= today %>"></label>
+          <p>Never enter private addresses, phone numbers or personal profiles. Use roles and names publicly identified by the company on its official site.</p>
+          <a href="#cp-role">Record a verified business position →</a>
+          <details><summary>Office area marker</summary>
+            <p>Optional for Office markets. Use an approximate neighborhood center. No addresses or residences.</p>
+            <div class="tr-pair"><label>Latitude<input type="number" step="any" name="lat" min="-85" max="85"></label>
+            <label>Longitude<input name="lon" type="number" step="any" min="-180" max="180"></label></div>
+            <label class="cp-check"><input type="checkbox" name="publicOffice" value="yes">I verified this public office market.</label>
+          </details>
+          <button class="tr-primary">Add evidence</button>
+        </form>
+      </details>
+      <details id="permits"><summary>Check city permits</summary>
+        <p><%= permitCaveat %></p>
+        <form method="post" action="<%= base %>"><% fields('permits') %>
+          <label>Public dataset<select name="city"><% for(const [k,v] of Object.entries(cities)){ %><option value="<%= k %>"><%= v %></option><% } %></select></label>
+          <label>Exact registered name including suffix<input name="company" maxlength="120" required placeholder="<%= tr('Example LLC') %>"></label>
+          <label>Issue month<input name="month" type="month" required min="2006-01" max="<%= today.slice(0,7) %>"></label>
+          <label class="cp-check"><input type="checkbox" required name="confirm" value="yes">I verified this company match. Send its name and month to the city’s public dataset and replace this month’s prior counts for this domain.</label>
+          <button class="tr-primary">Import area totals</button>
+        </form>
+        <% for(const b of data.batches){ %><div class="tr-result"><strong><%= b.city %> · <%= b.company %> · <%= b.month %></strong>
+          <p><%= b.rows.length?b.rows.reduce((n,x)=>n+x.count,0)+' permit matches':'No exact matches' %> · checked <%= b.checked %></p>
+          <a href="/ros/grow/territories<%= qs %>&amp;month=<%= b.month %>&amp;layer=permits&amp;domain=<%= domain %>">Map this month →</a>
+          <form action="<%= base %>" method="post"><% fields('forget') %><input name="id" type="hidden" value="<%= b.id %>"><button>Remove import</button></form></div>
+        <% } %>
+      </details>
+    </aside>
+  </div>
+  <% } %>
+</div>
+<script src="<%= asset('/static/company-profiles.js') %>" defer></script>
+<%- include('../partials/ros-native-foot.ejs') %>

@@ -1,0 +1,109 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s); %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Job Proposal') }) %>
+<div class="ros-page" data-ros-page="job-proposal">
+  <header class="ros-page-head">
+    <div>
+      <h1><%= ct('Proposal') %> — <%= proposal.job.title %></h1>
+      <p class="ros-sub"><%= ct('Prepared by') %> <strong><%= proposal.header.company_name || ct('Your Contractor') %></strong> <%= ct('for') %> <strong><%= proposal.customer.name %></strong></p>
+    </div>
+    <div class="ros-head-actions">
+      <% if (typeof builderHref !== 'undefined' && builderHref) { %><a class="ros-btn ros-btn-primary" href="<%= builderHref %>"><%= ct('Open the full builder') %></a><% } %>
+      <button type="button" class="ros-btn ros-btn-secondary ros-no-print" data-ros-print="1"><%= ct('Print Sheet') %></button>
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= jobId %><%= qs %>"><%= ct('Back to Job') %></a>
+    </div>
+  </header>
+
+  <%# Proposal Builder v2 — Cover (Step 1): the document opens with this, Cover 3 navy/amber. %>
+  <section style="border-radius:12px;padding:20px;margin:12px 0;color:#fff;background:linear-gradient(135deg,#0b1626 0%,#14213d 70%,#1d2f52 100%);border-top:5px solid #fca311" aria-label="<%= ct('Cover') %>">
+    <div style="color:#fca311;text-transform:uppercase;letter-spacing:.14em;font-size:.78em;font-weight:700"><%= ct('Proposal') %><%= proposal.job.job_code ? ' · ' + proposal.job.job_code : '' %></div>
+    <div style="font-size:1.6em;font-weight:800;margin:6px 0 2px;line-height:1.15"><%= proposal.job.title %></div>
+    <div style="color:rgba(255,255,255,.78)"><%= ct('Prepared by') %> <%= proposal.header.company_name || ct('Your Contractor') %> <%= ct('for') %> <%= proposal.customer.name %><%= proposal.customer.address ? ' · ' + proposal.customer.address : '' %></div>
+  </section>
+
+  <%# Proposal Builder v2 — the same six steps as the Classic builder, with honest states. %>
+  <% if (proposal.builder_sections) { %>
+  <section class="ros-section" aria-label="<%= ct('Builder steps') %>">
+    <h2><%= ct('Builder steps') %></h2>
+    <% proposal.builder_sections.forEach((s, i) => { %>
+      <article class="ros-card">
+        <div class="ros-row-between"><h3><%= i + 1 %>. <%= ct(s.label) %></h3><strong><%= s.state === 'done' ? ct('Done') : s.state === 'blocked' ? ct('Blocked') : ct('To do') %></strong></div>
+        <p class="ros-sub"><%= ct(s.detail) %></p>
+      </article>
+    <% }) %>
+  </section>
+  <% } %>
+
+  <%- include('./ros-job-subnav.ejs', { jobId, projectId, currentTool: 'proposal' }) %>
+
+  <% if (!proposal.branding_ok && proposal.branding_issues && proposal.branding_issues.length) { %>
+    <div class="ros-banner ros-banner-warn" role="alert">
+      <strong><%= ct('Branding check:') %></strong> <%= proposal.branding_issues.map(issue => ct(issue)).join(' ') %>
+    </div>
+  <% } %>
+
+  <section class="ros-section" aria-label="<%= ct('Proposal options') %>">
+    <h2><%= ct('Proposal Options') %></h2>
+    <% (proposal.options || []).forEach((opt) => { %>
+      <article class="ros-card">
+        <div class="ros-row-between">
+          <h3><%= opt.title %></h3>
+          <strong><%= opt.total_display === 'Not priced' ? ct('Not priced') : opt.total_display %></strong>
+        </div>
+        <% if (opt.summary) { %><p class="ros-sub"><%= opt.summary %></p><% } %>
+        <% if (opt.line_items && opt.line_items.length) { %>
+          <ul>
+            <% opt.line_items.forEach((li) => { %>
+              <li><%= li.description %> (<%= li.qty %>) — <strong><%= li.line_display === 'Not priced' ? ct('Not priced') : li.line_display %></strong></li>
+            <% }) %>
+          </ul>
+        <% } else { %>
+          <p class="ros-muted"><%= ct('No priced line items yet.') %></p>
+        <% } %>
+        <p class="ros-sub">
+          <%= ct('Status:') %> <strong><%= opt.can_approve ? ct('Ready for Customer Approval') : ct('Finish Pricing Before Approval') %></strong>
+          <% if (opt.can_approve) { %>
+            &middot; <a href="/ros/jobs/<%= jobId %>/sign<%= qs %>"><%= ct('Collect Signature') %></a>
+          <% } %>
+        </p>
+      </article>
+    <% }) %>
+  </section>
+
+  <%# Proposal Builder v2 — Measurements (Step 3) and Terms (Step 5), read from the job. Empty is stated, never filled in. %>
+  <section class="ros-section" aria-label="<%= ct('Measurements') %>">
+    <h2><%= ct('Measurements') %></h2>
+    <% if (proposal.measure_chips && proposal.measure_chips.length) { %>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <% proposal.measure_chips.forEach((c) => { %><span class="ros-card" style="padding:8px 12px"><small style="display:block;text-transform:uppercase;letter-spacing:.04em"><%= c.label %></small><strong style="font-size:1.15em"><%= c.value %></strong></span><% }) %>
+      </div>
+    <% } else { %><p class="ros-muted"><%= ct('No measurement totals on this job yet. Attach a measure in the full builder and the totals show here.') %></p><% } %>
+  </section>
+
+  <% if (typeof designPages !== 'undefined' && designPages && designPages.length) { %>
+  <section class="ros-section" aria-label="<%= ct('Design') %>">
+    <h2><%= ct('Design — the pages of this proposal') %></h2>
+    <ul>
+      <% designPages.forEach(s => { %><li><%= s.name %> <span class="ros-muted">(<%= s.label %><%= s.visible ? '' : ', hidden' %>)</span></li><% }) %>
+    </ul>
+    <p><a class="ros-btn ros-btn-secondary" href="<%= designerHref %>"><%= ct('Open the designer') %></a></p>
+    <p class="ros-muted"><%= ct('Design the cover, reorder pages, write pages with the editor, draft a page with AI, or upload a PDF page — in the full designer.') %></p>
+  </section>
+  <% } %>
+
+  <section class="ros-section" aria-label="<%= ct('Terms') %>">
+    <h2><%= ct('Terms & notes') %></h2>
+    <% if (proposal.notes) { %><article class="ros-card"><p style="white-space:pre-wrap"><%= proposal.notes %></p></article>
+    <% } else { %><p class="ros-muted"><%= ct('No intro, terms or warranty text yet. They are set in the full builder, once, from your templates.') %></p><% } %>
+  </section>
+
+  <section class="ros-card ros-no-print" aria-label="<%= ct('Share message') %>">
+    <h2><%= ct('Plain-English Text / Email Message') %></h2>
+    <p class="ros-sub"><strong><%= ct('Subject:') %></strong> <%= shareMessage.email_subject %></p>
+    <pre class="ros-pre" id="ros-proposal-sms"><%= shareMessage.sms_text %></pre>
+    <div class="ros-action-row">
+      <button type="button" class="ros-btn ros-btn-primary" data-ros-copy="#ros-proposal-sms"><%= ct('Copy Proposal Message') %></button>
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= jobId %>/sign<%= qs %>"><%= ct('Collect Signature') %></a>
+    </div>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

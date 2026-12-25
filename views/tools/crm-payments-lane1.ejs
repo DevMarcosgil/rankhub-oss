@@ -1,0 +1,105 @@
+<%# GHL parity plan, Lane 1 (migration 330): the Payments pieces added on top of the existing tabs. Included with
+    { part, x, base, pid, hidden, money, dollars, ... }. Our own words and layout. Nothing here charges or sends anything. %>
+<% const { part, x, base, pid, hidden, money, dollars } = locals;
+   const day = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : '');
+   const tabInput = t => '<input type="hidden" name="project" value="' + pid + '"><input type="hidden" name="tab" value="' + t + '">';
+   const admin = !!x.canManage; const edit = !!x.canEdit; %>
+
+<% if (part === 'gateway-banner') { %>
+  <% if (x.gateway && !x.gateway.ready) { %>
+  <section class="panel" role="note"><p class="note"><strong><%= tr('Card payments are off.') %></strong> <%= x.gateway.reason %>. <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&tab=online"><%= tr('Integrate Payment Gateway') %></a></p></section>
+  <% } %>
+
+<% } else if (part === 'filter-bar') { const f = locals.fields || []; %>
+  <form method="get" action="<%= base %>" class="inputs filter-bar" role="search"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="tab" value="<%= locals.tab %>">
+    <% f.forEach(fl => { if (fl.type === 'search') { %><label><%= fl.label %><input name="<%= fl.name %>" maxlength="60" value="<%= fl.value || '' %>" placeholder="<%= fl.placeholder || '' %>"></label>
+    <% } else { %><label><%= fl.label %><select name="<%= fl.name %>"><option value="">All</option><% fl.options.forEach(o => { const v = Array.isArray(o) ? o[0] : o; const l = Array.isArray(o) ? o[1] : o; %><option value="<%= v %>" <%= String(fl.value) === String(v) ? 'selected' : '' %>><%= l %></option><% }) %></select></label><% } }) %>
+    <button class="btn-ghost" type="submit"><%= tr('Filter') %></button>
+    <% if (locals.active) { %><a href="<%= base %>?project=<%= pid %>&tab=<%= locals.tab %>"><%= tr('Clear filters') %></a><% } %>
+  </form>
+
+<% } else if (part === 'tab-abandoned') { const t = x.abandonedTotals; const f = x.filters; %>
+  <section class="panel"><h3><%= tr('Abandoned checkouts') %></h3>
+    <p class="note"><%= tr('An order the customer started and did not pay for within') %> <%= x.abandonMinutes %> <%= tr('minutes. The hourly check marks it once and starts any workflow that listens for it. Orders paid later stay on the list as "Paid later".') %></p>
+    <p class="note"><strong><%= t.unpaid.n %></strong> <%= tr('still unpaid (') %><%= money(t.unpaid.cents) %>) · <strong><%= t.recovered.n %></strong> <%= tr('paid later (') %><%= money(t.recovered.cents) %>) · <strong><%= t.canceled.n %></strong> <%= tr('canceled') %></p>
+    <%- include('crm-payments-lane1.ejs', { part: 'filter-bar', tab: 'abandoned', x, base, pid, hidden, money, dollars, active: !!f.view, fields: [{ type: 'select', name: 'view', label: 'Show', value: f.view, options: x.abandonedViews.filter(v => v[0]) }] }) %>
+    <% if (!x.abandoned.length) { %><p class="note"><%= tr('No abandoned checkouts') %><%= f.view ? ' in this view' : ' yet' %>.</p><% } else { %>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Order') %></th><th><%= tr('Customer') %></th><th><%= tr('Email') %></th><th class="num"><%= tr('Total') %></th><th><%= tr('Started') %></th><th><%= tr('Marked') %></th><th><%= tr('Now') %></th></tr></thead><tbody>
+      <% x.abandoned.forEach(r => { %><tr><td><a href="<%= base %>?project=<%= pid %>&tab=orders&order=<%= r.id %>"><%= r.number %></a></td><td><%= r.contact_name %></td><td><%= r.contact_email %></td><td class="num mono"><%= money(r.total_cents) %></td><td class="mono"><%= day(r.created_at) %></td><td class="mono"><%= day(r.abandoned_at) %></td><td><%= r.status === 'pending' ? 'still unpaid' : r.status === 'canceled' ? 'canceled' : 'paid later' %></td></tr><% }) %></tbody></table></div>
+    <% } %>
+    <% if (edit) { %><form method="post" action="<%= base %>" class="row"><%- tabInput('abandoned') %><input type="hidden" name="action" value="run-sweeps"><button class="btn-ghost" type="submit"><%= tr('Check now') %></button></form><% } %>
+  </section>
+
+<% } else if (part === 'import-panel') { const kind = locals.kind; const r = x.payResult && x.payResult.import && x.payResult.kind === kind ? x.payResult : null;
+     const heads = { products: 'name, price, unit, taxable, description', orders: 'reference, total, customer_name, customer_email, status, date, note', transactions: 'reference, amount, customer_name, customer_email, status, method, date, note', invoices: 'invoice, customer_email, customer_name, description, quantity, unit_price, taxable, tax_rate, due_date, note' }; %>
+  <% if (edit) { %>
+  <details class="panel" <%= r ? 'open' : '' %>><summary><%= tr('Import') %> <%= kind %> <%= tr('as CSV') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- tabInput(locals.tab) %><input type="hidden" name="action" value="import-csv"><input type="hidden" name="kind" value="<%= kind %>">
+      <label class="wide"><%= tr('Paste the file\'s text. First row = headings:') %> <%= heads[kind] %><textarea name="csv" rows="6" maxlength="500000" class="wide" spellcheck="false" required></textarea></label>
+      <button class="btn-ghost" type="submit"><%= tr('Preview') %></button>
+      <button class="btn" type="submit" name="apply" value="1"><%= tr('Import') %></button></form>
+    <p class="note"><%= kind === 'invoices' ? 'Each invoice lands as a draft titled Imported plus its reference. Rows with the same invoice value become the lines of one invoice. Nothing is issued, emailed or posted to Books until you check and issue it. Up to 200 invoices.' : kind === 'products' ? 'Products land in the catalog like ones you add by hand. A name you already have is skipped.' : 'These rows are history from before RankHub. They are listed under the live ' + kind + ', marked Imported, and never become invoices, journal entries or stock changes.' %> <%= tr('Up to 1,000 rows. Money is in dollars.') %></p>
+    <% if (r) { %><div role="status"><p class="note"><strong><%= r.applied ? 'Imported' : 'Preview, nothing saved yet' %>:</strong> <%= r.created %> <%= r.applied ? 'added' : 'would be added' %> (<%= money(r.total_cents) %>), <%= r.skipped %> <%= tr('already here,') %> <%= r.problems.length %> <%= tr('with a problem.') %></p>
+      <% if (r.rows.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Line') %></th><th><%= tr('Result') %></th><th><%= tr('Row') %></th><th class="num"><%= tr('Amount') %></th></tr></thead><tbody>
+        <% r.rows.forEach(w => { %><tr><td class="mono"><%= w.line %></td><td><%= ({ new: 'would add', imported: 'added', duplicate: 'already here', error: 'problem' })[w.state] %></td><td><%= w.label %></td><td class="num mono"><%= w.cents == null ? '' : money(w.cents) %></td></tr><% }) %></tbody></table></div><% } %></div><% } %>
+  </details>
+  <% } %>
+
+<% } else if (part === 'imported-orders') { const rows = x.importedOrders || []; %>
+  <% if (rows.length) { %><section class="table-block"><h3><%= tr('Imported orders (history)') %></h3>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Reference') %></th><th><%= tr('Customer') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Total') %></th><th><%= tr('Date') %></th><th><%= tr('Note') %></th></tr></thead><tbody>
+      <% rows.forEach(o => { %><tr><td><%= o.ref %> <span class="chip chip-muted"><%= tr('Imported') %></span></td><td><%= o.customer_name %> <%= o.customer_email %></td><td><%= o.status %></td><td class="num mono"><%= money(o.total_cents) %></td><td class="mono"><%= day(o.placed_on) %></td><td><%= o.note %></td></tr><% }) %></tbody></table></div></section><% } %>
+
+<% } else if (part === 'imported-txns') { const rows = x.importedTxns || []; %>
+  <% if (rows.length) { %><section class="table-block"><h3><%= tr('Imported transactions (history)') %></h3>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Reference') %></th><th><%= tr('Customer') %></th><th><%= tr('How') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Amount') %></th><th><%= tr('Date') %></th><th><%= tr('Note') %></th></tr></thead><tbody>
+      <% rows.forEach(o => { %><tr><td><%= o.ref %> <span class="chip chip-muted"><%= tr('Imported') %></span></td><td><%= o.customer_name %> <%= o.customer_email %></td><td><%= o.method %></td><td><%= o.status %></td><td class="num mono"><%= money(o.amount_cents) %></td><td class="mono"><%= day(o.paid_on) %></td><td><%= o.note %></td></tr><% }) %></tbody></table></div></section><% } %>
+
+<% } else if (part === 'store-tax-zones') { const c = x.storeCfg; %>
+  <section class="panel"><h3><%= tr('Tax zones (country and region groups)') %></h3>
+    <p class="note"><%= tr('One rate for a group of places, for example a few states together or a whole country. A rate set for a single US state above wins for that state; then the first zone below that covers the ship-to place (lowest order first); then the project\'s own rate. Pickup and digital orders use the project\'s own rate.') %></p>
+    <% if (!(c.taxZones || []).length) { %><p class="note"><%= tr('No tax zones yet.') %></p><% } else { %>
+    <table class="data"><thead><tr><th><%= tr('Zone') %></th><th><%= tr('Country') %></th><th><%= tr('Regions') %></th><th class="num"><%= tr('Rate') %></th><th><%= tr('Order') %></th><th><%= tr('On') %></th><% if (admin) { %><th></th><% } %></tr></thead><tbody>
+      <% c.taxZones.forEach(z => { %><tr><td><%= z.name %></td><td><%= z.country %></td><td><%= z.regions %></td><td class="num mono"><%= (z.rate_bp / 100).toFixed(2) %>%</td><td class="num"><%= z.position %></td><td><%= Number(z.active) ? 'yes' : 'no' %></td>
+        <% if (admin) { %><td><form method="post" action="<%= base %>"><%- tabInput('store') %><input type="hidden" name="action" value="remove-tax-zone"><input type="hidden" name="zone_id" value="<%= z.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td><% } %></tr><% }) %></tbody></table><% } %>
+    <% if (admin) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('store') %><input type="hidden" name="action" value="save-tax-zone">
+      <label><%= tr('Name') %><input name="name" required maxlength="80"></label>
+      <label><%= tr('Country (2 letters)') %><input name="country" value="US" maxlength="2" required style="width:4em;text-transform:uppercase"></label>
+      <label><%= tr('Regions (KY, TN or * for the whole country)') %><input name="regions" required maxlength="300"></label>
+      <label><%= tr('Rate (%)') %><input name="rate" required inputmode="decimal" style="width:6em"></label>
+      <label><%= tr('Order') %><input name="position" value="0" inputmode="numeric" style="width:4em"></label>
+      <button class="btn" type="submit"><%= tr('Add tax zone') %></button></form>
+    <p class="note"><%= tr('For another country, list its region codes (letters, digits, dashes) or *. To ship there, add a shipping zone for the same country above.') %></p><% } %>
+  </section>
+
+<% } else if (part === 'settings-extra') { const p = x.prefs; const tm = x.notifyTemplates || []; const wantedEvents = String(p.team_events || '').split(','); const wantedUsers = String(p.team_user_ids || '').split(',').filter(Boolean); %>
+  <section class="panel"><h3><%= tr('Receipts and tax wording') %></h3>
+    <% if (admin && edit) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('settings') %><input type="hidden" name="action" value="save-pay-prefs">
+      <label><input type="checkbox" name="receipts_enabled" value="1" <%= Number(p.receipts_enabled) ? 'checked' : '' %>> <%= tr('Send a receipt when a customer pays') %></label>
+      <label class="wide"><%= tr('Line added to the bottom of every receipt') %><input name="receipt_footer" maxlength="500" value="<%= p.receipt_footer %>" placeholder="<%= tr('Questions? Reply to this email.') %>"></label>
+      <label><%= tr('Show tax as') %><select name="tax_display"><option value="separate" <%= p.tax_display === 'separate' ? 'selected' : '' %>>Its own line (Tax: $5.00)</option><option value="included" <%= p.tax_display === 'included' ? 'selected' : '' %>>Included in the total (Includes tax of $5.00)</option></select></label>
+      <button class="btn" type="submit"><%= tr('Save') %></button></form>
+    <% } else { %><p class="note"><%= tr('Receipts') %> <%= Number(p.receipts_enabled) ? 'are on' : 'are off' %><%= tr('. Tax is shown') %> <%= p.tax_display === 'included' ? 'as included in the total' : 'on its own line' %><%= tr('. Only an owner or admin with money.edit can change these.') %></p><% } %>
+    <p class="note"><%= tr('A receipt covers an invoice paid online and an order confirmation. While outbound email is off, each one is saved as a draft in the customer\'s conversation and nothing is sent. The wording of tax changes receipts and confirmations only; totals are always the same.') %></p>
+    <p class="note"><strong><%= tr('Automatic tax is not offered.') %></strong> <%= tr('RankHub computes tax itself before the customer reaches the card page, so Stripe Tax would double-tax: it would charge tax twice. Use the named rates above, the per-state rates and the tax zones on the Store tab. Picking the rate by the customer\'s address from your own rate table is on the') %> <a href="<%= base %>?project=<%= pid %>&tab=taxes"><%= tr('Taxes') %></a> <%= tr('tab; it never calls Stripe Tax or any other tax service.') %></p>
+  </section>
+  <section class="panel"><h3><%= tr('Customer notifications') %></h3>
+    <p class="note">One message per event. Leave the subject and message blank to use RankHub's own wording. In your own text, a marker like {first_name} is replaced when the message is made; markers shown under each one are the ones that work.</p>
+    <% tm.forEach(n => { %><details class="panel"><summary><%= n.label %> <span class="chip chip-muted"><%= n.enabled ? 'on' : 'off' %></span><%= n.custom_subject || n.custom_body ? ' · custom text' : '' %></summary>
+      <% if (admin && edit) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('settings') %><input type="hidden" name="action" value="save-notify-template"><input type="hidden" name="event" value="<%= n.key %>">
+        <label><input type="checkbox" name="enabled" value="1" <%= n.enabled ? 'checked' : '' %>> <%= tr('Send this message') %></label>
+        <label class="wide"><%= tr('Subject') %><input name="subject" maxlength="200" value="<%= n.custom_subject %>" placeholder="<%= n.subject %>"></label>
+        <label class="wide"><%= tr('Message') %><textarea name="body" rows="5" maxlength="4000" class="wide"><%= n.custom_body %></textarea></label>
+        <button class="btn" type="submit"><%= tr('Save') %></button></form><% } %>
+      <p class="note"><%= tr('Markers:') %> <%= n.vars.map(v => '{' + v + '}').join(' ') %><%= n.receipt ? ' · also follows the Receipts switch above' : '' %></p>
+    </details><% }) %>
+  </section>
+  <section class="panel"><h3><%= tr('Team notifications') %></h3>
+    <p class="note"><%= tr('Who is told, in their notification bell, when a payment event happens. Nobody picked = the workspace owners and admins. Each person\'s own bell and email choices on Notifications still apply. Customers are never contacted from here.') %></p>
+    <% if (admin && edit) { %><form method="post" action="<%= base %>" class="inputs"><%- tabInput('settings') %><input type="hidden" name="action" value="save-team-notify">
+      <fieldset><legend><%= tr('Tell me when') %></legend><% x.teamEvents.forEach(([k, l]) => { %><label><input type="checkbox" name="events" value="<%= k %>" <%= wantedEvents.includes(k) ? 'checked' : '' %>> <%= l %></label><% }) %></fieldset>
+      <fieldset><legend><%= tr('Who') %></legend><% x.teamChoices.forEach(u => { %><label><input type="checkbox" name="user_ids" value="<%= u.id %>" <%= wantedUsers.includes(String(u.id)) ? 'checked' : '' %>> <%= u.name || u.email %> (<%= u.role %>)</label><% }) %></fieldset>
+      <button class="btn" type="submit"><%= tr('Save') %></button></form>
+    <% } else { %><p class="note"><%= tr('Events:') %> <%= wantedEvents.filter(Boolean).join(', ') || 'none' %><%= tr('. People:') %> <%= wantedUsers.length ? wantedUsers.length + ' chosen' : 'owners and admins' %>.</p><% } %>
+  </section>
+<% } %>

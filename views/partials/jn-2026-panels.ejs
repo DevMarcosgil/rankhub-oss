@@ -1,0 +1,109 @@
+<%# JobNimbus 2026 parity UI partials (phone-first 390px, >=44px tap targets).
+    Render by passing `jnWidget`: 'price-override' | 'upload-quality' | 'loan-tracker' | 'branch-rollup'. %>
+<% const w = typeof jnWidget !== 'undefined' ? jnWidget : ''; %>
+
+<% if (w === 'price-override') { const currentDollars = typeof currentTotalCents !== 'undefined' ? (Number(currentTotalCents) / 100).toFixed(2) : '0.00'; %>
+<section class="panel" data-jn-price-override>
+  <div class="jn-bar">
+    <h3><%= tr('Override total price') %></h3>
+    <span class="chip chip-muted"><%= tr('Current: $') %><%= currentDollars %></span>
+  </div>
+  <p class="note"><%= tr('Proportionally rebalances unlocked lines in exact cents so the total matches your target price with zero rounding drift.') %></p>
+  <form method="post" action="<%= typeof overrideAction !== 'undefined' ? overrideAction : '' %>" class="jn-form">
+    <label>
+      <%= tr('Target total ($)') %>
+      <input type="text" name="target_total_dollars" inputmode="decimal" required placeholder="<%= currentDollars %>">
+    </label>
+    <div><button class="btn" type="submit"><%= tr('Rebalance lines to target') %></button></div>
+  </form>
+</section>
+<% } %>
+
+<% if (w === 'upload-quality') { const pref = typeof uploadQualityPref !== 'undefined' && uploadQualityPref ? uploadQualityPref : { preset: 'high', strip_gps: false }; %>
+<section class="panel" data-jn-upload-quality>
+  <h3><%= tr('Photo upload quality') %></h3>
+  <p class="note"><%= tr('Choose smaller uploads for crews working on weak rural signal.') %></p>
+  <form method="post" action="/field/settings/upload-quality" class="jn-form">
+    <label>
+      <%= tr('Upload preset') %>
+      <select name="preset">
+        <option value="original" <%= pref.preset === 'original' ? 'selected' : '' %>>Original (no resize)</option>
+        <option value="high" <%= pref.preset === 'high' ? 'selected' : '' %>>High (2560px · 85%)</option>
+        <option value="balanced" <%= pref.preset === 'balanced' ? 'selected' : '' %>>Balanced (1920px · 78%)</option>
+        <option value="compact" <%= pref.preset === 'compact' ? 'selected' : '' %>>Compact / Low Signal (1280px · 70%)</option>
+      </select>
+    </label>
+    <div><button class="btn" type="submit"><%= tr('Save upload quality') %></button></div>
+  </form>
+</section>
+<% } %>
+
+<% if (w === 'loan-tracker') { const loans = typeof jobLoans !== 'undefined' ? jobLoans : []; %>
+<section class="panel jn-stack" data-jn-loan-tracker>
+  <div class="jn-bar">
+    <h3><%= tr('Financing') %> &amp; <%= tr('loan tracker') %></h3>
+    <span class="chip chip-muted"><%= loans.length %> <%= tr('record') %><%= loans.length === 1 ? '' : 's' %></span>
+  </div>
+  <% if (loans.length) { %>
+    <div class="jn-kpis">
+      <% loans.forEach((l) => { %>
+        <div class="jn-kpi">
+          <div class="jn-kpi-label"><%= l.lender_name || 'Lender' %> · <%= l.status %></div>
+          <div class="jn-kpi-val">$<%= (l.approved_cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }) %></div>
+          <div class="note"><%= tr('Funded: $') %><%= (l.total_funded_cents / 100).toFixed(2) %> <%= tr('· Remaining: $') %><%= (l.remaining_to_fund_cents / 100).toFixed(2) %></div>
+        </div>
+      <% }); %>
+    </div>
+  <% } %>
+  <form method="post" action="<%= typeof loanAction !== 'undefined' ? loanAction : '' %>" class="jn-form">
+    <div class="jn-grid-2">
+      <label><%= tr('Lender') %> <input type="text" name="lender_name" maxlength="120" placeholder="<%= tr('e.g. GoodLeap, Enhancify') %>"></label>
+      <label><%= tr('Status') %>
+        <select name="status">
+          <option value="draft"><%= tr('Draft') %></option>
+          <option value="applied"><%= tr('Applied') %></option>
+          <option value="approved"><%= tr('Approved') %></option>
+          <option value="funded_progress"><%= tr('Progress draw funded (up to 50%)') %></option>
+          <option value="funded_final"><%= tr('Funded in full') %></option>
+          <option value="declined"><%= tr('Declined') %></option>
+        </select>
+      </label>
+      <label><%= tr('Approved amount (cents)') %> <input type="number" name="approved_cents" min="0" value="0"></label>
+      <label><%= tr('Progress draw (cents, max 50%)') %> <input type="number" name="progress_draw_cents" min="0" value="0"></label>
+    </div>
+    <div><button class="btn" type="submit"><%= tr('Save loan record') %></button></div>
+  </form>
+</section>
+<% } %>
+
+<% if (w === 'branch-rollup' && typeof rollup !== 'undefined' && rollup) { %>
+<section class="panel jn-stack" data-jn-branch-rollup>
+  <div class="jn-bar">
+    <h3><%= tr('Multi-branch analytics roll-up') %></h3>
+    <span class="chip chip-muted"><%= rollup.branches.length %> <%= tr('branch') %><%= rollup.branches.length === 1 ? '' : 'es' %></span>
+  </div>
+  <div class="jn-kpis">
+    <div class="jn-kpi"><div class="jn-kpi-label"><%= tr('Close rate') %></div><div class="jn-kpi-val"><%= rollup.totals.close_rate_pct %>%</div></div>
+    <div class="jn-kpi"><div class="jn-kpi-label"><%= tr('Gross margin') %></div><div class="jn-kpi-val"><%= rollup.totals.gross_margin_pct %>%</div></div>
+    <div class="jn-kpi"><div class="jn-kpi-label"><%= tr('Stalled jobs') %></div><div class="jn-kpi-val"><%= rollup.totals.stalled_jobs %></div></div>
+    <div class="jn-kpi"><div class="jn-kpi-label"><%= tr('A/R outstanding') %></div><div class="jn-kpi-val">$<%= (rollup.totals.ar_outstanding_cents / 100).toLocaleString('en-US', { maximumFractionDigits: 0 }) %></div></div>
+  </div>
+  <div class="jn-table-wrap">
+    <table class="jn-table">
+      <thead><tr><th><%= tr('Branch') %></th><th><%= tr('Won / Open') %></th><th><%= tr('Close %') %></th><th><%= tr('Stalled') %></th><th><%= tr('Gross Margin') %></th><th>A/R</th></tr></thead>
+      <tbody>
+        <% rollup.branches.forEach((b) => { %>
+          <tr>
+            <td><strong><%= b.branch_name %></strong></td>
+            <td><%= b.won_jobs %> / <%= b.open_jobs %></td>
+            <td><%= b.close_rate_pct %>%</td>
+            <td><%= b.stalled_jobs %></td>
+            <td><%= b.gross_margin_pct %>%</td>
+            <td>$<%= (b.ar_outstanding_cents / 100).toLocaleString('en-US', { maximumFractionDigits: 0 }) %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<% } %>

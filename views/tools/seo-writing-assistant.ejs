@@ -1,0 +1,109 @@
+<div class="page-head">
+  <div>
+    <nav class="crumbs" aria-label="<%= tr('Breadcrumb') %>"><a href="<%= (typeof libView !== 'undefined' && libView === 'app') ? '/library' : '/overview' %>"><%= tr('Home') %></a><span class="sep" aria-hidden="true">›</span><a href="/<%= toolkit.key %>"><%= toolkit.title %></a><span class="sep" aria-hidden="true">›</span><span aria-current="page"><%= tool.title %></span></nav>
+    <h1><%= tool.title %></h1>
+    <p class="blurb"><%= tool.blurb %></p>
+  </div>
+  <% if (project) { %><p class="project-tag"><%= tr('Project:') %> <strong><%= project.name %></strong> <span class="mono"><%= project.domain %></span></p><% } %>
+  <div class="export"><%- include('../partials/api-call.ejs') %></div>
+</div>
+<%- include('../partials/m-head.ejs') %>
+<% const wa = (vm.extra && vm.extra.wa) || null; const sm = wa && wa.smart; const waTerms = (vm.tables || []).find(t => t.title === 'Recommended terms'); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<form class="panel stack" method="post" action="/seo/writing-assistant" id="wa-form" data-content-live-editor data-save-field="wa_action" data-save-value="autosave" data-save-url="/seo/writing-assistant?format=json" data-autosave-enabled="<%= wa && wa.doc ? '1' : '0' %>" data-preview-target="wa-live-preview" data-status-target="wa-save-status" data-metrics-target="wa-live-metrics" data-title-field="wa_title" data-no-run-field="run">
+  <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+  <% if (wa && wa.doc) { %><input type="hidden" name="wa_doc" value="<%= wa.doc.id %>"><% } %>
+  <input type="hidden" name="wa_selection" id="wa-selection" value="">
+  <div class="row">
+    <label><%= tr('Target keyword') %><input type="text" name="keyword" value="<%= (vm.extra && vm.extra.input && vm.extra.input.keyword) || input.keyword %>" placeholder="<%= tr('roof repair lexington ky') %>" required data-editor-input></label>
+    <label><%= tr('Location') %><select name="location"><% locations.forEach(l => { %><option value="<%= l.code %>" <%= input.location === l.code ? 'selected' : '' %>><%= l.short %></option><% }) %></select></label>
+    <label><%= tr('Device') %><select name="device"><option value="desktop" <%= input.device === 'desktop' ? 'selected' : '' %>>Desktop</option><option value="mobile" <%= input.device === 'mobile' ? 'selected' : '' %>>Mobile</option></select></label>
+    <input type="hidden" name="run" value="1">
+    <button type="submit" class="btn" name="wa_action" value="score"><%= tr('Run') %></button>
+  </div>
+  <label><%= tr('Your draft') %><textarea name="draft" id="wa-draft" rows="12" maxlength="60000" placeholder="<%= tr('Paste or write the draft here. Readability, keyword density and term coverage are computed on Run.') %>" data-editor-body data-editor-input><%= vm.extra && vm.extra.draft ? vm.extra.draft : '' %></textarea></label>
+  <div class="row" role="toolbar" aria-label="<%= tr('Draft formatting') %>">
+    <button class="btn-ghost" type="button" data-format="h2"><%= tr('Heading') %></button>
+    <button class="btn-ghost" type="button" data-format="bold"><strong>B</strong></button>
+    <button class="btn-ghost" type="button" data-format="italic"><em>I</em></button>
+    <button class="btn-ghost" type="button" data-format="link"><%= tr('Link') %></button>
+    <button class="btn-ghost" type="button" data-format="list"><%= tr('Bullets') %></button>
+  </div>
+  <div class="row">
+    <label><%= tr('Draft name') %><input type="text" name="wa_title" value="<%= wa && wa.doc ? wa.doc.title.replace(/^Writing: /, '') : '' %>" placeholder="<%= tr('defaults to the keyword') %>" data-editor-input></label>
+    <button type="submit" class="btn-ghost" name="wa_action" value="save" data-manual-save><%= wa && wa.doc ? `Save as new version of #${wa.doc.id}` : 'Save draft' %></button>
+    <span id="wa-save-status" class="small muted" role="status" aria-live="polite"><%= wa && wa.doc ? 'Changes save automatically after a short pause. Save draft creates a version checkpoint.' : 'Save this draft once to turn on automatic saving.' %></span>
+    <% if (wa && wa.doc) { %><a class="btn-ghost" href="/seo/writing-assistant<%= project ? `?project=${project.id}` : '' %>"><%= tr('New draft') %></a><% } %>
+  </div>
+  <div class="row">
+    <span class="small"><%= tr('Smart Writer (select a paragraph in the draft first):') %></span>
+    <% ((wa && wa.modes) || []).forEach(m => { %><button type="submit" class="btn-ghost" name="wa_action" value="<%= m.key %>" data-needs-selection="1" <%= wa && wa.claude ? '' : 'disabled' %>><%= m.label %></button><% }) %>
+    <% if (wa && !wa.claude) { %><span class="note"><%= tr('Needs ANTHROPIC_API_KEY. Nothing is faked while it is missing.') %></span><% } %>
+  </div>
+  <div class="row">
+    <button type="submit" class="btn-ghost" name="wa_action" value="originality"><%= tr('Check overlap with the top 10') %></button>
+    <span class="note"><%= tr('Originality') %><%= showPrices(auth) ? ', $0' : '' %><%= tr(': after a Run, fetches the ranking pages and counts the draft\'s 6-word sequences that also appear on them. Not a web-wide plagiarism check.') %></span>
+  </div>
+  <% if (wa && wa.originality && wa.originality.error) { %><p class="note"><%= wa.originality.error %></p><% } %>
+  <p class="note"><%= tr('Recommended terms come from the live top-10 titles and snippets for the keyword (one SERP call on Run') %><%= showPrices(auth) ? ', about $0.003' : '' %><%= tr(', cached a day). Saved drafts keep every earlier version; Smart Writer is one Claude call per press and never edits your draft by itself.') %></p>
+</form>
+<% if (wa && wa.doc) { %><details class="panel" open><summary><strong><%= tr('Live preview') %></strong></summary><div id="wa-live-preview" data-title="<%= wa.doc.title.replace(/^Writing: /, '') %>" data-keyword="<%= (vm.extra.input && vm.extra.input.keyword) || input.keyword || '' %>" data-terms="<%= JSON.stringify(waTerms ? waTerms.rows.map(r => r.term) : []) %>" style="max-height:560px;overflow:auto;padding:12px 0"></div><p id="wa-live-metrics" class="note" aria-live="polite"></p></details><% } %>
+<% if (wa && wa.doc && vm.extra.publish) { %><%- include('./content-publish.ejs', { doc: wa.doc, publish: vm.extra.publish }) %><% } %>
+<% if (sm) { %>
+<section class="panel stack">
+  <h3><%= tr('Smart Writer:') %> <%= sm.label %></h3>
+  <% if (sm.needs) { %>
+    <div class="state state-needs"><strong><%= tr('Needs a connection.') %></strong> <span><%= tr('Requires:') %> <%= sm.needs.what %></span> <code><%= sm.needs.envVar %></code> <span><%= sm.needs.how %></span></div>
+  <% } else if (sm.error) { %>
+    <p class="note"><%= sm.error %></p>
+  <% } else { %>
+    <p class="small muted"><%= tr('Selected (') %><%= sm.selection.split(/\s+/).filter(Boolean).length %> <%= tr('words):') %> <%= sm.selection.slice(0, 300) %><%= sm.selection.length > 300 ? '...' : '' %></p>
+    <textarea rows="6" readonly style="font-family: var(--mono); font-size: 12px;"><%= sm.text %></textarea>
+    <p class="note"><%= sm.words %> <%= tr('words ·') %> <%= sm.model %> <%= tr('· tokens') %> <%= sm.usage && sm.usage.input %> <%= tr('in /') %> <%= sm.usage && sm.usage.output %> <%= tr('out. Copy what you want into the draft; check every fact before publishing.') %></p>
+  <% } %>
+</section>
+<% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (wa) { %>
+<section class="panel">
+  <h3><%= tr('Saved drafts (') %><%= wa.drafts.length %>)</h3>
+  <% if (!wa.drafts.length) { %><p class="note"><%= tr('None yet. "Save draft" stores the text; each later save keeps the previous version.') %></p><% } else { %>
+  <ul class="inline-list">
+    <% wa.drafts.forEach(d => { %><li><a href="/seo/writing-assistant?wa_doc=<%= d.id %><%= d.keyword ? `&keyword=${encodeURIComponent(d.keyword)}` : '' %><%= project ? `&project=${project.id}` : '' %>">#<%= d.id %> <%= d.title.replace(/^Writing: /, '') %></a> <span class="muted mono"><%= d.words %> <%= tr('words ·') %> <%= d.created %></span></li><% }) %>
+  </ul>
+  <% } %>
+  <% if (wa.doc) { %>
+  <h3 style="margin-top:10px"><%= tr('History of #') %><%= wa.doc.id %> (<%= wa.versions.length %> <%= tr('earlier versions)') %></h3>
+  <% if (!wa.versions.length) { %><p class="note"><%= tr('No earlier versions yet.') %></p><% } else { %>
+  <ul class="inline-list">
+    <% wa.versions.forEach(v => { %><li><a href="/seo/writing-assistant?wa_doc=<%= wa.doc.id %>&wa_version=<%= v.id %><%= project ? `&project=${project.id}` : '' %>"><%= v.created %></a> <span class="muted mono"><%= v.words %> <%= tr('words') %><%= wa.versionId === v.id ? ' · open now' : '' %></span></li><% }) %>
+  </ul>
+  <p class="note"><%= tr('Opening a version loads its text into the editor; saving it makes it the newest version (nothing is lost).') %></p>
+  <% } %>
+  <% } %>
+</section>
+<% } %>
+<script>
+(function () {
+  var form = document.getElementById('wa-form');
+  var ta = document.getElementById('wa-draft');
+  var sel = document.getElementById('wa-selection');
+  if (!form || !ta || !sel) return;
+  var last = '';
+  function grab() { var s = ta.value.substring(ta.selectionStart, ta.selectionEnd); if (s && s.trim()) last = s; }
+  ['select', 'mouseup', 'keyup'].forEach(function (ev) { ta.addEventListener(ev, grab); });
+  form.addEventListener('submit', function (e) {
+    var b = e.submitter;
+    if (b && b.getAttribute('data-needs-selection')) {
+      grab();
+      if (!last.trim()) { e.preventDefault(); alert('Select a paragraph in the draft first.'); return; }
+      sel.value = last;
+    }
+  });
+})();
+</script>
+<script src="<%= asset('/static/content-live-editor.js') %>" defer></script>
+<%- include('../partials/tool-foot.ejs') %>

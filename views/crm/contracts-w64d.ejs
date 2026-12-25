@@ -1,0 +1,43 @@
+<%# GHL parity lane A (2026-11-13), rendered only while a lane A contracts flag is on (x.w64d). Logic: src/crm/contract-signers-w64d.js.
+    part 'links': the signer links just made (shown once). part 'signers': D-A1-144 signers, roles and order. part 'timeline': D-A1-146.
+    part 'share': D-A1-149 copy a template to another project. Every value is printed escaped. Nothing here sends a message. %>
+<% const w = x.w64d || {}; %>
+<% if (part === 'links' && vm.result && vm.result.links) { %>
+<section class="panel" data-signer-links><h3><%= tr('Signing links, one per signer') %></h3>
+  <p><%= tr('Copy each one now and send it to that person yourself: they are shown once and never stored. Each person can sign only after everyone before them has signed. Links work until') %> <%= vm.result.expires_on %>.</p>
+  <ol><% vm.result.links.forEach(l => { %><li><strong><%= l.name %></strong><%= l.role ? ' (' + l.role + ')' : '' %><br><span class="mono" style="word-break:break-all"><%= l.link %></span></li><% }) %></ol>
+</section>
+<% } else if (part === 'signers' && w.multi && k) { const list = w.signers || []; const locked = k.status !== 'draft' || list.some(s => s.status === 'signed'); %>
+<h4><%= tr('Signers') %></h4>
+<% if (!list.length) { %><p class="note"><%= tr('One signer (the usual way). Add signers when more than one person signs, for example both homeowners, or the customer and then your company. They sign in the order listed.') %></p>
+<% } else { %><div class="table-wrap"><table class="data" data-signers><thead><tr><th><%= tr('Order') %></th><th><%= tr('Role') %></th><th><%= tr('Name') %></th><th><%= tr('Email') %></th><th><%= tr('Status') %></th></tr></thead><tbody>
+  <% list.forEach(s => { %><tr><td><%= s.position + 1 %></td><td><%= s.role %></td><td><%= s.name %></td><td><%= s.email %></td><td><%= s.status === 'signed' ? 'signed ' + fmt(s.signed_at, 'datetime') : 'waiting' %></td></tr><% }) %>
+</tbody></table></div><% } %>
+<% if (x.canEdit && !locked) { %>
+<details><summary><%= list.length ? 'Change the signers' : 'Add signers' %></summary>
+  <form method="post" action="<%= base %>" class="stack" data-signers-form><%- hidden %><input type="hidden" name="action" value="save-signers"><input type="hidden" name="contract_id" value="<%= k.id %>">
+    <p class="note"><%= tr('In signing order. Leave a row empty to drop it; empty every row to go back to one signer. Change the list only before the links are made (turn the links off first).') %></p>
+    <% for (let i = 0; i < 5; i++) { const s = list[i] || {}; %><div class="inputs"><label><%= tr('Role') %><input name="signer_role_<%= i %>" maxlength="60" value="<%= s.role || '' %>" placeholder="<%= i === 0 ? 'Homeowner' : i === 1 ? 'Co-owner' : '' %>"></label><label><%= tr('Name') %><input name="signer_name_<%= i %>" maxlength="120" value="<%= s.name || '' %>"></label><label><%= tr('Email (optional)') %><input name="signer_email_<%= i %>" type="email" maxlength="190" value="<%= s.email || '' %>"></label></div><% } %>
+    <button class="btn-ghost" type="submit"><%= tr('Save signers') %></button></form>
+</details>
+<% } %>
+<% if (x.canEdit && list.length && k.status === 'draft' && !k.declined_at) { %>
+<form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="make-signer-links"><input type="hidden" name="contract_id" value="<%= k.id %>"><button class="btn" type="submit"><%= tr('Make a signing link for each signer') %></button></form>
+<% } %>
+<% } else if (part === 'timeline' && w.timeline && k) { %>
+<h4><%= tr('Activity') %></h4>
+<% if (!(w.events || []).length) { %><p class="note"><%= tr('Nothing recorded yet.') %></p><% } else { %>
+<div class="table-wrap"><table class="data" data-contract-timeline><thead><tr><th><%= tr('When (UTC)') %></th><th><%= tr('What') %></th><th><%= tr('Detail') %></th></tr></thead><tbody>
+  <% w.events.forEach(e => { %><tr><td class="mono"><%= e.at.slice(0, 16).replace('T', ' ') %></td><td><%= e.what %></td><td><%= e.detail %></td></tr><% }) %>
+</tbody></table></div><% } %>
+<% } else if (part === 'share' && w.share && x.canManage) { const active = (x.templates || []).filter(t => !t.archived_at); %>
+<section class="panel" data-share-template><h3><%= tr('Share a template with another project') %></h3>
+  <% if (!(w.projects || []).length) { %><p class="note"><%= tr('This workspace has no other project.') %></p>
+  <% } else if (!active.length) { %><p class="note"><%= tr('No active templates to share.') %></p>
+  <% } else { %><p class="note"><%= tr('Copies the template\'s text and settings into the other project. Its files and products stay here. Blocks it uses must exist in the other project\'s library.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="share-template">
+    <label><%= tr('Template') %><select name="template_id" required><% active.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label>
+    <label><%= tr('To project') %><select name="to_project_id" required><% w.projects.forEach(p => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Copy to that project') %></button></form><% } %>
+</section>
+<% } %>

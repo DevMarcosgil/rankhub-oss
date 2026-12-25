@@ -1,0 +1,146 @@
+<%# Tenant portal (/share/tenant/<token>, realty field RF5 routes 17 and 18). Public and phone-first: the tenant's own lease,
+    open invoices and balance, requests, Report a problem, move-in/out self-inspection, a pending renewal offer and
+    documents. Never another lease, the owners, costs, staff notes or the Job Log. Nothing is sent from here. %>
+<link rel="stylesheet" href="<%= asset('/static/skin-field.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-portals.css') %>">
+<% const hasDocuments = typeof documents !== 'undefined' && documents;
+   const dollars = (c) => (c == null ? '' : (Number(c) / 100).toFixed(2)); const kb = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+   const nextStep = {
+     new: 'The office received your request.',
+     triaged: 'The office is reviewing next steps.',
+     waiting_owner: 'Work needs approval before a visit can be confirmed.',
+     scheduled: 'The office has not shared a visit time yet.',
+     done: 'If the problem continues, contact the office with this request number.',
+     closed: 'Contact the office with this request number if you still need help.'
+   };
+   const base = `/share/tenant/${token}`; %>
+<section class="gp portal tenant-portal" data-portal-base="<%= base %>">
+  <header class="gp-head">
+    <p class="gp-brand"><%= brand %></p>
+    <h1><%= title %></h1>
+    <p class="gp-sub">For <%= tenant_names %>. Keep this link private. Anyone with the link can see your lease and make requests. Contact the office for a replacement.</p>
+  </header>
+  <% if (flash) { %><p class="flash" role="status"><%= flash %></p><% } %>
+  <% if (error) { %><p class="flash" role="alert"><%= error %></p><% } %>
+
+  <nav class="portal-links" aria-label="Resident overview">
+    <a href="#balance">Balance</a>
+    <a href="#requests">Maintenance</a>
+    <a href="#lease">Lease</a>
+    <% if (typeof inbox !== 'undefined' && inbox) { %><a href="<%= inbox %>">Messages &amp; feedback</a><% } %>
+    <% if (typeof moveServices !== 'undefined' && moveServices) { %><a href="<%= moveServices %>">Move-in services &amp; keys</a><% } %>
+    <% if (typeof calendar !== 'undefined' && calendar) { %><a href="<%= calendar %>">Reserve a space &amp; view events</a><% } %>
+    <% if (renewal) { %><a href="#renewal">Review renewal</a><% } %>
+    <% inspections.forEach(n => { %><a href="#inspection-<%= n.id %>"><%= n.kind_label %> inspection</a><% }) %>
+    <% if (hasDocuments) { %><a href="#documents">Documents</a><% } %>
+  </nav>
+  <div class="panel" id="lease">
+    <h2>Your lease</h2>
+    <p><strong><%= lease.property_name %></strong><%= lease.unit_label ? ', unit ' + lease.unit_label : '' %><% if (lease.address) { %> · <%= lease.address %><% } %></p>
+    <p><%= lease.start_on %> to <%= lease.end_on || 'month to month' %> · <span class="chip"><%= lease.status_label %></span></p>
+    <p>Rent $<%= dollars(lease.rent_cents) %>, due on day <%= lease.due_day %> of each month · Deposit $<%= dollars(lease.deposit_cents) %></p>
+  </div>
+
+  <div class="panel" id="balance">
+    <h2>What you owe</h2>
+    <% if (!invoices.length) { %><p>No unpaid invoices as of <%= as_of %>.</p><% } else { %>
+    <p><strong>$<%= dollars(balance_cents) %></strong> total unpaid as of <%= as_of %>, including future bills.</p>
+    <dl class="portal-totals">
+      <div><dt>Past due</dt><dd>$<%= dollars(past_due_cents) %></dd></div>
+      <div><dt>Due today</dt><dd>$<%= dollars(due_today_cents) %></dd></div>
+      <div><dt>Due later</dt><dd>$<%= dollars(upcoming_cents) %></dd></div>
+      <% if (undated_cents) { %><div><dt>No due date</dt><dd>$<%= dollars(undated_cents) %></dd></div><% } %>
+    </dl>
+    <ul class="portal-list"><% invoices.forEach(i => { %><li>
+      <a href="<%= i.url %>"><%= i.number || 'Invoice #' + i.id %></a> · <strong>$<%= dollars(i.balance_cents) %> left</strong>
+      · <%= ({overdue: 'Past due', today: 'Due today', upcoming: 'Due', undated: 'No due date'})[i.timing] %> <%= i.due_date || '' %>
+      <div>$<%= dollars(i.total_cents) %> invoiced · $<%= dollars(i.paid_cents) %> paid · $<%= dollars(i.credited_cents) %> credited</div>
+    </li><% }) %></ul>
+    <p>Use the payment method agreed with your office. The office records payments here. This page cannot take payments.</p>
+    <% } %>
+    <% if (settled.length) { %>
+      <details><summary>Settled invoices (<%= settled.length %>)</summary>
+        <p>Up to 12 recent invoices, ordered by due date.</p>
+        <ul class="portal-list"><% settled.forEach(i => { %><li><strong><%= i.number || 'Invoice' %></strong>
+          <% if (i.due_date) { %> · Due <%= i.due_date %><% } %>
+          · $<%= dollars(i.paid_cents) %> paid · $<%= dollars(i.credited_cents) %> credited
+        </li><% }) %></ul>
+      </details>
+    <% } %>
+  </div>
+
+  <% if (renewal) { %><div class="panel" id="renewal">
+    <h2>Renewal offer</h2>
+    <p><%= renewal.start_on %> to <%= renewal.end_on || 'month to month' %> · rent $<%= dollars(renewal.rent_cents) %></p>
+    <p><a href="<%= renewal.document_url %>" download>Read the offer</a></p>
+    <form method="post" action="<%= renewal.sign_url %>" data-form="renewal-sign"><button class="btn" type="submit">Review and sign</button></form>
+  </div><% } %>
+
+  <div class="panel" id="requests">
+    <h2>Maintenance requests</h2>
+    <% if (report_url) { %><p><a class="btn" href="<%= report_url %>">Report a problem</a></p>
+    <% } else { %><p>Contact the office to report a problem. The online form is unavailable.</p><% } %>
+    <p>For an immediate threat to safety, call local emergency services. For urgent repairs, call the office directly.</p>
+    <% if (!requests.length) { %><p class="muted">No requests yet. Check here for status and visit times after filing a request.</p><% } else { %>
+    <ul class="portal-list"><% requests.forEach(r => { %><li>
+      <strong>#<%= r.id %> · <%= r.description %></strong> <span class="chip"><%= r.status_label %></span>
+      <div>Reported <%= r.reported %></div>
+      <% if (r.visit) { %><strong>Visit <%= r.visit %></strong><% } else { %><%= nextStep[r.status] || '' %><% } %>
+      <% if(r.media && (r.media.upload || r.media.files.length)){ %><%- include('../pm/repair-media.ejs',{media:r.media}) %><% } %>
+    </li><% }) %></ul>
+    <% if (requests.length === 50) { %><p>Showing up to 50 requests, open requests first. Contact the office for older requests.</p><% } %>
+    <% } %>
+  </div>
+
+  <% inspections.forEach(n => { %><div class="panel" id="inspection-<%= n.id %>">
+    <h2><%= n.kind_label %> inspection <small class="muted"><%= n.performed_on %></small></h2>
+    <% if (!n.open) { %><p class="muted">This inspection is closed. Thank you.</p><% } else { %>
+      <p><%= n.items.filter(it => it.done).length %> of <%= n.items.length %> current items complete. Save each answer as you go. Your answers may reveal more items.</p>
+      <noscript><p>Turn on JavaScript to upload photos.</p></noscript>
+    <% } %>
+    <ol class="portal-list">
+    <% n.items.forEach(it => { %><li>
+      <p><strong><%= it.text %></strong><%= it.done ? ' · done' : '' %><% if (it.value != null && it.value !== '') { %> · <%= it.value %><% } %></p>
+      <% if (it.photos.length) { %><div class="gp-grid"><% it.photos.forEach(ph => { %><img src="<%= ph.thumb_url %>" alt="Your photo" loading="lazy" style="max-width:120px;height:auto"><% }) %></div><% } %>
+      <% if (n.open) { %>
+      <form method="post" action="<%= base %>/inspection" class="inputs" data-form="item-<%= it.id %>">
+        <input type="hidden" name="inspection_id" value="<%= n.id %>"><input type="hidden" name="item_id" value="<%= it.id %>">
+        <% if (it.kind === 'paragraph') { %><label>Answer <textarea name="value" maxlength="5000" rows="3"><%= it.value || '' %></textarea></label>
+        <% } else if (['text', 'number', 'date'].includes(it.kind)) { %>
+          <label>Answer <input type="<%= it.kind %>" name="value" value="<%= it.value || '' %>" <%= it.kind === 'number' ? 'step=any' : '' %> maxlength="2000"></label>
+        <% } else if (it.kind === 'dropdown' && Array.isArray(it.options)) { %>
+          <label>Answer <select name="value"><option value="">Choose an answer</option><% it.options.forEach(o => { %><option <%= o === it.value ? 'selected' : '' %>><%= o %></option><% }) %></select></label>
+        <% } %>
+        <% if (['text', 'number', 'date', 'paragraph', 'dropdown'].includes(it.kind)) { %>
+          <button class="btn" type="submit">Save answer</button>
+        <% } else if (it.done) { %><button class="btn-ghost" type="submit" name="done" value="0">Not done</button>
+        <% } else { %><button class="btn" type="submit" name="done" value="1">Done</button><% } %>
+      </form>
+      <label class="muted">Add a photo<% if (it.required_photo_stage) { %> (required before completing this item)<% } %> <input type="file" accept="image/*" data-photo-item="<%= it.id %>" data-photo-inspection="<%= n.id %>"></label>
+      <p role="status" data-photo-status hidden></p>
+      <% } %>
+    </li><% }) %>
+    </ol>
+  </div><% }) %>
+
+  <% if (hasDocuments) { %><div class="panel" id="documents">
+    <h2>Documents</h2>
+    <% if (!documents.length) { %><p class="muted">No documents shared yet. Contact the office for a copy.</p><% } else {
+      const branch={files:[],children:new Map()};
+      for(const file of documents){
+        let node=branch;
+        for(const label of file.folders||[]){
+          if(!node.children.has(label)) node.children.set(label,{files:[],children:new Map()});
+          node=node.children.get(label);
+        }
+        node.files.push(file);
+      }
+    %>
+      <%- include('../pm/lease-folder-tree.ejs',{branch,fileSize:kb}) %>
+    <% } %>
+  </div><% } %>
+</section>
+<script src="<%= asset('/static/pm-portal.js') %>" defer></script>
+
+<link rel="stylesheet" href="<%= asset('/static/pm-repair-media.css') %>">
+<script src="<%= asset('/static/pm-repair-media.js') %>" defer></script>

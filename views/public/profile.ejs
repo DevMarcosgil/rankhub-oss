@@ -1,0 +1,39 @@
+<div class="page-head"><div><p class="crumbs">Account</p><h1>Your account</h1><p class="blurb"><%= auth.user.email %></p></div></div>
+<% if (message) { %><p class="note"><%= message %></p><% } %>
+<% if (error) { %><p class="error"><%= error %></p><% } %>
+<% if (typeof deletion !== 'undefined' && deletion && deletion.requestedAt) { %><section class="panel narrow"><p><strong><%= deletion.workspaceName %></strong> is set to be deleted on <%= new Date(deletion.purgeAfter).toLocaleDateString('en-US', { timeZone: auth.workspace.timezone || 'America/New_York', month: 'long', day: 'numeric', year: 'numeric' }) %>. <a href="/account/delete">Review or cancel</a></p></section><% } %>
+<section class="panel narrow"><h2>Email verification</h2>
+  <% if (auth.user.email_verified_at) { %><p>Your email is verified.</p><% } else { %>
+  <p>Confirm your email before running paid checks or managing workspace settings.</p><form method="post" action="/account/verification"><button class="btn" type="submit">Send verification link</button></form>
+  <% } %>
+</section>
+<% if (typeof mustChange !== 'undefined' && mustChange) { %><section class="panel narrow"><h2>Choose a new password</h2><p>Your password was <%= mustChange.note %>. Until you choose your own password below, the rest of the app stays locked.</p></section><% } %>
+<section class="panel narrow"><h2>Change password</h2><form method="post" action="/account/password" class="stack">
+  <label>Current password<input type="password" name="current_password" autocomplete="current-password" maxlength="1024" required></label>
+  <label>New password<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="1024" required></label>
+  <button class="btn" type="submit">Change password and sign out</button>
+</form></section>
+<section class="panel narrow"><h2>Two-factor sign-in</h2><p>Ask for a code from an authenticator app after your password.</p><a class="btn-ghost" href="/account/two-factor">Manage two-factor</a></section>
+<section class="panel narrow"><h2>Sessions</h2><p>Sign out every browser, including this one. API keys are managed separately.</p><form method="post" action="/account/revoke-sessions"><button class="btn" type="submit">Sign out everywhere</button></form></section>
+<% const pushState = (typeof push !== 'undefined' && push) || { devices: [], quiet: false }; %>
+<section class="panel narrow" id="push" data-push-panel><h2>Push notifications</h2>
+  <p>Get your RankHub notifications (mentions, assigned tasks, job status, messages, report alerts) on this phone or computer, even with RankHub closed. Amounts stay hidden if your role cannot see money.</p>
+  <p class="note" data-push-status>Checking this browser…</p>
+  <p class="row-actions"><button class="btn" type="button" data-push-enable hidden>Enable on this device</button> <button class="btn-ghost" type="button" data-push-disable hidden>Turn off on this device</button> <button class="btn-ghost" type="button" data-push-test<%= pushState.devices.length ? '' : ' hidden' %>>Send a test notification</button></p>
+  <p class="row-actions"><a class="btn-ghost" href="/account/devices">Phones signed in to the app</a></p>
+  <p class="note">On iPhone, the RankHub app gets notifications once you allow them. In Safari, add RankHub to your Home Screen first (Share, then Add to Home Screen); Safari allows push only for Home Screen apps.</p>
+  <form method="post" action="/account/push/quiet"><label><input type="hidden" name="quiet" value="0"><input type="checkbox" name="quiet" value="1"<%= pushState.quiet ? ' checked' : '' %> data-push-quiet> Quiet: pause push on all my devices (notifications still appear in RankHub)</label> <button class="btn-ghost" type="submit">Save</button></form>
+  <h3>Your devices</h3>
+  <% if (!pushState.devices.length) { %><p class="muted" data-push-empty>No device gets push yet.</p><% } else { %>
+  <ul class="stack" data-push-devices>
+    <% for (const d of pushState.devices) { %><li data-endpoint-hash="<%= d.endpoint_hash %>"><strong><%= d.label %></strong> <span class="muted">(<%= d.service %>; added <%= new Date(d.created_at).toISOString().slice(0, 10) %><%= d.last_sent_at ? `; last push ${new Date(d.last_sent_at).toISOString().slice(0, 10)}` : '' %>)</span><% if (d.last_error) { %> <span class="muted">Last error: <%= d.last_error %></span><% } %>
+      <form method="post" action="/account/push/devices/<%= d.id %>/remove"><button class="btn-ghost" type="submit">Remove</button></form></li><% } %>
+  </ul><% } %>
+  <% const apps = pushState.appDevices || []; %>
+  <% if (apps.length) { %><h3>iPhone app</h3><ul class="stack" data-push-app-devices>
+    <% apps.forEach(d => { %><li class="row-between"><span>iPhone app<%= d.app_version ? ` ${d.app_version}` : '' %><%= d.environment === 'sandbox' ? ' (test build)' : '' %><% if (d.last_error) { %><br><span class="muted small"><%= d.last_error %></span><% } %></span>
+      <form method="post" action="/account/push/app-devices/<%= d.id %>/remove"><button class="btn-ghost" type="submit">Remove</button></form></li><% }) %>
+  </ul><% } %>
+</section>
+<p class="row-actions"><a class="btn-ghost" href="/account/delete">Delete account</a></p>
+<script src="<%= asset('/static/push-client.js') %>" defer></script>

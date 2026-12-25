@@ -1,0 +1,54 @@
+<%# Roofr lane H: the proposal page's list-side tools (copy, won / lost, snapshots, history, related links, customer card, profit card)
+    and the sections / cover editor. Params: p, x, pid, hidden, when, money, canEdit, draft. %>
+<div class="panel roofr lh-tools">
+  <h3><%= tr('Proposal tools') %></h3>
+  <p class="muted"><% x.related.forEach((l, i) => { %><%= i ? ' · ' : '' %><a href="<%= l.href %>"><%= l.label %></a><% }) %></p>
+  <% if (p.outcome) { %><p><span class="lh-pill"><%= p.outcome === 'won' ? 'Won' : 'Lost' %> <%= tr('(marked by hand') %><%= p.outcome_at ? ' ' + when(p.outcome_at) : '' %>)</span><%= p.outcome_note ? ' ' + p.outcome_note : '' %></p><% } %>
+  <% if (canEdit) { %>
+  <div class="row">
+    <form method="post" action="/field/proposal" class="row"><%- hidden('copy-proposal') %><button class="btn-ghost" type="submit"><%= tr('Make a copy') %></button></form>
+    <form method="post" action="/field/proposal" class="row"><%- hidden('snapshot-pdf') %><button class="btn-ghost" type="submit"><%= tr('Save a PDF snapshot') %></button></form>
+  </div>
+  <% if (x.outcome_ok) { %>
+  <form method="post" action="/field/proposal" class="inputs"><%- hidden('mark-outcome') %>
+    <label><%= tr('Note (optional)') %><input name="note" maxlength="200" placeholder="<%= tr('Why, or who told you') %>"></label>
+    <div class="row"><button class="btn-ghost" name="outcome" value="won" type="submit"><%= tr('Mark won') %></button><button class="btn-ghost" name="outcome" value="lost" type="submit"><%= tr('Mark lost') %></button><% if (p.outcome) { %><button class="btn-ghost" name="outcome" value="" type="submit"><%= tr('Clear the mark') %></button><% } %></div>
+  </form>
+  <p class="muted"><%= tr('Won and lost are your own record, set by hand when the customer decides outside the signature page. They change the list groups and nothing the customer sees.') %></p>
+  <% } %>
+  <% } %>
+</div>
+
+<% if (draft && canEdit) { %>
+<div class="panel roofr">
+  <h3><%= tr('Customer') %></h3>
+  <form method="post" action="/field/proposal" class="inputs"><%- hidden('save-customer') %><input type="hidden" name="revision" value="<%= p.revision %>">
+    <label><%= tr('Name') %><input name="customer_name" value="<%= p.customer.name || p.job.customer_name %>" required maxlength="160"></label>
+    <label><%= tr('Email') %><input name="customer_email" type="email" value="<%= p.customer.email || p.job.customer_email %>" maxlength="190"></label>
+    <label><%= tr('Phone') %><input name="customer_phone" value="<%= p.customer.phone || p.job.customer_phone %>" maxlength="40"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save customer') %></button>
+  </form>
+  <p class="muted"><%= tr('This edits the customer on the job. Once the proposal is sent, the details it carried are frozen.') %></p>
+</div>
+<% } %>
+
+<div class="panel roofr">
+  <h3><%= tr('Estimate totals') %></h3>
+  <% if (!x.profit.length) { %><p class="muted"><%= tr('No options.') %></p><% } else { %>
+  <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Option') %></th><th class="num"><%= tr('Cost of goods') %></th><th class="num"><%= tr('Gross profit') %></th><th class="num"><%= tr('Subtotal') %></th><th class="num"><%= tr('Subtotal after discount') %></th><th class="num"><%= tr('Profit after discount') %></th></tr></thead><tbody>
+  <% x.profit.forEach(c => { %><tr><td><%= c.label %></td>
+    <% if (!c.available) { %><td colspan="5" class="muted"><%= c.reason %></td>
+    <% } else { %><td class="num"><%= money(c.cogs_cents) %></td><td class="num"><%= money(c.gross_profit_cents) %> (<%= (c.margin_bp / 100).toFixed(1) %>%)</td><td class="num"><%= money(c.subtotal_cents) %></td><td class="num"><%= money(c.adjusted_subtotal_cents) %></td><td class="num"><%= money(c.adjusted_gross_profit_cents) %> (<%= (c.adjusted_margin_bp / 100).toFixed(1) %>%)</td><% } %></tr><% }) %></tbody></table></div>
+  <p class="muted"><%= tr('Staff only. The customer never sees cost or profit.') %></p>
+  <% } %>
+</div>
+
+<div id="pb-cover" class="pb-step"><%- include('field-layout-editor.ejs', { layout: x.layout, cover: { layout: p.cover_layout, title: p.cover_title }, coverPreview: x.cover_preview || null, url: '/field/proposal', action: 'save-layout', ids: `<input type="hidden" name="id" value="${p.id}"><input type="hidden" name="revision" value="${p.revision}">`, pid, editable: draft && canEdit }) %></div>
+
+<div class="panel roofr">
+  <h3><%= tr('History') %></h3>
+  <% if (!x.history.length) { %><p class="muted"><%= tr('Nothing yet.') %></p><% } else { %><ul><% x.history.slice().reverse().forEach(e => { %><li><%= e.label %> <span class="muted">· <%= when(e.at) %></span></li><% }) %></ul><% } %>
+  <h3><%= tr('PDF snapshots') %></h3>
+  <% if (!x.versions.length) { %><p class="muted"><%= tr('No snapshots yet. A snapshot keeps the PDF exactly as it reads now.') %></p><% } else { %>
+  <ul><% x.versions.forEach(v => { %><li><a href="/field/proposal/<%= p.id %>/version/<%= v.version_no %>/proposal.pdf?project=<%= pid %>"><%= tr('Version') %> <%= v.version_no %></a> <span class="muted">· <%= v.note %> · <%= Math.max(1, Math.round(v.bytes / 1024)) %> <%= tr('KB ·') %> <%= when(v.created_at) %></span></li><% }) %></ul><% } %>
+</div>

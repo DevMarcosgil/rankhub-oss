@@ -1,0 +1,274 @@
+/* ==========================================================================
+   RankHub OS (ROS) — Apple design layer (2026-12-06)
+   Owner decision (2026-12-06): Gemini's Apple design goes ON TOP of the
+   shipped ROS App Library. The shipped library (src/ui/app-registry.js,
+   library.js, mobile-nav.js, roles.js + public/library.css) stays the
+   functional layer and the single registry; this file is only the visual
+   layer. It loads AFTER library.css in views/layout-library.ejs and
+   views/layout-app.ejs, and standalone on the /privacy + /support pages.
+
+   What was ported from the pack (rankhub-ros-apple-pack-v2):
+   - the --ros-* design tokens, light + dark, values unchanged (the dark
+     block keys off [data-theme="dark"], the pack's own hook; the shipped
+     shell sets no theme attribute today, so the dark tokens are dormant
+     until the shell grows a theme toggle);
+   - frosted-glass chrome, iOS radii/shadows, safe-area insets, 44pt touch
+     targets, and the WCAG AA token fixes (muted / accent / warn).
+   What was NOT ported: the pack's shell selectors (.ros-shell, .ros-sidebar,
+   .ros-topbar, .ros-nav-item, .ros-mobile-tabbar, .ros-kanban, .ros-drawer,
+   .ros-segmented, .ros-btn, .ros-table) — those classes exist nowhere in the
+   shipped UI. Each pack component is mapped below onto the real classes the
+   library emits. The pack's global * reset and html/body base are also not
+   ported: library.css owns the body.lib base, and this file loads over tool
+   pages in the app shell where a global reset would restyle Classic content.
+   The existing skin files (app.css, skin-*.css, workspace.css, briefing.css)
+   stay in place; nothing is retired by this layer.
+
+   Selector map (pack -> shipped):
+     .ros-topbar        -> .lib-bar            (frosted header)
+     .ros-mobile-tabbar -> .lib-dock           (frosted bottom dock)
+     .ros-content       -> .lib-wrap           (safe-area aware padding)
+     .ros-segmented     -> .lib-toggle         (ROS/Classic switch)
+     .ros-nav-item      -> .lib-dock a, .lib-mini, .lib-idxrow (hover/active)
+     .ros-nav-group-label -> .lib-letter, .lib-box-head .tag
+     .ros-card          -> .lib-box, .lib-tile, .lib-dest, .lib-wf,
+                           .lib-lead--card, .lib-pinrow, .lib-steps li,
+                           .lib-idxrow, .ros-card (ROS task cards)
+     .ros-btn           -> .lib-btn            (+ .lib-btn.secondary)
+     .ros-chip (pill)   -> .lib-badge          (.lib-chip is an icon tile in
+                                                the shipped UI, left alone)
+     .ros-table         -> no table markup on the library surface (not ported)
+     .ros-kanban        -> no kanban markup on the library surface (not ported)
+     .ros-drawer        -> no drawer on the library surface (not ported)
+     .ros-kpi-*         -> no KPI classes on the library surface (not ported)
+   .ros-card / .ros-chip below stay unscoped: /privacy + /support are
+   standalone pages (no body.lib) rendered with those two pack classes, and
+   .ros-card is also the shipped ROS task-card class in library.css.
+   ========================================================================== */
+
+:root {
+  /* Typography */
+  --ros-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, sans-serif;
+  --ros-font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+  --ros-font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Light Mode Surfaces */
+  --ros-bg: #F5F5F7;
+  --ros-surface: #FFFFFF;
+  --ros-surface-secondary: #FBFBFD;
+  --ros-surface-hover: #F2F2F7;
+  --ros-glass: rgba(255, 255, 255, 0.78);
+  --ros-glass-sidebar: rgba(245, 245, 247, 0.84);
+  --ros-border: rgba(0, 0, 0, 0.08);
+  --ros-border-strong: rgba(0, 0, 0, 0.14);
+
+  /* Light Mode Ink (WCAG AA >= 4.5:1 Verified) */
+  --ros-ink: #1D1D1F;           /* 16.8:1 on #FFF, 15.4:1 on #F5F5F7 */
+  --ros-ink-secondary: #48484A; /* 9.2:1 on #FFF, 8.4:1 on #F5F5F7 */
+  --ros-muted: #52525B;         /* 7.7:1 on #FFF, 7.0:1 on #F5F5F7 (replaces 4.37/3.97 fail) */
+
+  /* Semantic Accents (WCAG AA >= 4.5:1 Verified) */
+  --ros-accent: #0066CC;        /* 5.57:1 with #FFF (replaces Briefing 3.76:1 red button fail) */
+  --ros-accent-hover: #0055B3;
+  --ros-accent-soft: #EBF4FF;
+  --ros-accent-ink: #004999;
+
+  --ros-success: #157347;       /* 5.75:1 with #FFF */
+  --ros-success-soft: #E6F7EE;
+  --ros-success-ink: #0F5132;   /* 8.3:1 on #E6F7EE */
+
+  --ros-warn: #92400E;          /* 6.56:1 on #FEF3C7 (replaces 4.48:1 fail) */
+  --ros-warn-soft: #FEF3C7;
+
+  --ros-danger: #B91C1C;        /* 6.47:1 with #FFF */
+  --ros-danger-soft: #FEE2E2;
+  --ros-danger-ink: #991B1B;    /* 6.8:1 on #FEE2E2 */
+
+  --ros-purple: #6D28D9;
+  --ros-purple-soft: #F3E8FF;
+
+  /* Elevation & Radii */
+  --ros-radius-xs: 6px;
+  --ros-radius-sm: 10px;
+  --ros-radius-md: 14px;
+  --ros-radius-lg: 18px;
+  --ros-radius-pill: 999px;
+
+  --ros-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --ros-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.05), 0 0 1px rgba(0, 0, 0, 0.06);
+  --ros-shadow-md: 0 10px 30px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05);
+  --ros-shadow-sheet: 0 24px 60px rgba(0, 0, 0, 0.16);
+
+  /* Layout Metrics */
+  --ros-sidebar-w: 252px;
+  --ros-topbar-h: 56px;
+  --ros-tabbar-h: 64px;
+  --ros-safe-top: env(safe-area-inset-top, 0px);
+  --ros-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ros-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"] {
+  --ros-bg: #0D0D0F;
+  --ros-surface: #1C1C1E;
+  --ros-surface-secondary: #242426;
+  --ros-surface-hover: #2C2C2E;
+  --ros-glass: rgba(28, 28, 30, 0.80);
+  --ros-glass-sidebar: rgba(22, 22, 24, 0.86);
+  --ros-border: rgba(255, 255, 255, 0.10);
+  --ros-border-strong: rgba(255, 255, 255, 0.18);
+
+  --ros-ink: #F5F5F7;
+  --ros-ink-secondary: #D1D1D6;
+  --ros-muted: #A1A1AA;         /* 7.3:1 on #1C1C1E */
+
+  --ros-accent: #0A84FF;
+  --ros-accent-hover: #409CFF;
+  --ros-accent-soft: rgba(10, 132, 255, 0.18);
+  --ros-accent-ink: #66B2FF;
+
+  --ros-success: #30D158;
+  --ros-success-soft: rgba(48, 209, 88, 0.16);
+  --ros-success-ink: #5DE27F;
+
+  --ros-warn: #FCD34D;
+  --ros-warn-soft: rgba(245, 158, 11, 0.20);
+
+  --ros-danger: #FF453A;
+  --ros-danger-soft: rgba(255, 69, 58, 0.18);
+  --ros-danger-ink: #FF8A80;
+
+  --ros-purple: #BF5AF2;
+  --ros-purple-soft: rgba(191, 90, 242, 0.18);
+}
+
+/* ---- Library base: Apple type + surfaces over library.css's own tokens ---- */
+body.lib {
+  font-family: var(--ros-font-sans);
+  background: var(--ros-bg);
+  color: var(--ros-ink);
+}
+body.lib :is(a, button, input, select):focus-visible,
+body.lib-shell :is(.lib-bar, .lib-dock) :is(a, button):focus-visible {
+  outline-color: var(--ros-accent);
+}
+.lib-h1, .lib-brand { font-family: var(--ros-font-display); }
+.lib-sub, .lib-group-blurb { color: var(--ros-muted); }
+
+/* ---- Chrome: .ros-topbar -> .lib-bar, .ros-mobile-tabbar -> .lib-dock ---- */
+.lib-bar {
+  background: var(--ros-glass);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid var(--ros-border);
+  padding-top: var(--ros-safe-top);
+}
+.lib-bar-in { min-height: calc(var(--ros-topbar-h) + 4px); }
+.lib-back { color: var(--ros-accent-ink); transition: color 140ms var(--ros-ease); }
+.lib-back:hover { color: var(--ros-accent-hover); }
+.lib-dock {
+  background: var(--ros-glass);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border-top: 1px solid var(--ros-border);
+}
+.lib-dock a { transition: background 140ms var(--ros-ease), color 140ms var(--ros-ease); }
+.lib-dock a:hover { background: var(--ros-surface-hover); color: var(--ros-ink); }
+.lib-dock a[aria-current="page"] { background: var(--ros-accent-soft); color: var(--ros-accent-ink); }
+
+/* ---- .ros-content -> .lib-wrap (dock + safe-area aware) ---- */
+.lib-wrap { padding-bottom: calc(132px + var(--ros-safe-bottom)); }
+
+/* ---- .ros-segmented -> .lib-toggle ---- */
+.lib-toggle {
+  background: var(--ros-surface-hover);
+  border: 1px solid var(--ros-border);
+  padding: 3px;
+}
+.lib-toggle button, .lib-toggle .on { border-radius: var(--ros-radius-pill); transition: background 140ms var(--ros-ease), color 140ms var(--ros-ease); }
+.lib-toggle .on { background: var(--ros-surface); box-shadow: var(--ros-shadow-xs); }
+
+/* ---- .ros-nav-group-label -> group labels ---- */
+.lib-letter, .lib-box-head .tag {
+  color: var(--ros-muted);
+  letter-spacing: 0.04em;
+}
+.lib-box-head .all, .ros-area { color: var(--ros-accent-ink); }
+
+/* ---- .ros-nav-item -> tappable rows (dock links covered above) ---- */
+.lib-mini, .lib-idxrow { transition: background 140ms var(--ros-ease), border-color 140ms var(--ros-ease); }
+.lib-mini:hover { background: var(--ros-surface-hover); }
+.lib-dest:hover, .lib-lead--card:hover, .lib-idxrow[href]:hover { background: var(--ros-accent-soft); }
+
+/* ---- .ros-card -> shipped card surfaces ---- */
+body.lib .lib-box, body.lib .lib-tile, body.lib .lib-dest, body.lib .lib-wf,
+body.lib .lib-lead--card, body.lib .lib-pinrow, body.lib .lib-steps li,
+body.lib .lib-idxrow, body.lib .lib-notice {
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  box-shadow: var(--ros-shadow-sm);
+}
+body.lib .lib-box, body.lib .lib-dest { border-radius: var(--ros-radius-lg); }
+body.lib .lib-tile, body.lib .lib-wf, body.lib .lib-lead--card, body.lib .lib-notice { border-radius: var(--ros-radius-md); }
+body.lib .lib-pinrow, body.lib .lib-steps li, body.lib .lib-idxrow { border-radius: var(--ros-radius-sm); }
+body.lib .lib-notice { background: var(--ros-accent-soft); }
+.lib-steps li::before { background: var(--ros-accent); }
+.ros-steps li::before { background: var(--ros-accent-soft); color: var(--ros-accent-ink); }
+
+/* ---- .ros-btn -> .lib-btn ---- */
+.lib-btn {
+  border-radius: var(--ros-radius-sm);
+  transition: transform 120ms var(--ros-ease), background 140ms var(--ros-ease), box-shadow 140ms var(--ros-ease);
+}
+.lib-btn:active { transform: scale(0.98); }
+.lib-btn.secondary {
+  background: var(--ros-surface);
+  box-shadow: inset 0 0 0 1px var(--ros-border-strong);
+}
+.lib-btn.secondary:hover { background: var(--ros-surface-hover); }
+.ros-search .lib-btn { background: var(--ros-accent); }
+.ros-search .lib-btn:hover { background: var(--ros-accent-hover); }
+.ros-search input { border-color: var(--ros-border-strong); border-radius: var(--ros-radius-sm); }
+.lib-search { border: 1px solid var(--ros-border); box-shadow: var(--ros-shadow-sm); }
+
+/* ---- .ros-chip (text pill) -> .lib-badge ---- */
+.lib-badge { background: var(--ros-accent-soft); color: var(--ros-accent-ink); border-radius: var(--ros-radius-pill); }
+
+/* ---- Form controls on library admin screens (roles, dock editor) ---- */
+body.lib .lib-idxrow select, body.lib .lib-role-cell select {
+  border-color: var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+}
+
+/* ---- Standalone pack components kept for /privacy + /support ----
+   (also restyles the shipped .ros-card task cards, same component family) */
+.ros-card {
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  box-shadow: var(--ros-shadow-sm);
+  padding: 18px 20px;
+}
+.ros-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--ros-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--ros-surface-hover);
+  color: var(--ros-ink-secondary);
+}
+.ros-chip-accent { background: var(--ros-accent-soft); color: var(--ros-accent-ink); }
+.ros-chip-success { background: var(--ros-success-soft); color: var(--ros-success-ink); }
+.ros-chip-warn { background: var(--ros-warn-soft); color: var(--ros-warn); }
+.ros-chip-danger { background: var(--ros-danger-soft); color: var(--ros-danger-ink); }
+
+/* ---- Pack breakpoint: 44pt targets at <= 900px ---- */
+@media (max-width: 900px) {
+  .lib-btn, .lib-back, .lib-toggle button, .lib-toggle .on,
+  .lib-dock a, .lib-mini, .ros-shortcuts a { min-height: 44px; }
+  .lib-wrap { padding: 16px 16px calc(var(--ros-tabbar-h) + 28px + var(--ros-safe-bottom)); }
+}

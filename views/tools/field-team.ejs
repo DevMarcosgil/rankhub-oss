@@ -1,0 +1,153 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Team (field-users-roles, 2026-10-04): members with status, roles with permissions, groups, invitations as a link.
+    x.invite is present only in the response to the invite POST: the one time the link can be copied. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const dt = v => v ? new Date(v).toISOString().slice(0, 16).replace('T', ' ') : '—';
+   const tabUrl = t => `/field/team?project=${pid}&tab=${t}`; const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}"><input type="hidden" name="tab" value="${x.tab}">`;
+   const permBox = (perms, checked) => perms.map(p => `<label class="row"><input type="checkbox" name="perm_${p.replace('.', '_')}" value="1"${checked.includes(p) ? ' checked' : ''}> <span class="mono">${p}</span> <small class="muted">${x.permission_labels[p]}</small></label>`).join(''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<nav class="field-tabs">
+  <% [['members', `Members ${x.members.length}`], ['roles', `Roles ${x.roles.length}`], ['groups', `Groups ${x.groups.length}`]].forEach(([k, label]) => { %>
+  <a href="<%= tabUrl(k) %>" <%- k === x.tab ? 'aria-current="page"' : '' %>><%= label %></a>
+  <% }) %>
+</nav>
+<% if (!x.can_admin) { %><p class="muted"><%= tr('You can see the team. Changing roles, groups, invitations or logins needs the') %> <span class="mono"><%= tr('admin') %></span> <%= tr('permission (the owner has it).') %></p><% } %>
+
+<% if (x.invite) { %>
+<div class="panel" id="invite-link">
+  <h3><%= tr('Invitation link for') %> <%= x.invite.email %></h3>
+  <p><%= tr('Copy it and send it yourself (text, email, however you reach them). RankHub sends nothing. It works once and expires') %> <span class="mono"><%= dt(x.invite.expires_at) %></span> <%= tr('UTC. Leave this page and the link is gone; "New link" makes another.') %></p>
+  <p><input class="mono" readonly value="<%= x.invite.link %>" onclick="this.select()" style="width:100%" aria-label="<%= tr('Invitation link') %>"></p>
+  <p class="muted"><%= tr('Joins as') %> <%= x.invite.workspace_role %><%= x.invite.field_role_name ? ` with the field role ${x.invite.field_role_name}` : '' %>.</p>
+</div>
+<% } %>
+
+<% if (x.tab === 'members') { %>
+<%- include('../partials/i-team-roles.ejs', { x, pid }) %>
+<%- include('../partials/i-team-members.ejs', { x, pid }) %>
+<%- include('../partials/w16-team.ejs', { x, pid }) %>
+<div class="panel">
+  <h3><%= tr('Members') %></h3>
+  <table><thead><tr><th><%= tr('Name') %></th><th><%= tr('Email') %></th><th><%= tr('Workspace role') %></th><th><%= tr('Field role') %></th><th><%= tr('Status') %></th><th><%= tr('Last sign-in') %></th><th><%= tr('Jobs') %></th><th></th></tr></thead><tbody>
+  <% x.members.forEach(m => { %><tr class="<%= m.status === 'deactivated' ? 'muted' : '' %>">
+    <td><strong><%= m.name || '—' %></strong><% if (m.id === x.me) { %> <span class="chip"><%= tr('you') %></span><% } %></td><td><%= m.email %></td><td><%= m.workspace_role %></td>
+    <td><% if (m.effective === 'all') { %><span class="chip" title="<%= tr('Owner and admin hold every permission') %>"><%= tr('all permissions') %></span><% } else if (x.can_admin && m.status === 'active') { %>
+      <form method="post" action="/field/team" class="row"><%- hidden('set-role') %><input type="hidden" name="user_id" value="<%= m.id %>">
+        <select name="role_id" aria-label="<%= tr('Field role') %>"><option value="">workspace default</option><% x.roles.forEach(r => { %><option value="<%= r.id %>" <%= r.id === m.field_role_id ? 'selected' : '' %>><%= r.name %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Set') %></button></form>
+      <% } else { %><%= m.field_role_name || 'workspace default' %><% } %></td>
+    <td><span class="chip <%= m.status === 'active' ? 'chip-good' : 'chip-muted' %>"><%= m.status %></span><% if (!m.verified && m.status === 'active') { %> <small class="muted"><%= tr('unverified') %></small><% } %></td>
+    <td class="mono"><%= dt(m.last_login_at) %></td><td class="mono"><%= m.assignments %></td>
+    <td><% if (x.can_admin && m.workspace_role !== 'owner' && m.id !== x.me) { %>
+      <% if (m.home === false) { /* 109: a member from another workspace: only the membership here can go */ %><form method="post" action="/field/team" class="row" onsubmit="return window.confirm('Remove this person from this workspace? Their login keeps working in their own workspace. Nothing is deleted.')"><%- hidden('remove-member') %><input type="hidden" name="user_id" value="<%= m.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove from workspace') %></button></form>
+      <% } else if (m.status === 'active') { %><form method="post" action="/field/team" class="row" onsubmit="return window.confirm('Deactivate this login? They are signed out everywhere and cannot sign in until reactivated. Nothing is deleted.')"><%- hidden('deactivate') %><input type="hidden" name="user_id" value="<%= m.id %>"><button class="btn-ghost" type="submit"><%= tr('Deactivate') %></button></form>
+      <% } else { %><form method="post" action="/field/team" class="row"><%- hidden('reactivate') %><input type="hidden" name="user_id" value="<%= m.id %>"><button class="btn-ghost" type="submit"><%= tr('Reactivate') %></button></form><% } %>
+    <% } %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <p class="muted"><%= tr('The workspace role (owner, admin, member, viewer) is what Settings') %> &gt; <%= tr('Members sets and what every request checks first. A field role narrows what a member or viewer sees and changes inside Jobs; without one they keep what their workspace role already allowed. Owner and admin always hold every permission.') %></p>
+</div>
+<div class="panel">
+  <h3><%= tr('Pending invitations') %> <span class="chip"><%= x.invitations.length %></span></h3>
+  <% if (x.invitations.length) { %>
+  <table><thead><tr><th><%= tr('Email') %></th><th><%= tr('Workspace role') %></th><th><%= tr('Field role') %></th><th><%= tr('Invited by') %></th><th><%= tr('Expires (UTC)') %></th><th></th></tr></thead><tbody>
+  <% x.invitations.forEach(i => { %><tr>
+    <td><%= i.email %></td><td><%= i.role %></td><td><%= i.field_role_name || '—' %></td><td><small class="muted"><%= i.invited_by_email || '' %></small></td><td class="mono"><%= dt(i.expires_at) %></td>
+    <td><% if (x.can_admin) { %>
+      <form method="post" action="/field/team" class="row"><%- hidden('invite') %><input type="hidden" name="email" value="<%= i.email %>"><input type="hidden" name="workspace_role" value="<%= i.role %>"><input type="hidden" name="field_role_id" value="<%= i.field_role_id || '' %>"><button class="btn-ghost" type="submit" title="<%= tr('Revokes this link and issues a fresh one') %>"><%= tr('New link') %></button></form>
+      <form method="post" action="/field/team" class="row"><%- hidden('revoke-invite') %><input type="hidden" name="invitation_id" value="<%= i.id %>"><button class="btn-ghost" type="submit"><%= tr('Revoke') %></button></form>
+    <% } %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } else { %><p class="muted"><%= tr('No pending invitations.') %></p><% } %>
+  <% if (x.can_admin) { %>
+  <form method="post" action="/field/team" class="inputs"><%- hidden('invite') %>
+    <label><%= tr('Email') %><input name="email" type="email" required maxlength="191"></label>
+    <label><%= tr('Name') %><input name="name" maxlength="120" placeholder="<%= tr('optional') %>"></label>
+    <label><%= tr('Workspace role') %><select name="workspace_role"><option value="member">member (can edit)</option><option value="viewer">viewer (read only)</option><% if (auth.user.role === 'owner') { %><option value="admin">admin</option><% } %></select></label>
+    <label><%= tr('Field role') %><select name="field_role_id"><option value="">workspace default</option><% x.roles.forEach(r => { %><option value="<%= r.id %>"><%= r.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Make invitation link') %></button>
+  </form>
+  <p class="muted"><%= tr('Makes a one-time link you copy and send yourself. RankHub emails nothing. The link expires in seven days; the person sets their own password when they open it.') %></p>
+  <% } %>
+</div>
+<% } %>
+
+<% if (x.tab === 'roles') { %>
+<% if (!x.roles.length) { %>
+<div class="panel"><h3><%= tr('No roles yet') %></h3><p class="muted"><%= tr('Without roles every member keeps what their workspace role allows. Start with the three defaults (') %><%= x.defaults.join(', ') %><%= tr(') and edit them, or make your own.') %></p>
+  <% if (x.can_admin) { %><form method="post" action="/field/team" class="row"><%- hidden('seed-roles') %><button class="btn" type="submit"><%= tr('Add the default roles') %></button></form><% } %></div>
+<% } %>
+<%- include('../partials/i-team-roles.ejs', { x, pid }) %>
+<% x.roles.forEach(r => { %>
+<div class="panel">
+  <h3><%= r.name %> <span class="chip"><%= r.members %> <%= tr('member') %><%= r.members === 1 ? '' : 's' %></span></h3>
+  <% if (x.can_admin) { %>
+  <form method="post" action="/field/team" class="inputs"><%- hidden('update-role') %><input type="hidden" name="role_id" value="<%= r.id %>">
+    <label><%= tr('Name') %><input name="name" value="<%= r.name %>" required maxlength="60"></label>
+    <%- permBox(x.permissions, r.permissions) %>
+    <button class="btn" type="submit"><%= tr('Save role') %></button>
+  </form>
+  <form method="post" action="/field/team" class="row" onsubmit="return window.confirm('Delete this role? Its members fall back to their workspace role.')"><%- hidden('delete-role') %><input type="hidden" name="role_id" value="<%= r.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete role') %></button></form>
+  <% } else { %><p><% r.permissions.forEach(p => { %><span class="chip mono"><%= p %></span> <% }) %><% if (!r.permissions.length) { %><span class="muted"><%= tr('no permissions') %></span><% } %></p><% } %>
+</div>
+<% }) %>
+<% if (x.can_admin) { %>
+<div class="panel">
+  <h3><%= tr('New role') %></h3>
+  <form method="post" action="/field/team" class="inputs"><%- hidden('create-role') %>
+    <label><%= tr('Name') %><input name="name" required maxlength="60" placeholder="<%= tr('Sales') %>"></label>
+    <%- permBox(x.permissions, []) %>
+    <button class="btn" type="submit"><%= tr('Create role') %></button>
+  </form>
+  <% if (x.roles.length && x.roles.length < x.defaults.length) { %><form method="post" action="/field/team" class="row"><%- hidden('seed-roles') %><button class="btn-ghost" type="submit"><%= tr('Add the missing default roles') %></button></form><% } %>
+</div>
+<% } %>
+<% } %>
+
+<% if (x.tab === 'groups') { %>
+<% if (!x.groups.length) { %><div class="panel"><p class="muted"><%= tr('No groups yet. A group is a crew: assign it to a job once and everyone in it sees the job under My jobs.') %></p></div><% } %>
+<% x.groups.forEach(g => { %>
+<div class="panel">
+  <h3><%= g.name %> <span class="chip"><%= g.members.length %></span></h3>
+  <% if (g.members.length) { %><table><tbody><% g.members.forEach(m => { %><tr><td><%= m.name || m.email %> <small class="muted"><%= m.email %></small><% if (m.status === 'deactivated') { %> <span class="chip chip-muted"><%= tr('deactivated') %></span><% } %></td>
+    <td><% if (x.can_admin) { %><form method="post" action="/field/team" class="row"><%- hidden('remove-group-member') %><input type="hidden" name="group_id" value="<%= g.id %>"><input type="hidden" name="user_id" value="<%= m.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form><% } %></td></tr><% }) %></tbody></table>
+  <% } else { %><p class="muted"><%= tr('Nobody in this group yet.') %></p><% } %>
+  <% if (x.can_admin) { const inGroup = new Set(g.members.map(m => m.id)); const candidates = x.members.filter(m => m.status === 'active' && !inGroup.has(m.id)); %>
+  <% if (candidates.length) { %><form method="post" action="/field/team" class="inputs"><%- hidden('add-group-member') %><input type="hidden" name="group_id" value="<%= g.id %>">
+    <label><%= tr('Add') %><select name="user_id" required><% candidates.forEach(m => { %><option value="<%= m.id %>"><%= m.name || m.email %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Add to group') %></button>
+  </form><% } %>
+  <form method="post" action="/field/team" class="row" onsubmit="return window.confirm('Delete this group? Its job assignments are removed; the people stay.')"><%- hidden('delete-group') %><input type="hidden" name="group_id" value="<%= g.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete group') %></button></form>
+  <% } %>
+</div>
+<% }) %>
+<% if (x.can_admin) { %>
+<div class="panel"><h3><%= tr('New group') %></h3>
+  <form method="post" action="/field/team" class="inputs"><%- hidden('create-group') %>
+    <label><%= tr('Name') %><input name="name" required maxlength="80" placeholder="<%= tr('Crew A') %>"></label>
+    <button class="btn" type="submit"><%= tr('Create group') %></button>
+  </form>
+</div>
+<% } %>
+<% if ((x.boards || []).length > 1 || (x.boards || []).some(b => b.group_ids.length)) { /* r13-field: JN #5 board visibility by group */ %>
+<div class="panel" id="r13-boards"><h3><%= tr('Who sees each board') %></h3>
+  <p class="note"><%= tr('A board limited to groups shows on the Job Board only to people in those groups (owner and admins see every board). The default board is for everyone. This hides the board, not the jobs: a job stays open to whoever may open it.') %></p>
+  <ul class="stack-list">
+  <% x.boards.forEach(b => { const names = b.group_ids.map(id => (x.groups.find(g => g.id === id) || {}).name).filter(Boolean); %>
+    <li><strong><%= b.name %></strong><%= b.is_default ? ' (default)' : '' %> · <%= names.length ? 'only ' + names.join(', ') : 'everyone' %>
+      <% if (x.can_admin && !b.is_default && x.groups.length) { %>
+      <form method="post" action="/field/team" class="inputs"><%- hidden('set-board-groups') %><input type="hidden" name="workflow_id" value="<%= b.id %>">
+        <fieldset><legend><%= tr('Groups that see it (none = everyone)') %></legend><% x.groups.forEach(g => { %><label><input type="checkbox" name="group_ids" value="<%= g.id %>" <%= b.group_ids.includes(g.id) ? 'checked' : '' %>> <%= g.name %></label><% }) %></fieldset>
+        <button class="btn-ghost" type="submit"><%= tr('Save') %></button>
+      </form>
+      <% } %>
+    </li>
+  <% }) %>
+  </ul>
+</div>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

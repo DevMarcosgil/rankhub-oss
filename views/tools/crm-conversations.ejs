@@ -1,0 +1,264 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/conversations'; const jobOk = x.job && /^[1-9]\d{0,11}$/.test(String(x.job)); const jobHidden = jobOk ? '<input type="hidden" name="job" value="' + x.job + '">' : ''; const jobBack = jobOk ? '/field/job?' + new URLSearchParams({ project: String(project ? project.id : ''), job: String(x.job), tab: 'inbox' }) : ''; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const qs = (extra) => { const all = Object.assign({ project: String(pid) }, x.kind ? { kind: x.kind } : {}, x.job ? { job: x.job } : {}, extra); Object.keys(all).forEach((k) => { if (all[k] === '' || all[k] == null) delete all[k]; }); return new URLSearchParams(all).toString(); }; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<link rel="stylesheet" href="<%= asset('/static/crm-inbox.css') %>">
+<p class="note"><%= x.sending.reason %><% if (x.email) { %> <%= tr('Email:') %> <%= x.email.on ? 'on (SMTP)' : x.email.reason %>. <a href="/crm/email-settings?project=<%= pid %>"><%= tr('Email settings') %></a><% } %></p>
+
+<% if (x.tab === 'inbox') { %>
+
+<details class="panel" <%= x.composing ? 'open' : '' %>><summary><%= tr('New message') %></summary>
+  <form method="get" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="compose" value="1">
+    <% if (x.canPickJob) { %><label><%= tr('Job address') %><input type="search" name="compose_address" minlength="2" maxlength="80" value="<%= x.addressSearch %>"></label><% } %>
+    <label><%= tr('Find a recipient') %><input type="search" name="compose_contact" maxlength="80" value="<%= x.contactSearch %>"></label>
+    <button type="submit" class="btn-ghost"><%= tr('Search') %></button>
+  </form>
+  <% if (x.addressSearch && x.canPickJob) { %><ul><% x.composeJobs.forEach(j => { %><li><a href="<%= base %>?<%= qs({compose:'1',compose_job:j.id,compose_address:x.addressSearch}) %>"><%= j.address || j.job_code %> · <%= j.customer_name || j.job_code %></a></li><% }) %></ul><% if (!x.composeJobs.length) { %><p><%= tr('No matching jobs.') %></p><% } %><% } %>
+  <% if (x.composeJob) { %><p><%= tr('Recipients on job #') %><%= x.composeJob %> · <a href="<%= base %>?<%= qs({compose:'1'}) %>"><%= tr('Clear job') %></a></p><% } %>
+  <% if (!x.contacts.length) { %><p><%= tr('No matching recipients.') %></p><% } else { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="open">
+    <% if (x.composeJob) { %><input type="hidden" name="job" value="<%= x.composeJob %>"><% } %>
+    <label><%= tr('Recipient') %><select name="contact_id"><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('Channel') %><select name="channel"><option value="sms">SMS</option><option value="email" <%= x.composeJob ? 'selected' : '' %>>Email</option></select></label>
+    <button class="btn" type="submit"><%= tr('Open conversation') %></button>
+  </form>
+  <% } %>
+</details>
+<div class="inbox">
+  <aside class="inbox-list" aria-label="<%= tr('Conversation list') %>">
+    <nav class="inbox-tabs" aria-label="<%= tr('Inbox filters') %>"><% [['unread','Unread'],['all','All'],['recent','Recent'],['starred','Starred'],['mine','Mine'],['closed','Closed']].concat(x.canManage ? [['deleted','Deleted']] : []).forEach(([k, l]) => { %><a class="<%= x.filter === k ? 'active' : '' %>" href="<%= base %>?<%= qs({ filter: k }) %>"><%= l %></a><% }) %></nav>
+    <nav class="inbox-tabs inbox-kinds" aria-label="<%= tr('Message type') %>"><% [['','All'],['emails','Emails'],['texts','Texts']].forEach(([k, l]) => { %><a class="<%= (x.kind || '') === k ? 'active' : '' %>" href="<%= base %>?<%= qs({ kind: k, c: '' }) %>"><%= l %></a><% }) %></nav>
+    <form method="get" action="<%= base %>" class="row inbox-job"><%- hidden %><input type="hidden" name="filter" value="<%= x.filter %>"><% if (x.kind) { %><input type="hidden" name="kind" value="<%= x.kind %>"><% } %>
+      <label><%= tr('Job') %> <select name="job" aria-label="<%= tr('Job') %>"><option value="">All jobs</option><% x.jobs.forEach(j => { %><option value="<%= j.id %>" <%= x.job === String(j.id) ? 'selected' : '' %>><%= j.label %></option><% }) %><% if (x.job && !x.jobPicked) { %><option value="<%= x.job %>" selected>Job <%= x.job %> (not found)</option><% } %></select></label>
+      <button class="btn-ghost" type="submit"><%= tr('Go') %></button><% if (x.job) { %> <a href="<%= base %>?<%= qs({ job: '' }) %>"><%= tr('All jobs') %></a><% } %></form>
+    <details class="pill-menu inbox-filters" <%= x.channel || x.assigned || x.tag || x.search || x.activeView || x.direction || x.follower || x.mention || x.conds || x.sort !== 'newest' ? 'open' : '' %>><summary class="pill-btn"><%= tr('Filters and views') %></summary><div class="pill-pop">
+    <nav class="inbox-views" aria-label="<%= tr('Saved views') %>"><span class="note"><%= tr('Views') %></span>
+      <% x.views.forEach(v => { %><a class="<%= x.activeView && x.activeView.id === v.id ? 'active' : '' %>" href="<%= base %>?<%= qs({ view: String(v.id) }) %>" title="<%= v.shared ? 'Shared with your workspace' : 'Only you' %>"><%= v.name %><% if (v.shared) { %> <span class="chip chip-muted"><%= tr('shared') %></span><% } %></a><% }) %>
+      <% if (!x.views.length) { %><span class="note"><%= tr('None saved yet. Set filters below, then save them.') %></span><% } %></nav>
+    <% if (x.activeView) { %><p class="note"><%= tr('View:') %> <strong><%= x.activeView.name %></strong> (<%= x.activeView.shared ? 'shared' : 'private' %>) · <%= x.activeView.summary %>
+      <% if (x.activeView.mine || x.canManage) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="delete-view"><input type="hidden" name="view_id" value="<%= x.activeView.id %>"><button class="link" type="submit"><%= tr('Delete view') %></button></form><% } %>
+      · <a href="<%= base %>?<%= qs({}) %>"><%= tr('Clear') %></a></p><% } %>
+    <form method="get" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="filter" value="<%= x.filter %>"><% if (x.kind) { %><input type="hidden" name="kind" value="<%= x.kind %>"><% } %><% if (x.job) { %><input type="hidden" name="job" value="<%= x.job %>"><% } %><input type="search" name="search" value="<%= x.search %>" placeholder="<%= tr('Search') %>" aria-label="<%= tr('Search conversations') %>">
+      <select name="channel" aria-label="<%= tr('Channel') %>"><option value="">All channels</option><option value="sms" <%= x.channel === 'sms' ? 'selected' : '' %>>SMS</option><option value="email" <%= x.channel === 'email' ? 'selected' : '' %>>Email</option><option value="chat" <%= x.channel === 'chat' ? 'selected' : '' %>>Website chat</option><option value="fb" <%= x.channel === 'fb' ? 'selected' : '' %>>Messenger</option><option value="ig" <%= x.channel === 'ig' ? 'selected' : '' %>>Instagram</option><option value="whatsapp" <%= x.channel === 'whatsapp' ? 'selected' : '' %>>WhatsApp</option><option value="call" <%= x.channel === 'call' ? 'selected' : '' %>>Calls</option></select>
+      <select name="assigned" aria-label="<%= tr('Assigned to') %>"><option value="">Anyone</option><option value="me" <%= x.assigned === 'me' ? 'selected' : '' %>>Assigned to me</option><option value="none" <%= x.assigned === 'none' ? 'selected' : '' %>>Unassigned</option><% x.members.forEach(m => { %><option value="<%= m.id %>" <%= x.assigned === String(m.id) ? 'selected' : '' %>><%= m.name %></option><% }) %></select>
+      <input type="text" name="tag" value="<%= x.tag %>" placeholder="<%= tr('Contact tag') %>" maxlength="50" aria-label="<%= tr('Contact tag') %>">
+      <% if (x.sla && x.sla.enabled) { %><select name="sla" aria-label="<%= tr('Reply time') %>"><option value="">Any reply time</option><option value="overdue" <%= x.slaFilter === 'overdue' ? 'selected' : '' %>>Overdue</option><option value="due_soon" <%= x.slaFilter === 'due_soon' ? 'selected' : '' %>>Due soon</option></select><% } %>
+      <select name="direction" aria-label="<%= tr('Last message') %>"><option value="">Any last message</option><option value="in" <%= x.direction === 'in' ? 'selected' : '' %>>Last message from the contact</option><option value="out" <%= x.direction === 'out' ? 'selected' : '' %>>Last message from us</option></select>
+      <label><input type="checkbox" name="follower" value="me" <%= x.follower ? 'checked' : '' %>> <%= tr('I follow') %></label>
+      <label><input type="checkbox" name="mention" value="me" <%= x.mention ? 'checked' : '' %>> <%= tr('I am mentioned') %></label>
+      <select name="sort" aria-label="<%= tr('Sort') %>"><option value="newest" <%= x.sort === 'newest' ? 'selected' : '' %>>Newest first</option><option value="oldest" <%= x.sort === 'oldest' ? 'selected' : '' %>>Oldest first</option><option value="name" <%= x.sort === 'name' ? 'selected' : '' %>>By contact name</option></select>
+      <fieldset class="cond-row"><legend><%= tr('Filter group') %></legend>
+        <label><%= tr('Match') %> <select name="match"><option value="all" <%= x.match !== 'any' ? 'selected' : '' %>>all</option><option value="any" <%= x.match === 'any' ? 'selected' : '' %>>any</option></select> <%= tr('of these:') %></label>
+        <% const cs = (x.conds || '').split(';').filter(Boolean); [0, 1, 2].forEach(i => { const cf = (cs[i] || '').split(':'); %>
+          <span class="cond-row"><select name="cond_f_<%= i + 1 %>" aria-label="Condition <%= i + 1 %>"><option value="">(none)</option><% x.condFields.forEach(f => { %><option value="<%= f %>" <%= cf[0] === f ? 'selected' : '' %>><%= f %></option><% }) %></select>
+          <input name="cond_v_<%= i + 1 %>" maxlength="50" value="<%= cf.slice(1).join(':') %>" placeholder="<%= tr('value') %>" aria-label="Condition <%= i + 1 %> value"></span><% }) %>
+        <span class="note"><%= tr('Values: channel sms, assigned me or none, status open or closed, direction in or out, unread 1, starred 1, follower me, mention me, tag name.') %></span></fieldset>
+      <button class="btn-ghost" type="submit"><%= tr('Go') %></button></form>
+    <details class="panel"><summary><%= tr('Save these filters as a view') %></summary>
+      <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-view">
+        <input type="hidden" name="filter" value="<%= x.filter %>"><input type="hidden" name="channel" value="<%= x.channel %>"><input type="hidden" name="assigned" value="<%= x.assigned %>"><input type="hidden" name="tag" value="<%= x.tag %>"><input type="hidden" name="sla" value="<%= x.slaFilter %>"><input type="hidden" name="search" value="<%= x.search %>">
+        <input type="hidden" name="direction" value="<%= x.direction %>"><input type="hidden" name="follower" value="<%= x.follower %>"><input type="hidden" name="mention" value="<%= x.mention %>"><input type="hidden" name="conds" value="<%= x.conds %>"><input type="hidden" name="match" value="<%= x.match %>"><input type="hidden" name="sort" value="<%= x.sort === 'newest' ? '' : x.sort %>">
+        <% if (x.activeView && (x.activeView.mine || x.canManage)) { %><input type="hidden" name="view_id" value="<%= x.activeView.id %>"><% } %>
+        <label><%= tr('View name') %><input name="name" required maxlength="80" value="<%= x.activeView && (x.activeView.mine || x.canManage) ? x.activeView.name : '' %>"></label>
+        <label><input type="checkbox" name="shared" value="1" <%= x.activeView && x.activeView.shared ? 'checked' : '' %>> <%= tr('Share with everyone in the workspace') %></label>
+        <button class="btn" type="submit"><%= x.activeView && (x.activeView.mine || x.canManage) ? 'Update this view' : 'Save view' %></button>
+      </form></details>
+    </div></details>
+    <% if (!x.conversations.length) { %>
+      <div class="crm-empty"><p class="crm-empty-msg"><%= x.filter === 'unread' ? 'All Caught Up!' : 'No conversations here' %></p><p class="crm-empty-hint"><%= tr('Start one from a contact, or log a message a customer sent you.') %></p><div class="crm-empty-actions"><a class="btn" href="<%= base %>?<%= qs({ compose: '1' }) %>"><%= tr('+ New message') %></a><a class="btn-ghost" href="<%= base %>?<%= qs({ filter: 'all' }) %>"><%= tr('Show all') %></a></div></div>
+    <% } %>
+    <% if (x.conversations.length) { %><label class="inbox-check note"><input type="checkbox" id="inbox-check-all"> <%= tr('Select all') %></label><%- include('../partials/inbox-w21-bulk.ejs', { x, base, hidden }) %><% } %>
+    <ul class="inbox-items"><% x.conversations.forEach(c => { const active = x.thread && x.thread.conversation.id === c.id; %>
+      <li class="<%= active ? 'active' : '' %> <%= c.unread ? 'unread' : '' %>"><label class="inbox-check"><input type="checkbox" class="inbox-check-box" value="<%= c.id %>" aria-label="Select <%= c.contact_name %>"></label><a href="<%= base %>?<%= qs(Object.assign(x.activeView ? { view: String(x.activeView.id) } : { filter: x.filter, channel: x.channel, assigned: x.assigned, tag: x.tag, sla: x.slaFilter, search: x.search, direction: x.direction, follower: x.follower, mention: x.mention, conds: x.conds, match: x.match, sort: x.sort === 'newest' ? '' : x.sort }, { c: String(c.id) })) %>">
+        <strong><%= c.contact_name %></strong> <span class="chip chip-muted"><%= c.channel === 'chat' ? 'CHAT' : c.channel.toUpperCase() %></span><% if (c.starred) { %> ★<% } %><% if (c.sla_state) { %> <span class="chip <%= c.sla_state === 'overdue' ? 'chip-bad' : c.sla_state === 'due_soon' ? 'chip-warn' : 'chip-good' %> sla-<%= c.sla_state %>"><%= c.sla_state === 'overdue' ? 'Overdue ' + Math.abs(c.sla_minutes_left) + ' min' : c.sla_minutes_left + ' min left' %></span><% } %>
+        <br><span class="note"><%= c.last_preview || 'No messages yet' %></span>
+      </a></li><% }) %></ul>
+  </aside>
+
+  <section class="inbox-thread" aria-label="<%= tr('Conversation') %>">
+    <% if (!x.thread) { %>
+      <div class="crm-empty"><p class="crm-empty-msg"><%= tr('Pick a conversation') %></p><p class="crm-empty-hint"><%= tr('Messages, drafts and internal notes for the contact show here.') %></p></div>
+    <% } else { const t = x.thread; const conv = t.conversation; %>
+      <div class="row inbox-thread-head">
+        <strong><%= t.contact.name %></strong> · <%= conv.channel === 'chat' ? 'Website chat' : conv.channel === 'email' ? (t.contact.email || 'no email') : (t.contact.phone || 'no phone') %>
+        <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="update"><input type="hidden" name="conversation_id" value="<%= conv.id %>">
+          <select name="assigned_to" aria-label="<%= tr('Assign to') %>"><option value="">Unassigned</option><% x.members.forEach(m => { %><option value="<%= m.id %>" <%= conv.assigned_to === m.id ? 'selected' : '' %>><%= m.name %></option><% }) %></select>
+          <button class="btn-ghost" type="submit"><%= tr('Assign') %></button></form>
+        <form method="post" action="<%= base %>" data-shortcut="star"><%- hidden %><input type="hidden" name="action" value="update"><input type="hidden" name="conversation_id" value="<%= conv.id %>"><input type="hidden" name="starred" value="<%= conv.starred ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= conv.starred ? 'Unstar' : 'Star' %></button></form>
+        <form method="post" action="<%= base %>" data-shortcut="close"><%- hidden %><input type="hidden" name="action" value="update"><input type="hidden" name="conversation_id" value="<%= conv.id %>"><input type="hidden" name="status" value="<%= conv.status === 'open' ? 'closed' : 'open' %>"><button class="btn-ghost" type="submit"><%= conv.status === 'open' ? 'Close' : 'Reopen' %></button></form>
+        <form method="post" action="<%= base %>" data-shortcut="unread"><%- hidden %><input type="hidden" name="action" value="unread"><input type="hidden" name="conversation_id" value="<%= conv.id %>"><%- include('../partials/inbox-keep.ejs', { x }) %><button class="link" type="submit"><%= tr('Mark unread') %></button></form>
+        <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="follow"><input type="hidden" name="conversation_id" value="<%= conv.id %>"><input type="hidden" name="follow" value="<%= t.following ? '0' : '1' %>"><%- include('../partials/inbox-keep.ejs', { x }) %><button class="link" type="submit"><%= t.following ? 'Unfollow' : 'Follow' %></button></form>
+        <% if (t.runAsAd) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="run-ad"><input type="hidden" name="conversation_id" value="<%= conv.id %>"><button class="link" type="submit"><%= tr('Run as ad') %></button></form><% } %>
+        <button class="link" type="button" onclick="document.getElementById('shortcut-help').classList.toggle('on')"><%= tr('Shortcuts') %></button>
+      </div>
+      <% if (t.followers.length) { %><p class="note"><%= tr('Following:') %> <%= t.followers.map(f => f.name).join(', ') %></p><% } %>
+      <div id="shortcut-help" class="shortcut-help" role="note"><strong><%= tr('Keyboard shortcuts') %></strong> <%= tr('(when you are not typing):') %> <% x.shortcuts.forEach(sc => { %><span><kbd><%= sc.key %></kbd> <%= sc.does %> · </span><% }) %></div>
+      <ol class="thread">
+        <% if (!t.messages.length && !t.cards.length) { %><li class="note"><%= tr('No messages yet.') %></li><% } %>
+        <% const timeline = [].concat(t.messages.map(m => ({ kind: 'm', at: new Date(m.created_at).getTime(), m })), t.cards.map(cd => ({ kind: 'c', at: cd.at ? new Date(cd.at).getTime() : Infinity, cd }))).sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1));
+           timeline.forEach(item => { if (item.kind === 'c') { const cd = item.cd; %><%- include('../partials/inbox-w21-card.ejs', { cd, fmt }) %><% return; } const m = item.m; %>
+        <% if (t.firstUnreadId && m.id === t.firstUnreadId) { %><li id="new-divider" class="msg-new"><%= tr('New') %></li><% } %><li class="msg msg-<%= m.direction %>">
+          <span class="note"><%= m.direction === 'note' ? 'Internal note' : m.direction === 'inbound' ? 'Received' : (['sent', 'sending', 'logged'].includes(m.status) ? 'To ' : 'Draft to ') + (m.destination || (conv.channel === 'chat' ? 'website visitor' : 'no address')) %> · <%= fmtLocal(m.created_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) %><%= m.author ? ' · ' + m.author : '' %></span>
+          <% if (m.subject) { %><br><strong><%= m.subject %></strong><% } %>
+          <% if (m.cc) { %><span class="msg-cc"><%= tr('CC:') %> <%= m.cc %></span><% } %><% if (m.bcc) { %><span class="msg-cc"><%= tr('BCC:') %> <%= m.bcc %></span><% } %>
+          <p><%= m.body %></p>
+          <% if (m.recording) { %><p class="msg-recording"><audio controls preload="none" src="<%= m.recording.src %>" aria-label="<%= m.recording.voicemail ? 'Voicemail' : 'Call recording' %>"></audio> <a href="<%= m.recording.download %>" rel="noopener noreferrer" target="_blank"><%= tr('Download') %></a> <span class="note"><%= Math.floor(m.recording.seconds / 60) %>:<%= String(m.recording.seconds % 60).padStart(2, '0') %><%= tr(', loads from Twilio when played') %></span></p><% } %>
+          <% if (m.files && m.files.length) { %><ul class="msg-files"><% m.files.forEach(f => { %><li><a href="/crm/conversations/file/<%= f.id %>?project=<%= pid %>" rel="noopener"><%= f.name %></a> <span class="note">(<%= Math.max(1, Math.round(f.size_bytes / 1024)) %> <%= tr('KB)') %></span><% if (String(f.mime).startsWith('audio/')) { %><br><audio controls preload="none" src="/crm/conversations/file/<%= f.id %>?project=<%= pid %>&amp;inline=1" aria-label="<%= tr('Voice note') %>"></audio><% } else if (['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(f.mime)) { %><br><img src="/crm/conversations/file/<%= f.id %>?project=<%= pid %>&amp;inline=1" alt="<%= f.name %>" loading="lazy" style="max-width:220px;max-height:160px"><% } %></li><% }) %></ul><% } %>
+          <% if (m.source) { %><span class="msg-source"><%= m.source %></span><% } %><% if (m.run_link) { %> <a class="msg-source" href="<%= m.run_link %>"><%= tr('Workflow run log') %></a><% } %>
+          <% if (m.direction === 'inbound' && conv.channel === 'email') { %><button class="link" type="button" data-reply-to="<%= m.id %>" data-subject="<%= m.subject %>"><%= tr('Reply') %></button><% } %>
+          <% (() => { let media = []; try { media = m.media_urls ? JSON.parse(m.media_urls) : []; } catch { media = []; } media.filter(u => String(u).startsWith('https://')).slice(0, 10).forEach((u, i) => { %><a class="note" href="<%= u %>" rel="noopener noreferrer" target="_blank"><%= tr('Attachment') %> <%= i + 1 %></a> <% }); })() %>
+          <% if (m.direction === 'outbound' && ['sent', 'sending', 'failed', 'logged'].includes(m.status)) { %>
+            <span class="chip <%= m.status === 'sent' ? 'chip-good' : m.status === 'failed' ? 'chip-bad' : 'chip-muted' %> jn107-status"><%= m.status === 'logged' ? 'logged from email' : m.status %><%= m.sent_at && m.status !== 'logged' ? ' · ' + fmt(m.sent_at, 'datetime') : '' %></span><% if (m.opened_at) { %> <span class="chip chip-good"><%= tr('opened') %><%= m.open_count > 1 ? ' ×' + m.open_count : '' %></span><% } %><% if (m.status === 'failed') { %><p class="chip chip-bad"><%= tr('Failed:') %> <%= m.delivery_error %></p><% } %>
+          <% } else if (m.direction === 'outbound') { %>
+            <% if (m.status === 'blocked') { %><p class="chip chip-bad"><%= tr('Not sent:') %> <%= m.blocked_reason %></p><% } else if (m.status === 'queued') { %><p class="chip chip-warn"><%= tr('Queued:') %> <%= m.blocked_reason %></p><% } else { %><span class="chip chip-muted"><%= tr('draft') %></span><% } %>
+            <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="send"><%- jobHidden %><input type="hidden" name="conversation_id" value="<%= conv.id %>"><input type="hidden" name="message_id" value="<%= m.id %>"><% if (t.fromNumbers && m.channel === 'sms') { %><label><%= tr('Send from') %><select name="from_number_id"><option value="auto" <%= m.from_number_id ? '' : 'selected' %>>Automatic (this thread's number, then mine)</option><% t.fromNumbers.forEach(n => { %><option value="<%= n.id %>" <%= Number(m.from_number_id) === Number(n.id) ? 'selected' : '' %>><%= n.label ? n.label + ' ' : '' %><%= n.display %></option><% }) %></select></label> <% } %><button class="btn-ghost" type="submit" title="<%= x.sending.reason %>"><%= tr('Send') %></button></form>
+            <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="action" value="discard"><%- jobHidden %><input type="hidden" name="conversation_id" value="<%= conv.id %>"><input type="hidden" name="message_id" value="<%= m.id %>"><button class="link" type="submit"><%= tr('Discard') %></button></form>
+          <% } %>
+        </li><% }) %>
+      </ol>
+      <% if (conv.channel === 'fb' || conv.channel === 'ig') { %><p class="note"><%= tr('Reply to this message in') %> <a href="/crm/social-dm?project=<%= project ? project.id : '' %>&amp;conversation=<%= conv.id %>"><%= tr('Social messages') %></a><%= tr(', where quick-reply buttons are available.') %></p><% } else if (conv.channel === 'call') { %><p class="note"><%= tr('This is the call log (missed calls, voicemail). Reply in the text thread.') %></p><% } else { %>
+      <% if (jobBack) { %><p class="note"><a href="<%= jobBack %>"><%= tr('Back to the job') %></a></p><% } %>
+      <% if (x.composeTpl && !t.templates.length) { %><p class="note"><%= tr('No templates saved yet.') %> <a href="<%= base %>?<%= new URLSearchParams({ project: String(pid), tab: 'snippets' }) %>"><%= tr('Add one in Snippets') %></a><%= tr(', or write the message below.') %></p><% } %>
+      <form method="post" action="<%= base %>" class="stack composer" enctype="multipart/form-data">
+        <%- hidden %><%- jobHidden %><input type="hidden" name="conversation_id" value="<%= conv.id %>"><input type="hidden" name="snippet_id" value="">
+        <div class="row"><button class="link" type="button" data-composer-full><%= tr('Full view') %></button></div>
+        <% if (t.templates.length) { %><label><%= tr('Snippet') %><select data-snippet <%= x.composeTpl ? 'autofocus' : '' %> onchange="if(this.value){this.form.body.value=this.options[this.selectedIndex].dataset.body;}" aria-label="<%= tr('Insert snippet') %>"><option value="">Insert a snippet…</option><% t.templates.forEach(tp => { %><option value="<%= tp.id %>" data-body="<%= tp.body %>" data-subject="<%= tp.subject %>"><%= tp.folder_name ? tp.folder_name + ' / ' : '' %><%= tp.name %><%= tp.file_count ? ' (+' + tp.file_count + ' file)' : '' %></option><% }) %></select></label><% } %>
+        <% if (conv.channel === 'email') { %><label><%= tr('Subject') %><input name="subject" maxlength="200" value="<%= x.prefillSubject || '' %>"></label>
+        <div class="composer-extra"><label><%= tr('CC') %><input name="cc" maxlength="600" placeholder="name@example.com, other@example.com" autocomplete="off"></label><label><%= tr('BCC') %><input name="bcc" maxlength="600" autocomplete="off"></label></div><% } %>
+        <% if (conv.channel === 'email') { %><div role="group" aria-label="<%= tr('Email text formatting') %>" data-email-format>
+          <input type="hidden" name="body_style" value="plain">
+          <button type="button" class="btn-ghost" data-marker="**"><%= tr('Bold') %></button>
+          <button type="button" class="btn-ghost" data-marker="*"><%= tr('Italic') %></button>
+          <button type="button" class="btn-ghost" data-marker="__"><%= tr('Underline') %></button>
+        </div><script src="<%= asset('/static/conversation-format.js') %>" defer></script><% } %>
+        <label><%= tr('Message') %><textarea name="body" rows="3" maxlength="10000" required placeholder="Type a message. {{contact.first_name}} and {{custom.key}} merge fields work."></textarea></label>
+        <% if (conv.channel === 'whatsapp' && t.waTemplates && t.waTemplates.length) { %><label><%= tr('WhatsApp template (needed when the contact has not written in 24 hours)') %><select name="wa_template" onchange="if(this.value){this.form.body.value=this.options[this.selectedIndex].dataset.body;}"><option value="">None, free-form text</option><% t.waTemplates.forEach(tp => { %><option value="<%= tp.name %>:<%= tp.language %>" data-body="<%= tp.body %>"><%= tp.name %> (<%= tp.language %>)</option><% }) %></select></label><% } %>
+        <% if (conv.channel === 'email' && t.jobFiles && t.jobFiles.length) { %><fieldset><legend><%= tr('Attach from this contact\'s job files (up to 10, 20 MB together)') %></legend><% t.jobFiles.forEach(function (f) { %><label class="row"><input type="checkbox" name="attach" value="<%= f.id %>"> <%= f.name %> <span class="note">(<%= Math.max(1, Math.round(f.size_bytes / 1024)) %> <%= tr('KB, job') %> <%= f.job_id %>)</span></label><% }) %></fieldset><% } %>
+        <% if (x.attachLimits[conv.channel]) { const al = x.attachLimits[conv.channel]; %><label><%= tr('Attach files (up to') %> <%= al.files %>, <%= Math.round(al.fileBytes / 1048576) %> <%= tr('MB each') %><%= al.kinds === 'media' ? '; pictures and PDFs only' : '' %><%= tr('). You can also paste a picture into the message box.') %><input type="file" name="attachments" multiple data-file-bytes="<%= al.fileBytes %>" data-total-bytes="<%= al.totalBytes %>" data-max-files="<%= al.files %>"></label><div class="composer-files" aria-live="polite"></div><% } %>
+        <% if (conv.channel === 'sms' || conv.channel === 'whatsapp') { %><label><%= tr('Attachment links (picture or file addresses starting with https, one per line; optional)') %><textarea name="media_urls" rows="2" maxlength="2000"></textarea></label><% } %>
+        <div class="row"><% if (conv.channel === 'chat') { %><button class="btn" type="submit" name="action" value="reply"><%= tr('Send reply') %></button><% } else { %><button class="btn" type="submit" name="action" value="draft"><%= tr('Save draft') %></button><% } %><button class="btn-ghost" type="submit" name="action" value="note"><%= tr('Add internal note') %></button><% if (conv.channel !== 'chat') { %><button class="btn-ghost" type="submit" name="action" value="log-inbound"><%= tr('Log as received') %></button><% } %></div>
+      </form>
+      <% } %>
+    <% } %>
+  </section>
+
+  <aside class="inbox-contact" aria-label="<%= tr('Contact details') %>">
+    <% if (x.thread) { const t = x.thread; const c = t.contact; %>
+      <h3><a href="/crm/contacts?project=<%= pid %>&contact=<%= c.id %>"><%= c.name %></a></h3>
+      <p class="note"><%= c.email || '' %><br><%= c.phone %><br><%= c.company %></p>
+      <p><% c.tags.forEach(tg => { %><span class="chip chip-muted"><%= tg %></span> <% }) %></p>
+      <nav class="contact-strip" aria-label="<%= tr('Contact sections') %>"><a href="/crm/contacts?project=<%= pid %>&contact=<%= c.id %>" title="<%= tr('Contact') %>"><%- icon('crm', 16) %></a><a href="#cs-opps" title="<%= tr('Opportunities') %>"><%- icon('traffic', 16) %></a><a href="#cs-tasks" title="<%= tr('Tasks') %>"><%- icon('actions', 16) %></a><a href="#cs-appts" title="<%= tr('Appointments') %>"><%- icon('setup', 16) %></a><a href="#cs-notes" title="<%= tr('Notes') %>"><%- icon('content', 16) %></a><a href="#cs-consent" title="<%= tr('Consent') %>"><%- icon('help', 16) %></a></nav>
+      <h4 id="cs-opps"><%= tr('Opportunities') %></h4><ul class="inline-list"><% t.deals.forEach(d => { %><li><%= d.title %> · <%= d.stage %><%= d.status !== 'open' ? ' (' + d.status + ')' : '' %></li><% }) %><% if (!t.deals.length) { %><li class="note"><%= tr('None') %></li><% } %></ul>
+      <h4 id="cs-tasks"><%= tr('Tasks') %></h4><ul class="inline-list"><% t.tasks.forEach(k => { %><li><%= k.title %><%= k.due_at ? ' · ' + fmt(k.due_at, 'date') : '' %></li><% }) %><% if (!t.tasks.length) { %><li class="note"><%= tr('None open') %></li><% } %></ul>
+      <h4 id="cs-appts"><%= tr('Appointments') %></h4><ul class="inline-list"><% t.appointments.forEach(a => { %><li><%= a.title %> · <%= new Date(Number(a.start_ms)).toISOString().slice(0, 16).replace('T', ' ') %> <%= tr('UTC') %></li><% }) %><% if (!t.appointments.length) { %><li class="note"><%= tr('None upcoming') %></li><% } %></ul>
+      <h4 id="cs-notes"><%= tr('Notes') %></h4><ul class="inline-list"><% t.notes.slice(0, 5).forEach(n => { %><li><%= n.body %></li><% }) %><% if (!t.notes.length) { %><li class="note"><%= tr('None') %></li><% } %></ul>
+      <h4 id="cs-consent"><%= tr('Consent') %></h4>
+      <ul class="inline-list"><% t.consent.forEach(k => { %><li><%= k.channel %>: <%= k.status %><%= k.suppressed ? ' (suppressed)' : '' %> · <span class="note"><%= k.source %></span></li><% }) %><% if (!t.consent.length) { %><li class="note"><%= tr('Nothing recorded. Messages cannot go out without it.') %></li><% } %></ul>
+      <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="consent"><input type="hidden" name="conversation_id" value="<%= t.conversation.id %>"><input type="hidden" name="contact_id" value="<%= c.id %>">
+        <label><%= tr('Channel') %><select name="channel"><option value="sms">SMS</option><option value="email">Email</option></select></label>
+        <label><%= tr('Status') %><select name="status"><option value="granted">Granted</option><option value="revoked">Revoked</option><option value="unknown">Unknown</option></select></label>
+        <label><%= tr('Where and how it was given') %><input name="source" required maxlength="120" placeholder="<%= tr('Signed estimate form 10/02') %>"></label>
+        <label><input type="checkbox" name="suppressed" value="1"> <%= tr('Suppressed (unsubscribed or bounced)') %></label>
+        <button class="btn-ghost" type="submit"><%= tr('Record consent') %></button></form>
+    <% } else { %><p class="note"><%= tr('Contact details appear here.') %></p><% } %>
+  </aside>
+</div>
+
+<% } else if (x.tab === 'snippets') { %>
+<%- include('../partials/inbox-w21-snippets.ejs', { x, base, pid, hidden, qs }) %>
+
+<% } else if (x.tab === 'team') { %>
+<%- include('../partials/inbox-w21-team.ejs', { x, base, pid, hidden, qs, fmt }) %>
+
+<% } else if (x.tab === 'analytics') { const a = x.analytics; %>
+<div class="kpis"><div class="kpi"><span><%= tr('Open conversations') %></span><strong><%= a.open %></strong></div><div class="kpi"><span><%= tr('Unassigned') %></span><strong><%= a.unassigned %></strong></div></div>
+<% const o = x.slaOverview; %>
+<section class="table-block" id="sla-overview"><div class="table-head"><h3><%= tr('SLA overview, last') %> <%= o.days %> <%= tr('days') %></h3></div>
+<% if (!o.sla.enabled) { %><p class="note"><%= tr('Response-time targets are off. Average reply times below still count.') %> <% if (x.canManage) { %><a href="<%= base %>?<%= qs({ tab: 'settings' }) %>#sla"><%= tr('Set a target') %></a><% } %></p><% } else { %><p class="note"><%= tr('Target: first reply within') %> <%= o.sla.first_response_minutes %> <%= tr('min. A thread turns "due soon"') %> <%= o.sla.due_soon_minutes %> <%= tr('min before that.') %></p><% } %>
+<div class="kpis"><div class="kpi"><span><%= tr('Replies sent') %></span><strong><%= o.responded %></strong></div><div class="kpi"><span><%= tr('Average first reply') %></span><strong><%= o.avg_label %></strong></div><div class="kpi"><span><%= tr('Median first reply') %></span><strong><%= o.median_label %></strong></div>
+<% if (o.sla.enabled) { %><div class="kpi"><span><%= tr('Replied within target') %></span><strong><%= o.within_target_pct == null ? 'n/a' : o.within_target_pct + '%' %></strong></div><div class="kpi"><span><%= tr('Waiting, overdue') %></span><strong><%= o.open_overdue %></strong></div><div class="kpi"><span><%= tr('Waiting, due soon') %></span><strong><%= o.open_due_soon %></strong></div><% } %><div class="kpi"><span><%= tr('Waiting for a reply') %></span><strong><%= o.awaiting %></strong></div></div></section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Messages, last') %> <%= a.days %> <%= tr('days') %></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Type') %></th><th><%= tr('Status') %></th><th class="num"><%= tr('Count') %></th></tr></thead>
+  <tbody><% if (!a.byType.length) { %><tr><td colspan="3" class="empty-row"><%= tr('No messages yet.') %></td></tr><% } %><% a.byType.forEach(r => { %><tr><td><%= r.direction %></td><td><%= r.status %></td><td class="num mono"><%= r.count %></td></tr><% }) %></tbody>
+</table></div></section>
+
+<% } else { %>
+<section class="panel" id="sla"><h3><%= tr('Response-time target') %></h3>
+  <p class="note"><%= tr('Sets how fast the first reply to a customer message should go out. The inbox colors each waiting thread on track, due soon or overdue, and the Analytics tab shows how often replies met the target. It applies to every project in this workspace.') %></p>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="save-sla"><input type="hidden" name="sla_form" value="1">
+    <label><input type="checkbox" name="enabled" value="1" <%= x.sla.enabled ? 'checked' : '' %>> <%= tr('Track response times') %></label>
+    <label><%= tr('Reply within (minutes)') %><input type="number" name="first_response_minutes" min="1" max="10080" value="<%= x.sla.first_response_minutes %>"></label>
+    <label><%= tr('Warn this many minutes before it is due') %><input type="number" name="due_soon_minutes" min="0" max="10079" value="<%= x.sla.due_soon_minutes %>"></label>
+    <button class="btn" type="submit"><%= tr('Save target') %></button></form>
+  <% } else { %><p><strong><%= x.sla.enabled ? 'On: ' + x.sla.first_response_minutes + ' min' : 'Off' %></strong><%= tr('. An owner or admin changes this.') %></p><% } %>
+</section>
+<section class="panel" id="my-mailbox"><h3><%= tr('My mailbox') %></h3>
+  <% if (!x.personalInbox.enabled) { %><p class="note"><%= tr('Off. Reading a person\'s own mailbox into the inbox is switched off on this server (it needs CRM_PERSONAL_INBOX=1).') %></p>
+  <% } else { %>
+  <p class="note"><%= tr('Connect your own mailbox over IMAP with an app password. Only mail to or from your contacts is added, on the contact\'s email thread; everything else stays untouched in your mailbox. Only you can see or remove your connection.') %></p>
+  <% if ((x.personalInbox.oauth || []).length) { %><p><% x.personalInbox.oauth.forEach(o => { %><a class="btn-ghost" href="<%= o.url %>"><%= tr('Sign in with') %> <%= o.label %></a> <% }) %><span class="note"><%= tr('One-click sign-in (needs the operator\'s Google / Microsoft app keys; without them it says so).') %></span></p><% } %>
+  <ul class="inline-list"><% x.personalInbox.boxes.forEach(b => { %><li><strong><%= b.address %></strong> <span class="chip <%= b.status === 'active' ? 'chip-good' : 'chip-bad' %>"><%= b.status %></span><%= b.auth_type === 'oauth' ? ' · sign-in' : '' %><%= b.last_error ? ' · ' + b.last_error : '' %>
+    <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="mailbox-disconnect"><input type="hidden" name="mailbox_id" value="<%= b.id %>"><button class="link" type="submit" onclick="return window.confirm('Disconnect this mailbox?')"><%= tr('disconnect') %></button></form></li><% }) %><% if (!x.personalInbox.boxes.length) { %><li class="note"><%= tr('None connected.') %></li><% } %></ul>
+  <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="mailbox-connect">
+    <label><%= tr('Email address') %><input name="address" type="email" required maxlength="254" autocomplete="off"></label>
+    <label><%= tr('IMAP server') %><input name="host" required maxlength="200" placeholder="<%= tr('imap.example.com') %>" autocomplete="off"></label>
+    <label><%= tr('Port') %><input name="port" type="number" min="1" max="65535" value="993"></label>
+    <label><%= tr('User name (blank = the address)') %><input name="username" maxlength="254" autocomplete="off"></label>
+    <label><%= tr('App password') %><input name="password" type="password" required maxlength="200" autocomplete="new-password"></label>
+    <button class="btn" type="submit"><%= tr('Connect mailbox') %></button></form>
+  <% } %>
+</section>
+<section class="panel" id="chat-widget"><h3><%= tr('Website chat') %></h3>
+  <p class="note"><%= tr('Paste the snippet before the closing body tag of your site. Visitor messages arrive here as chat conversations. Your replies show in the widget on its next refresh. Visitors are never asked for more than a message, and a name and email if they choose.') %></p>
+  <% if (!x.canManage) { %><p class="note"><%= tr('An owner or admin sets up the widget.') %></p><% } else { %>
+  <% x.widgets.forEach(w => { %><div class="stack"><strong><%= w.name %></strong> <span class="chip <%= w.enabled ? 'chip-good' : 'chip-muted' %>"><%= w.enabled ? 'on' : 'off' %></span>
+    <label><%= tr('Embed snippet (floating button)') %><input readonly value="<%= w.snippet %>" onfocus="this.select()"></label>
+    <label><%= tr('Inline snippet (draws the chat inside the page where you paste it)') %><textarea readonly rows="2" onfocus="this.select()"><%= w.inline_snippet %></textarea></label>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="save-widget"><input type="hidden" name="widget_id" value="<%= w.id %>">
+      <label><%= tr('Name') %><input name="name" required maxlength="80" value="<%= w.name %>"></label>
+      <label><%= tr('Greeting') %><input name="greeting" required maxlength="200" value="<%= w.greeting %>"></label>
+      <label><%= tr('Color') %><input name="color" pattern="#[0-9a-fA-F]{6}" value="<%= w.color %>"></label>
+      <label><%= tr('Only these sites may show it (blank = any site)') %><input name="allowed_origins" maxlength="500" value="<%= w.allowed_origins.split(',').join(', ') %>" placeholder="<%= tr('example.com, www.example.com') %>"></label>
+      <label><%= tr('Show only on these pages (blank = every page; one address per line, * matches anything, for example /pricing or /services/*). A widget with a matching page takes the place of the site-wide one.') %><textarea name="pages" rows="3" maxlength="2000" placeholder="<%= tr('/pricing&#10;/services/*') %>"><%= (w.pages || []).join('\n') %></textarea></label>
+      <label><%= tr('Style') %><select name="mode"><option value="chat" <%= (w.mode || 'chat') === 'chat' ? 'selected' : '' %>>Live chat</option><option value="email_sms" <%= w.mode === 'email_sms' ? 'selected' : '' %>>Contact form: reply by email or text</option><option value="all_in_one" <%= w.mode === 'all_in_one' ? 'selected' : '' %>>All in one: chat, contact form, booking and call</option></select></label>
+      <label><%= tr('Side of the screen') %><select name="position"><option value="right" <%= w.position !== 'left' ? 'selected' : '' %>>Right</option><option value="left" <%= w.position === 'left' ? 'selected' : '' %>>Left</option></select></label>
+      <label><%= tr('Button words instead of the chat icon (optional)') %><input name="label" maxlength="30" value="<%= w.label || '' %>"></label>
+      <label>Booking address for the all-in-one tab (https://)<input name="booking_url" maxlength="500" value="<%= w.extra.booking_url %>"></label>
+      <label><%= tr('Phone number for the Call tab') %><input name="call_phone" maxlength="24" value="<%= w.extra.phone %>"></label>
+      <label><%= tr('Short note above the contact form') %><input name="note" maxlength="200" value="<%= w.extra.note %>"></label>
+      <details class="panel"><summary><%= tr('Office hours, words, launcher links, custom fields, sound and analytics') %></summary><%- include('../partials/inbox-w21-widget-fields.ejs', { w, x }) %></details>
+      <p class="note"><%= tr('Voice AI chat is not offered: it needs a voice provider key, and none is connected.') %></p>
+      <label><input type="checkbox" name="enabled" value="1" <%= w.enabled ? 'checked' : '' %>> <%= tr('Widget is on') %></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save widget') %></button></form></div><% }) %>
+  <% if (x.widgets.length < 5) { %><form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="tab" value="settings"><input type="hidden" name="action" value="save-widget">
+    <label><%= tr('New widget name') %><input name="name" required maxlength="80" placeholder="<%= tr('Main website') %>"></label>
+    <label><%= tr('Greeting') %><input name="greeting" required maxlength="200" value="Hi! How can we help?"></label>
+    <label><%= tr('Color') %><input name="color" pattern="#[0-9a-fA-F]{6}" value="#1f6feb"></label>
+    <label><%= tr('Only these sites may show it (blank = any site)') %><input name="allowed_origins" maxlength="500" placeholder="<%= tr('example.com') %>"></label>
+      <label><%= tr('Style') %><select name="mode"><option value="chat">Live chat</option><option value="email_sms">Contact form: reply by email or text</option><option value="all_in_one">All in one: chat, contact form, booking and call</option></select></label>
+      <label><%= tr('Side of the screen') %><select name="position"><option value="right">Right</option><option value="left">Left</option></select></label>
+      <label><%= tr('Button words instead of the chat icon (optional)') %><input name="label" maxlength="30" placeholder="<%= tr('Chat with us') %>"></label>
+      <label>Booking address for the all-in-one tab (https://)<input name="booking_url" maxlength="500"></label>
+      <label><%= tr('Phone number for the Call tab') %><input name="call_phone" maxlength="24"></label>
+      <label><%= tr('Short note above the contact form') %><input name="note" maxlength="200"></label>
+    <details class="panel"><summary><%= tr('Office hours, words, launcher links, custom fields, sound and analytics') %></summary><%- include('../partials/inbox-w21-widget-fields.ejs', { w: null, x }) %></details>
+    <button class="btn" type="submit"><%= tr('Create widget') %></button></form><% } %>
+  <% } %>
+</section>
+<% if (x.canManage) { %><%- include('../partials/inbox-w21-widget-panels.ejs', { x, base, pid, hidden, fmt }) %><% } %>
+<section class="panel"><h3><%= tr('Sending') %></h3>
+  <p><strong><%= x.sending.enabled ? 'On' : 'Off' %></strong>. <%= x.sending.reason %></p>
+  <% if (x.email) { %><p><%= tr('Email:') %> <strong><%= x.email.on ? 'On' : 'Off' %></strong>. <%= x.email.on ? 'Drafts go out over SMTP, inside quiet hours and the daily limit.' : x.email.reason %> <a href="/crm/email-settings?project=<%= pid %>"><%= tr('Email settings') %></a></p><% } %>
+  <p class="note"><%= tr('Turning sending on needs Marcos\'s decision: an SMS provider with A2P 10DLC registration and an email sender with a verified domain, each with a budget. Until then every outbound message stays a draft and "Send" records why.') %></p>
+</section>
+<section class="table-block"><div class="table-head"><h3><%= tr('Consent on record') %></h3></div><div class="table-wrap"><table class="data">
+  <thead><tr><th><%= tr('Channel') %></th><th><%= tr('Status') %></th><th><%= tr('Suppressed') %></th><th class="num"><%= tr('Contacts') %></th></tr></thead>
+  <tbody><% if (!x.consentCounts.length) { %><tr><td colspan="4" class="empty-row"><%= tr('No consent recorded yet.') %></td></tr><% } %><% x.consentCounts.forEach(r => { %><tr><td><%= r.channel %></td><td><%= r.status %></td><td><%= r.suppressed ? 'yes' : 'no' %></td><td class="num mono"><%= r.n %></td></tr><% }) %></tbody>
+</table></div></section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,88 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Shelf checkout') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/merch.css') %>">
+<%
+ const money=c=>'$'+(Number(c)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const res=view.result;
+%>
+<div class="rs-board merch">
+  <% if(error){ %><p class="rs-warn" role="alert"><%=error%></p><% } %>
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Shelf — Merchandising & Inventory') %></span>
+    <h1><%= tr('Checkout') %></h1>
+    <p><%= tr('Scan items into a sale; stock decrements as the sale posts and the margin is recorded on the sale itself.') %></p>
+  </header>
+  <nav class="rs-links" aria-label="<%= tr('Shelf navigation') %>">
+    <a href="/ros/merch?project=<%=projectId%>"><%= tr('Shelf home') %></a>
+    <a href="/ros/shelf/scan?project=<%=projectId%>"><%= tr('Scan') %></a>
+    <a href="/ros/shelf/reports?project=<%=projectId%>"><%= tr('Reports') %></a>
+  </nav>
+
+  <% if(res && res.revenueCents!=null){ %>
+  <section class="ros-card">
+    <h2><%= tr('Sale') %> #<%=res.id%></h2>
+    <p><%= tr('Revenue') %> <%=money(res.revenueCents)%> · <%= tr('Cost') %> <%=money(res.costCents)%> · <%= tr('Margin') %> <%=money(res.marginCents)%></p>
+  </section>
+  <% } %>
+
+  <section class="ros-card">
+    <h2><%= tr('New sale') %></h2>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>">
+      <input type="hidden" name="action" value="checkout">
+      <label><%= tr('Location') %>
+        <select name="location_id" required>
+          <% for(const l of view.form.locations){ %><option value="<%=l.id%>"><%=l.name%></option><% } %>
+        </select>
+      </label>
+      <% for(let n=0;n<4;n++){ %>
+      <div class="merch-line rs-grid">
+        <label><%= tr('Item (scan or pick)') %>
+          <select name="item_id">
+            <option value="">—</option>
+            <% for(const i of view.form.items){ %><option value="<%=i.id%>"><%=i.name%> (<%=i.sku%>)</option><% } %>
+          </select>
+        </label>
+        <label><%= tr('Qty') %> <input name="qty" inputmode="numeric" value="1"></label>
+      </div>
+      <% } %>
+      <button type="submit"><%= tr('Post sale') %></button>
+    </form>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Return / exchange') %></h2>
+    <p class="merch-dim"><%= tr('Disposition decides the stock: restock puts it back on the shelf; write-off and quarantine keep it out of sellable stock.') %></p>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+      <input type="hidden" name="action" value="return">
+      <label><%= tr('Item') %>
+        <select name="item_id" required>
+          <% for(const i of view.form.items){ %><option value="<%=i.id%>"><%=i.name%> (<%=i.sku%>)</option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Location') %>
+        <select name="location_id" required>
+          <% for(const l of view.form.locations){ %><option value="<%=l.id%>"><%=l.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Qty') %> <input name="qty" inputmode="numeric" value="1" required></label>
+      <label><%= tr('Disposition') %>
+        <select name="disposition" required>
+          <option value="restock">restock</option>
+          <option value="write_off">write_off</option>
+          <option value="quarantine">quarantine</option>
+        </select>
+      </label>
+      <label><%= tr('Reason code') %>
+        <select name="reason_code" required>
+          <option value="damaged">damaged</option>
+          <option value="wrong_item">wrong_item</option>
+          <option value="changed_mind">changed_mind</option>
+          <option value="defective">defective</option>
+          <option value="other">other</option>
+        </select>
+      </label>
+      <button type="submit"><%= tr('Record return') %></button>
+    </form>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

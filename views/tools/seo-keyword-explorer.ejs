@@ -1,0 +1,70 @@
+<% const x = vm.extra || {}; const base = toolPath(toolkit.key, tool.slug); const pr = x.prices || {}; const plan = x.plan || { blocks: [], total: 0 }; const o = x.opts || {}; const fl = x.filters || {}; const loc = x.local || { cities: [], zips: [], expanded: [] }; const isQ = x.tab === 'questions'; const noForm = Object.assign({}, tool, { inputs: [] });
+  const runBase = (isQ ? (pr.phrase || 0) + (pr.questions || 0) : (pr.core || 0));
+  const qs = (over) => { const p = new URLSearchParams(Object.assign({}, query || {})); p.delete('format'); p.delete('run'); p.delete('table'); Object.entries(over).forEach(([k, v]) => { if (v == null || v === '') p.delete(k); else p.set(k, v); }); return base + '?' + p.toString(); }; %>
+<%- include('../partials/page-head.ejs', { tool: noForm }) %>
+<% if (typeof printMode === 'undefined' || !printMode) { %>
+<form class="kw-form" method="get" action="<%= base %>">
+  <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+  <input type="hidden" name="f" value="1"><input type="hidden" name="tab" value="<%= x.tab || 'keywords' %>">
+  <div class="row">
+    <label><%= tr('Seed keyword') %><input type="text" name="keyword" value="<%= input.keyword %>" placeholder="<%= tr('roof repair') %>"></label>
+    <label><%= tr('Location') %><select name="location"><% locations.forEach(l => { %><option value="<%= l.code %>" <%= input.location === l.code ? 'selected' : '' %>><%= l.short %></option><% }) %></select></label>
+    <label><%= tr('Include (comma separated)') %><input type="text" name="include" value="<%= fl.include || '' %>" placeholder="<%= tr('cost, near me') %>"></label>
+    <label><%= tr('Include mode') %><select name="imode"><option value="any" <%= fl.imode !== 'all' ? 'selected' : '' %>>any word</option><option value="all" <%= fl.imode === 'all' ? 'selected' : '' %>>all words</option></select></label>
+    <label><%= tr('Exclude') %><input type="text" name="exclude" value="<%= fl.exclude || '' %>" placeholder="<%= tr('diy, jobs') %>"></label>
+  </div>
+  <div class="row">
+    <label class="check"><input type="checkbox" name="showlow" value="1" <%= o.showLow ? 'checked' : '' %>> <%= tr('Show off-topic rows (relevance under 0.3)') %></label>
+    <label class="check"><input type="checkbox" name="localize" value="1" data-price="<%= pr.local %>" <%= o.localize ? 'checked' : '' %>> <%= tr('Localize with') %> <%= loc.cities.length %> <%= tr('cities and') %> <%= loc.zips.length %> <%= tr('ZIPs') %><%- include('../partials/price-hint.ejs', { usd: pr.local, prefix: '+' }) %></label>
+    <label class="check"><input type="checkbox" name="paa" value="1" data-price="<%= pr.paa %>" <%= o.paa ? 'checked' : '' %>> <%= tr('People Also Ask') %><%- include('../partials/price-hint.ejs', { usd: pr.paa, prefix: '+' }) %></label>
+    <label class="check"><input type="checkbox" name="auto" value="1" <%= o.auto ? 'checked' : '' %>> <%= tr('Google Autocomplete (free)') %></label>
+    <% if (!isQ) { %><input type="hidden" name="match" value="<%= x.activeMatch || 'all' %>"><% } %>
+    <% if (isQ && x.activeQw) { %><input type="hidden" name="qw" value="<%= x.activeQw %>"><% } %>
+  </div>
+  <div class="row">
+    <button class="btn" type="submit" name="run" value="1" data-run-base="<%= runBase.toFixed(4) %>"><%= tr('Run') %><% if (showPrices(auth)) { %> <%= tr('(about $') %><span data-run-total><%= runBase.toFixed(3) %></span>)<% } %></button>
+    <button class="btn-ghost" type="submit"><%= tr('Apply filters to what is cached') %><%= showPrices(auth) ? ' ($0)' : '' %></button>
+    <p class="price-line"><%= tr('List-price estimates; blocks already cached are free.') %> <%= isQ ? 'Questions tab: one filtered keyword_suggestions call.' : 'Core: phrase match, broad ideas and related searches.' %></p>
+  </div>
+</form>
+<% } %>
+<%- include('../partials/volume-switch.ejs') %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (!isQ) { %>
+<nav class="subtabs match-tabs" aria-label="<%= tr('Match type') %>"><% (x.matchTabs || []).forEach(m => { %><a class="<%= m.key === (x.activeMatch || 'all') ? 'active' : '' %>" href="<%= qs({ match: m.key === 'all' ? '' : m.key, group: '' }) %>"><%= m.label %> <span class="count mono"><%= fmt(m.n, 'int') %></span></a><% }) %></nav>
+<% } else if ((x.qWords || []).length) { %>
+<nav class="subtabs match-tabs" aria-label="<%= tr('Question word') %>"><a class="<%= !x.activeQw ? 'active' : '' %>" href="<%= qs({ qw: '' }) %>"><%= tr('All') %></a><% x.qWords.forEach(w => { %><a class="<%= x.activeQw === w.word ? 'active' : '' %>" href="<%= qs({ qw: w.word }) %>"><%= w.word %> <span class="count mono"><%= w.n %></span></a><% }) %></nav>
+<% } %>
+<%- include('../partials/charts.ejs') %>
+<div class="rail-panel">
+  <aside class="side" aria-label="<%= tr('Topics and groups') %>">
+    <p class="note" style="margin:0 0 6px"><strong><%= tr('Topics') %></strong> <%= tr('(groups by shared words)') %></p>
+    <a class="<%= !x.activeGroup ? 'active' : '' %>" href="<%= qs({ group: '' }) %>"><span><%= tr('All') %></span></a>
+    <% (x.rail || []).forEach(g => { %><a class="<%= x.activeGroup === g.name ? 'active' : '' %>" href="<%= qs({ group: g.name }) %>"><span><%= g.name %></span><span class="mono"><%= g.size %></span></a><% }) %>
+  </aside>
+  <div><%- include('../partials/tables.ejs') %></div>
+</div>
+<% } else { %>
+<%- include('../partials/tables.ejs') %>
+<% } %>
+<% if (plan.blocks.length) { %>
+<details class="panel"<%= vm.state === 'ok' ? '' : ' open' %>>
+  <summary><%= tr('What Run fetches and what it costs') %></summary>
+  <table class="data"><thead><tr><th><%= tr('Block') %></th><th><%= tr('Source call') %></th><th><%= tr('Status') %></th></tr></thead><tbody>
+    <% plan.blocks.forEach(b => { %><tr><td><%= b.label %></td><td class="mono"><%= b.endpoint %></td><td><%= b.status %></td></tr><% }) %>
+  </tbody></table>
+  <% if (loc.expanded && loc.expanded.length) { %><p class="note"><%= tr('Localize terms (') %><%= loc.expanded.length %>): <%= loc.expanded.slice(0, 12).join(', ') %><%= loc.expanded.length > 12 ? ', ...' : '' %></p><% } %>
+</details>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>
+<script>
+(function () {
+  var form = document.querySelector('.kw-form'); if (!form) return;
+  var btn = form.querySelector('[data-run-base]'); if (!btn) return;
+  var total = btn.querySelector('[data-run-total]'); if (!total) return;
+  function update() { var t = parseFloat(btn.getAttribute('data-run-base')) || 0; form.querySelectorAll('input[data-price]:checked').forEach(function (c) { t += parseFloat(c.getAttribute('data-price')) || 0; }); total.textContent = t.toFixed(3); }
+  form.addEventListener('change', update); update();
+})();
+</script>

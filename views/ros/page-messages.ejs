@@ -1,0 +1,73 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+   const heading = title === 'Messages' ? ct('Messages') : title;
+   const channel = key => ['email', 'sms', 'whatsapp', 'chat'].includes(key) ? ct(key) : key;
+   const messageStates = ['draft', 'blocked', 'received', 'sent', 'queued', 'failed', 'sending', 'delivered', 'read', 'scheduled', 'note']; %><%- include('../partials/ros-native-head.ejs', { pageTitle: heading }) %>
+<section class="ros-screen">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'calls-messages', active: 'messages', projectId }) %>
+  <header class="ros-screen-header">
+    <div>
+      <h1 class="ros-h1"><%= heading %></h1>
+      <p class="ros-muted"><%= ct('Read customer texts and emails, call or reply fast, or turn any inquiry into a job.') %></p>
+    </div>
+    <div class="ros-action-row">
+      <a class="ros-btn ros-btn-primary" href="/ros/leads/new?project=<%= projectId %>"><%= ct('+ Start New Job') %></a>
+    </div>
+  </header>
+  <form method="get" action="/ros/messages" class="ros-stack" role="search">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <label class="ros-label" for="thread-search"><%= ct('Find an open conversation') %></label>
+    <input type="search" class="ros-input" id="thread-search" name="q" maxlength="120" value="<%= view.search %>">
+    <label class="ros-label" for="thread-kind"><%= ct('Message type') %></label>
+    <select id="thread-kind" name="kind" class="ros-input">
+      <% for (const [value, label] of [['', 'All'], ['emails', 'Email'], ['texts', 'Text']]) { %>
+        <option value="<%= value %>" <%= view.kind === value ? 'selected' : '' %>><%= ct(label) %></option>
+      <% } %>
+    </select>
+    <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Search') %></button>
+  </form>
+  <% if (view.selected) {
+       const _selDigits = String(view.selected.contact_phone || '').replace(/[^\d+]/g, '');
+       const _selLeadQs = new URLSearchParams({ project: String(projectId || '') });
+       if (view.selected.contact_name) _selLeadQs.set('customer_name', view.selected.contact_name);
+       if (view.selected.contact_phone) _selLeadQs.set('phone', view.selected.contact_phone); %>
+    <h2 class="ros-h2"><%= view.selected.contact_name %> · <%= channel(view.selected.channel) %></h2>
+    <p class="ros-muted"><%= ct('Previewing the last 100 messages. Your unread status stays the same.') %></p>
+    <div class="ros-action-row">
+      <% if (_selDigits) { %>
+        <a class="ros-btn ros-btn-primary" href="tel:<%= _selDigits %>"><%= ct('Call') %></a>
+        <a class="ros-btn ros-btn-secondary" href="sms:<%= _selDigits %>"><%= ct('Send Text') %></a>
+      <% } %>
+      <% if (view.selected.contact_email) { %>
+        <a class="ros-btn ros-btn-secondary" href="mailto:<%= view.selected.contact_email %>"><%= ct('Send Email') %></a>
+      <% } %>
+      <% if (view.selected.contact_id && (typeof canOpenRelated !== 'function' || canOpenRelated('/ros/customers/:id'))) { %>
+        <a class="ros-btn ros-btn-secondary" href="/ros/customers/<%= view.selected.contact_id %>?project=<%= projectId %>"><%= ct('Customer Profile') %></a>
+      <% } %>
+      <a class="ros-btn ros-btn-secondary" href="/ros/leads/new?<%= _selLeadQs.toString() %>"><%= ct('+ Turn Into Job') %></a>
+      <a class="ros-btn ros-btn-secondary" data-allow-classic="true" href="/crm/conversations?project=<%= projectId %>&amp;c=<%= view.selected.id %>"><%= ct('Open in inbox') %></a>
+    </div>
+    <div class="ros-card-stack">
+      <% for (const m of view.messages) { %>
+        <article class="ros-card">
+          <h3 class="ros-card-title"><%= ['inbound', 'outbound', 'note'].includes(m.direction) ? ct(m.direction) : m.direction %> · <%= messageStates.includes(m.status) ? ct(m.status) : m.status %></h3>
+          <p class="ros-muted"><%= new Date(m.created_at).toLocaleString('en-US', { timeZone: 'America/New_York' }) %> <%= tr('ET') %></p>
+          <% if (m.subject) { %><strong><%= m.subject %></strong><% } %>
+          <p class="ros-body"><%= m.body %></p>
+        </article>
+      <% } %>
+      <% if (!view.messages.length) { %><p><%= ct('No messages in this conversation.') %></p><% } %>
+    </div>
+  <% } %>
+  <h2 class="ros-h2"><%= ct('Open conversations') %></h2>
+  <% if (!view.conversations.length) { %><p><%= ct('No matching conversations.') %></p><% } %>
+  <div class="ros-card-stack">
+    <% for (const c of view.conversations) { %>
+      <a class="ros-card ros-card-link" href="/ros/messages?project=<%= projectId %>&amp;c=<%= c.id %>&amp;kind=<%= view.kind %>&amp;q=<%= encodeURIComponent(view.search) %>">
+        <strong class="ros-card-title"><%= c.contact_name %> · <%= channel(c.channel) %></strong>
+        <% if (c.unread) { %><span class="ros-pill-warn"><%= ct('Unread') %></span><% } %>
+        <p class="ros-muted"><%= c.preview %></p>
+      </a>
+    <% } %>
+  </div>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

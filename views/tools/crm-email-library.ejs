@@ -1,0 +1,88 @@
+<%# GHL parity W2.2: Email library (folders, HTML import, template sharing). Handler src/tools/crm-email-w22.js, stores src/crm/email-library-w22.js. Imported HTML is cleaned before it is stored; it is never shown raw. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/email-library'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const stamp = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : ''); const r = vm.result || {}; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+
+<% if (x.tab === 'folders') { const f = x.folders; const cur = f.current; %>
+  <section class="panel"><h3><%= tr('Folders') %></h3>
+    <p class="note"><%= tr('Group') %> <%= x.kind %><%= tr('s in folders, up to four levels deep.') %>
+      <% x.kinds.forEach(k => { %><a href="<%= base %>?project=<%= pid %>&amp;kind=<%= k %>" <%= k === x.kind ? 'aria-current="page"' : '' %>><%= k === x.kind ? '[' + k + 's]' : k + 's' %></a> <% }) %></p>
+    <nav aria-label="<%= tr('Folder path') %>" class="note"><a href="<%= base %>?project=<%= pid %>&amp;kind=<%= x.kind %>"><%= tr('All') %></a><% f.path.forEach(p => { %> / <a href="<%= base %>?project=<%= pid %>&amp;kind=<%= x.kind %>&amp;folder=<%= p.id %>"><%= p.name %></a><% }) %></nav>
+    <% if (!f.children.length) { %><p class="note"><%= tr('No folders here.') %></p><% } %>
+    <ul><% f.children.forEach(c => { %><li data-folder="<%= c.id %>"><a href="<%= base %>?project=<%= pid %>&amp;kind=<%= x.kind %>&amp;folder=<%= c.id %>"><%= c.name %></a> <span class="note">(<%= c.items %> <%= tr('item') %><%= c.items === 1 ? '' : 's' %>)</span>
+      <% if (x.canManage) { %><form method="post" action="<%= base %>?action=delete-folder" class="row" style="display:inline"><%- hidden %><input type="hidden" name="folder_id" value="<%= c.id %>"><input type="hidden" name="confirm" value="1"><button class="btn-ghost" type="submit" onclick="return window.confirm('Delete this folder? What is inside moves up one level.')"><%= tr('Delete') %></button></form><% } %></li><% }) %></ul>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=save-folder" class="row"><%- hidden %><input type="hidden" name="kind" value="<%= x.kind %>"><input type="hidden" name="parent_id" value="<%= cur || '' %>">
+      <label><%= tr('New folder') %><%= cur ? ' inside this one' : '' %><input name="name" required maxlength="80"></label><button class="btn" type="submit"><%= tr('Add folder') %></button></form>
+    <% } %>
+  </section>
+  <% if (x.kind === 'template') { %>
+  <section class="panel" id="email-template-library">
+    <h3><%= tr('Template library') %></h3>
+    <p class="note"><%= tr('Choose a category to find templates for that type of email. Add a starter to save an editable copy in this project.') %></p>
+    <form method="get" action="<%= base %>" class="row">
+      <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="kind" value="template">
+      <label><%= tr('Category') %><select name="category" onchange="this.form.requestSubmit()"><option value="">All categories</option><% (x.categories || []).forEach(c => { %><option value="<%= c %>" <%= x.category === c ? 'selected' : '' %>><%= c %></option><% }) %></select></label>
+      <noscript><button class="btn-ghost" type="submit"><%= tr('Filter') %></button></noscript>
+    </form>
+    <h4><%= tr('Starter emails') %></h4>
+    <% if (!(x.starters || []).length) { %><p class="note"><%= tr('No starters in this category.') %></p><% } else { %>
+    <ul>
+      <% x.starters.forEach(t => { %>
+      <li><strong><%= t.name %></strong> <span class="chip"><%= t.category %></span> <span class="note"><%= t.subject %></span>
+        <% if (x.canManage) { %><form method="post" action="<%= base %>?action=add-starter" class="row" style="display:inline"><%- hidden %><input type="hidden" name="key" value="<%= t.key %>"><button class="btn" type="submit"><%= tr('Add template') %></button></form><% } %>
+      </li>
+      <% }) %>
+    </ul>
+    <% } %>
+    <h4><%= tr('Saved templates') %><%= x.category ? ' in ' + x.category : '' %></h4>
+    <% if (!(x.templates || []).length) { %><p class="note"><%= tr('Nothing saved in this category yet. Add a starter above, or import HTML.') %></p><% } else { %>
+    <ul><% x.templates.forEach(t => { %><li><%= t.name %> <span class="chip"><%= t.category || 'No category' %></span> <span class="note"><%= t.subject %></span></li><% }) %></ul>
+    <% } %>
+  </section>
+  <% } %>
+  <section class="panel"><h3><%= cur ? 'In this folder' : 'At the top level' %></h3>
+    <% if (!x.items.length) { %><p class="note"><%= tr('Nothing here.') %></p><% } %>
+    <ul><% x.items.forEach(it => { %><li data-item="<%= it.id %>"><%= it.name %><%= it.subject ? ' — ' + it.subject : '' %>
+      <% if (x.canManage) { %><form method="post" action="<%= base %>?action=move-item" class="row" style="display:inline"><%- hidden %><input type="hidden" name="kind" value="<%= x.kind %>"><input type="hidden" name="item_id" value="<%= it.id %>">
+        <select name="folder_id" aria-label="<%= tr('Move to') %>"><option value="">Top level</option><% f.tree.forEach(t => { %><option value="<%= t.id %>" <%= Number(it.folder_id) === t.id ? 'selected' : '' %>><%= '— '.repeat(t.depth) + t.name %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Move') %></button></form><% } %></li><% }) %></ul>
+  </section>
+<% } else if (x.tab === 'import') { %>
+  <section class="panel"><h3><%= tr('Import an email as a template') %></h3>
+    <p class="note">Paste the HTML of an email exported from Mailchimp, ActiveCampaign, Kajabi, Canva or anywhere else, or give the https:// address of a published copy. It is cleaned first (scripts, forms, style sheets and unsafe links are removed) and saved as one editable HTML block. Pictures stay as links to where they live now.</p>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=import-html" class="stack"><%- hidden %>
+      <label><%= tr('Where it came from') %><select name="source"><% Object.keys(x.sources).forEach(k => { %><option value="<%= k %>"><%= x.sources[k] %></option><% }) %></select></label>
+      <label><%= tr('Template name (optional)') %><input name="name" maxlength="120"></label>
+      <label>Web address of a published copy (https://)<input name="url" maxlength="500" placeholder="https://"></label>
+      <label><%= tr('Or paste the HTML') %><textarea name="html" rows="8" maxlength="300000"></textarea></label>
+      <% if (x.templateFolders && x.templateFolders.length) { %><label><%= tr('Folder') %><select name="folder_id"><option value="">Top level</option><% x.templateFolders.forEach(t => { %><option value="<%= t.id %>"><%= '— '.repeat(t.depth) + t.name %></option><% }) %></select></label><% } %>
+      <button class="btn" type="submit"><%= tr('Import') %></button></form>
+    <% } else { %><p class="note"><%= tr('An owner or admin imports templates.') %></p><% } %>
+  </section>
+<% } else { %>
+  <section class="panel"><h3><%= tr('Share a template') %></h3>
+    <p class="note"><%= tr('A share link lets anyone signed in to RankHub add a copy of the template to their own project. It lasts 14 days, works up to 25 times and can be withdrawn. They get a copy; later edits you make do not reach them.') %></p>
+    <% if (r.url) { %><p class="flash" data-share-url><%= tr('Share link (copy it now):') %> <code style="word-break:break-all"><%= r.url %></code></p><% } %>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=create-share" class="row"><%- hidden %><label><%= tr('Template') %><select name="template_id"><% x.templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label><button class="btn" type="submit"><%= tr('Make a share link') %></button></form>
+    <% if (x.projects.length) { %>
+    <form method="post" action="<%= base %>?action=push-template" class="stack"><%- hidden %><label><%= tr('Copy a template to other projects of this account') %><select name="template_id"><% x.templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label>
+      <% x.projects.forEach(p => { %><label><input type="checkbox" name="project_ids" value="<%= p.id %>"> <%= p.name %></label><% }) %><button class="btn" type="submit"><%= tr('Copy') %></button></form>
+    <% } %>
+    <% } %>
+    <% if (x.shares.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Template') %></th><th><%= tr('Expires') %></th><th><%= tr('Used') %></th><th></th></tr></thead><tbody>
+      <% x.shares.forEach(s => { %><tr><td><%= s.template_name %></td><td><%= stamp(s.expires_at) %></td><td><%= s.uses %></td><td><% if (!s.revoked && x.canManage) { %><form method="post" action="<%= base %>?action=revoke-share"><%- hidden %><input type="hidden" name="share_id" value="<%= s.id %>"><button class="btn-ghost" type="submit"><%= tr('Withdraw') %></button></form><% } else if (s.revoked) { %><%= tr('withdrawn') %><% } %></td></tr><% }) %></tbody></table></div><% } %>
+  </section>
+  <section class="panel"><h3><%= tr('Add a template someone shared with you') %></h3>
+    <% if (x.shareInfo) { %><p>"<%= x.shareInfo.name %>"<%= x.shareInfo.subject ? ' — ' + x.shareInfo.subject : '' %></p><% } else if (x.shareToken) { %><p class="note"><%= tr('That link has expired or was withdrawn.') %></p><% } %>
+    <% if (x.canManage) { %>
+    <form method="post" action="<%= base %>?action=accept-share" class="row"><%- hidden %><label><%= tr('Share link') %><input name="token" required maxlength="200" value="<%= x.shareToken %>" placeholder="<%= tr('paste the link') %>"></label><button class="btn" type="submit"><%= tr('Add to this project') %></button></form>
+    <% } else { %><p class="note"><%= tr('An owner or admin adds shared templates.') %></p><% } %>
+  </section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,67 @@
+<h2><%= tr('Unit') %> <%= entry.unit %> <%= tr('· Lease #') %><%= entry.id %></h2>
+<p><%= tr('Move-in starts') %> <%= entry.start %><%= tr('. Arrange service directly with the provider, then record the appointment here in local property time. Keep account and policy numbers out of these fields.') %></p>
+<a href="/pm/lease?project=<%= projectId %>&amp;id=<%= entry.id %>"><%= tr('Open the complete move-in checklist') %></a>
+<% if(saved){ %><p class="pmo-good" role="status"><%= tr('Move desk updated. No email or text was sent.') %></p><% } %>
+<% for(const {task,booking:b,label,key,request:r} of tasks){
+  const sharing=r&&['requested','offered','accepted','confirmed'].includes(r.state);
+  const suggested=sharing&&r.state==='requested';
+  const current=suggested?'planned':sharing&&r.state==='accepted'?'confirmed':b?.state;
+%>
+  <section class="pmo-panel" data-service="<%= key %>" id="service-<%= key %>">
+    <h2><%= label %></h2>
+    <p><%= task.hint %></p>
+    <p><%= tr('Checklist ·') %> <%= moveStates[task.state] %> · <%= task.due||'No deadline' %><% if(b){ %> <%= tr('· Appointment') %> <%= bookingStates[b.state] %><% } %></p>
+    <% if(r){ %>
+      <p class="pmo-good"><b><%= responseStates[r.state] %></b> <%= tr('· Household requested') %> <%= fmtDate(r.requested_on) %> <%= tr('at') %> <%= r.requested_time %>
+        <% if(r.proposed_on){ %> <%= tr('· Office proposed') %> <%= fmtDate(r.proposed_on) %> <%= tr('at') %> <%= r.proposed_time %><% } %>
+      </p>
+      <% if(sharing){ %>
+        <p><%= tr('Saving shares the time and status with the current household. Provider and reference stay private. Offer a time first, then confirm after the household accepts and the provider agrees.') %></p>
+      <% }else{ %>
+        <p><%= tr('This request is closed. Check the provider’s schedule separately. Further appointment edits stay internal until a new request arrives.') %></p>
+      <% } %>
+    <% } %>
+    <form method="post" action="<%= base %>">
+      <% if(r){ %>
+        <input type="hidden" name="requestId" value="<%= r.id %>">
+        <input type="hidden" name="responseRevision" value="<%= r.revision %>">
+      <% } %>
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="property" value="<%= property.id %>">
+      <input type="hidden" name="lease" value="<%= entry.id %>">
+      <input type="hidden" name="service" value="<%= key %>">
+      <input type="hidden" name="revision" value="<%= b?.revision||0 %>">
+      <input type="hidden" name="taskRevision" value="<%= task.revision %>">
+      <div class="pmo-grid">
+        <label><%= key==='keys'?'Handoff team':'Provider or agency' %><input name="provider" maxlength="100" required value="<%= b?.provider||'' %>"></label>
+        <label><%= tr('Booking reference (optional)') %><input name="reference" maxlength="80" value="<%= b?.reference||'' %>"></label>
+        <label><%= tr('Date') %><input type="date" required name="date" value="<%= suggested?fmtDate(r.requested_on):fmtDate(b?.booked_on)||task.due||entry.start %>"></label>
+        <label><%= tr('Local time') %><input type="time" required name="time" value="<%= suggested?r.requested_time:b?.local_time||'' %>"></label>
+        <label><%= tr('Responsible party') %><select name="person">
+          <% for(const [k,v] of Object.entries(movePeople)){ %><option value="<%= k %>" <%= k===task.responsible?'selected':'' %>><%= v %></option><% } %>
+        </select></label>
+        <label><%= tr('Appointment status') %><select name="state">
+          <% for(const [k,v] of Object.entries(bookingStates)){
+            if(!b&&k==='canceled')continue;
+            if(sharing&&k==='confirmed'&&!['accepted','confirmed'].includes(r.state))continue;
+            if(sharing&&k==='done'&&r.state!=='confirmed')continue; %>
+            <option value="<%= k %>" <%= k===current?'selected':'' %>><%= sharing&&k==='planned'?'Offer this time to the household':v %></option>
+          <% } %>
+        </select></label>
+      </div>
+      <p><%= tr('Completed closes this checklist task. Every other status reopens it. Canceling resets its due date to the lease start.') %></p>
+      <button class="pmo-button pmo-primary" name="action" value="appointment"><%= sharing?'Save and update portal':'Save appointment' %></button>
+    </form>
+    <% if(suggested){ %>
+      <form method="post" action="<%= base %>" class="pmo-actions">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="property" value="<%= property.id %>">
+        <input type="hidden" name="lease" value="<%= entry.id %>">
+        <input type="hidden" name="service" value="<%= key %>">
+        <input type="hidden" name="requestId" value="<%= r.id %>">
+        <input type="hidden" name="responseRevision" value="<%= r.revision %>">
+        <button class="pmo-button" name="action" value="unavailable"><%= tr('Decline this request') %></button>
+      </form>
+    <% } %>
+  </section>
+<% } %>

@@ -1,0 +1,44 @@
+<%# GHL parity W2.4: Messenger and Instagram direct messages. Handler src/tools/crm-social-dm-w24.js, stores src/social/dm-w24.js. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/social-dm'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const stamp = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 16).replace('T', ' ') : ''); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (!x.on) { %><p class="note"><%= tr('Messenger and Instagram messages are off on this server (CRM_SOCIAL_DM is not set). Nothing is read from or sent to Meta.') %></p><% } %>
+<% if (x.gate && x.on) { %><p class="note"><%= x.gate %></p><% } %>
+<div class="grid-2">
+<section class="panel"><h3><%= tr('Conversations') %></h3>
+  <% if (!x.threads.length) { %><p class="note"><%= tr('No Messenger or Instagram messages yet. Point your Facebook webhook at the address on') %> <a href="/social/planner?project=<%= pid %>&tab=comments"><%= tr('the social inbox') %></a> <%= tr('and subscribe the Page to messages.') %></p><% } %>
+  <ul class="list">
+    <% x.threads.forEach(t => { %><li><a href="<%= base %>?project=<%= pid %>&amp;conversation=<%= t.id %>"><strong><%= t.contact_name %></strong></a> <span class="chip chip-muted"><%= x.labels[t.channel] %></span><br><span class="note"><%= t.last_preview %> <%= t.last_message_at ? '· ' + stamp(t.last_message_at) + ' UTC' : '' %></span></li><% }) %>
+  </ul>
+</section>
+<section class="panel">
+  <% if (x.open) { %>
+    <h3><%= tr('Thread') %> <span class="chip chip-muted"><%= x.labels[x.open.channel] %></span> <span class="chip <%= x.open.open ? 'chip-good' : 'chip-bad' %>"><%= x.open.open ? 'reply window open' : 'reply window closed' %></span></h3>
+    <ol class="thread">
+      <% x.open.messages.forEach(m => { %><li class="<%= m.direction %>"><span class="note"><%= m.direction === 'inbound' ? 'Them' : 'You' %> · <%= stamp(m.created_at) %> <%= tr('UTC') %><%= m.status === 'blocked' ? ' · not sent: ' + m.blocked_reason : m.status === 'failed' ? ' · failed: ' + (m.delivery_error || '') : '' %></span><br><%= m.body %></li><% }) %>
+    </ol>
+    <form method="post" action="<%= base %>?action=reply" class="stack"><%- hidden %><input type="hidden" name="conversation_id" value="<%= x.open.id %>">
+      <label><%= tr('Reply') %><textarea name="body" rows="3" maxlength="2000"></textarea></label>
+      <label><%= tr('Quick-reply buttons from a saved set') %><select name="quick_reply_id"><option value="">None</option><% x.sets.forEach(s => { %><option value="<%= s.id %>"><%= s.name %> (<%= s.options.map(o => o.title).join(', ') %>)</option><% }) %></select></label>
+      <label><%= tr('Or type buttons, one per line (up to 13, 20 characters each)') %><textarea name="options" rows="2"></textarea></label>
+      <button class="btn" type="submit"><%= tr('Send reply') %></button></form>
+  <% } else { %><p class="note"><%= tr('Choose a conversation.') %></p><% } %>
+</section>
+</div>
+<section class="panel"><h3><%= tr('Quick-reply sets') %></h3>
+  <p class="note"><%= tr('A set is a question and up to 13 tap-to-answer buttons. A tap comes back as a message; its button id (the text in lowercase) can start a workflow ("Customer replied" with that button id).') %></p>
+  <% if (x.sets.length) { %><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Name') %></th><th><%= tr('Question') %></th><th><%= tr('Buttons') %></th><th></th></tr></thead><tbody>
+    <% x.sets.forEach(s => { %><tr><td><%= s.name %></td><td><%= s.prompt %></td><td><%= s.options.map(o => o.title).join(', ') %></td>
+      <td><% if (x.canManage) { %><form method="post" action="<%= base %>?action=delete-quick-reply"><%- hidden %><input type="hidden" name="quick_reply_id" value="<%= s.id %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Remove this set?')"><%= tr('Remove') %></button></form><% } %></td></tr><% }) %></tbody></table></div><% } %>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>?action=save-quick-reply" class="stack"><%- hidden %>
+    <label><%= tr('Name') %><input name="name" required maxlength="60"></label>
+    <label><%= tr('Question') %><input name="prompt" required maxlength="640"></label>
+    <label><%= tr('Buttons, one per line (a line can be "Text|id")') %><textarea name="options" rows="4" required></textarea></label>
+    <button class="btn" type="submit"><%= tr('Save set') %></button></form><% } %>
+</section>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,101 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Flows') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<%
+  const pid = (typeof projectId !== 'undefined' && projectId) ? projectId : project_id;
+  const list = Array.isArray(workflows) ? workflows : [];
+  const editorBase = '/flows?project=' + pid;
+  const activeCount = list.filter((w) => w.status === 'active').length;
+  const draftCount = list.filter((w) => w.status === 'draft').length;
+  const pausedCount = list.filter((w) => w.status === 'paused').length;
+  const statusLabel = { active: tr('On'), draft: tr('Draft'), paused: tr('Paused'), archived: tr('Archived') };
+  const triggerLabel = (w) => {
+    if (w.trigger_kind === 'schedule') return tr('Schedule') + (w.schedule_cron ? ' · ' + w.schedule_cron : '');
+    if (w.trigger_kind === 'rankhub_event') return tr('Event') + (w.trigger_event_key ? ' · ' + w.trigger_event_key : '');
+    if (w.trigger_kind === 'webhook') return tr('Webhook');
+    if (w.trigger_kind === 'form') return tr('Form');
+    return tr('Manual');
+  };
+  const fmtRun = (r) => {
+    if (!r) return tr('Never run');
+    const when = r.created_at ? new Date(r.created_at).toLocaleString(lang === 'es' ? 'es-US' : 'en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    return tr('Last run: ') + (r.status || 'done') + (when ? ' · ' + when : '');
+  };
+%>
+<div class="rs-board flows">
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= (typeof project_name !== 'undefined' && project_name) ? project_name : tr('This business') %> · <%= tr('Automations') %></span>
+    <h1><%= tr('Flows') %></h1>
+    <p><%= tr('Automations for this business. Drafts wait for your 1-tap approval — nothing sends on its own.') %></p>
+    <nav class="rs-totals" aria-label="<%= tr('Flow overview') %>">
+      <a href="#flow-list"><strong><%= list.length %></strong><%= tr('Flows') %></a>
+      <a href="#flow-list"><strong><%= activeCount %></strong><%= tr('On') %></a>
+      <a href="#flow-list"><strong><%= draftCount %></strong><%= tr('Draft') %></a>
+      <a href="#flow-list"><strong><%= pausedCount %></strong><%= tr('Paused') %></a>
+      <a href="#flow-list"><strong><%= pending_approvals || 0 %></strong><%= tr('Waiting approval') %></a>
+    </nav>
+    <% if (!external_live_enabled) { %>
+      <p class="rs-caption"><%= tr('External sends are OFF (dark). Email and text steps build drafts for approval only.') %></p>
+    <% } %>
+  </header>
+
+  <% if (typeof flash !== 'undefined' && flash) { %><p class="rs-caption" role="status" style="font-weight:600"><%= flash %></p><% } %>
+  <% if (typeof flashError !== 'undefined' && flashError) { %><p class="rs-caption" role="alert" style="font-weight:600"><%= flashError %></p><% } %>
+  <nav class="rs-links" aria-label="<%= tr('Flows navigation') %>">
+    <a href="<%= editorBase %>"><%= tr('Open the full editor') %></a>
+  </nav>
+
+  <% if (typeof routines !== 'undefined' && routines) { %>
+  <section id="routine-list" aria-label="Routines">
+    <h2 class="rs-section-title">Routines</h2>
+    <p class="rs-caption"><%= tr('Standing routines run on their own. Every customer-facing step waits for your 1-tap approval — nothing sends by itself.') %></p>
+    <% for (const r of routines) { %>
+      <article class="rs-card">
+        <header>
+          <h3><%= r.routine_id %> · <%= r.name %></h3>
+          <% if (r.installed_workflow) { %><span class="rs-chip" data-status="<%= r.installed_workflow.status %>">Installed · <%= r.installed_workflow.status %></span><% } %>
+        </header>
+        <p><%= r.description %></p>
+        <p class="rs-caption"><%= r.cadence === 'real-time' ? 'Runs when it happens' : 'Runs on a schedule' %><%= r.trigger_event_key ? ' · ' + r.trigger_event_key : '' %></p>
+        <% if (!r.installed_workflow && r.kind === 'flow') { %>
+          <form method="post" action="/ros/flows/routines/<%= r.key %>/install?project=<%= pid %>">
+            <button type="submit" class="rs-btn"><%= tr('Install routine') %></button>
+          </form>
+        <% } %>
+        <% if (r.kind === 'scan') { %>
+          <p class="rs-caption"><strong><%= r.open_findings || 0 %></strong> <%= tr('open findings') %></p>
+          <% if (r.findings && r.findings.length) { %>
+            <ul class="rs-findings">
+              <% for (const f of r.findings.slice(0, 10)) { %><li><%= f.title %></li><% } %>
+            </ul>
+          <% } %>
+          <form method="post" action="/ros/flows/routines/<%= r.key %>/run?project=<%= pid %>">
+            <button type="submit" class="rs-btn"><%= tr('Run sweep now') %></button>
+          </form>
+        <% } %>
+      </article>
+    <% } %>
+  </section>
+  <% } %>
+
+  <section id="flow-list" aria-label="<%= tr('Automations') %>">
+    <% if (!list.length) { %>
+      <p class="rs-empty"><%= tr('No automations yet for this business. Open the full editor to build the first one.') %></p>
+    <% } %>
+    <% for (const w of list) { %>
+      <article class="rs-card">
+        <header>
+          <h2><%= w.name %></h2>
+          <span class="rs-chip" data-status="<%= w.status %>"><%= statusLabel[w.status] || w.status %></span>
+        </header>
+        <% if (w.description) { %><p><%= w.description %></p><% } %>
+        <p class="rs-caption"><%= triggerLabel(w) %></p>
+        <p class="rs-caption"><%= fmtRun(w.last_run) %></p>
+        <nav class="rs-links">
+          <a href="<%= w.builder_href || ('/ros/flows/build/' + w.id + '?project=' + pid) %>"><%= tr('Build') %></a>
+          <a href="<%= w.editor_href || editorBase %>"><%= tr('Open in editor') %></a>
+        </nav>
+      </article>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

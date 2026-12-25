@@ -1,0 +1,149 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/tasks'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const keep = '<input type="hidden" name="status" value="' + x.status + '">' + (x.view !== 'list' ? '<input type="hidden" name="view" value="' + x.view + '">' : '') + (x.view === 'board' ? '<input type="hidden" name="group" value="' + x.boardGroup + '">' : '') + (x.mine ? '<input type="hidden" name="mine" value="1">' : '');
+   const prioChip = p => p === 'high' ? 'chip-bad' : p === 'low' ? 'chip-muted' : 'chip-accent'; const recurLabel = r => r ? `every ${r.interval > 1 ? r.interval + ' ' : ''}${{ daily: 'day', weekly: 'week', monthly: 'month' }[r.freq]}${r.interval > 1 ? 's' : ''}${r.until ? ' until ' + r.until : ''}` : ''; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<p class="blurb"><%= tr('When a task comes due (or at its reminder time), the background worker flags it and logs it in CRM activity; a task on a job also lands in the job\'s notices. Text messages and webhooks are off (SMS:') %> <%= x.delivery.sms %><%= tr(', webhooks:') %> <%= x.delivery.webhooks %>).</p>
+<nav class="list-chips" aria-label="<%= tr('Views') %>">
+  <a class="<%= x.view === 'list' && !x.mine ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&status=<%= x.status %>"><%= tr('All') %></a>
+  <a class="<%= x.view === 'upcoming' ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&view=upcoming<%= x.mine ? '&mine=1' : '' %>"><%= tr('Upcoming') %></a>
+  <a class="<%= x.view === 'board' ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&view=board<%= x.mine ? '&mine=1' : '' %>"><%= tr('Board') %></a>
+  <a class="<%= x.mine ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&mine=1<%= x.view === 'upcoming' ? '&view=upcoming' : '' %>"><%= tr('My tasks') %></a>
+  <% if (x.canManage) { %><a class="<%= x.tab === 'deleted' ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&tab=deleted"><%= tr('Deleted') %></a><% } %>
+</nav>
+<div class="panel">
+  <form class="inputs" method="get" action="<%= base %>">
+    <%- hidden %><% if (x.view === 'upcoming') { %><input type="hidden" name="view" value="upcoming"><% } %><% if (x.mine) { %><input type="hidden" name="mine" value="1"><% } %>
+    <% if (x.view !== 'upcoming') { %><label><%= tr('Show') %><select name="status"><% [['open','Open'],['done','Done'],['all','All']].forEach(([v,l]) => { %><option value="<%= v %>" <%= x.status === v ? 'selected' : '' %>><%= l %></option><% }) %></select></label><% } %>
+    <% if (x.taskCompany) { %><label><%= tr('Company') %><select name="company"><option value="">Any</option><% x.companies.forEach(c => { %><option value="<%= c.id %>" <%= String(x.filters.company_id) === String(c.id) ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label><% } %>
+    <label><%= tr('Type') %><select name="type"><option value="">Any</option><% x.types.filter(t => !t.archived_at).forEach(t => { %><option value="<%= t.id %>" <%= String(x.filters.type_id) === String(t.id) ? 'selected' : '' %>><%= t.name %></option><% }) %></select></label>
+    <label><%= tr('Priority') %><select name="priority"><option value="">Any</option><% x.priorities.forEach(p => { %><option value="<%= p %>" <%= x.filters.priority === p ? 'selected' : '' %>><%= p %></option><% }) %></select></label>
+    <label><%= tr('Job') %><select name="job"><option value="">Any</option><% x.jobs.forEach(j => { %><option value="<%= j.id %>" <%= String(x.filters.job_id) === String(j.id) ? 'selected' : '' %>><%= j.job_code %></option><% }) %></select></label>
+    <label><%= tr('Assignee') %><select name="assignee"><option value="">Anyone</option><% x.members.forEach(m => { %><option value="<%= m.id %>" <%= String(x.filters.assignee_id) === String(m.id) ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select></label>
+    <label><%= tr('Due') %><select name="due"><option value="">Any time</option><% [['overdue','Overdue'],['today','Today'],['this_week','This week'],['later','Later'],['no_date','No date']].forEach(([v,l]) => { %><option value="<%= v %>" <%= x.filters.due === v ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label><%= tr('Search') %><input name="q" value="<%= x.filters.q || '' %>" maxlength="120" placeholder="<%= tr('Title, description or contact') %>"></label>
+    <button class="btn" type="submit"><%= tr('Show') %></button>
+  </form>
+</div>
+<details class="panel" <%= x.flat.length && !x.adding ? '' : 'open' %>><summary><%= tr('Add a task') %></summary>
+  <% { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><%- keep %><input type="hidden" name="action" value="create">
+    <input type="hidden" name="internal" value="1"><label><%= tr('Contact') %><select name="contact_id"><option value="">None (internal task)</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('Job (optional)') %><select name="job_id"><option value="">None</option><% x.jobs.forEach(j => { %><option value="<%= j.id %>"><%= j.job_code %></option><% }) %></select></label>
+    <% if (x.taskCompany) { %><label><%= tr('Company (optional)') %><select name="company_id"><option value="">None</option><% x.companies.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label><% } %>
+    <label><%= tr('Task') %><input name="title" required maxlength="160"></label>
+    <label><%= tr('Type') %><select name="task_type_id"><option value="">—</option><% x.types.filter(t => !t.archived_at).forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label>
+    <label><%= tr('Priority') %><select name="priority"><% x.priorities.forEach(p => { %><option value="<%= p %>" <%= p === 'normal' ? 'selected' : '' %>><%= p %></option><% }) %></select></label>
+    <label><%= tr('Assignees (Ctrl or Cmd for several)') %><select name="assignee_ids" multiple size="3"><% x.members.forEach(m => { %><option value="<%= m.id %>" <%= m.id === x.me ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select></label>
+    <label><%= tr('Due') %><input type="date" name="due_date"></label>
+    <label><%= tr('Reminder') %><input type="datetime-local" name="reminder_at"></label>
+    <label><%= tr('Subtask of') %><select name="parent_task_id"><option value="">—</option><% x.flat.filter(t => !t.parent_task_id && !t.completed_at).forEach(t => { %><option value="<%= t.id %>"><%= t.title %></option><% }) %></select></label>
+    <label><%= tr('Repeat') %><select name="recur_freq"><option value="">Never</option><% x.freqs.forEach(f => { %><option value="<%= f %>"><%= f %></option><% }) %></select></label>
+    <label><%= tr('Every') %><input type="number" name="recur_interval" value="1" min="1" max="365" style="width:5em"></label>
+    <label><%= tr('Until') %><input type="date" name="recur_until"></label>
+    <label><%= tr('Make the next one even if this one is overdue') %><input type="checkbox" name="recur_if_overdue" value="1"></label>
+    <div class="rich-field"><span class="label-text"><%= tr('Description') %></span><div class="rich-bar" role="toolbar" aria-label="<%= tr('Formatting') %>"><button type="button" class="btn-ghost" data-cmd="bold"><%= tr('Bold') %></button><button type="button" class="btn-ghost" data-cmd="italic"><%= tr('Italic') %></button><button type="button" class="btn-ghost" data-cmd="insertUnorderedList"><%= tr('List') %></button><button type="button" class="btn-ghost" data-cmd="createLink"><%= tr('Link') %></button></div><div class="rich-edit" contenteditable="true" role="textbox" aria-multiline="true" aria-label="<%= tr('Description') %>"></div><textarea name="description" hidden></textarea></div>
+    <button class="btn" type="submit"><%= tr('Save') %></button>
+  </form>
+  <% } %>
+</details>
+<% if (x.canManage) { %>
+<details class="panel"><summary><%= tr('Task types') %></summary>
+  <ul class="inline-list"><% x.types.forEach(t => { %><li><%= t.name %><%= t.archived_at ? ' (hidden)' : '' %> <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><%- keep %><input type="hidden" name="action" value="archive-type"><input type="hidden" name="type_id" value="<%= t.id %>"><input type="hidden" name="archived" value="<%= t.archived_at ? '0' : '1' %>"><button class="link" type="submit"><%= t.archived_at ? 'show' : 'hide' %></button></form></li><% }) %></ul>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- keep %><input type="hidden" name="action" value="create-type"><label><%= tr('New type') %><input name="name" required maxlength="60" placeholder="<%= tr('Inspection') %>"></label><button class="btn-ghost" type="submit"><%= tr('Add type') %></button></form>
+</details>
+<% } %>
+
+<% const row = (t, sub) => { const overdue = !t.completed_at && t.due_at && new Date(t.due_at) < new Date(); %><tr class="<%= sub ? 'task-sub' : '' %>"><td><input type="checkbox" name="ids" value="<%= t.id %>" form="bulk-form" aria-label="Select <%= t.title %>"></td>
+      <td><%= sub ? '↳ ' : '' %><%= t.title %><% if (t.type_name) { %> <span class="chip chip-muted"><%= t.type_name %></span><% } %><% if (t.recurrence) { %> <span class="chip chip-muted" title="<%= tr('Repeats') %>"><%= recurLabel(t.recurrence) %></span><% } %><% if (t.description) { %><div class="note task-rich"><%- x.rich(t.description) %></div><% } %></td>
+      <td><span class="chip <%= prioChip(t.priority) %>"><%= t.priority %></span></td>
+      <td><% if (t.contact_id) { %><a href="/crm/contacts?project=<%= pid %>&contact=<%= t.contact_id %>"><%= t.contact_name %></a><% } else { %><span class="chip chip-muted"><%= tr('Internal') %></span><% } %><% if (t.opportunity_id) { %><br><a href="/crm/opportunities?project=<%= pid %>&opportunity=<%= t.opportunity_id %>"><%= tr('Opportunity') %></a><% } %><% if (t.job_code) { %><br><a class="mono" href="/field/job?project=<%= pid %>&job=<%= t.job_id %>&tab=tasks"><%= t.job_code %></a><% } %></td>
+      <td><%= t.assignee_names || t.assignee_name || '' %></td>
+      <td class="mono"><%= t.due_at ? fmt(t.due_at, 'date') : '' %><% if (overdue) { %> <span class="chip chip-bad"><%= tr('overdue') %></span><% } %><% if (t.reminded_at) { %> <span class="chip chip-muted"><%= tr('flagged') %></span><% } %><% if (t.reminder_at && !t.reminded_at) { %><br><span class="note"><%= tr('reminder') %> <%= fmt(t.reminder_at, 'datetime') %></span><% } %></td>
+      <td><%= t.completed_at ? 'Done' : 'Open' %></td>
+      <td class="row-actions">
+        <a class="btn-ghost" href="<%= base %>?project=<%= pid %>&task=<%= t.id %>"><%= tr('Details') %></a>
+        <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><%- keep %><input type="hidden" name="action" value="complete"><input type="hidden" name="task_id" value="<%= t.id %>"><input type="hidden" name="completed" value="<%= t.completed_at ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= t.completed_at ? 'Reopen' : 'Mark done' %></button></form>
+        <% if (!t.completed_at) { %><form method="post" action="<%= base %>" style="display:inline"><%- hidden %><%- keep %><input type="hidden" name="action" value="complete-next"><input type="hidden" name="task_id" value="<%= t.id %>"><input name="next_title" placeholder="<%= tr('next step') %>" maxlength="160" aria-label="<%= tr('Next task') %>"><input type="date" name="next_due_date" aria-label="<%= tr('Next due') %>"><button class="btn-ghost" type="submit"><%= tr('Done + next') %></button></form><% } %>
+        <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><%- keep %><input type="hidden" name="action" value="duplicate"><input type="hidden" name="task_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Duplicate') %></button></form>
+        <%# r12-crm BUG-057: owner/admin, or the task's assignee or creator %>
+        <% if (x.canManage || t.assignee_id === x.me || t.created_by === x.me) { %><form method="post" action="<%= base %>" style="display:inline" onsubmit="return window.confirm('Delete this task and any subtasks? This cannot be undone.')"><%- hidden %><%- keep %><input type="hidden" name="action" value="delete-task"><input type="hidden" name="task_id" value="<%= t.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit"><%= tr('Delete') %></button></form><% } %>
+      </td>
+    </tr><% }; %>
+
+<link rel="stylesheet" href="<%= asset('/static/crm-tasks.css') %>">
+<script src="<%= asset('/static/crm-tasks.js') %>" defer></script>
+<% if (x.openTask) { const ot = x.openTask, tsk = ot.task; %>
+<section class="panel task-panel" id="task-panel" aria-label="<%= tr('Task details') %>">
+  <h3><%= tsk.title %> <a class="btn-ghost" href="<%= base %>?project=<%= pid %>"><%= tr('Close') %></a></h3>
+  <p class="note"><%= ot.contact ? 'Contact: ' + ot.contact.name : 'Internal task' %> &middot; <%= tr('Priority') %> <%= tsk.priority %> &middot; <%= tsk.completed_at ? 'Done' : (tsk.board_status === 'doing' ? 'In progress' : 'To do') %><% if (ot.assignees.length) { %> &middot; <%= tr('With:') %> <%= ot.assignees.map(a => a.name || a.email).join(', ') %><% } %></p>
+  <% if (tsk.description) { %><div class="task-rich"><%- x.rich(tsk.description) %></div><% } %>
+  <% if (tsk.series_id && ot.series > 0) { %>
+  <details><summary><%= tr('Repeating series (') %><%= ot.series %> <%= tr('open)') %></summary>
+    <form method="post" action="<%= base %>?task=<%= tsk.id %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="edit-series"><input type="hidden" name="task_id" value="<%= tsk.id %>">
+      <label><%= tr('Title') %><input name="title" maxlength="160" value="<%= tsk.title %>"></label>
+      <label><%= tr('Priority') %><select name="priority"><% x.priorities.forEach(p => { %><option value="<%= p %>" <%= p === tsk.priority ? 'selected' : '' %>><%= p %></option><% }) %></select></label>
+      <button class="btn" type="submit"><%= tr('Change every open task in the series') %></button></form>
+    <form method="post" action="<%= base %>" onsubmit="return window.confirm('Delete every open task in this series? You can restore them from Deleted.')"><%- hidden %><input type="hidden" name="action" value="delete-series"><input type="hidden" name="task_id" value="<%= tsk.id %>"><input type="hidden" name="confirm" value="1"><button class="btn-ghost" type="submit"><%= tr('Delete the open tasks in the series') %></button></form>
+  </details>
+  <% } %>
+  <h4><%= tr('Comments') %> <span class="count mono"><%= ot.comments.length %></span></h4>
+  <ul class="task-comments"><% ot.comments.forEach(c => { %><li><strong><%= c.author || 'Someone' %></strong> <span class="note mono"><%= fmt(c.created_at, 'datetime') %></span><br><%= c.body %>
+    <% if (x.canManage || c.user_id === x.me) { %><form method="post" action="<%= base %>?task=<%= tsk.id %>" style="display:inline" onsubmit="return window.confirm('Delete this comment?')"><%- hidden %><input type="hidden" name="action" value="delete-comment"><input type="hidden" name="comment_id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form><% } %></li><% }) %>
+    <% if (!ot.comments.length) { %><li class="note"><%= tr('No comments yet.') %></li><% } %></ul>
+  <form method="post" action="<%= base %>?task=<%= tsk.id %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="add-comment"><input type="hidden" name="task_id" value="<%= tsk.id %>"><label><%= tr('Add a comment') %><textarea name="body" rows="2" maxlength="2000" required></textarea></label><button class="btn" type="submit"><%= tr('Comment') %></button></form>
+</section>
+<% } %>
+<% if (x.tab === 'deleted') { %>
+<section class="table-block"><div class="table-head"><h3><%= tr('Deleted tasks') %> <span class="count mono"><%= (x.deletedTasks || []).length %></span></h3></div>
+<div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Task') %></th><th><%= tr('Deleted') %></th><th><%= tr('By') %></th><th></th></tr></thead><tbody>
+<% if (!(x.deletedTasks || []).length) { %><tr><td colspan="4" class="empty-row"><%= tr('Nothing deleted.') %></td></tr><% } %>
+<% (x.deletedTasks || []).forEach(d => { %><tr><td><%= d.label %></td><td class="mono"><%= fmt(d.deleted_at, 'datetime') %></td><td><%= d.by_name || '' %></td><td><form method="post" action="<%= base %>?tab=deleted" style="display:inline"><%- hidden %><input type="hidden" name="action" value="restore-task"><input type="hidden" name="trash_id" value="<%= d.id %>"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form></td></tr><% }) %>
+</tbody></table></div></section>
+<% } else if (x.view === 'board' && x.boardData) { const bd = x.boardData; %>
+<nav class="list-chips" aria-label="<%= tr('Group board by') %>"><% [['status','Status'],['assignee','Person'],['priority','Priority']].forEach(([g, l]) => { %><a class="<%= bd.group === g ? 'active' : '' %>" href="<%= base %>?project=<%= pid %>&view=board&group=<%= g %><%= x.mine ? '&mine=1' : '' %>"><%= l %></a><% }) %></nav>
+<div class="task-board" data-task-board data-group="<%= bd.group %>">
+  <% bd.columns.forEach(column => { %><section class="task-col" data-col="<%= column.id %>" aria-label="<%= column.label %>"><h3 class="task-col-head"><%= column.label %> <span class="count mono"><%= column.cards.length %></span></h3>
+    <% column.cards.forEach(t => { const od = !t.completed_at && t.due_at && new Date(t.due_at) < new Date(); %><article class="task-card" data-task="<%= t.id %>" draggable="true"><a class="task-card-title" href="<%= base %>?project=<%= pid %>&task=<%= t.id %>"><%= t.title %></a>
+      <div class="note"><%= t.contact_name || 'Internal' %><% if (t.due_at) { %> &middot; <span class="<%= od ? 'overdue' : '' %>"><%= fmt(t.due_at, 'date') %></span><% } %><% if (t.assignee_names || t.assignee_name) { %> &middot; <%= t.assignee_names || t.assignee_name %><% } %></div>
+      <form method="post" action="<%= base %>" class="task-card-move"><%- hidden %><%- keep %><input type="hidden" name="action" value="move-task"><input type="hidden" name="task_id" value="<%= t.id %>"><input type="hidden" name="group" value="<%= bd.group %>"><label class="sr-only" for="mv<%= t.id %>"><%= tr('Move to') %></label><select id="mv<%= t.id %>" name="to"><% bd.columns.forEach(target => { %><option value="<%= target.id %>" <%= target.id === column.id ? 'selected' : '' %>><%= target.label %></option><% }) %></select><button class="btn-ghost" type="submit"><%= tr('Move') %></button></form>
+    </article><% }) %>
+    <% if (!column.cards.length) { %><p class="note empty-row"><%= tr('Nothing here.') %></p><% } %>
+  </section><% }) %>
+</div>
+<% } else { %>
+<form id="bulk-form" method="post" action="<%= base %>" class="inputs task-bulk"><%- hidden %><%- keep %><input type="hidden" name="action" value="bulk-tasks">
+  <label><%= tr('With ticked tasks') %><select name="op"><option value="complete">Mark done</option><option value="reopen">Reopen</option><option value="assign">Assign to&hellip;</option><option value="priority">Set priority&hellip;</option><option value="due">Set due date&hellip;</option><option value="delete">Delete</option></select></label>
+  <label><%= tr('Person') %><select name="assignee_ids"><option value="">Choose</option><% x.members.forEach(m => { %><option value="<%= m.id %>"><%= m.name || m.email %></option><% }) %></select></label>
+  <label><%= tr('Priority') %><select name="priority"><% x.priorities.forEach(p => { %><option value="<%= p %>"><%= p %></option><% }) %></select></label>
+  <label><%= tr('Due date (blank clears)') %><input type="date" name="due_date"></label>
+  <input type="hidden" name="confirm" value="">
+  <button class="btn" type="submit"><%= tr('Apply') %></button>
+  <button class="btn-ghost" type="button" data-bulk-all><%= tr('Select all (filtered)') %></button>
+  <span class="note" data-bulk-count>0 selected</span>
+  <span class="note"><%= tr('Select-all covers every task the current filter returned (list capped at 500).') %></span>
+</form>
+<% if (x.view === 'upcoming' && x.upcoming) { %>
+<% Object.entries(x.upcoming.groups).forEach(([k, list]) => { %>
+<section class="table-block"><div class="table-head"><h3><%= x.upcomingLabels[k] %> <span class="count mono"><%= list.length %></span><% if (k === 'today') { %> <span class="note mono"><%= x.upcoming.today %></span><% } else if (k === 'this_week') { %> <span class="note"><%= tr('through') %> <%= x.upcoming.week_end %></span><% } %></h3></div>
+<div class="table-wrap"><table class="data"><thead><tr><th><span class="sr-only"><%= tr('Select') %></span></th><th><%= tr('Task') %></th><th><%= tr('Priority') %></th><th><%= tr('Contact / job') %></th><th><%= tr('Assignee') %></th><th><%= tr('Due') %></th><th><%= tr('Status') %></th><th></th></tr></thead><tbody>
+  <% if (!list.length) { %><tr><td colspan="8" class="empty-row"><%= tr('Nothing here.') %></td></tr><% } %>
+  <% list.forEach(t => { row(t, !!t.parent_task_id); }) %>
+</tbody></table></div></section>
+<% }) %>
+<% } else { %>
+<section class="table-block"><div class="table-wrap"><table class="data">
+  <thead><tr><th><input type="checkbox" data-bulk-all aria-label="<%= tr('Select all filtered tasks') %>"></th><th><%= tr('Task') %></th><th><%= tr('Priority') %></th><th><%= tr('Contact / job') %></th><th><%= tr('Assignee') %></th><th><%= tr('Due') %></th><th><%= tr('Status') %></th><th></th></tr></thead>
+  <tbody>
+    <% if (!x.tasks.length) { %><tr><td colspan="8" class="empty-row"><%= tr('Nothing here.') %></td></tr><% } %>
+    <% x.tasks.forEach(t => { row(t, false); (t.subtasks || []).forEach(st => row(st, true)); }) %>
+  </tbody>
+</table></div></section>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

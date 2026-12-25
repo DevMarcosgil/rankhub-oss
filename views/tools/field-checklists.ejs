@@ -1,0 +1,114 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const P = Object.assign({ jobs_edit: true, money_view: true, money_edit: true, time_edit: true }, x.perms || {}); /* field-permissions-enforce: denied controls are not rendered */ const pid = project ? project.id : ''; const stages = x.stages || []; const kinds = x.kinds || ['check']; const whens = x.whens || ['done', 'not_done', 'equals']; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">`;
+   const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+   const stageSelect = (name, cur) => `<select name="${name}" aria-label="Photo needed"><option value="">no photo</option>${stages.map(s => `<option value="${s}" ${s === cur ? 'selected' : ''}>photo: ${s}</option>`).join('')}</select>`;
+   const kindSelect = (cur) => `<select name="item_kind" aria-label="Item kind">${kinds.map(k => `<option value="${k}" ${k === (cur || 'check') ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
+   const whenLabel = { done: 'is done', not_done: 'is not done', equals: 'equals' };
+   const condInputs = (c) => `<input name="item_condition_item" value="${c ? c.item_position : ''}" size="2" inputmode="numeric" placeholder="#" aria-label="Show only when item number" title="Row number of the item this one waits on (blank = always shown)">`
+     + `<select name="item_condition_when" aria-label="Condition">${whens.map(w => `<option value="${w}" ${c && c.when === w ? 'selected' : ''}>${whenLabel[w]}</option>`).join('')}</select>`
+     + `<input name="item_condition_value" value="${esc(c && c.when === 'equals' ? c.value : '')}" size="8" placeholder="value" aria-label="Condition value">`;
+   // r12-jobs BQ-25: each row carries its dropdown options (item_options, comma-separated; ignored for other kinds).
+   const optsOf = it => { const o = it.options; if (Array.isArray(o)) return o.join(', '); try { const a = JSON.parse(o || 'null'); return Array.isArray(a) ? a.join(', ') : ''; } catch (e) { return ''; } };
+   const editorRows = (items, blanks = 3) => { const rows = items.map(it => ({ text: it.text, stage: it.required_photo_stage, kind: it.kind, condition: it.condition, options: optsOf(it), offset: it.offset_days == null ? '' : it.offset_days })); for (let i = 0; i < blanks; i++) rows.push({ text: '', stage: null, kind: 'check', condition: null, options: '', offset: '' }); return rows; };
+   const itemsTable = (rows) => `<table class="template-items"><thead><tr><th>#</th><th>Item</th><th>Kind</th><th>Dropdown options</th><th>Photo needed</th><th>Days before</th><th>Show only when item…</th></tr></thead><tbody>`
+     + rows.map((row, i) => `<tr><td class="mono">${i + 1}</td><td><input name="item_text" value="${esc(row.text)}" maxlength="255" placeholder="${row.text ? '' : (i === 0 ? 'First step' : 'Add another step (blank rows are dropped)')}" aria-label="Item ${i + 1}"></td><td>${kindSelect(row.kind)}</td><td><input name="item_options" value="${esc(row.options || '')}" maxlength="2000" size="14" placeholder="for dropdown: A, B" aria-label="Item ${i + 1} dropdown options"></td><td>${stageSelect('item_stage', row.stage)}</td><td><input name="item_offset" value="${esc(row.offset)}" size="3" maxlength="4" inputmode="numeric" aria-label="Item ${i + 1} days before the job's date" title="Days before the job's date, such as the list date (blank = no date; a negative number is days after)"></td><td class="row">${condInputs(row.condition)}</td></tr>`).join('')
+     + '</tbody></table>';
+   const scopeHref = sc => `/field/checklists?project=${pid}${x.archived ? '&archived=1' : ''}${sc && sc !== 'all' ? `&scope=${sc}` : ''}`; %>
+
+<% if (x.editing) { const t = x.editing; %>
+<div class="panel">
+  <h3><%= tr('Edit template:') %> <%= t.name %><% if (t.archived_at) { %> <span class="chip"><%= tr('archived') %></span><% } %><% if (t.shared) { %> <span class="chip"><%= tr('shared') %></span><% } %></h3>
+  <% if (!P.jobs_edit) { %><ol><% t.items.forEach(i => { %><li><%= i.text %></li><% }) %></ol><p class="muted"><%= tr('Your role can use templates on jobs but not change them (jobs.edit).') %></p>
+  <% } else if (!t.owned) { %><p class="muted"><%= tr('This template belongs to another project in the workspace. You can add it to your jobs; only its project edits it.') %></p>
+  <% } else { %>
+  <form method="post" action="/field/checklists" class="inputs"><%- hidden('update-template') %><input type="hidden" name="template_id" value="<%= t.id %>">
+    <label><%= tr('Template name') %><input name="name" value="<%= t.name %>" required maxlength="120"></label>
+    <%- itemsTable(editorRows(t.items)) %>
+    <button class="btn" type="submit"><%= tr('Save template') %></button>
+    <a class="btn-ghost" href="/field/checklists?project=<%= pid %>"><%= tr('Cancel') %></a>
+  </form>
+  <% } %>
+  <p class="muted"><%= tr('Used by') %> <%= t.used %> <%= tr('checklist') %><%= t.used === 1 ? '' : 's' %><%= tr('. Saving changes this template only; checklists already on jobs keep their copies. Kind: check = a box, text / number = an answer to type, photo = wants a photo (the camera lane attaches it later). "Show only when" hides a step until another row is done, not done, or holds a value. Days before: a listing prep job dates the step that many days before its list date (blank = no date).') %></p>
+</div>
+<% } %>
+
+<div class="panel">
+  <h3><%= x.archived ? 'Archived templates' : 'Templates' %>
+    <a class="btn-ghost" href="/field/checklists?project=<%= pid %><%= x.archived ? '' : '&archived=1' %>"><%= x.archived ? 'Show live' : 'Show archived' %></a>
+    <a class="btn-ghost" href="/field/checklists?project=<%= pid %>&format=csv&table=0" title="<%= tr('Every checklist on a live job: Job ID, checklist, item, kind, done, by, when, value, note. No customer data.') %>"><%= tr('Export checklists CSV') %></a>
+  </h3>
+  <nav class="subtabs" aria-label="<%= tr('Template scope') %>"><% (x.scopes || ['all', 'mine', 'shared']).forEach(sc => { %><a class="<%= x.scope === sc ? 'active' : '' %>" href="<%= scopeHref(sc) %>"><%= { all: 'All', mine: 'This project', shared: 'Shared' }[sc] %></a><% }) %></nav>
+  <% if (!x.templates.length) { %><p class="muted"><%= x.archived ? 'Nothing archived.' : x.scope === 'shared' ? 'No shared templates yet. Turn on Shared on one of yours to show it to every project in the workspace.' : 'No templates yet. Press Starter templates for three roofing lists, draft one with AI, or create your own below.' %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Template') %></th><th><%= tr('Items') %></th><th><%= tr('Used') %></th><th><%= tr('Shared') %></th><th></th></tr></thead><tbody>
+  <% x.templates.forEach(t => { %><tr>
+    <td><strong><%= t.name %></strong><% if (t.source && t.source !== 'manual') { %> <span class="chip" title="<%= tr('Where this template came from') %>"><%= t.source %></span><% } %><% if (!t.owned) { %> <span class="chip" title="<%= tr('Shared by another project in this workspace') %>"><%= tr('from another project') %></span><% } %><br><small class="muted"><%= t.items.map(i => i.text + (i.kind && i.kind !== 'check' ? ` [${i.kind}]` : '') + (i.condition ? ' (conditional)' : '')).join(' · ') %></small></td>
+    <td class="mono"><%= t.items.length %></td><td class="mono"><%= t.used %></td>
+    <td><% if (P.jobs_edit && t.owned && !t.archived_at) { %><form method="post" action="/field/checklists" class="row"><%- hidden('share-template') %><input type="hidden" name="template_id" value="<%= t.id %>"><input type="hidden" name="shared" value="<%= t.shared ? 0 : 1 %>"><button class="btn-ghost" type="submit" title="<%= tr('Shared templates show up in every project of this workspace') %>"><%= t.shared ? 'Shared · turn off' : 'Share' %></button></form><form method="post" action="/field/checklists" class="row"><%- hidden('public-template') %><input type="hidden" name="template_id" value="<%= t.id %>"><input type="hidden" name="is_public" value="<%= t.is_public ? 0 : 1 %>"><button class="btn-ghost" type="submit" title="<%= tr('Public templates appear in the community library, where other businesses can copy them (your copy is never changed by theirs)') %>"><%= t.is_public ? 'Public · unpublish' : 'Publish' %></button></form><% } else { %><%= t.shared ? 'yes' : '—' %><% } %></td>
+    <td>
+      <% if (!t.owned || !P.jobs_edit) { %><a class="btn-ghost" href="/field/checklists?project=<%= pid %>&template=<%= t.id %>"><%= tr('View') %></a>
+      <% } else if (!t.archived_at) { %><a class="btn-ghost" href="/field/checklists?project=<%= pid %>&template=<%= t.id %>"><%= tr('Edit') %></a>
+      <form method="post" action="/field/checklists" class="row" onsubmit="return window.confirm('Archive this template? Checklists already on jobs keep their copies.')"><%- hidden('archive-template') %><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Archive') %></button></form>
+      <% } else { %><form method="post" action="/field/checklists" class="row"><%- hidden('restore-template') %><input type="hidden" name="template_id" value="<%= t.id %>"><input type="hidden" name="archived" value="1"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form><% } %>
+    </td></tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <% if (P.jobs_edit && !x.archived) { %>
+  <form method="post" action="/field/checklists" class="row"><%- hidden('seed-starters') %><button class="btn-ghost" type="submit" title="<%= x.starters.join(', ') %>"><%= tr('Starter templates') %></button> <small class="muted"><%= tr('Adds') %> <%= x.starters.join(', ') %><%= tr('; names already present are skipped.') %></small></form>
+  <% } %>
+</div>
+
+<% if (!x.archived) { /* Community library (2026-11-29, migration 522): public templates from other businesses */ %>
+<div class="panel field-community">
+  <h3><%= tr('Community templates') %></h3>
+  <% if (!(x.community || []).length) { %><p class="muted"><%= tr('No public templates yet. Publish one of yours with its Publish button and it shows up here for other businesses — and theirs for you.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Template') %></th><th><%= tr('From') %></th><th><%= tr('Items') %></th><th></th></tr></thead><tbody>
+  <% x.community.forEach(t => { %><tr>
+    <td><strong><%= t.name %></strong></td>
+    <td><%= t.workspace_name %></td>
+    <td class="mono"><%= t.items %></td>
+    <td><% if (P.jobs_edit) { %><form method="post" action="/field/checklists" class="row"><%- hidden('copy-public-template') %><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Copy to this project') %></button></form><% } %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <p class="muted small"><%= tr('A copy is yours to edit; the original business never sees your jobs, and their edits never change your copy.') %></p>
+  <% } %>
+</div>
+<% } %>
+
+<% if (P.jobs_edit && !x.archived && !x.editing) { const ai = x.ai || { configured: false }; const d = x.draft; %>
+<div class="panel field-ai-draft">
+  <h3><%= tr('Draft with AI') %></h3>
+  <form method="post" action="/field/checklists" class="inputs"><%- hidden('draft-ai') %>
+    <label><%= tr('Describe the job') %><input name="description" maxlength="1000" placeholder="<%= tr('Replace a 20-square shingle roof with ridge vent and new pipe boots') %>" <%= ai.configured ? 'required' : 'disabled' %>></label>
+    <button class="btn" type="submit" <%= ai.configured ? '' : 'disabled' %>><%= tr('Draft with AI') %></button>
+  </form>
+  <% if (!ai.configured) { %><p class="muted"><%= tr('AI not configured:') %> <%= ai.needs ? ai.needs.how : 'add ANTHROPIC_API_KEY and restart.' %> <%= tr('Templates are typed by hand until then; nothing is faked.') %></p>
+  <% } else { %><p class="muted"><%= tr('Returns') %> <%= ai.min_items %> <%= tr('to') %> <%= ai.max_items %> <%= tr('steps as a draft in the form below. You edit it and press Create template; the draft itself saves nothing. Each draft is one AI run against the workspace budget.') %></p><% } %>
+</div>
+<div class="panel">
+  <h3><%= tr('New template') %><% if (d) { %> <span class="chip"><%= tr('AI draft, not saved') %></span><% } %></h3>
+  <form method="post" action="/field/checklists" class="inputs"><%- hidden('create-template') %><% if (d) { %><input type="hidden" name="source" value="ai"><% } %>
+    <label><%= tr('Template name') %><input name="name" required maxlength="120" placeholder="<%= tr('Gutter install') %>" value="<%= d ? d.name : '' %>"></label>
+    <%- itemsTable(d ? editorRows(d.items, 2) : editorRows([], 5)) %>
+    <label><input type="checkbox" name="shared" value="1"> <%= tr('Shared with every project in this workspace') %></label>
+    <button class="btn" type="submit"><%= tr('Create template') %></button>
+  </form>
+  <p class="muted"><%= tr('Blank rows are dropped. Add more steps after creating it with Edit.') %><% if (d) { %> <%= tr('Drafted from: "') %><%= d.description %>"<%= d.model ? ` (${d.model})` : '' %><%= tr('. Read every line before saving.') %><% } %></p>
+</div>
+<% } %>
+
+<div class="panel">
+  <h3><%= tr('Checklists on jobs') %></h3>
+  <% if (!x.job_checklists.length) { %><p class="muted"><%= tr('No job has a checklist yet. Open a job and use its Checklists tab.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Job') %></th><th><%= tr('Status') %></th><th><%= tr('Checklist') %></th><th><%= tr('Progress') %></th></tr></thead><tbody>
+  <% x.job_checklists.forEach(c => { %><tr>
+    <td><a class="mono" href="/field/job?project=<%= pid %>&job=<%= c.job_id %>&tab=checklists"><%= c.job_code %></a></td><td><%= c.job_status %></td><td><%= c.name %></td>
+    <td><span class="chip <%= c.progress.total && c.progress.done === c.progress.total ? 'chip-good' : '' %>"><%= c.progress.label %></span><% const hid = c.items.filter(i => i.visible === false).length; if (hid) { %> <small class="muted"><%= hid %> <%= tr('hidden') %></small><% } %></td></tr><% }) %>
+  </tbody></table>
+  <% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

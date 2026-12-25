@@ -1,0 +1,96 @@
+<% if (typeof panels !== 'undefined') { %>
+<%- include('../partials/ros-native-head.ejs', { pageTitle:'Custom tools' }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<div class="rs-board">
+  <section class="rs-panel">
+    <h1><%= tr('Custom tools') %></h1>
+    <% if (error) { %><p role="alert"><%= error %></p><% } %>
+    <% if (notice) { %><p><%= notice %></p><% } %>
+    <%- panels %>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>
+<% } else { %>
+<!doctype html>
+<html lang="<%= lang %>">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><%= tr('Custom tools') %></title></head>
+<body>
+<main>
+<h1><%= tr('Custom tools') %></h1>
+<p><%= tr('Tools this workspace built for its own wall — endpoint tools hosted on your stack, governed like the bought ones: the same dispatch, policy tiers, key allowlists, budgets and work log. A draft is inert; a tool goes live only when its activation is approved in the queue below, on exactly the hashed version shown.') %></p>
+<% if (error) { %><p role="alert"><%= error %></p><% } %>
+<% if (notice) { %><p><%= notice %></p><% } %>
+
+<section>
+<h2><%= tr('Tools') %></h2>
+<ul>
+<% for (const t of tools) { %>
+<li><strong><%= t.title %></strong> (custom/<%= t.slug %>) — <%= t.description || '' %><br>
+<small><%= t.active_version ? tr('active v{version} (Tier {tier})', {version: t.active_version.version_num, tier: t.active_version.tier}) : t.status %> · <%= t.month_calls %> <%= tr('call(s) this month,') %> <%= t.month_errors %> <%= tr('error(s)') %><% if (t.status === 'active') { %> <%= tr('· health') %> <%= t.health_status %><% if (t.last_error) { %> — <%= t.last_error %><% } %><% } %><%= t.last_called_at ? tr(' · last called {date}', {date: t.last_called_at}) : tr(' · never called') %></small>
+<a href="?project=<%= projectId %>&amp;edit=<%= t.id %>"><%= tr('Edit / versions') %></a>
+<% if (t.status === 'active') { %><form method="post" action="?project=<%= projectId %>" style="display:inline"><input type="hidden" name="action" value="pause"><input type="hidden" name="tool_id" value="<%= t.id %>"><button type="submit"><%= tr('Pause') %></button></form><% } %>
+<% if (t.status === 'paused') { %><form method="post" action="?project=<%= projectId %>" style="display:inline"><input type="hidden" name="action" value="resume"><input type="hidden" name="tool_id" value="<%= t.id %>"><button type="submit"><%= tr('Resume') %></button></form><% } %>
+<% if (t.status !== 'retired') { %><form method="post" action="?project=<%= projectId %>" style="display:inline"><input type="hidden" name="action" value="request_activation"><input type="hidden" name="tool_id" value="<%= t.id %>"><button type="submit"><%= tr('Request activation') %></button></form>
+<form method="post" action="?project=<%= projectId %>" style="display:inline"><input type="hidden" name="action" value="kill"><input type="hidden" name="tool_id" value="<%= t.id %>"><button type="submit"><%= tr('Retire') %></button></form><% } %>
+</li>
+<% } %>
+<% if (!tools.length) { %><li><%= tr('No custom tools yet.') %></li><% } %>
+</ul>
+</section>
+
+<section>
+<h2><%= editTool ? tr('New version (draft)') : tr('New custom tool') %></h2>
+<% if (editTool && editTool.versions) { %><h3><%= tr('Versions') %></h3>
+<ul><% for (const x of editTool.versions) { %><li>v<%= x.version_num %> — <%= x.status %><% if (x.tier != null) { %> <%= tr('· Tier') %> <%= x.tier %><% } %> <%= tr('· hash') %> <%= String(x.content_hash || '').slice(0, 16) %>… · <%= x.kind === 'code' ? tr('code ({runtime}, {length} chars)', {runtime: x.code ? x.code.runtime : 'node', length: x.code ? x.code.source.length : 0}) : (x.endpoint ? x.endpoint.url : '') %></li><% } %></ul><% } %>
+<form method="post" action="?project=<%= projectId %>">
+<input type="hidden" name="action" value="<%= editTool ? 'update_tool' : 'define_tool' %>">
+<% if (editTool) { %><input type="hidden" name="tool_id" value="<%= editTool.id %>"><% } else { %><label><%= tr('Slug (custom/…)') %> <input type="text" name="slug" placeholder="lead-pinger"></label><% } %>
+<% const head = editTool && editTool.versions ? editTool.versions[editTool.versions.length - 1] : null; %>
+<label><%= tr('Title') %> <input type="text" name="title" value="<%= editTool ? editTool.title : '' %>"></label>
+<label><%= tr('Description (what the AI sees)') %> <input type="text" name="description" value="<%= editTool ? editTool.description : '' %>"></label>
+<label><%= tr("Kind") %> <select name="kind"><option value="endpoint"<%= head && head.kind !== 'code' ? ' selected' : '' %>><%= tr("Endpoint — the shop hosts the code, RankHub calls it") %></option><option value="code"<%= head && head.kind === 'code' ? ' selected' : '' %>><%= tr("Code — JavaScript runs in the RankHub sandbox (needs HARNESS_CUSTOM_CODE)") %></option></select></label>
+<label><%= tr("Endpoint (JSON) — endpoint kind only") %> <textarea name="endpoint_json" rows="3"><%= head && head.endpoint ? JSON.stringify(head.endpoint) : '' %></textarea></label>
+<label><%= tr("Code (JavaScript function body — it gets input, secrets and log(); return the result) — code kind only") %> <textarea name="code_source" rows="10"><%= head && head.code ? head.code.source : '' %></textarea></label>
+<label><%= tr("Code secret references (comma-separated names of sealed secrets to inject as the secrets object) — code kind only") %> <input type="text" name="code_secret_refs" value="<%= head && head.code ? (head.code.secret_refs || []).join(', ') : '' %>"></label>
+<label><%= tr('Input schema (JSON Schema object)') %> <textarea name="input_schema_json" rows="4"><%= head && head.input_schema ? JSON.stringify(head.input_schema) : '{"type":"object","properties":{}}' %></textarea></label>
+<label><%= tr('Flags (JSON)') %> <input type="text" name="flags_json" value="<%= head && head.flags ? JSON.stringify(head.flags) : '' %>"></label>
+<label><%= tr('Declared class') %> <select name="declared_class"><option value="action"><%= tr('action') %></option><option value="read"><%= tr('read') %></option></select></label>
+<label><%= tr('Timeout ms (100–30000)') %> <input type="number" name="timeout_ms" value="<%= head && head.timeout_ms != null ? head.timeout_ms : '' %>"></label>
+<button type="submit"><%= tr('Save draft') %></button>
+</form>
+</section>
+
+<section>
+<h2><%= tr('Activation queue') %></h2>
+<% if (!queue.length) { %><p><%= tr('No activations are waiting. Installing a tool is a Tier 3 act — requests land here with the definition facts, and only an owner decision activates the hashed version.') %></p><% } %>
+<% for (const a of queue) { %>
+<article><h3>#<%= a.id %> <%= tr('— activate') %> <%= a.entity_ref || a.tool %> <%= tr('(Tier') %> <%= a.tier %>) — <%= a.status %></h3>
+<ul><% for (const f of (a.facts || [])) { %><li><%= f %></li><% } %></ul>
+<p><%= tr('Queued') %> <%= a.created_at %> <%= tr('· expires') %> <%= a.expires_at %> · <%= a.reason %></p>
+<% if (a.status === 'pending') { %><form method="post" action="?project=<%= projectId %>" style="display:inline"><input type="hidden" name="action" value="approve"><input type="hidden" name="approval_id" value="<%= a.id %>"><button type="submit"><%= tr('Approve & activate') %></button></form>
+<form method="post" action="?project=<%= projectId %>" style="display:inline"><input type="hidden" name="action" value="reject"><input type="hidden" name="approval_id" value="<%= a.id %>"><button type="submit"><%= tr('Reject') %></button></form><% } %>
+</article>
+<% } %>
+</section>
+
+<section>
+<h2><%= tr('Secrets & authoring') %></h2>
+<p><%= tr('Secret references on file:') %> <%= secretRefs.length ? secretRefs.join(', ') : tr('none') %> <%= tr('— values are sealed and never shown.') %></p>
+<form method="post" action="?project=<%= projectId %>">
+<input type="hidden" name="action" value="set_secret">
+<label><%= tr('Reference name') %> <input type="text" name="secret_name"></label>
+<label><%= tr('Value') %> <input type="password" name="secret_value" autocomplete="off"></label>
+<button type="submit"><%= tr('Seal secret') %></button></form>
+<p><%= tr('Authoring grants (members who may draft tools):') %> <%= grants.length ? grants.map((g) => tr('user {id}', {id: g.user_id})).join(', ') : tr('none — owner/admin only') %>.</p>
+<form method="post" action="?project=<%= projectId %>">
+<input type="hidden" name="action" value="grant">
+<label><%= tr('Grant authoring to user id') %> <input type="number" name="user_id"></label>
+<button type="submit"><%= tr('Grant') %></button></form>
+<form method="post" action="?project=<%= projectId %>">
+<input type="hidden" name="action" value="kill_all">
+<button type="submit"><%= tr('Pause ALL custom tools (incident brake)') %></button></form>
+</section>
+</main>
+</body>
+</html>
+<% } %>

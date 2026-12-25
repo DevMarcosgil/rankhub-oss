@@ -1,0 +1,126 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('API & MCP') }) %>
+<% const allKeys = typeof keys !== 'undefined' ? keys : []; const masterKeys = allKeys.filter((k) => Number(k.is_master) === 1); const activeMaster = masterKeys.find((k) => !k.revoked_at); const ownerView = typeof isOwnerSession !== 'undefined' && isOwnerSession; const tableKeys = ownerView ? allKeys.filter((k) => Number(k.is_master) !== 1) : allKeys; const scopeList = (k) => { try { const v = typeof k.scopes === 'string' ? JSON.parse(k.scopes) : k.scopes; return Array.isArray(v) ? v : []; } catch { return []; } }; const jsonConfig = '{\n  "mcpServers": {\n    "rankhub": {\n      "url": "' + mcpUrl + '",\n      "headers": { "Authorization": "Bearer rh_…" }\n    }\n  }\n}'; const q = '?project=' + projectId; %>
+<div class="rs-board">
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Settings · API & MCP') %></span>
+    <h1><%= tr('API & MCP') %></h1>
+    <p><%= tr('Connect your own AI to this workspace. Keys act as you, inside this workspace only, and every paid call counts against the key’s monthly limit and your plan.') %></p>
+  </header>
+
+  <% if (err) { %><p class="rs-caption"><strong><%= tr('That key was not created — check the scopes, expiry and spend limit, then try again.') %></strong></p><% } %>
+
+  <% if (justCreated) { %>
+    <section class="ros-card">
+      <h2><%= tr('Copy this key now') %></h2>
+      <p><%= tr('This is the only time the full key is shown. Store it somewhere safe — anyone holding it can act as you in this workspace.') %></p>
+      <p><code id="just-created-key" style="word-break:break-all"><%= justCreated %></code></p>
+      <p><button type="button" class="ros-btn" data-copy-target="#just-created-key" data-copied-label="<%= tr('Copied') %>"><%= tr('Copy key') %></button></p>
+    </section>
+  <% } %>
+
+  <% if (ownerView) { %>
+    <section class="ros-card">
+      <h2><%= tr('Master key') %></h2>
+      <p><%= tr('One key for every workspace you own — the REST API and MCP alike. It carries every scope and never expires; revoking it is how you retire it. It can never reach a workspace owned by somebody else.') %></p>
+      <% if (activeMaster) { %>
+        <p><strong><%= activeMaster.name %></strong> · <code><%= activeMaster.prefix %>…</code> · <%= tr('created') %> <%= activeMaster.created_label %> · <%= activeMaster.last_used_label ? tr('last used') + ' ' + activeMaster.last_used_label : tr('never used') %></p>
+        <form method="post" action="/ros/settings/api-mcp/keys/<%= activeMaster.id %>/revoke<%= q %>"><p><button class="ros-btn" type="submit"><%= tr('Revoke') %></button></p></form>
+      <% } else { %>
+        <p><%= tr('No master key yet.') %></p>
+      <% } %>
+      <% for (const rk of masterKeys.filter((k) => k.revoked_at)) { %><p class="rs-caption"><%= rk.name %> · <code><%= rk.prefix %>…</code> · <%= tr('revoked') %> <%= rk.revoked_label %></p><% } %>
+      <form method="post" action="/ros/settings/api-mcp/master<%= q %>">
+        <p><label><%= tr('Name') %><br><input type="text" name="name" placeholder="<%= tr('Master key') %>"></label></p>
+        <p><label><%= tr('Monthly spend limit (USD, optional)') %><br><input type="text" name="max_spend_usd_month" inputmode="decimal" placeholder="50"></label></p>
+        <p><button class="ros-btn ros-btn-primary" type="submit"><%= activeMaster ? tr('Rotate master key') : tr('Create master key') %></button></p>
+      </form>
+      <% if (activeMaster) { %><p class="rs-caption"><%= tr('Rotating revokes the current master key the moment the new one is created.') %></p><% } %>
+      <p class="rs-caption"><%= tr('Workspaces this key can act in:') %> <%= (typeof ownedWorkspaces !== 'undefined' ? ownedWorkspaces : []).map((w) => w.name).join(', ') %>. <%= tr('Send the header') %> <code>X-RankHub-Workspace</code> <%= tr('with a workspace id or slug to act in a different one; without it, the key acts in the workspace it was created in.') %> <code><%= tr('GET /api/v1/workspaces') %></code> <%= tr('lists them all.') %></p>
+    </section>
+  <% } %>
+
+  <section class="ros-card">
+    <h2><%= tr('Connect your AI (MCP)') %></h2>
+    <p><%= tr('RankHub is a harness: bring your own AI. Point your AI client at the MCP server below and sign in with one of your keys — it gets this workspace’s tools, nothing else.') %></p>
+    <p><%= tr('MCP server') %><br><code><%= mcpUrl %></code></p>
+    <p><%= tr('REST API base') %><br><code><%= apiBase %></code> <a href="/api/v1/docs"><%= tr('API documentation') %></a></p>
+    <ol>
+      <li><%= tr('Create a key below with the scopes your AI needs.') %></li>
+      <li><%= tr('Add the server to your AI client (copy a snippet below) and paste your key where the placeholder is.') %></li>
+      <li><%= tr('Your AI connects with the key and works in this workspace.') %></li>
+    </ol>
+    <p><strong><%= tr('Claude Code') %></strong></p>
+    <p><code id="mcp-claude-code" style="word-break:break-all"><%= 'claude mcp add --transport http rankhub ' + mcpUrl + ' --header "Authorization: Bearer rh_…"' %></code></p>
+    <p><button type="button" class="ros-btn" data-copy-target="#mcp-claude-code" data-copied-label="<%= tr('Copied') %>"><%= tr('Copy') %></button></p>
+    <p><strong><%= tr('Any MCP client (JSON config)') %></strong></p>
+    <pre id="mcp-json-config" style="white-space:pre-wrap;word-break:break-all"><%= jsonConfig %></pre>
+    <p><button type="button" class="ros-btn" data-copy-target="#mcp-json-config" data-copied-label="<%= tr('Copied') %>"><%= tr('Copy') %></button></p>
+    <p class="rs-caption"><strong><%= tr('Scopes') %></strong> — <%= tr('read: retrieve data. run: run tools and paid data calls (the key’s monthly limit and your plan caps apply). write: create and edit data in the workspace. publish: send and publish actions (they still ask for confirm=true). A key never exceeds its owner’s role, and a master key adds the workspaces you own — nothing more.') %></p>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('API keys') %></h2>
+    <form method="post" action="/ros/settings/api-mcp/keys<%= q %>">
+      <p><label><%= tr('Name') %><br><input type="text" name="name" required placeholder="<%= tr('e.g. My Claude') %>"></label></p>
+      <fieldset><legend><%= tr('Scopes') %></legend>
+        <% for (const s of ['read','run','write','publish']) { %><label><input type="checkbox" name="scopes" value="<%= s %>" <%= s === 'read' ? 'checked' : '' %>> <%= s %></label> <% } %>
+      </fieldset>
+      <p><label><%= tr('Expires in days') %><br><input type="number" name="expires_days" min="1" max="365" value="90" required></label></p>
+      <p><label><%= tr('Monthly spend limit (USD, optional)') %><br><input type="text" name="max_spend_usd_month" inputmode="decimal" placeholder="50"></label></p>
+      <% if (typeof harnessKeys !== 'undefined' && harnessKeys) { %>
+      <p><label><%= tr('Preset') %><br><select name="preset"><option value=""><%= tr('Custom scopes') %></option><option value="read-only-ai"><%= tr('Read-only AI (look, never change)') %></option></select></label></p>
+      <p><label><%= tr('Agent label (optional)') %><br><input type="text" name="agent_label" maxlength="120" placeholder="<%= tr('e.g. External User’s Claude — read-only') %>"></label></p>
+      <p><label><%= tr('Brief profile') %><br><select name="profile"><option value=""><%= tr('Workspace default') %></option><option value="guided">guided</option><option value="standard">standard</option><option value="lean">lean</option></select></label></p>
+      <fieldset><legend><%= tr('Toolkits this key may use (none ticked = all)') %></legend>
+        <% for (const t of (typeof toolkitOptions !== 'undefined' ? toolkitOptions : [])) { %><label><input type="checkbox" name="toolkits" value="<%= t.key %>"> <%= t.title %></label> <% } %>
+      </fieldset>
+      <fieldset><legend><%= tr('Projects this key may touch (none ticked = all)') %></legend>
+        <% for (const p of (typeof projects !== 'undefined' ? projects : [])) { %><label><input type="checkbox" name="projects" value="<%= p.id %>"> <%= p.name %></label> <% } %>
+      </fieldset>
+      <% } %>
+      <p><button class="ros-btn ros-btn-primary" type="submit"><%= tr('Create key') %></button></p>
+    </form>
+    <table>
+      <thead><tr><th><%= tr('Name') %></th><th><%= tr('Key') %></th><th><%= tr('Scopes') %></th><th><%= tr('This month') %></th><th><%= tr('Last used') %></th><th><%= tr('Status') %></th><th></th></tr></thead>
+      <tbody>
+      <% if (!tableKeys.length) { %><tr><td colspan="7"><%= tr('No keys yet. Create one to connect an AI client or a script.') %></td></tr><% } %>
+      <% for (const k of tableKeys) { %>
+        <tr>
+          <td><strong><%= k.name %></strong><% if (Number(k.is_master) === 1) { %> (<%= tr('Master') %>)<% } %><br><span class="rs-caption"><%= tr('by') %> <%= k.user_email || '—' %></span><% if (typeof harnessKeys !== 'undefined' && harnessKeys && k.harness && k.harness.label) { %><br><span class="rs-caption"><%= tr('Agent:') %> <%= k.harness.label %></span><% } %></td>
+          <td><code><%= k.prefix %>…</code></td>
+          <td><% if (typeof harnessKeys !== 'undefined' && harnessKeys && k.harness) { %><%= scopeList(k).filter((s) => ['read','run','write','publish'].includes(s)).join(', ') || 'read' %><% if (k.harness.toolkits) { %><br><span class="rs-caption"><%= tr('Toolkits:') %> <%= k.harness.toolkits.join(', ') %><%= k.harness.tools && k.harness.tools.length ? ' + ' + k.harness.tools.join(', ') : '' %></span><% } %><% if (k.harness.projects) { %><br><span class="rs-caption"><%= tr('Projects:') %> <%= k.harness.projects.join(', ') %></span><% } %><% if (k.harness.profile) { %><br><span class="rs-caption"><%= tr('Profile:') %> <%= k.harness.profile %></span><% } %><% } else { %><%= scopeList(k).join(', ') || 'read' %><% } %></td>
+          <td><%= k.month_spend_label %><% if (k.cap_label) { %> / <%= k.cap_label %> <%= tr('limit') %><% } %><% if (typeof harnessKeys !== 'undefined' && harnessKeys && k.log_spend_label) { %><br><span class="rs-caption"><%= tr('AI log this month:') %> <%= k.log_spend_label %> · <%= Number(k.log_entries_month || 0) %> <%= tr('calls') %><%= k.log_last_label ? ' · ' + tr('last') + ' ' + k.log_last_label : '' %></span><% } %></td>
+          <td><%= k.last_used_label || tr('Never') %></td>
+          <td><%= k.revoked_at ? tr('Revoked') + ' ' + k.revoked_label : (k.idle_blocked ? tr('Idle-expired') : tr('Active')) %><% if (k.expires_at) { %><br><span class="rs-caption"><%= tr('expires') %> <%= k.expires_label %></span><% } %></td>
+          <td><% if (!k.revoked_at) { %><form method="post" action="/ros/settings/api-mcp/keys/<%= k.id %>/revoke<%= q %>"><button class="ros-btn" type="submit"><%= tr('Revoke') %></button></form><% } %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <p class="rs-caption"><%= tr('Read-only endpoints also answer JSON or CSV in the browser: append ?format=json or ?format=csv to a page URL while signed in. Keys authenticate on /api/* and /mcp only — never on settings pages.') %></p>
+  </section>
+
+  <% if (typeof harnessKeys !== 'undefined' && harnessKeys) { %>
+  <section class="ros-card">
+    <h2><%= tr('Key harness settings') %></h2>
+    <p><%= tr('Per key: the agent label and brief profile the AI works under, and the toolkits it may touch. A key with toolkits ticked is refused everything else — the tool simply does not exist for it — and every refusal is written to the AI work log. Unticking every toolkit gives the key all toolkits again.') %></p>
+    <% for (const k of tableKeys.filter((x) => !x.revoked_at)) { %>
+      <form method="post" action="/ros/settings/api-mcp/keys/<%= k.id %>/harness<%= q %>" style="border-top:1px solid #ddd;padding-top:10px;margin-top:10px">
+        <p><strong><%= k.name %></strong> <code><%= k.prefix %>…</code></p>
+        <p><label><%= tr('Agent label') %><br><input type="text" name="agent_label" maxlength="120" value="<%= (k.harness && k.harness.label) || '' %>"></label></p>
+        <p><label><%= tr('Brief profile') %><br><select name="profile"><option value=""><%= tr('Workspace default') %></option><% for (const p of ['guided','standard','lean']) { %><option value="<%= p %>" <%= k.harness && k.harness.profile === p ? 'selected' : '' %>><%= p %></option><% } %></select></label></p>
+        <fieldset><legend><%= tr('Toolkits') %></legend>
+          <input type="hidden" name="toolkits_present" value="1">
+          <% for (const t of (typeof toolkitOptions !== 'undefined' ? toolkitOptions : [])) { %><label><input type="checkbox" name="toolkits" value="<%= t.key %>" <%= k.harness && k.harness.toolkits && k.harness.toolkits.includes(t.key) ? 'checked' : '' %>> <%= t.title %></label> <% } %>
+        </fieldset>
+        <fieldset><legend><%= tr('Projects (none ticked = all)') %></legend>
+          <input type="hidden" name="projects_present" value="1">
+          <% for (const p of (typeof projects !== 'undefined' ? projects : [])) { %><label><input type="checkbox" name="projects" value="<%= p.id %>" <%= k.harness && k.harness.projects && k.harness.projects.includes(Number(p.id)) ? 'checked' : '' %>> <%= p.name %></label> <% } %>
+        </fieldset>
+        <p><button class="ros-btn" type="submit"><%= tr('Save') %></button></p>
+      </form>
+    <% } %>
+  </section>
+  <% } %>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

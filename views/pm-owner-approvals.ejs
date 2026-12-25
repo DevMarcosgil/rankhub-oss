@@ -1,0 +1,51 @@
+<%# Canonical ROS view for /pm/owner-approvals (replaces 404 /field/owner-approvals) %>
+<%# Strict CSP: zero inline onclick/onchange; 6-zone ROS page schema %>
+<section class="rh-mobile-shell" data-brand-key="<%= typeof rosBrandKey !== 'undefined' ? rosBrandKey : 'default' %>">
+  <header class="page-head ros-page-header">
+    <div>
+      <h1 class="ros-page-title"><%= view.title || 'Owner Approvals' %></h1>
+      <p class="blurb ros-page-subtitle"><%= view.pending_count %> <%= tr('waiting on owner') %></p>
+    </div>
+    <div class="ros-header-actions">
+      <a class="ros-primary-cta" href="<%= view.empty_state.cta_href %>"><%= view.empty_state.cta_label %></a>
+    </div>
+  </header>
+
+  <div id="ros-alert-host" class="ros-alert-banner" role="alert" hidden></div>
+
+  <% if (!view.items || view.items.length === 0) { %>
+    <div class="ros-card">
+      <h2 class="ros-card-title"><%= view.empty_state.headline %></h2>
+      <p class="ros-page-subtitle"><%= tr('When you send an estimate to a property owner, it shows up here so you can track approval in one tap.') %></p>
+      <div class="ros-header-actions">
+        <a class="ros-primary-cta" href="<%= view.empty_state.cta_href %>"><%= view.empty_state.cta_label %></a>
+      </div>
+    </div>
+  <% } else { %>
+    <% view.items.forEach(function (item) { %>
+      <article class="ros-card">
+        <h2 class="ros-card-title"><%= item.title %></h2>
+        <p class="ros-page-subtitle"><%= item.property_name %> &middot; <%= item.owner_name %></p>
+        <p><strong><%= item.amount_display %></strong> &middot; <%= item.status_label %></p>
+        <div class="ros-header-actions">
+          <% if (item.can_approve && item.status === 'pending') { %>
+            <button
+              type="button"
+              class="ros-primary-cta"
+              data-ros-danger-action="approve-owner"
+              data-action-url="/api/pm/owner-approvals/<%= item.id %>/approve"
+              data-action-payload='<%= JSON.stringify({ project: view.project_id }) %>'
+              data-confirm-title="<%= tr('Record Owner Approval?') %>"
+              data-confirm-body="Mark <%= item.title %> (<%= item.amount_display %>) as approved by <%= item.owner_name %>?">
+              <%= item.action_label %>
+            </button>
+          <% } else if (!item.can_approve) { %>
+            <a class="ros-secondary-btn" href="/field/estimates?edit=<%= item.id %>"><%= tr('Finish Pricing') %></a>
+          <% } %>
+        </div>
+      </article>
+    <% }); %>
+  <% } %>
+
+  <div class="ros-docked-feedback-row"></div>
+</section>

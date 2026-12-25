@@ -1,0 +1,90 @@
+<%- include('../partials/page-head.ejs') %>
+<% const ex = vm.extra || {}; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<% /* ---- r13-links ---- first-party links panel (Search Console export import + Bing Webmaster Tools) */ %>
+<% const fp = ex.firstParty; const auditBase = toolPath(toolkit.key, tool.slug); %>
+<% if (fp && fp.own) { %>
+<section class="panel r13-fp" id="first-party">
+  <h3><%= tr('First-party links for') %> <%= fp.domain %></h3>
+  <p class="note"><%= tr('Search Console and Bing list links to your site that the paid index misses. Imported rows join Backlinks, Referring Domains and this audit with a Source column. Reading them costs nothing; RankHub never sends anything to Google or Bing.') %></p>
+  <div class="r13-fp-grid">
+    <div class="r13-fp-col">
+      <h4><%= tr('Search Console') %></h4>
+      <p class="note"><% if (fp.gsc) { %><span class="mono"><%= fp.gsc.links %></span> <%= tr('linking page(s) and') %> <span class="mono"><%= fp.gsc.domains %></span> <%= tr('domain(s) stored, last import') %> <span class="mono"><%= new Date(fp.gsc.importedAt).toISOString().slice(0, 10) %></span>.<% } else { %><%= tr('Nothing imported yet. In Search Console open Links, then Export external links, Latest links (CSV), or export the whole report (ZIP).') %><% } %></p>
+      <form method="post" action="<%= auditBase %>" class="stack" data-r13-gsc>
+        <input type="hidden" name="project" value="<%= fp.projectId %>">
+        <input type="hidden" name="domain" value="<%= fp.domain %>">
+        <input type="hidden" name="action" value="gsc_import">
+        <input type="hidden" name="gsc_b64" value="">
+        <input type="hidden" name="gsc_filename" value="">
+        <label><%= tr('Links export (CSV or ZIP, up to') %> <%= fp.maxMb %> <%= tr('MB)') %><input type="file" accept=".csv,.zip,text/csv,application/zip" data-r13-file data-max="<%= Math.round(fp.maxMb * 1e6) %>"></label>
+        <details><summary><%= tr('Or paste the CSV text') %></summary><textarea name="gsc_text" rows="4" aria-label="<%= tr('Search Console Links CSV') %>"></textarea></details>
+        <div class="row"><button class="btn" type="submit"><%= tr('Import') %></button><span class="note" data-r13-status></span></div>
+      </form>
+      <% if (fp.gsc) { %><form method="post" action="<%= auditBase %>"><input type="hidden" name="project" value="<%= fp.projectId %>"><input type="hidden" name="domain" value="<%= fp.domain %>"><input type="hidden" name="action" value="gsc_clear"><button class="btn-ghost" type="submit"><%= tr('Remove Search Console rows') %></button></form><% } %>
+    </div>
+    <div class="r13-fp-col">
+      <h4><%= tr('Bing Webmaster Tools') %></h4>
+      <% if (!fp.bing.configured) { %>
+      <div class="state state-needs" data-r13-bing="not-configured"><strong><%= tr('Not configured.') %></strong> <span><%= fp.bing.needs.how %> <%= tr('Env:') %> <code><%= fp.bing.needs.envVar %></code></span></div>
+      <% } else { %>
+      <p class="note"><% if (fp.bing.stats) { %><span class="mono"><%= fp.bing.stats.links %></span> <%= tr('linking page(s) stored, last import') %> <span class="mono"><%= new Date(fp.bing.stats.importedAt).toISOString().slice(0, 10) %></span>.<% } else { %><%= tr('Key set. The site must be verified in the same Bing account.') %><% } %></p>
+      <form method="post" action="<%= auditBase %>"><input type="hidden" name="project" value="<%= fp.projectId %>"><input type="hidden" name="domain" value="<%= fp.domain %>"><input type="hidden" name="action" value="bing_import"><button class="btn" type="submit"><%= tr('Import from Bing (free API)') %></button></form>
+      <% if (fp.bing.stats) { %><form method="post" action="<%= auditBase %>"><input type="hidden" name="project" value="<%= fp.projectId %>"><input type="hidden" name="domain" value="<%= fp.domain %>"><input type="hidden" name="action" value="bing_clear"><button class="btn-ghost" type="submit"><%= tr('Remove Bing rows') %></button></form><% } %>
+      <% } %>
+    </div>
+  </div>
+</section>
+<style>
+.r13-fp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.r13-fp-col { min-width: 0; }
+.r13-fp input[type=file], .r13-fp textarea { max-width: 100%; width: 100%; box-sizing: border-box; }
+</style>
+<script>
+(function () {
+  var form = document.querySelector('[data-r13-gsc]');
+  if (!form) return;
+  var file = form.querySelector('[data-r13-file]');
+  var status = form.querySelector('[data-r13-status]');
+  file.addEventListener('change', function () {
+    var f = file.files && file.files[0];
+    form.elements.gsc_b64.value = ''; form.elements.gsc_filename.value = '';
+    if (!f) return;
+    if (f.size > Number(file.dataset.max)) { status.textContent = 'That file is larger than the limit.'; file.value = ''; return; }
+    var r = new FileReader();
+    r.onload = function () { var s = String(r.result || ''); form.elements.gsc_b64.value = s.slice(s.indexOf(',') + 1); form.elements.gsc_filename.value = f.name; status.textContent = f.name + ' ready'; };
+    r.readAsDataURL(f);
+  });
+})();
+</script>
+<% } else if (fp && fp.domain) { %>
+<p class="note"><%= tr('First-party imports (Search Console, Bing) are available for your own project domains only.') %></p>
+<% } %>
+<% if (ex.sourceChips) { %>
+<nav class="subtabs" aria-label="<%= tr('Source filter') %>">
+  <% ex.sourceChips.forEach(c => { const qs = new URLSearchParams(Object.assign({}, query || {})); ['format', 'action', 'run', 'table'].forEach(k => qs.delete(k)); qs.set('src', c.key); %>
+  <a class="<%= c.active ? 'active' : '' %>" href="<%= auditBase %>?<%= qs.toString() %>"><%= c.label %></a>
+  <% }) %>
+</nav>
+<% } %>
+<% /* ---- end r13-links ---- */ %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (ex.monitor && ex.monitor.available && ex.monitor.newToxic && ex.monitor.newToxic.length) { %>
+<div class="state state-needs"><strong><%= tr('Monitor.') %></strong> <span><%= ex.monitor.newToxic.length %> <%= tr('new toxic domain(s) since the last audit:') %> <span class="mono"><%= ex.monitor.newToxic.join(', ') %></span></span></div>
+<% } %>
+<% if (ex.disavowText != null && vm.state === 'ok') { %>
+<section class="panel">
+  <h3><%= tr('disavow.txt') %></h3>
+  <p class="note"><%= tr('Search Console\'s disavow tool takes a plain .txt file, one') %> <code><%= tr('domain:host') %></code> <%= tr('line per domain. RankHub never uploads it: download, read it, then submit it yourself. Whitelisted domains are already left out.') %></p>
+  <textarea readonly rows="<%= Math.min(10, Math.max(3, ex.disavowText.split('\n').length)) %>" style="width:100%" aria-label="<%= tr('disavow.txt contents') %>"><%= ex.disavowText %></textarea>
+  <div class="row">
+    <a class="btn" download="disavow-<%= ex.domain %>.txt" href="data:text/plain;charset=utf-8,<%= encodeURIComponent(ex.disavowText + '\n') %>"><%= tr('Download disavow.txt') %></a>
+    <a class="btn-ghost" href="<%= toolPath(toolkit.key, tool.slug) %>?<%= new URLSearchParams(Object.assign({}, query || {}, { format: 'csv', table: '1' })).toString() %>"><%= tr('CSV (one column)') %></a>
+    <span class="note"><%= tr('API:') %> <code><%= tr('?format=json') %></code> <%= tr('returns this page\'s view model;') %> <code><%= tr('extra.disavowText') %></code> <%= tr('holds the file.') %></span>
+  </div>
+</section>
+<% } %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

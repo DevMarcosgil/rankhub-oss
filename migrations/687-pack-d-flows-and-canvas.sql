@@ -1,0 +1,27 @@
+CREATE TABLE IF NOT EXISTS va_flow_templates (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  workspace_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  project_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  flow_key VARCHAR(64) NOT NULL,
+  title VARCHAR(160) NOT NULL,
+  trigger_event VARCHAR(64) NOT NULL,
+  steps_json MEDIUMTEXT NOT NULL,
+  send_enabled TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_va_flow_ws_key (workspace_id, flow_key)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS va_automation_canvases (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  workspace_id BIGINT UNSIGNED NOT NULL,
+  project_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  canvas_slug VARCHAR(96) NOT NULL,
+  title VARCHAR(160) NOT NULL,
+  blocks_json MEDIUMTEXT NOT NULL,
+  edges_json MEDIUMTEXT NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'draft',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_va_canvas_ws_slug (workspace_id, canvas_slug)
+) ENGINE=InnoDB;

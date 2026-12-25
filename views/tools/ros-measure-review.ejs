@@ -1,0 +1,27 @@
+<% const { job, measure: m, perms, draft } = vm.extra;
+   const pid = project.id, base = '/field/measure?project=' + pid + '&job=' + job.id;
+   const edit = base + '&measure=' + m.id, url = '/field/measure/' + m.id, final = m.status === 'final', t = m.totals || {};
+   const qty = value => Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+%>
+<link rel="stylesheet" href="<%= asset('/static/ros-measure.css') %>">
+<section class="rm-flow">
+  <a class="rm-back" href="/field/job?project=<%= pid %>&amp;job=<%= job.id %>"><%= tr('‹ Back to this job') %></a>
+  <p class="rm-context"><%= job.job_code %> · <%= job.address || job.customer_name %> · #<%= m.id %></p>
+  <h1><%= final ? 'Measurement finished' : 'Review measurement' %></h1>
+  <p class="rm-lede"><%= final ? 'The final quantities are ready for a report, proposal or estimate.' : 'Check the saved quantities before you finish the roof report.' %></p>
+  <div class="rm-stats"><div><small><%= tr('Roof area') %></small><strong><%= qty(t.area_sqft) %> <span><%= tr('ft²') %></span></strong></div><div><small><%= tr('Roofing squares') %></small><strong><%= qty(t.squares) %> <span><%= tr('SQ') %></span></strong></div></div>
+  <dl class="rm-values"><% [['Predominant pitch', t.predominant_pitch || 'Not set'],['Edge lengths', ['eave','ridge','hip','rake','valley'].map(k => k + ' ' + qty(t[k + '_ft']) + ' ft').join(' · ')],['Source', m.image_scale ? 'Scaled image' : ({ manual:'Typed totals', draw:'Aerial tracing', auto:'Job pin', 'draw+lidar':'Tracing with LiDAR pitch', import_gaf:'GAF report', import_hover:'HOVER report', import_eagleview:'EagleView report' }[m.source] || m.source)],['Accuracy', m.accuracy === 'verified' ? 'Verified' : 'Unverified']].forEach(([k,v]) => { %><div><dt><%= k %></dt><dd><%= v %></dd></div><% }) %></dl>
+  <% if (final) { %>
+    <a class="rm-primary" href="<%= url %>.pdf?project=<%= pid %>"><%= tr('Open measurement PDF') %></a>
+    <a class="rm-link" href="<%= url %>.csv?project=<%= pid %>"><%= tr('Download quantities (CSV)') %></a>
+    <a class="rm-link" href="<%= base %>&step=roofSketch&from_measure=<%= m.id %>"><%= tr('Use in an insurance estimate') %></a>
+    <a class="rm-link" href="<%= edit %>&preview=1&report=1#g-proposal"><%= tr('Create a proposal from this report') %></a>
+  <% } else { %>
+    <% if (draft) { %><p role="status"><%= tr('An autosaved drawing needs review. Open the editor to restore or discard it before finishing.') %></p><% } %>
+    <% if (!Number(t.area_sqft)) { %><p><%= tr('Add roof area in the editor to finish this measurement.') %></p><% } %>
+    <% if (perms.jobs_edit && !draft && Number(t.area_sqft) > 0) { %><form method="post" action="/field/measure"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="finalize"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="measure_id" value="<%= m.id %>"><input type="hidden" name="revision" value="<%= m.revision %>"><button class="rm-primary"><%= tr('Finish measurement') %></button><small><%= tr('Locks this version and prepares its report.') %></small></form><% } %>
+    <a class="rm-link" href="<%= edit %>"><%= perms.jobs_edit ? 'Edit measurement' : 'View measurement' %></a>
+  <% } %>
+  <a class="rm-link" href="<%= edit %>&preview=1&report=1"><%= tr('Report preview') %> &amp; <%= tr('versions') %></a>
+  <a class="rm-link" href="<%= base %>&step=scope"><%= tr('Measure something else on this job') %></a>
+</section>

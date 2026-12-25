@@ -1,0 +1,181 @@
+<%# Apply catalog items to saved areas on the active drawing, via the existing estimate action. %>
+<% const { est, x, base, canEdit, hm, hid, pid } = E;
+   const here = base + '&tab=sketch&kind=' + kindName + (planId ? '&plan=' + Number(planId) : '') + '&estimate_mode=1';
+   const hereAt = here + '#estimate-mode';
+   const pick = x.picker || { rows: [] };
+   const mode = x.apply_items || {};
+   const item = mode.item;
+   const target = mode.target;
+   const targets = mode.targets || [];
+   const choose = canEdit && !hm && !mode.stale && targets.length > 0;
+   const walls = x.wall_surfaces || [];
+   const items = (x.items || []).filter((line) => targets.some((t) => t.area_id === Number(line.area_id)));
+   const receipt = E.query?.saved === 'estimate-mode-apply' && items.find((line) => line.kind === 'item' && String(line.id) === E.query.applied_line);
+   const saved = target && item && target.quantity != null && target.unit === item.known_unit;
+   const extras = pick.q ? '&pick_q=' + encodeURIComponent(pick.q) : '';
+   const itemParams = (row) => '&em_catalog=' + Number(row.catalog_id) + (row.price_id ? '&em_price=' + Number(row.price_id) : '');
+   const arm = x.arm_delete != null ? String(x.arm_delete) : String((E.query && E.query.arm_delete) || '');
+   const sketchStateFields = `<input type="hidden" name="kind" value="${kindName}">${planId ? `<input type="hidden" name="plan" value="${Number(planId)}">` : ''}<input type="hidden" name="estimate_mode" value="1">`;
+   const siblingTargets = target && target.surface !== 'block'
+     ? targets.filter((t) => t.area_id !== target.area_id && t.surface === target.surface && (!item?.known_unit || (t.quantity != null && t.unit === item.known_unit)))
+     : [];
+   const groups = new Map();
+   targets.forEach((t) => { if (!groups.has(t.area_id)) groups.set(t.area_id, []); groups.get(t.area_id).push(t); }); %>
+<section class="em-workflow" id="estimate-mode" aria-labelledby="em-heading" tabindex="-1">
+  <header>
+    <h3 id="em-heading"><%= tr('Apply catalog items') %></h3>
+    <% if (mode.plan) { %><p class="muted"><%= tr('Saved drawing:') %> <strong><%= mode.plan.name %></strong></p><% } %>
+  </header>
+  <% if (receipt) { %><p class="flash" role="status"><%= tr('Applied:') %> <strong><%= receipt.description || 'Estimate line' %></strong><% if (receipt.quantity != null) { %> · <%= receipt.quantity %> <%= receipt.unit %><% } %>.</p><% } %>
+  <% if (mode.stale) { %><p role="status"><%= tr('The estimate or drawing changed.') %> <a href="<%= hereAt %>"><%= tr('Reload this drawing') %></a>.</p>
+  <% } else if (!canEdit || hm) { %><p class="muted"><%= tr('Read only. You need edit and pricing access to apply catalog items.') %></p>
+  <% } else if (!targets.length) { %><p><%= tr('No linked targets on this saved drawing. Save the drawing first, or add a line directly in') %> <a href="<%= base %>&tab=estimate#lines"><%= tr('Estimate') %></a>.</p><% } %>
+  <% if (mode.error) { %><p class="flash flash-bad" role="status"><%= mode.error %></p><% } %>
+
+  <% if (choose) { %>
+  <% if (!item) { %>
+  <section aria-label="<%= tr('Choose catalog item') %>">
+    <h4><%= tr('1. Choose an item') %></h4>
+    <form method="get" action="/field/estimate#estimate-mode" class="em-search">
+      <input type="hidden" name="project" value="<%= Number(pid) %>">
+      <input type="hidden" name="id" value="<%= Number(est.id) %>">
+      <input type="hidden" name="tab" value="sketch">
+      <input type="hidden" name="kind" value="<%= kindName %>">
+      <input type="hidden" name="estimate_mode" value="1">
+      <input type="hidden" name="plan" value="<%= Number(planId) %>">
+      <label><%= tr('Search catalog') %> <input name="pick_q" value="<%= pick.q || '' %>"></label>
+      <button class="sk-btn" type="submit"><%= tr('Search') %></button>
+    </form>
+    <% if (!(pick.rows || []).length) { %>
+      <p class="muted"><%= tr('No catalog items match.') %></p>
+      <% if (!pick.q) { %>
+      <form method="post" action="/field/estimate" class="em-row">
+        <%- hid('load-starter-pricebook', sketchStateFields) %>
+        <button class="sk-btn" type="submit"><%= tr('Load starter trades & price book') %></button>
+      </form>
+      <% } %>
+    <% } %>
+    <ul class="em-results">
+    <% (pick.rows || []).forEach((row) => { %>
+      <li class="em-row"><a class="sk-btn" href="<%= here + itemParams(row) + extras %>#estimate-mode"><%= row.name %><% if (row.item_code) { %> · <%= row.item_code %><% } %><% if (row.grade) { %> · <%= row.grade %><% } %><% if (row.unit_price_text) { %> · <%= row.unit_price_text %><% } %></a></li>
+    <% }) %>
+    </ul>
+  </section>
+  <% } else { %>
+  <p class="em-choice"><strong><%= item.name %></strong><% if (item.code) { %> · <%= item.code %><% } %><% if (item.grade) { %> · <%= item.grade %><% } %> · <%= item.price || 'No price yet' %> / <%= item.unit %>
+    <a href="<%= here + extras %>#estimate-mode"><%= tr('Change item') %></a></p>
+  <% if (!target) { %>
+  <form method="get" action="/field/estimate#estimate-mode" class="em-target">
+    <h4><%= tr('2. Choose a saved location and surface') %></h4>
+    <p class="muted" id="em-canvas-pick-status"><%= tr('Click a room, wall, or roof face on the drawing above, or choose below.') %></p>
+    <input type="hidden" name="project" value="<%= Number(pid) %>">
+    <input type="hidden" name="id" value="<%= Number(est.id) %>">
+    <input type="hidden" name="tab" value="sketch">
+    <input type="hidden" name="kind" value="<%= kindName %>">
+    <input type="hidden" name="estimate_mode" value="1">
+    <input type="hidden" name="plan" value="<%= Number(planId) %>">
+    <input type="hidden" name="em_catalog" value="<%= Number(item.catalog_id) %>">
+    <% if (item.price_id) { %><input type="hidden" name="em_price" value="<%= Number(item.price_id) %>"><% } %>
+    <% if (pick.q) { %><input type="hidden" name="pick_q" value="<%= pick.q %>"><% } %>
+    <label for="em-target-select"><%= tr('Location and surface') %></label>
+    <select id="em-target-select" name="apply_target" data-preferred-surface="<%= item.quantity_source || '' %>" required>
+      <option value=""><%= tr('Select a target') %></option>
+      <% groups.forEach((group) => { %><optgroup label="<%= group[0].room || 'Area' %> (area <%= group[0].area_id %>)">
+        <% group.forEach((t) => { %><option value="<%= t.key %>"><%= t.label %> · <%= t.quantity == null ? 'no saved quantity' : t.quantity + ' ' + t.unit %></option><% }) %>
+      </optgroup><% }); %>
+    </select>
+    <button class="sk-btn" type="submit"><%= tr('Review quantity') %></button>
+  </form>
+  <% } else { %>
+  <form method="post" action="/field/estimate" id="em-drop" class="em-confirm">
+    <%- hid('estimate-mode-apply', sketchStateFields) %>
+    <input type="hidden" name="apply_plan_id" value="<%= Number(mode.plan.id) %>">
+    <input type="hidden" name="apply_plan_kind" value="<%= kindName %>">
+    <input type="hidden" name="apply_plan_revision" value="<%= Number(mode.plan.revision) %>">
+    <input type="hidden" name="apply_shape_id" value="<%= target.shape_id %>">
+    <input type="hidden" name="catalog_id" value="<%= Number(item.catalog_id) %>">
+    <% if (item.price_id) { %><input type="hidden" name="price_id" value="<%= Number(item.price_id) %>"><% } %>
+    <input type="hidden" name="area_id" value="<%= Number(target.area_id) %>">
+    <input type="hidden" name="surface" value="<%= target.surface %>">
+    <% if (target.block_index != null) { %><input type="hidden" name="block_index" value="<%= Number(target.block_index) %>"><% } %>
+    <h4><%= tr('3. Review and apply') %></h4>
+    <p><strong><%= target.room %> · <%= target.label %></strong> <a href="<%= here + itemParams(item) + extras %>#estimate-mode"><%= tr('Change target') %></a></p>
+    <p><%= target.origin %>: <strong><%= target.quantity == null ? 'not available' : target.quantity + ' ' + target.unit %></strong>.</p>
+    <% if (!item.known_unit) { %><p id="em-unit-note"><%= tr('This catalog item has no recognized estimate unit. The line defaults to') %> <%= item.unit %><%= tr('. Enter its quantity manually or leave it blank.') %></p>
+    <% } else if (target.quantity != null && !saved) { %><p id="em-unit-note"><%= tr('The saved quantity is in') %> <%= target.unit %><%= tr('; this item is in') %> <%= item.unit %><%= tr('. Enter the quantity in') %> <%= item.unit %> <%= tr('or leave it blank.') %></p><% } %>
+    <fieldset class="em-qty-options"><legend><%= tr('Quantity for this line (') %><%= item.unit %>)</legend>
+      <% if (saved) { %><label><input type="radio" name="apply_quantity_mode" value="saved" checked> <%= tr('Use saved quantity') %></label><% } %>
+      <label><input type="radio" name="apply_quantity_mode" value="typed"<%- saved ? '' : ' checked' %>> <%= tr('Enter a quantity') %></label>
+      <label for="em-manual-qty"><%= tr('Manual quantity (') %><%= item.unit %>)</label>
+      <input id="em-manual-qty" name="quantity" inputmode="decimal" autocomplete="off">
+      <label><input type="radio" name="apply_quantity_mode" value="blank"> <%= tr('Leave blank') %></label>
+    </fieldset>
+    <% if (siblingTargets.length) { %>
+    <fieldset class="em-multi-rooms"><legend><%= tr('Also apply to other areas on this drawing') %></legend>
+      <% siblingTargets.forEach((st) => { %>
+        <label class="chk"><input type="checkbox" name="area_ids" value="<%= Number(st.area_id) %>"> <%= st.room %> · <%= st.label %> (<%= st.quantity == null ? tr('blank') : st.quantity + ' ' + st.unit %>)</label>
+      <% }) %>
+    </fieldset>
+    <% } %>
+    <label for="em-note"><%= tr('Note (optional)') %></label><input id="em-note" name="note" maxlength="1000">
+    <label><input type="checkbox" name="auto_note" value="1"> <%= tr('Include the target in the note') %></label>
+    <div class="em-confirm-actions"><button type="submit" class="sk-btn sk-save"><%= tr('Apply item') %></button> <a href="<%= hereAt %>"><%= tr('Cancel') %></a></div>
+    <p class="muted"><%= tr('The line keeps the quantity you apply. Later drawing changes do not update it.') %></p>
+  </form>
+  <% } %>
+  <% } %>
+  <% } %>
+
+  <h4 class="em-applied-heading"><%= tr('Applied items') %></h4>
+  <details class="em-applied-list"<%- (receipt || arm) ? ' open' : '' %>>
+    <summary><%= tr('Show applied lines (') %><%= items.length %>)</summary>
+    <div>
+    <% if (!items.length) { %><p class="muted"><%= tr('Nothing applied yet.') %></p><% } %>
+    <% items.forEach((l) => { const armed = String(arm) === String(l.id); %>
+      <article class="em-applied-item" data-line="<%= l.id %>">
+        <p><strong><%= l.description || l.note || l.kind %></strong> <% if (l.kind === 'item') { %><span><%= l.quantity == null ? '' : l.quantity %></span><% } %></p>
+        <% if (canEdit && !hm && l.kind === 'item') { %>
+        <div class="em-tools">
+          <form method="post" action="/field/estimate"><%- hid('item-delete', `${sketchStateFields}<input type="hidden" name="item_id" value="${Number(l.id)}"><input type="hidden" name="from_page" value="1">${armed ? '<input type="hidden" name="page_confirm" value="1">' : ''}`) %><button class="sk-btn<%= armed ? ' btn-danger' : '' %>" type="submit"><%= armed ? tr('Confirm delete') : tr('Delete') %></button></form>
+          <a class="sk-btn" href="<%= base %>&tab=estimate&edit_item=<%= l.id %>#line-form"><%= tr('Properties') %></a>
+          <a class="sk-btn" href="<%= base %>&tab=estimate&edit_item=<%= l.id %>#line-form"><%= tr('Price components') %></a>
+          <a class="sk-btn" href="<%= base %>&tab=estimate&edit_item=<%= l.id %>#line-form"><%= tr('Depreciation') %></a>
+          <a class="sk-btn" href="<%= base %>&tab=estimate&edit_item=<%= l.id %>#line-form"><%= tr('Photo') %></a>
+          <form method="post" action="/field/estimate"><%- hid('estimate-mode-edit', `${sketchStateFields}<input type="hidden" name="op" value="op"><input type="hidden" name="item_id" value="${Number(l.id)}"><input type="hidden" name="apply_op" value="${l.apply_op ? '0' : '1'}">`) %><button class="sk-btn" type="submit">O&amp;P</button></form>
+          <form method="post" action="/field/estimate"><%- hid('estimate-mode-edit', `${sketchStateFields}<input type="hidden" name="op" value="subtractions"><input type="hidden" name="item_id" value="${Number(l.id)}"><input type="hidden" name="include_subtractions" value="${l.include_subtractions ? '0' : '1'}">`) %><button class="sk-btn" type="submit"><%= tr('Include subtractions') %></button></form>
+        </div>
+        <form method="post" action="/field/estimate" class="em-row">
+          <%- hid('estimate-mode-edit', `${sketchStateFields}<input type="hidden" name="op" value="note"><input type="hidden" name="item_id" value="${Number(l.id)}">`) %>
+          <label><%= tr('Note') %><input name="note" value="<%= l.note || '' %>" aria-label="Note on line <%= l.id %>"></label>
+          <button class="sk-btn" type="submit"><%= tr('Note') %></button>
+        </form>
+        <form method="post" action="/field/estimate" class="em-row">
+          <%- hid('estimate-mode-edit', `${sketchStateFields}<input type="hidden" name="op" value="walls"><input type="hidden" name="item_id" value="${Number(l.id)}">`) %>
+          <label><%= tr('Walls') %><select name="surface" aria-label="Wall quantity for line <%= l.id %>"><% walls.forEach((s) => { %><option value="<%= s %>"><%= s %></option><% }) %></select></label>
+          <button class="sk-btn" type="submit"><%= tr('Walls selector') %></button>
+        </form>
+        <form method="post" action="/field/estimate" class="em-row">
+          <%- hid('estimate-mode-wall-height', `${sketchStateFields}<input type="hidden" name="item_id" value="${Number(l.id)}">`) %>
+          <label><%= tr('Wall height (ft)') %><input name="wall_height_ft" value="<%= l.wall_height_ft == null ? '' : l.wall_height_ft %>" inputmode="decimal" aria-label="Wall height for line <%= l.id %>"></label>
+          <label><%= tr('Note') %><input name="note" aria-label="Note with the wall height for line <%= l.id %>"></label>
+          <button class="sk-btn" type="submit"><%= tr('Set wall height') %></button>
+        </form>
+        <% } %>
+      </article>
+    <% }) %>
+    <% if (canEdit && !hm) { %>
+    <form method="post" action="/field/estimate" class="em-row">
+      <%- hid('estimate-mode-edit', `${sketchStateFields}<input type="hidden" name="op" value="title">`) %>
+      <label><%= tr('Title') %><input name="text" aria-label="<%= tr('Title text') %>"></label>
+      <button class="sk-btn" type="submit"><%= tr('Title') %></button>
+    </form>
+    <form method="post" action="/field/estimate" class="em-row">
+      <%- hid('estimate-mode-edit', `${sketchStateFields}<input type="hidden" name="op" value="text">`) %>
+      <label><%= tr('Text') %><input name="text" aria-label="<%= tr('Text line') %>"></label>
+      <button class="sk-btn" type="submit"><%= tr('Text') %></button>
+    </form>
+    <% } %>
+    </div>
+  </details>
+</section>
+<script type="module" src="<%= asset('/static/field-estimate-mode.js') %>"></script>

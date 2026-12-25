@@ -1,0 +1,80 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s); %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Schedule a Job') }) %>
+<div class="ros-page" data-ros-page="schedule-assign" data-brand-key="<%= brandKey || 'default' %>">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'schedule', active: 'assign', projectId }) %>
+  <header class="ros-page-head ros-screen-header">
+    <div>
+      <h1><%= ct('Schedule an Approved Job') %></h1>
+      <p class="ros-sub"><%= ct('Assign a date, arrival window, and crew note with full-size mobile controls.') %></p>
+    </div>
+  </header>
+
+  <% if (view.flash) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= tr(view.flash) %></div>
+  <% } %>
+  <% if (view.error) { %>
+    <div class="ros-alert-banner" role="alert"><%= tr(view.error) %></div>
+  <% } %>
+
+  <section class="ros-card" aria-label="<%= ct('Assign job to schedule') %>">
+    <h2><%= ct('Pick Job & Arrival Window') %></h2>
+    <form class="ros-form-grid" method="post" action="/ros/schedule/assign<%= qs %>">
+      <input type="hidden" name="project" value="<%= projectId || '' %>">
+      <label class="ros-field">
+        <span><%= ct('Approved Job') %></span>
+        <select class="ros-input" name="job_id" required>
+          <option value=""><%= ct('Select job...') %></option>
+          <% (view.unscheduled_jobs || []).forEach((j) => { %>
+            <option value="<%= j.id %>" <%= view.preselected_job_id === j.id ? 'selected' : '' %>><%= j.title %><% if (j.customer_name) { %> — <%= j.customer_name %><% } %></option>
+          <% }) %>
+        </select>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Date') %></span>
+        <input class="ros-input" type="date" name="date" value="<%= view.selected_date %>" required>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Start Time') %></span>
+        <input class="ros-input" type="time" name="start_time" value="08:00" required>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('End Time') %></span>
+        <input class="ros-input" type="time" name="end_time" value="12:00" required>
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Crew Note (Optional)') %></span>
+        <input class="ros-input" type="text" name="crew_note" maxlength="300" placeholder="<%= ct('Ladders, trailer spot, material drop...') %>">
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Add to Schedule') %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="ros-section" aria-label="<%= ct('Jobs waiting for a date') %>">
+    <h2><%= ct('Needs a Date') %> (<%= (view.unscheduled_jobs || []).length %>)</h2>
+    <p class="ros-sub"><%= ct('Approved jobs with no build date and no calendar event. Jobs that already have a calendar event are on the schedule, so they are not listed here.') %></p>
+    <% if (!view.unscheduled_jobs || view.unscheduled_jobs.length === 0) { %>
+      <div class="ros-card ros-empty">
+        <p><%= ct('All approved jobs currently have a date on the schedule.') %></p>
+      </div>
+    <% } else { %>
+      <div class="ros-list">
+        <% view.unscheduled_jobs.forEach((j) => { %>
+          <article class="ros-card">
+            <div class="ros-row-between">
+              <div>
+                <strong><%= j.title %></strong>
+                <% if (j.customer_name || j.address) { %>
+                  <p class="ros-sub"><%= j.customer_name %><% if (j.address) { %> &middot; <%= j.address %><% } %></p>
+                <% } %>
+              </div>
+              <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= j.id %>/hub<%= qs %>"><%= ct('Open Job Hub') %></a>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

@@ -1,0 +1,60 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Books › Planning › Budgets (Books PR 7a, src/tools/books-planning.js): account × month grid, paste, copy last year. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const P = x.perms || {}; const d = (c) => (c / 100).toFixed(2);
+   const here = `/books/budgets?project=${pid}&year=${x.year}${x.job_id ? `&job_id=${x.job_id}` : ''}`; %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<form class="inputs" method="get" action="/books/budgets">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Fiscal year') %> <select name="year"><% (x.years || []).forEach(y => { %><option value="<%= y %>" <%= y === x.year ? 'selected' : '' %>><%= y %></option><% }) %></select></label>
+  <label><%= tr('For') %> <select name="job_id"><option value="">The whole book</option><% (x.jobs || []).forEach(j => { %><option value="<%= j.id %>" <%= j.id === x.job_id ? 'selected' : '' %>><%= j.job_code %><%= j.customer ? ` ${j.customer}` : '' %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+</form>
+<%- include('../partials/kpis.ejs') %>
+<% if (P.books_edit) { %>
+<form method="post" action="<%= here %>">
+  <input type="hidden" name="action" value="save-grid">
+  <input type="hidden" name="year" value="<%= x.year %>">
+  <input type="hidden" name="job_id" value="<%= x.job_id || '' %>">
+  <div style="overflow-x:auto">
+  <table class="data">
+    <thead><tr><th><%= tr('Account') %></th><% (x.months || []).forEach(m => { %><th><%= m %></th><% }) %><th><%= tr('Total') %></th><th><%= tr('Note') %></th></tr></thead>
+    <tbody>
+    <% (x.lines || []).forEach(l => { %>
+      <tr>
+        <td><%= l.number %> <%= l.name %><%= l.active ? '' : ' (inactive)' %></td>
+        <% l.months.forEach((c, i) => { %><td><input name="m_<%= l.account_id %>_<%= i + 1 %>" value="<%= c ? d(c) : '' %>" inputmode="decimal" size="8" aria-label="<%= l.number %> <%= x.months[i] %>"></td><% }) %>
+        <td class="num"><%= d(l.total) %></td>
+        <td><input name="note_<%= l.account_id %>" value="<%= l.note %>" maxlength="255" size="12" aria-label="<%= l.number %> note"></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  </div>
+  <button class="btn" type="submit"><%= tr('Save budget') %></button>
+</form>
+<div class="panel">
+  <h3><%= tr('Paste from a spreadsheet') %></h3>
+  <p class="small"><%= tr('Copy rows with the account number first, an optional name column, then twelve months starting') %> <%= (x.months || [])[0] %><%= tr('. A header row is skipped. Pasted accounts replace their twelve months.') %></p>
+  <form method="post" action="<%= here %>" class="inputs">
+    <input type="hidden" name="action" value="paste"><input type="hidden" name="year" value="<%= x.year %>"><input type="hidden" name="job_id" value="<%= x.job_id || '' %>">
+    <textarea name="paste" rows="6" spellcheck="false" style="width:100%;font-family:monospace"></textarea>
+    <button class="btn" type="submit"><%= tr('Paste rows') %></button>
+  </form>
+</div>
+<div class="panel">
+  <h3><%= tr('Copy last year') %></h3>
+  <form method="post" action="<%= here %>" class="inputs">
+    <input type="hidden" name="action" value="copy-last-year"><input type="hidden" name="year" value="<%= x.year %>"><input type="hidden" name="job_id" value="<%= x.job_id || '' %>">
+    <label><%= tr('From') %> <select name="source"><option value="budget"><%= x.year - 1 %> budget</option><option value="actuals"><%= x.year - 1 %> actuals (from the ledger)</option></select></label>
+    <button class="btn" type="submit"><%= tr('Copy') %></button>
+  </form>
+  <p class="small"><%= tr('Only accounts with no budget this year are filled; a row you typed is never overwritten.') %></p>
+</div>
+<% } else { %>
+<%- include('../partials/tables.ejs') %>
+<% } %>
+<p class="small"><a href="/books/budget-vs-actual?project=<%= pid %>"><%= tr('Budget vs Actual') %></a> <%= tr('compares this budget with the ledger.') %></p>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

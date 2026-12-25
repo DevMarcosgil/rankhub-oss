@@ -1,0 +1,53 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra; const pq = project ? '&project=' + project.id : ''; %>
+<section class="panel">
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">
+    <% x.cards.forEach(a => { %>
+      <div style="border:1px solid var(--line);border-radius:4px;padding:10px;<%= x.current === a.key ? 'border-color:var(--accent)' : '' %>">
+        <div class="row" style="justify-content:space-between"><strong><%= a.title %></strong> <span class="badge <%= a.status === 'ours' ? 'good' : a.status === 'connect' ? 'warn' : 'muted' %>"><%= a.status %></span></div>
+        <p class="small" style="margin:6px 0"><%= a.blurb %></p>
+        <% if (a.cost) { %><p class="note"><%= a.cost %></p><% } %>
+        <div class="row" style="margin-top:6px">
+          <% if (a.status !== 'planned') { %><a class="btn-ghost" href="/apps/store?app=<%= a.key %>&tab=<%= x.collection %><%= pq %>"><%= tr('Open') %></a><% } %>
+          <form method="post" action="/x/apps/toggle"><input type="hidden" name="app" value="<%= a.key %>"><button class="link" type="submit"><%= a.enabled ? 'disable' : 'enable' %></button></form>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+</section>
+<% if (x.current) { %>
+<%- include('../partials/state.ejs') %>
+<% if (x.current === 'serp-gap' || x.current === 'trending-topics') { %>
+<section class="panel">
+  <h3><%= x.current === 'serp-gap' ? 'SERP Gap Analyzer' : 'Trending Topics' %></h3>
+  <form method="get" action="/apps/store" class="stack">
+    <input type="hidden" name="app" value="<%= x.current %>">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <label><%= tr('Keywords, one per line') %><%= x.current === 'trending-topics' ? ' (max 5)' : ' (max 20)' %><textarea name="keywords" rows="4" placeholder="<%= tr('roof repair richmond ky') %>"><%= x.raw || (x.keywords || []).join('\n') %></textarea></label>
+    <div class="row">
+      <label><%= tr('Location') %><select name="location"><% locations.forEach(l => { %><option value="<%= l.code %>" <%= input.location === l.code ? 'selected' : '' %>><%= l.short %></option><% }) %></select></label>
+      <input type="hidden" name="run" value="1">
+      <button class="btn" type="submit"><%= tr('Run (metered)') %></button>
+    </div>
+  </form>
+</section>
+<% } %>
+<% if (x.current === 'playbooks') { %>
+<section class="panel">
+  <h3><%= tr('Playbooks') %></h3>
+  <p class="small"><%= tr('Each playbook is a checklist over our own tools, prefilled with this project\'s domain') %><%= project ? ' (' + project.domain + ')' : '' %> <%= tr('and watchlist competitors. No data is fetched until you open a step.') %></p>
+  <% x.playbooks.forEach(pb => { %>
+    <details <%= x.open === pb.key ? 'open' : '' %> style="margin:6px 0">
+      <summary><strong><%= pb.title %></strong> <span class="muted small">— <%= pb.goal %></span></summary>
+      <ol class="small" style="margin:6px 0 4px 18px">
+        <% pb.steps.forEach(s => { %><li><a href="<%= s[1] %>"><%= s[0] %></a></li><% }) %>
+      </ol>
+    </details>
+  <% }) %>
+</section>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

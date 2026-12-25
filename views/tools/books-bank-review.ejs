@@ -1,0 +1,63 @@
+<%- include('../partials/page-head.ejs') %>
+<%# Books › Bank › Review (Books PR 4): every statement line gets Match / Add / Exclude, each one a click. Proposals only read.
+    One candidate: its Match button is the primary one. Several: pick. None: the Add form opens with the rule's category. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const P = x.perms || {}; const q = x.queue; const money = c => (Number(c) < 0 ? '-' : '') + '$' + (Math.abs(Number(c)) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode ? ' error' : '' %>"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (!q) { %><div class="panel"><p class="muted"><%= tr('Add a bank account and import a statement first:') %> <a href="/books/bank?project=<%= pid %>"><%= tr('Books › Bank') %></a>.</p></div>
+<% } else { %>
+<%- include('../partials/kpis.ejs') %>
+<% const act = `/books/bank-review?project=${pid}&bank_account_id=${q.bank.id}&status=${q.status}`; %>
+<div class="panel">
+  <form method="get" action="/books/bank-review" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Bank account') %> <select name="bank_account_id"><% x.accounts.filter(a => a.active || a.id === q.bank.id).forEach(a => { %><option value="<%= a.id %>" <%= a.id === q.bank.id ? 'selected' : '' %>><%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Show') %> <select name="status"><% ['new', 'matched', 'added', 'excluded', 'all'].forEach(s => { %><option value="<%= s %>" <%= q.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Show') %></button>
+    <a class="btn-ghost" href="<%= act %>&format=csv&table=0"><%= tr('CSV') %></a>
+    <a class="btn-ghost" href="/books/bank-import?project=<%= pid %>&bank_account_id=<%= q.bank.id %>"><%= tr('Import a statement') %></a>
+  </form>
+  <% if (P.books_edit && q.status === 'new') { %>
+  <form method="post" action="<%= act %>" class="inputs"><input type="hidden" name="action" value="apply-rules"><button class="btn-ghost" type="submit"><%= tr('Refresh rule suggestions') %></button> <span class="small"><%= tr('Suggestions only. Nothing is posted until you click Add.') %></span></form>
+  <% } %>
+</div>
+<% if (!q.rows.length) { %><div class="panel"><p class="muted"><%= q.status === 'new' ? 'Nothing to review. Every line is matched, added or excluded.' : 'No ' + q.status + ' lines.' %></p></div>
+<% } else { %>
+<% q.rows.forEach(r => { %>
+<div class="panel" data-line="<%= r.id %>" data-status="<%= r.status %>">
+  <p><strong><%= r.posted_on %></strong> &nbsp; <%= r.payee || '(no description)' %> <% if (r.memo) { %><span class="muted">— <%= r.memo %></span><% } %> &nbsp; <strong class="mono"><%= money(r.amount_cents) %></strong> &nbsp; <span class="chip"><%= r.status %><%= r.match_kind ? ' (' + r.match_kind + ')' : '' %></span></p>
+  <% if (r.status === 'new' && P.books_edit) { %>
+    <% r.candidates.forEach((c, i) => { %>
+    <form method="post" action="<%= act %>" class="inputs" data-candidate="<%= c.kind %>">
+      <input type="hidden" name="action" value="match"><input type="hidden" name="line_id" value="<%= r.id %>"><input type="hidden" name="candidate" value="<%= c.key %>">
+      <% if (x.closing_date && P.books_close) { %><input name="override_reason" placeholder="<%= tr('Closed-period reason') %>" maxlength="255"><% } %>
+      <button class="<%= r.candidates.length === 1 ? 'btn' : 'btn-ghost' %>" type="submit"><%= tr('Match') %></button> <span><%= c.label %> <span class="muted small">(<%= c.date || '' %>) <%= c.note %></span></span>
+    </form>
+    <% }) %>
+    <form method="post" action="<%= act %>" class="inputs" data-add>
+      <input type="hidden" name="action" value="add"><input type="hidden" name="line_id" value="<%= r.id %>">
+      <label><%= tr('Category') %> <select name="account_id"><option value="">Pick an account</option>
+        <% x.category_accounts.forEach(a => { %><option value="<%= a.id %>" <%= r.rule && r.rule.account_id === a.id ? 'selected' : '' %>><%= a.number %> <%= a.name %></option><% }) %></select></label>
+      <label><%= tr('Memo') %> <input name="memo" maxlength="255" placeholder="<%= r.payee %>"></label>
+      <% if (x.closing_date && P.books_close) { %><label><%= tr('Closed-period reason') %> <input name="override_reason" maxlength="255"></label><% } %>
+      <button class="<%= r.candidates.length ? 'btn-ghost' : 'btn' %>" type="submit"><%= tr('Add') %></button>
+      <% if (r.rule) { %><span class="small"><%= tr('Rule "') %><%= r.rule.name %><%= tr('" suggests') %> <%= r.rule.account %>.</span><% } %>
+    </form>
+    <form method="post" action="<%= act %>" class="inputs" data-exclude>
+      <input type="hidden" name="action" value="exclude"><input type="hidden" name="line_id" value="<%= r.id %>">
+      <label><%= tr('Reason') %> <input name="reason" maxlength="255" placeholder="<%= tr('Personal, duplicate, not ours') %>"></label><button class="btn-ghost" type="submit"><%= tr('Exclude') %></button>
+    </form>
+  <% } else if (r.status !== 'new') { %>
+    <p class="small"><% if (r.journal_id) { %><a href="<%= x.entry_base %><%= r.journal_id %>"><%= tr('Entry #') %><%= r.journal_id %></a> <% } %><%= r.note ? '— ' + r.note : '' %></p>
+    <% if (P.books_edit) { %><form method="post" action="<%= act %>" class="inputs" data-undo><input type="hidden" name="action" value="undo"><input type="hidden" name="line_id" value="<%= r.id %>">
+      <% if (x.closing_date && P.books_close) { %><input name="override_reason" placeholder="<%= tr('Closed-period reason') %>" maxlength="255"><% } %><button class="btn-ghost" type="submit"><%= tr('Undo') %></button>
+      <span class="small"><%= ['add', 'rule', 'transfer'].includes(r.match_kind) ? 'Reverses the entry this click made.' : 'Removes the link only.' %></span></form><% } %>
+  <% } %>
+</div>
+<% }) %>
+<% if (q.total > q.offset + q.rows.length) { %><p><a class="btn-ghost" href="<%= act %>&offset=<%= q.offset + q.limit %>"><%= tr('Next') %> <%= q.limit %></a></p><% } %>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

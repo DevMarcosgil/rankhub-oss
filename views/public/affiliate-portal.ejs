@@ -1,0 +1,72 @@
+<%# GHL parity lane 12 (297): the affiliate's own page, opened from a private link. Shows only this affiliate's records; customers are short names. %>
+<section class="card pub-card">
+<% if (!data) { %>
+  <h1>Affiliate portal</h1>
+  <p>This link is not valid any more. Ask the business for a new one.</p>
+<% } else { const day = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : ''); %>
+  <h1><%= data.business || 'Affiliate' %> affiliate portal</h1>
+  <p>Hello <%= data.name %>. <% if (data.status === 'pending') { %>Your account is waiting for approval, so new links and commissions are paused.<% } else { %>Share your links below. When someone you send asks for work and pays, you earn the commission on the campaign.<% } %></p>
+
+  <h2>Your numbers</h2>
+  <ul class="stack" style="list-style:none;padding:0">
+    <li>Clicks on your links: <strong><%= data.stats.clicks %></strong></li>
+    <li>Leads you sent: <strong><%= data.stats.leads %></strong></li>
+    <li>Paying customers: <strong><%= data.stats.customers %></strong></li>
+    <li>Waiting for approval: <strong><%= money(data.stats.pending_cents) %></strong></li>
+    <li>Approved, not paid yet: <strong><%= money(data.stats.approved_cents) %></strong></li>
+    <li>Paid to you: <strong><%= money(data.stats.paid_cents) %></strong></li>
+  </ul>
+
+  <h2>Campaigns</h2>
+  <% if (!data.campaigns.length) { %><p>You are not in a campaign yet.</p><% } else { %>
+  <ul>
+  <% data.campaigns.forEach(c => { %><li><strong><%= c.name %></strong>: <%= c.summary %>. Payable <%= c.net_days %> days after it is earned.<%= c.terms ? ' ' + c.terms : '' %></li><% }) %>
+  </ul>
+  <% } %>
+
+  <h2>Your links</h2>
+  <% if (!data.links.length) { %><p>No links yet. Ask the business to make one for you.</p><% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Link</th><th class="num">Clicks</th></tr></thead>
+    <tbody><% data.links.forEach(l => { %><tr><td class="mono"><%= l.url %></td><td class="num mono"><%= l.clicks %></td></tr><% }) %></tbody></table></div>
+  <% } %>
+
+  <h2>Leads</h2>
+  <% if (!data.referrals.length) { %><p>None yet.</p><% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Who</th><th>Date</th></tr></thead>
+    <tbody><% data.referrals.forEach(r => { %><tr><td><%= r.who %></td><td class="mono"><%= day(r.at) %></td></tr><% }) %></tbody></table></div>
+  <% } %>
+
+  <h2>Commissions</h2>
+  <% if (!data.commissions.length) { %><p>None yet.</p><% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Campaign</th><th>For</th><th class="num">Amount</th><th>Status</th><th>Payable from</th></tr></thead>
+    <tbody><% data.commissions.forEach(c => { %><tr><td class="mono"><%= day(c.at) %></td><td><%= c.campaign %></td><td><%= c.customer %> (<%= c.kind %>)</td><td class="num mono"><%= money(c.amount_cents) %></td><td><%= c.status %></td><td class="mono"><%= day(c.due_on) %></td></tr><% }) %></tbody></table></div>
+  <% } %>
+
+  <h2>Payouts</h2>
+  <% if (!data.payouts.length) { %><p>None yet.</p><% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Paid on</th><th class="num">Amount</th><th>How</th><th>Reference</th></tr></thead>
+    <tbody><% data.payouts.forEach(p => { %><tr><td class="mono"><%= day(p.paid_on) %></td><td class="num mono"><%= money(p.amount_cents) %></td><td><%= p.method %></td><td><%= p.reference %></td></tr><% }) %></tbody></table></div>
+  <% } %>
+
+  <% if (data.media) { %>
+  <h2>Banners and files for you</h2>
+  <% if (!data.media.length) { %><p>None yet.</p><% } else { %>
+  <ul><% data.media.forEach(m => { const camp = data.campaigns.find(c => Number(c.id) === Number(m.campaign_id)); %><li><a href="<%= m.url %>" rel="noopener noreferrer" target="_blank"><%= m.title %></a><% if (camp) { %> · <%= camp.name %><% } %></li><% }) %></ul>
+  <% } %>
+  <% } %>
+
+  <% if (data.signup_url) { %>
+  <h2>Your team</h2>
+  <p><% if (data.parent_name) { %>You joined under <%= data.parent_name %>. <% } %>Affiliates signed up under you: <strong><%= data.sub_count %></strong>.</p>
+  <p>Your sign-up link (people who join through it start as your sub-affiliates, pending approval):<br><span class="mono"><%= data.signup_url %></span></p>
+  <% } %>
+
+  <% if (data.tax_form !== undefined) { %>
+  <h2>Tax form</h2>
+  <% if (data.tax_form) { %><p>On file: <%= data.tax_form.name %> (<%= day(data.tax_form.at) %>). Upload a new one to replace it.</p><% } else { %><p>No tax form on file yet.<% if (data.tax_form_required) { %> The business needs one before your next payout.<% } %></p><% } %>
+  <form method="post" action="/affiliate/<%= token %>/tax-form" enctype="multipart/form-data">
+    <p><input type="file" name="taxform" accept="application/pdf,.pdf" required> <button type="submit">Upload tax form (PDF)</button></p>
+  </form>
+  <% } %>
+<% } %>
+</section>

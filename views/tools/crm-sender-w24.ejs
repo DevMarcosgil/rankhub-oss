@@ -1,0 +1,48 @@
+<%# GHL parity W2.4: sender setup (DNS records at Cloudflare, text opt-out line). Handler src/tools/crm-sender-w24.js, stores src/crm/sender-w24.js. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/sender-setup'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+
+<% if (x.tab === 'dns') { %>
+  <section class="panel"><h3><%= tr('Your DNS host') %></h3>
+    <p class="note"><%= tr('Instead of copying the SPF, DKIM, DMARC and link-tracking records into your DNS by hand, RankHub can add the missing ones at Cloudflare. It only adds: a record that is already there is left alone, and a different one is reported so you can fix it yourself. The token is sealed and never shown again; give it permission to edit DNS for this one zone only.') %></p>
+    <% if (!x.dns.enabled) { %><p class="note"><%= tr('Automatic DNS setup is off on this server (CRM_DNS_AUTOSETUP is not set). The records for each domain are listed below to add by hand.') %></p><% } %>
+    <% if (x.dns.connected) { %>
+      <p><%= tr('Connected to') %> <strong><%= x.dns.zone_name %></strong> <%= tr('(zone') %> <%= x.dns.zone_id %>) <span class="chip <%= x.dns.status === 'ok' ? 'chip-good' : 'chip-bad' %>"><%= x.dns.status %></span><%= x.dns.last_error ? ' ' + x.dns.last_error : '' %></p>
+      <% if (x.canManage) { %><form method="post" action="<%= base %>?action=remove-dns"><%- hidden %><button class="btn-ghost" type="submit" onclick="return window.confirm('Disconnect the DNS host?')"><%= tr('Disconnect') %></button></form><% } %>
+    <% } else if (x.canManage && x.dns.enabled) { %>
+      <form method="post" action="<%= base %>?action=save-dns" class="stack"><%- hidden %>
+        <label><%= tr('Cloudflare API token') %><input name="api_token" type="password" required maxlength="100" autocomplete="new-password"></label>
+        <label><%= tr('Zone ID') %><input name="zone_id" required maxlength="32" pattern="[A-Fa-f0-9]{32}"></label>
+        <button class="btn" type="submit"><%= tr('Connect') %></button></form>
+    <% } %>
+  </section>
+  <% x.domains.forEach(d => { %>
+  <section class="panel"><h3><%= d.domain %> <span class="chip <%= d.status === 'verified' ? 'chip-good' : 'chip-muted' %>"><%= d.status %></span></h3>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Record') %></th><th><%= tr('Type') %></th><th><%= tr('Name') %></th><th><%= tr('Value') %></th></tr></thead><tbody>
+      <% d.records.forEach(r => { %><tr><td><%= r.label %></td><td><%= r.type %></td><td><%= r.name %></td><td><%= r.value %></td></tr><% }) %></tbody></table></div>
+    <% if (x.canManage && x.dns.connected && x.dns.enabled) { %><form method="post" action="<%= base %>?action=push-dns"><%- hidden %><input type="hidden" name="domain_id" value="<%= d.id %>"><button class="btn" type="submit"><%= tr('Create the missing records') %></button></form><% } %>
+    <% if (x.dns.last_run && x.dns.last_run.domain === d.domain) { %><p class="note"><%= tr('Last run') %> <%= String(x.dns.last_run.at).slice(0, 16).replace('T', ' ') %> <%= tr('UTC:') %></p>
+      <ul><% x.dns.last_run.results.forEach(r => { %><li><%= r.label %>: <strong><%= r.state %></strong> (<%= r.detail %>)</li><% }) %></ul><% } %>
+    <% if (vm.result && vm.result.domain === d.domain) { %><p class="note"><%= vm.result.created %> <%= tr('record(s) created.') %></p><ul><% vm.result.results.forEach(r => { %><li><%= r.label %>: <strong><%= r.state %></strong> (<%= r.detail %>)</li><% }) %></ul><% } %>
+  </section>
+  <% }) %>
+  <% if (!x.domains.length) { %><p class="note"><%= tr('No sending domain yet. Add one on') %> <a href="/crm/email-health?project=<%= pid %>"><%= tr('Deliverability') %></a>.</p><% } %>
+
+<% } else { %>
+  <section class="panel"><h3><%= tr('Opt-out line and sender name on texts') %></h3>
+    <p class="note"><%= tr('When on, every text gets your sender name in front and your opt-out line at the end. Nothing is added when the message already says to reply STOP or already starts with the name. Replies of STOP are always honored.') %></p>
+    <form method="post" action="<%= base %>?action=save-sms" class="stack"><%- hidden %>
+      <label><input type="checkbox" name="enabled" value="1" <%= Number(x.sms.enabled) ? 'checked' : '' %> <%= x.canManage ? '' : 'disabled' %>> <%= tr('Add them to my texts') %></label>
+      <label><%= tr('Sender name (optional, up to 40 characters)') %><input name="sender_name" maxlength="40" value="<%= x.sms.sender_name %>" <%= x.canManage ? '' : 'disabled' %>></label>
+      <label><%= tr('Opt-out line (must say STOP)') %><input name="optout_text" maxlength="160" value="<%= x.sms.optout_text %>" <%= x.canManage ? '' : 'disabled' %>></label>
+      <label><input type="checkbox" name="first_only" value="1" <%= Number(x.sms.first_only) ? 'checked' : '' %> <%= x.canManage ? '' : 'disabled' %>> <%= tr('Only on the first text to a contact') %></label>
+      <p class="note"><%= tr('Preview:') %> <code><%= x.preview %></code></p>
+      <% if (x.canManage) { %><button class="btn" type="submit"><%= tr('Save') %></button><% } %></form>
+  </section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

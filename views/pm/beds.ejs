@@ -1,0 +1,147 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-beds.css') %>">
+<div class="pmo" data-pm-beds>
+  <nav class="pmo-top" aria-label="<%= tr('Student housing') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <% if(selected || candidate || pairOnly || search){ %><a href="<%= base %>"><%= tr('All rooms') %></a><% } %>
+    <a href="/pm/leases?project=<%= projectId %>"><%= tr('Leases') %></a>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> · <%= today %> <%= tr('Eastern') %></p>
+  <h1><%= title %></h1>
+  <% if(candidate){ %>
+    <p><%= tr('Step 2 of 2 · Review the change') %></p>
+    <section class="pmo-panel">
+      <h2><%= candidate.property %> · <%= candidate.label %></h2>
+      <p><%= tr('This whole unit will go offline. Each bed gets a separate unit record, starting with') %> <b><%= candidate.label %> <%= tr('· Bed A') %></b><%= tr('. Rent, deposits, invoices, portals and move-outs stay separate.') %></p>
+      <form method="post" action="<%= base %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="room" value="<%= candidate.id %>">
+        <input type="hidden" name="revision" value="<%= candidate.revision %>">
+        <div class="pmo-grid">
+          <label><%= tr('Beds in this room') %><input type="number" min="2" max="26" name="count" value="2" required></label>
+          <label><%= tr('Monthly rent per bed (USD)') %><input type="text" inputmode="decimal" name="rate" maxlength="17" placeholder="450.00" required>
+            <small><%= tr('You can change this amount for each lease.') %></small></label>
+        </div>
+        <label class="bed-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('I verified the room’s permitted occupancy and can rent it by the bed.') %></label>
+        <p><%= tr('Restore the whole unit once all bed leases and turnovers close. Earlier records stay on file.') %></p>
+        <div class="pmo-actions"><button class="pmo-button pmo-primary" name="action" value="split"><%= tr('Set up beds') %></button><a class="pmo-button" href="<%= base %>"><%= tr('Cancel') %></a></div>
+      </form>
+    </section>
+  <% }else if(bed){ const others=selected.beds.filter(row=>row.id!==bed.id && row.available); %>
+    <p><a href="<%= base+'&room='+selected.id %>"><%= selected.property %> · <%= selected.label %></a> <%= tr('/ Draft a lease') %></p>
+    <form method="post" action="<%= base %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="room" value="<%= selected.id %>">
+      <input type="hidden" name="bed" value="<%= bed.id %>">
+      <section class="pmo-panel">
+        <h2><%= bed.label %></h2>
+        <p><%= tr('Choose an existing person or enter a new name. Use one resident per bed. Add a guarantor on the lease.') %></p>
+        <div class="pmo-grid">
+          <label><%= tr('Existing resident') %><select name="tenant_contact_id">
+            <option value="">Select or enter a new resident</option>
+            <% for(const person of people){ %><option value="<%= person.id %>"><%= person.name %> · #<%= person.id %></option><% } %>
+          </select></label>
+          <label><%= tr('New resident’s name') %><input type="text" maxlength="160" name="new_contact_name" autocomplete="off"></label>
+          <label><%= tr('Monthly rent (USD)') %><input type="text" name="rent" inputmode="decimal" value="<%= bed.rate?dollars(bed.rate):'' %>" maxlength="17" required></label>
+          <label><%= tr('Deposit (USD, optional)') %><input type="text" name="deposit" inputmode="decimal" maxlength="17"></label>
+          <label><%= tr('Term start') %><input type="date" name="start_on" required></label>
+          <label><%= tr('Term end') %><input type="date" name="end_on" required></label>
+          <label><%= tr('Monthly due day') %><input type="number" name="due_day" value="1" min="1" max="31" required>
+            <small><%= tr('Short months use their last day. Check the first invoice if the term starts later than the due day.') %></small></label>
+        </div>
+      </section>
+      <% if(others.length){ %>
+        <details class="pmo-panel">
+          <summary><%= tr('Roommate request · optional') %></summary>
+          <p><%= tr('Use this only for residents who asked to live together. The second lease has the same dates and due day, with its own rent and deposit.') %></p>
+          <div class="pmo-grid">
+            <label><%= tr('Second bed') %><select name="partner">
+              <option value="">No roommate request</option>
+              <% for(const row of others){ %><option value="<%= row.id %>"><%= row.label %> · <%= money(row.rate) %></option><% } %>
+            </select></label>
+            <label><%= tr('Second resident') %><select name="partner_contact_id">
+              <option value="">Select or enter a new resident</option>
+              <% for(const person of people){ %><option value="<%= person.id %>"><%= person.name %> · #<%= person.id %></option><% } %>
+            </select></label>
+            <label><%= tr('New roommate’s name') %><input type="text" maxlength="160" name="partner_name" autocomplete="off"></label>
+            <label><%= tr('Roommate rent (USD)') %><input type="text" inputmode="decimal" name="partner_rent" maxlength="17"></label>
+            <label><%= tr('Roommate deposit (USD, optional)') %><input type="text" inputmode="decimal" name="partner_deposit" maxlength="17"></label>
+          </div>
+          <label class="bed-check"><input type="checkbox" value="1" name="mutual"> <%= tr('I confirmed that both residents requested this match.') %></label>
+        </details>
+      <% } %>
+      <p class="pmo-good"><%= tr('A draft holds the bed for review. Open each lease to activate it. Saving sends nothing and creates no invoices.') %></p>
+      <div class="pmo-actions"><button class="pmo-button pmo-primary" name="action" value="assign"><%= tr('Save lease drafts') %></button><a class="pmo-button" href="<%= base+'&room='+selected.id %>"><%= tr('Cancel') %></a></div>
+    </form>
+  <% }else{ %>
+    <% if(!selected){ %>
+      <p><%= tr('Set up a vacant room, draft one lease per resident, then review each lease before activation.') %></p>
+      <% if(candidates.length){ %>
+        <form method="get" action="/pm/beds" class="pmo-controls">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <label><%= tr('Rent a whole unit by the bed') %>
+            <select name="split" required>
+              <option value="">Choose a vacant unit</option>
+              <% for(const row of candidates){ %><option value="<%= row.id %>"><%= row.property %> · <%= row.label %></option><% } %>
+            </select>
+          </label>
+          <button class="pmo-button pmo-primary"><%= tr('Review setup') %></button>
+        </form>
+      <% }else{ %>
+        <p class="pmo-good"><%= tr('To add beds, choose or') %> <a href="/pm/properties?project=<%= projectId %>"><%= tr('create a managed residential property') %></a> <%= tr('with a vacant unit. Close any open drafts, leases or turnovers on that unit first.') %></p>
+      <% } %>
+      <% if(roomCount){ %>
+        <form class="pmo-controls" method="get" action="/pm/beds">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <label><%= tr('Find a room') %><input type="search" maxlength="80" name="search" value="<%= search %>" placeholder="<%= tr('Building or unit') %>"></label>
+          <label><%= tr('Availability') %><select name="pairs"><option value="">All rooms</option><option value="1" <%= pairOnly?'selected':'' %>>Two or more free beds</option></select></label>
+          <button class="pmo-button"><%= tr('Filter rooms') %></button>
+        </form>
+        <% if(!rooms.length){ %><p><%= tr('No matching rooms.') %> <a href="<%= base %>"><%= tr('Clear filters') %></a></p><% } %>
+      <% } %>
+    <% }else{ %>
+      <p><%= tr('Choose a free bed to draft a lease. For a requested roommate pair, start with either free bed.') %></p>
+    <% } %>
+    <% for(const room of rooms){ %>
+      <section class="pmo-panel">
+        <h2><%= room.property %> · <%= room.label %></h2>
+        <p class="pmo-kicker"><%= room.beds.length %> <%= tr('beds ·') %> <%= room.available %> <%= tr('free ·') %> <%= room.occupied %> <%= tr('occupied ·') %> <%= room.held %> <%= tr('held') %></p>
+        <% for(const row of room.beds){ const lease=row.lease; %>
+          <div class="bed-line">
+            <div><a href="/pm/unit?project=<%= projectId %>&amp;id=<%= row.id %>"><b><%= row.label %></b></a>
+              <% if(lease){ %>
+                <small><%= lease.resident || 'Resident needed' %> · <%= money(lease.rent) %> <%= tr('per month') %></small>
+                <small><%= lease.status==='draft'?'Draft held':lease.status==='notice'?'Notice given':lease.start>today?'Future start':'Active' %> · <%= lease.start %> <%= tr('to') %> <%= lease.end %></small>
+                <% if(lease.moveOut){ %><small><%= tr('Move-out') %> <%= lease.moveOut %></small><% } %>
+                <% if(lease.end<today){ %><small class="pmo-urgent"><%= tr('Past term end. Review this lease before reassigning.') %></small><% } %>
+              <% }else if(row.available){ %>
+                <small><%= tr('Available ·') %> <%= money(row.rate) %> <%= tr('per month') %></small>
+              <% }else{ %><small><%= tr('Unavailable ·') %> <%= row.status %></small><% } %>
+              <% if(row.turn){ %><small><a href="/pm/turns?project=<%= projectId %>"><%= tr('Turnover ·') %> <%= row.turn.replace('_',' ') %></a></small><% } %>
+            </div>
+            <% if(lease){ %>
+              <a class="pmo-button" href="/pm/lease?project=<%= projectId %>&amp;id=<%= lease.id %>"><%= lease.status==='draft'?'Review draft':'Open lease' %> #<%= lease.id %></a>
+            <% }else if(row.available){ %>
+              <a class="pmo-button pmo-primary" aria-label="Draft a lease for <%= room.property %> · <%= row.label %>" href="<%= base+'&room='+room.id+'&bed='+row.id %>"><%= tr('Draft lease') %></a>
+            <% } %>
+          </div>
+        <% } %>
+        <% if(room.restorable){ %>
+          <details>
+            <summary><%= tr('Restore whole unit') %></summary>
+            <form method="post" action="<%= base %>">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="room" value="<%= room.id %>">
+              <input type="hidden" name="revision" value="<%= room.revision %>">
+              <p><%= tr('This moves the beds offline and returns the whole unit to the vacancy list. Lease history stays on file.') %></p>
+              <label class="bed-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('I verified that all beds are empty.') %></label>
+              <button class="pmo-button" name="action" value="restore"><%= tr('Restore') %> <%= room.label %></button>
+            </form>
+          </details>
+        <% }else{ %><small><%= tr('To return to whole-unit leasing, close each bed’s leases, drafts and turnovers first.') %></small><% } %>
+      </section>
+    <% } %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

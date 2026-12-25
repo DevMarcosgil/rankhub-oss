@@ -1,0 +1,137 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const o = x.order; const money = c => c == null ? '' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const rec = o && o.record; const editable = !!(rec && rec.editable && x.can_edit);
+   const hidden = a => `<input type="hidden" name="project" value="${pid}">${o && o.proposal.id && !x.order_id ? `<input type="hidden" name="proposal" value="${o.proposal.id}">${o.proposal.option_key ? `<input type="hidden" name="option" value="${o.proposal.option_key}">` : ''}` : (o && x.order_id ? `<input type="hidden" name="order" value="${x.order_id}">` : '')}<input type="hidden" name="action" value="${a}">${rec ? `<input type="hidden" name="revision" value="${rec.revision}">` : ''}`;
+   const dl = x.delivery_labels || {}; const cl = x.contact_labels || {}; const sl = x.status_labels || {};
+   const day = v => v ? new Date(v).toISOString().slice(0, 10) : ''; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && x.job_start) { const js = x.job_start; const tpls0 = x.order_templates || []; %>
+<div class="panel roofr">
+  <h2><%= tr('Material orders on this job') %></h2>
+  <% if (js.orders.length) { %><ul><% js.orders.forEach(or => { %><li><a href="/field/order?project=<%= pid %><%= or.proposal_id ? '&proposal=' + or.proposal_id + (or.option_key ? '&option=' + or.option_key : '') : '&order=' + or.id %>" class="mono"><%= tr('MO-') %><%= or.id %></a> <span class="chip"><%= or.status_label || or.status %></span><% if (or.po_number) { %> <span class="muted"><%= tr('PO') %> <%= or.po_number %></span><% } %><% if (or.delivery_date) { %> <span class="muted"><%= tr('deliver') %> <%= or.delivery_date %></span><% } %><% if (or.supplier_ref) { %> <span class="muted"><%= or.supplier_ref %></span><% } %></li><% }) %></ul><% } else { %><p class="muted"><%= tr('No material orders on this job yet.') %></p><% } %>
+  <% if (x.can_edit && tpls0.length) { %>
+  <p class="muted"><%= tr('An order with no signed proposal: pick a template and a measure. Each per-square line is scaled to that measure\'s squares (or the job\'s Squares field) plus the template\'s waste, rounded up to whole units.') %></p>
+  <form method="post" action="/field/order" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job" value="<%= js.job_id %>"><input type="hidden" name="action" value="start-from-template">
+    <label><%= tr('Template') %><select name="template_id"><% tpls0.forEach(t => { %><option value="<%= t.id %>"><%= t.name %> (<%= t.items.length %> lines, <%= t.waste_pct %>% waste)</option><% }) %></select></label>
+    <label><%= tr('Measure') %><select name="measure_id"><option value="">Use the job's Squares field</option><% js.measures.forEach(m => { %><option value="<%= m.id %>"><%= m.id %> — <%= m.squares %> sq (<%= m.status %>)</option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Start an order from this template') %></button></form>
+  <% } else if (x.can_edit) { %><p class="muted"><%= tr('Save an order template from a signed proposal\'s order first; templates are how a job-only order gets its lines.') %></p><% } %>
+  <% if (x.can_edit && (x.proposal_templates || []).length && js.measures.length) { %>
+  <p class="muted"><%= tr('Or use a proposal template: its material lines for one option, with quantities from the roof measure the same way a proposal counts them. Labor stays off the order.') %></p>
+  <form method="post" action="/field/order" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job" value="<%= js.job_id %>"><input type="hidden" name="action" value="start-from-proposal-template">
+    <label><%= tr('Proposal template') %><select name="proposal_template_id"><% x.proposal_templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label>
+    <label><%= tr('Option') %><select name="option"><option value="">First option</option><option value="good">Good</option><option value="better">Better</option><option value="best">Best</option></select></label>
+    <label><%= tr('Measure') %><select name="measure_id"><% js.measures.forEach(m => { %><option value="<%= m.id %>"><%= m.id %> — <%= m.squares %> sq (<%= m.status %>)</option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Start an order from the proposal template') %></button></form>
+  <% } %>
+</div>
+<% } %>
+<% if (vm.state === 'ok' && o) { %>
+<%- include('../partials/kpis.ejs') %>
+<div class="panel roofr">
+  <h2><%= tr('Material order —') %> <%= o.proposal.number %> (<%= o.proposal.option_label %>)</h2>
+  <p><% if (o.proposal.id) { %><a href="/field/proposal?project=<%= pid %>&id=<%= o.proposal.id %>" class="mono"><%= o.proposal.number %></a><% } else { %><span class="mono"><%= o.proposal.number %></span> <%= tr('(no proposal)') %><% } %> · <span class="mono"><%= o.proposal.job_code %></span> · <%= o.proposal.customer_name %> · <%= o.proposal.address %></p>
+  <% if (o.proposal.id) { %><p><a class="btn" href="/field/order?project=<%= pid %>&proposal=<%= o.proposal.id %>&format=csv&table=0"><%= tr('Download CSV') %></a> <a class="btn-ghost" href="/field/order/<%= o.proposal.id %>/order.pdf?project=<%= pid %>"><%= tr('Download PDF') %></a></p>
+  <% } else { %><p><a class="btn" href="/field/job-order/<%= x.order_id %>/order.csv?project=<%= pid %>"><%= tr('Download CSV') %></a> <a class="btn-ghost" href="/field/job-order/<%= x.order_id %>/order.pdf?project=<%= pid %>"><%= tr('Download PDF') %></a></p><% } %>
+  <%# lane C: pick the option the order is made from; the proposal need not be won %>
+  <% if (o.proposal.id && (o.proposal.options || []).length > 1) { %><p class="row r-c-options"><%= tr('Option:') %> <% o.proposal.options.forEach(op => { %><a class="btn-ghost" href="/field/order?project=<%= pid %>&proposal=<%= o.proposal.id %>&option=<%= op.key %>" <%- op.key === o.proposal.option_key ? 'aria-current="page"' : '' %>><%= op.label %><%= op.chosen ? ' (signed)' : '' %> · <%= op.materials %> <%= tr('material line') %><%= op.materials === 1 ? '' : 's' %></a><% }) %></p><% } %>
+  <% (o.warnings || []).forEach(wn => { %><p class="flash flash-error" role="alert"><%= wn.text %></p><% }) %>
+  <% if (!rec) { %>
+  <p class="muted"><%= tr('Quantities come from the option as the proposal adjusted them (waste, rounding); lines with a quantity of 0 are left out') %><% const cur = (o.proposal.options || []).find(op => op.key === o.proposal.option_key); if (cur && cur.zero_qty) { %> (<%= cur.zero_qty %> <%= tr('on this option') %><% if (o.proposal.id) { %>: <a href="/field/order?project=<%= pid %>&proposal=<%= o.proposal.id %>&option=<%= o.proposal.option_key %>&zero=1"><%= tr('show them') %></a><% } %>)<% } %><%= tr('. Unit costs are the catalog costs now, before purchase tax ("no cost yet" where there was none). You place the order with the supplier yourself: there is no supplier connection and no live pricing.') %> <%= x.drive_note %></p>
+  <% if (x.can_edit) { %><form method="post" action="/field/order" class="inputs"><%- hidden('start-order') %>
+    <% if (x.show_zero) { %><input type="hidden" name="exclude_zero" value="0"><% } %>
+    <% if ((o.warnings || []).length) { %><label><input type="checkbox" name="continue_anyway" value="1"> <%= tr('Continue anyway: make the order from this proposal although it is not won. It will not follow later changes to the proposal.') %></label><% } %>
+    <button class="btn-ghost" type="submit"><%= tr('Make this an order record (edit quantities, delivery, status)') %></button></form><% } %>
+  <% } else { %>
+  <% if (rec.stale) { %><p class="flash flash-error" role="alert"><%= tr('Out of date: the proposal option changed after this order was made. Compare the quantities below with the proposal and update them by hand.') %></p><% } %>
+  <% if (rec.unwon) { %><p class="muted"><%= tr('Made from a proposal that was') %> <%= rec.source_status %> <%= tr('(not won) at the time: this order does not follow later changes to the proposal.') %></p><% } %>
+  <div class="row r11-order-status"><span class="chip"><%= rec.status_label || rec.status %></span><% if (rec.po_number) { %><span class="muted"><%= tr('PO') %> <%= rec.po_number %></span><% } %><% if (rec.sent_at) { %><span class="muted"><%= tr('sent') %> <%= day(rec.sent_at) %></span><% } %><% if (rec.confirmed_at) { %><span class="muted"><%= tr('confirmed') %> <%= day(rec.confirmed_at) %></span><% } %><% if (rec.delivered_at) { %><span class="muted"><%= tr('delivered') %> <%= day(rec.delivered_at) %></span><% } %><% if (rec.invoiced_at) { %><span class="muted"><%= tr('invoiced') %> <%= day(rec.invoiced_at) %></span><% } %><% if (rec.supplier_ref) { %><span class="muted"><%= tr('supplier ref') %> <%= rec.supplier_ref %></span><% } %><% if (rec.note) { %><span class="muted"><%= rec.note %></span><% } %></div>
+  <% if (x.conversion_key) { %><form method="post" action="/field/order" class="inputs"><%- hidden('convert-material-order') %>
+    <input type="hidden" name="request_key" value="<%= x.conversion_key %>"><input type="hidden" name="material_order_id" value="<%= rec.id %>">
+    <label><%= tr('Convert to') %><select name="target"><option value="estimate">Estimate</option><option value="invoice">Invoice</option><% if (x.convert_work_order) { %><option value="work_order">Work order</option><% } %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Create draft') %></button>
+    <p class="muted"><%= tr('Copies positive-quantity lines. Estimate and invoice prices start at material cost, or $0 for an unpriced item. Review pricing before issuing the draft.') %></p></form><% } %>
+  <% if (x.can_edit) { %><form method="post" action="/field/order" class="inputs"><%- hidden('set-order-status') %>
+    <label><%= tr('Status') %><select name="status"><% [rec.status].concat(rec.next || []).forEach(st => { %><option value="<%= st %>" <%= st === rec.status ? 'selected' : '' %>><%= sl[st] || st %></option><% }) %></select></label>
+    <label><%= tr('Supplier reference') %><input name="supplier_ref" maxlength="80" value="<%= rec.supplier_ref %>" placeholder="<%= tr('Supplier PO or confirmation #') %>"></label>
+    <label><%= tr('Note') %><input name="note" maxlength="500" value="<%= rec.note %>" placeholder="<%= tr('Delivery window; required to send a delivered order back') %>"></label>
+    <label><input type="checkbox" name="skip_bill" value="1"> <%= tr('If set to invoiced: do not post an A/P bill') %></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save status') %></button></form><% } %>
+  <%# lane C: PO, delivery, point of contact, notes, customer-safe copy %>
+  <% if (rec.checklist && rec.checklist.length && rec.status === 'draft') { %><p class="muted"><%= tr('Before sending, this order still needs:') %> <%= rec.checklist.join(', ') %>.</p><% } %>
+  <details class="r-c-details" <%- rec.status === 'draft' ? 'open' : '' %>><summary class="link"><%= tr('Delivery and contact details') %></summary>
+  <dl class="kv"><dt><%= tr('Delivery') %></dt><dd><%= rec.delivery_mode_label %><% if (rec.delivery_address) { %> — <%= rec.delivery_address %><% } %></dd>
+    <dt><%= tr('Delivery date') %></dt><dd><%= rec.delivery_date || 'not set' %><% if (rec.delivery_window) { %> (<%= rec.delivery_window %>)<% } %></dd>
+    <dt><%= tr('Point of contact') %></dt><dd><%= rec.contact_name || (rec.contact_user_id ? 'login #' + rec.contact_user_id : 'not set') %> · <%= rec.contact_method_label %></dd>
+    <% if (rec.status !== 'invoiced' || rec.charges_finalized) { %>
+    <dt><%= tr('Purchase tax') %></dt><dd><%= rec.purchase_tax_pct ? rec.purchase_tax_pct + '% (' + money(o.totals.purchase_tax_cents) + ')' : 'none' %></dd>
+    <dt><%= tr('Delivery fee') %></dt><dd><%= money(o.totals.delivery_fee_cents) %><% if (rec.delivery_fee_supplier) { %> (<%= rec.delivery_fee_supplier %>)<% } %></dd>
+    <dt><%= tr('Total including tax and delivery') %><%= o.totals.unknown_items ? ' on known costs' : '' %></dt><dd><%= money(o.totals.total_cents) %></dd>
+    <% } %>
+    <dt><%= tr('Supplier copy') %></dt><dd><%= rec.show_costs ? 'costs shown' : 'costs hidden (customer-safe)' %></dd>
+    <% if (rec.notes_to_supplier) { %><dt><%= tr('Notes') %></dt><dd style="white-space:pre-wrap"><%= rec.notes_to_supplier %></dd><% } %></dl>
+  <% if (x.can_edit && rec.status !== 'invoiced') { %>
+  <form method="post" action="/field/order" class="inputs"><%- hidden('save-order-details') %>
+    <label><%= tr('PO number') %><input name="po_number" maxlength="120" value="<%= rec.po_number %>" placeholder="<%= tr('Printed on the order; the job address by default') %>"></label>
+    <label><%= tr('Deliver to') %><select name="delivery_mode"><% (x.delivery_modes || []).forEach(m => { %><option value="<%= m %>" <%= m === rec.delivery_mode ? 'selected' : '' %>><%= dl[m] || m %></option><% }) %></select></label>
+    <label><%= tr('Address (supplier branch for a pickup; any address for "Another address")') %><input name="delivery_address" maxlength="255" value="<%= rec.delivery_mode === 'job_site' ? '' : rec.delivery_address %>" placeholder="<%= tr('Job site uses the job address; our office uses the business address from Payments settings') %>"></label>
+    <% if ((x.branch_choices || []).length) { %><label><%= tr('Or pick a supplier branch (used when the address above is blank)') %><select name="branch_id"><option value="">None</option><% x.branch_choices.forEach(b => { %><option value="<%= b.id %>"><%= b.label %>: <%= b.address %></option><% }) %></select></label><% } %>
+    <label><%= tr('Delivery date') %><input type="date" name="delivery_date" value="<%= rec.delivery_date || '' %>"></label>
+    <label><%= tr('Time window') %><input name="delivery_window" maxlength="40" value="<%= rec.delivery_window %>" placeholder="<%= tr('7–9 am') %>"></label>
+    <label><%= tr('Point of contact') %><select name="contact_user_id"><option value="">Not set</option><% (x.logins || []).forEach(u => { %><option value="<%= u.id %>" <%= Number(u.id) === Number(rec.contact_user_id) ? 'selected' : '' %>><%= u.label %></option><% }) %></select></label>
+    <label><%= tr('Contact by') %><select name="contact_method"><% (x.contact_methods || []).forEach(m => { %><option value="<%= m %>" <%= m === rec.contact_method ? 'selected' : '' %>><%= cl[m] || m %></option><% }) %></select></label>
+    <label><%= tr('Notes to supplier') %><textarea name="notes_to_supplier" rows="2" maxlength="2000"><%= rec.notes_to_supplier %></textarea></label>
+    <input type="hidden" name="show_costs" value="0"><label><input type="checkbox" name="show_costs" value="1" <%= rec.show_costs ? 'checked' : '' %>> <%= tr('Show unit costs and totals on the PDF (off = customer-safe copy)') %></label>
+    <% if (x.charges_enabled) { %>
+    <% if ((x.purchase_tax_rates || []).length) { %><label><%= tr('Purchase tax rate') %><select name="purchase_tax_rate_id"><option value="">Use the percentage below</option><% x.purchase_tax_rates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %> (<%= t.rate_bp / 100 %>%)</option><% }) %></select></label><% } %>
+    <label><%= tr('Purchase tax (%)') %><input name="purchase_tax_pct" inputmode="decimal" maxlength="5" style="width:6em" value="<%= rec.purchase_tax_pct || '' %>" placeholder="0"></label>
+    <label><input type="checkbox" name="apply_tax_to_catalog" value="1"> <%= tr('Also set this tax on every catalog item') %></label>
+    <label><%= tr('Flat delivery fee ($)') %><input name="delivery_fee" inputmode="decimal" value="<%= rec.delivery_fee_cents ? (rec.delivery_fee_cents / 100).toFixed(2) : '' %>" placeholder="0.00"></label>
+    <% const suppliers = o.groups.filter(g => g.supplier !== 'No supplier set'); if (suppliers.length > 1) { %><label><%= tr('Supplier charging delivery') %><select name="delivery_fee_supplier"><option value="">Choose a supplier when adding a fee</option><% suppliers.forEach(g => { %><option value="<%= g.supplier %>" <%= g.supplier === rec.delivery_fee_supplier ? 'selected' : '' %>><%= g.supplier %></option><% }) %></select></label><% } %>
+    <% } %>
+    <button class="btn-ghost" type="submit"><%= tr('Save details') %></button></form>
+  <% } %></details>
+  <% if (rec.editable && x.can_edit && (x.order_templates || []).length) { %><form method="post" action="/field/order" class="inputs"><%- hidden('import-template-lines') %>
+    <label><%= tr('Add lines from a template') %><select name="template_id"><% x.order_templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %> (<%= t.items.length %> lines, <%= t.waste_pct %>% waste)</option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Import template lines') %></button> <span class="muted"><%= tr('Lines already on the order are skipped.') %></span></form><% } %>
+  <p class="muted"><%= rec.editable ? 'Draft: change any quantity below, then Save quantities. The CSV and PDF follow this record.' : 'Quantities are locked once the order is sent. Set it back to draft to change them.' %> <%= tr('Each supplier bill includes the tax on its materials and any delivery fee assigned to that supplier. Posting requires a cost and supplier on every line.') %></p>
+  <% const drafts = x.supplier_drafts || []; if (rec.status !== 'invoiced' && drafts.length) { %><details><summary><%= tr('Draft email to each supplier (nothing is sent)') %></summary>
+  <% drafts.forEach(d => { %><p><strong><%= d.supplier %></strong> <%= tr('— no branch contact on file') %><br><%= tr('Subject:') %> <%= d.subject %></p><pre><%= d.body %></pre><% }) %></details><% } %>
+  <% } %>
+  <% if (editable) { %><form method="post" action="/field/order"><%- hidden('save-lines') %><% } %>
+  <% o.groups.forEach(g => { %>
+  <h3><%= g.supplier %> <span class="muted"><%= tr('subtotal') %> <%= money(g.subtotal_cents) %></span></h3>
+  <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Item') %></th><th><%= tr('SKU') %></th><th class="num"><%= tr('Qty') %></th><th><%= tr('Unit') %></th><th class="num"><%= tr('Unit cost') %></th><th class="num"><%= tr('Total') %></th></tr></thead><tbody>
+  <% g.items.forEach(i => { %><tr><td><%= i.name %></td><td class="mono"><%= i.sku || '' %></td>
+    <td class="num"><% if (editable && i.line_id) { %><input type="hidden" name="line_id" value="<%= i.line_id %>"><input name="qty" value="<%= i.qty %>" inputmode="decimal" size="6" aria-label="Quantity for <%= i.name %>"><% if (i.signed_qty != null && Number(i.signed_qty) !== Number(i.qty)) { %><br><small class="muted"><%= tr('signed') %> <%= i.signed_qty %></small><% } %><% } else { %><%= i.qty %><% } %></td>
+    <td><%= i.unit %></td><td class="num"><%= i.unit_cost_cents == null ? 'no cost yet' : money(i.unit_cost_cents) %></td><td class="num"><%= money(i.total_cents) %></td></tr><% }) %>
+  </tbody></table></div>
+  <% }) %>
+  <% if (editable) { %><button class="btn" type="submit"><%= tr('Save quantities') %></button></form><% } %>
+</div>
+<%# r13 Roofr #38: material order templates, scaled to the job's measured squares %>
+<% if (o.proposal.id) { %><div class="panel r13-order-templates">
+  <h3><%= tr('Order templates') %></h3>
+  <% const tpls = x.order_templates || []; const sq = x.squares; %>
+  <p class="muted"><%= sq ? `This job: ${sq.squares} squares (from the ${sq.from === 'measure' ? 'attached measure' : "job's Squares field"}).` : 'No measured squares on this proposal or job yet: templates with per-square lines cannot be scaled.' %> <%= tr('A template keeps quantities per square; starting from it multiplies by these squares and the template\'s waste %, then rounds up to whole units. Unit costs come from the catalog as it is now.') %></p>
+  <% if (!rec && x.can_edit && tpls.length && o.proposal.id) { %>
+  <form method="post" action="/field/order" class="inputs"><%- hidden('start-from-template') %>
+    <label><%= tr('Template') %><select name="template_id"><% tpls.forEach(t => { %><option value="<%= t.id %>"><%= t.name %> (<%= t.items.length %> lines, <%= t.waste_pct %>% waste)</option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Start the order record from this template') %></button>
+  </form>
+  <% (x.template_preview || []).forEach(tp => { %><p class="muted"><strong><%= tp.name %></strong>: <%= tp.lines.map(l => `${l.name} ${l.qty == null ? '?' : l.qty} ${l.unit}`).join(' · ') %><%= tp.lines.length >= 6 ? ' …' : '' %></p><% }) %>
+  <% } else if (rec && tpls.length) { %><p class="muted"><%= tr('This order already has a record') %><%= rec.template_id ? ' (started from a template)' : '' %><%= tr('. Templates start new records only.') %></p><% } %>
+  <% if (x.can_edit && o.proposal.id) { %>
+  <form method="post" action="/field/order" class="inputs"><%- hidden('save-order-template') %>
+    <label><%= tr('Template name') %><input name="name" maxlength="120" required placeholder="<%= tr('Asphalt reroof, 3-tab') %>"></label>
+    <label><%= tr('Waste % for scaling') %><input name="waste_pct" inputmode="decimal" placeholder="<%= tr('the measure\'s recommended waste') %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save this order as a template') %></button>
+  </form>
+  <% } %>
+  <% if (tpls.length) { %><ul class="r13-tpl-list"><% tpls.forEach(t => { %><li><%= t.name %> <span class="muted"><%= t.items.length %> <%= tr('lines · built on') %> <%= t.base_squares %> <%= tr('sq ·') %> <%= t.waste_pct %><%= tr('% waste') %></span><% if (x.can_edit) { %> <form method="post" action="/field/order" class="inline"><%- hidden('archive-order-template') %><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Archive') %></button></form><% } %></li><% }) %></ul><% } %>
+  <% const sd = x.supplier_defaults || []; if (sd.length) { %><p class="muted"><%= tr('Default suppliers fill lines without one:') %> <%= sd.map(d => `${d.category || 'project'} → ${d.supplier}`).join(' · ') %> <%= tr('(set them on the Catalog page).') %></p><% } %>
+</div><% } %>
+<% } %>
+
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,140 @@
+<% const q=queue;
+   const filterUrl=base+'&group='+q.group+(q.property?'&property='+q.property:'');
+   const filterMethod=q.name?'post':'get';
+%>
+<div class="pm-review-grid">
+  <section class="pmo-panel" aria-labelledby="review-queue">
+    <h2 id="review-queue"><%= tr('Case queue') %></h2>
+    <p><%= tr('Open a case to view the name and evidence. Follow-up dates use Eastern time.') %></p>
+    <form class="pm-review-filters" method="<%= filterMethod %>" action="<%= base %>" aria-label="<%= tr('Filter cases by status') %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <% if(q.name){ %>
+        <input type="hidden" name="action" value="find">
+        <input type="hidden" name="name" value="<%= q.name %>">
+        <input type="hidden" name="page" value="1">
+      <% } %>
+      <% if(q.property){ %><input type="hidden" name="property" value="<%= q.property %>"><% } %>
+      <% for(const [key,label] of Object.entries(q.groups)){ %>
+        <button type="submit" class="pmo-button" name="group" value="<%= key %>" aria-pressed="<%= q.group===key %>">
+          <%= label %> <span><%= q.counts[key]||0 %></span>
+        </button>
+      <% } %>
+    </form>
+    <form class="pm-review-inline" method="<%= filterMethod %>" action="<%= base %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="group" value="<%= q.group %>">
+      <% if(q.name){ %>
+        <input type="hidden" name="name" value="<%= q.name %>">
+        <input type="hidden" name="page" value="1">
+      <% } %>
+      <label><%= tr('Filter by property') %>
+        <select name="property">
+          <option value=""><%= tr('All properties') %></option>
+          <% for(const p of properties){ %><option value="<%= p.id %>" <%= String(p.id)===q.property?'selected':'' %>><%= p.name %></option><% } %>
+        </select>
+      </label>
+      <button type="submit" class="pmo-button" <% if(q.name){ %>name="action" value="find"<% } %>><%= tr('Apply filter') %></button>
+    </form>
+    <details class="pm-review-fold">
+      <summary><%= tr('Find by case number or exact name') %></summary>
+      <form method="get" action="<%= base %>" class="pm-review-inline">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <label><%= tr('Case number') %><input name="review" inputmode="numeric" pattern="[1-9][0-9]*" maxlength="16" required placeholder="<%= tr('Example 104') %>"></label>
+        <button class="pmo-button" type="submit"><%= tr('Open case') %></button>
+      </form>
+      <form method="post" action="<%= base %>" class="pm-review-inline" autocomplete="off">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="property" value="<%= q.property %>">
+        <input type="hidden" name="group" value="<%= q.group %>">
+        <input type="hidden" name="page" value="1">
+        <label><%= tr('Exact full name') %><input name="name" maxlength="180" required spellcheck="false" autocomplete="off" aria-describedby="find-help"></label>
+        <button class="pmo-button" name="action" value="find"><%= tr('Find cases') %></button>
+      </form>
+      <small id="find-help"><%= tr('Search within the current filters. The name stays out of the web address.') %></small>
+    </details>
+    <% if(q.name){ %>
+      <p class="pmo-good"><%= tr('Exact name filter applied.') %> <a href="<%= filterUrl %>"><%= tr('Clear name filter') %></a></p>
+    <% } %>
+    <div class="pm-review-list">
+      <% if(!q.rows.length){ %>
+        <p><%= tr('No cases in this view.') %> <% if(q.name||q.property||q.group!=='all'){ %><a href="<%= base %>&amp;group=all"><%= tr('Show all cases') %></a><% } %></p>
+      <% } %>
+      <% for(const row of q.rows){ %>
+        <a class="pmo-row" data-case="<%= row.id %>" href="<%= base+'&review='+row.id %>">
+          <span><b><%= tr('Case #') %><%= row.id %> · <%= row.property %></b>
+            <small><%= tr('Opened') %> <%= businessTime(row.checked_at) %> <%= tr('ET · Latest list dated') %> <%= row.published %></small>
+          </span>
+          <span class="pm-review-status <%= row.group==='due'?'pm-review-urgent':'' %>">
+            <%= q.groups[row.group] %><% if(row.due){ %> · <%= row.due %><% } %>
+          </span>
+        </a>
+      <% } %>
+    </div>
+    <% if(q.pages>1){ %>
+      <nav class="pm-review-pages" aria-label="<%= tr('Case pages') %>">
+        <span><%= tr('Page') %> <%= q.page %> <%= tr('of') %> <%= q.pages %></span>
+        <% for(const [direction,label,number] of [['prev','Previous',Number(q.page)-1],['next','Next',Number(q.page)+1]]){
+          if(number<1||number>q.pages)continue; %>
+          <% if(q.name){ %>
+            <form method="post" action="<%= base %>">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="name" value="<%= q.name %>">
+              <input type="hidden" name="property" value="<%= q.property %>">
+              <input type="hidden" name="group" value="<%= q.group %>">
+              <input type="hidden" name="page" value="<%= number %>">
+              <button class="pmo-button" name="action" value="find" data-review-page><%= label %></button>
+            </form>
+          <% }else if(q[direction]){ %>
+            <a class="pmo-button" href="<%= q[direction] %>" rel="<%= direction %>" data-review-page><%= label %></a>
+          <% } %>
+        <% } %>
+      </nav>
+    <% } %>
+  </section>
+  <section class="pmo-panel" id="new-comparison" tabindex="-1" aria-labelledby="compare-title">
+    <h2 id="compare-title"><%= tr('Compare a name') %></h2>
+    <% if(!properties.length){ %>
+      <p><%= tr('No properties are available to you. Check your property assignments or') %> <a href="/pm/properties?project=<%= projectId %>#add-property"><%= tr('add a property') %></a>.</p>
+    <% }else{ %>
+      <p><%= tr('Start a new case. We save the name, possible matches and file fingerprints for authorized reviewers.') %></p>
+      <% const hasCommercial=properties.some(p=>p.kind==='commercial'); %>
+      <% if(hasCommercial||vendorsEnabled){ %>
+        <h3><%= tr('Use an existing record') %></h3>
+        <form method="get" action="/pm/sanctions" class="pmo-stack pm-review-source">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <label><%= tr('Property for this case') %>
+            <select name="building" required>
+              <option value=""><%= tr('Choose a property') %></option>
+              <% for(const p of properties){ if(!vendorsEnabled&&p.kind!=='commercial')continue; %>
+                <option value="<%= p.id %>"><%= p.name %> · <%= p.kind %></option>
+              <% } %>
+            </select>
+          </label>
+          <label><%= tr('Record type') %>
+            <select name="source" required aria-describedby="source-help">
+              <option value=""><%= tr('Choose a record type') %></option>
+              <% if(hasCommercial){ %><option value="tenant"><%= tr('Commercial tenant') %></option><% } %>
+              <% if(vendorsEnabled){ %><option value="vendor"><%= tr('Vendor') %></option><% } %>
+            </select>
+          </label>
+          <small id="source-help">
+            <% if(hasCommercial){ %><%= tr('Tenant reviews require a commercial property.') %><% } %>
+            <% if(vendorsEnabled){ %><%= tr('A vendor review does not assign the vendor to the property.') %><% } %>
+          </small>
+          <button class="pmo-button" type="submit"><%= tr('Choose a record') %></button>
+        </form>
+        <h3><%= tr('Enter a name manually') %></h3>
+      <% } %>
+      <form method="post" action="<%= base %>" enctype="multipart/form-data" class="pmo-stack" autocomplete="off">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <label><%= tr('Property') %><select name="property" required>
+          <option value=""><%= tr('Choose a property') %></option>
+          <% for(const p of properties){ %><option value="<%= p.id %>"><%= p.name %></option><% } %>
+        </select></label>
+        <label><%= tr('Full legal or business name') %><input name="name" required maxlength="180" autocomplete="off" spellcheck="false"></label>
+        <%- include('sanctions-files.ejs',{minDate:null}) %>
+        <button class="pmo-button pmo-primary" name="action" value="check"><%= tr('Compare and save for review') %></button>
+      </form>
+    <% } %>
+  </section>
+</div>

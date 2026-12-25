@@ -1,0 +1,43 @@
+<section id="refresh" class="rs-panel">
+  <p class="rs-tag"><%= tr('Optional licensed connection') %></p>
+  <div class="rs-row">
+    <h2><%= tr('Spark RESO refresh') %></h2>
+    <a href="/settings/connections?project=<%= projectId %>"><%= tr('Project connections →') %></a>
+  </div>
+  <% if(report.feed?.blocked){ %>
+    <p class="rs-warning" role="alert"><%= report.feed.reason %><%= tr('. Licensed data stays hidden until the next successful refresh.') %></p>
+  <% } %>
+  <% if(report.feed?.updatedAt && !report.expired){ %>
+    <p><%= tr('Last complete refresh') %> <%= dateText(report.feed.updatedAt) %> · <%= report.feed.pages %> <%= tr('pages · ZIP codes') %> <%= report.feed.zipCodes %></p>
+    <dl class="rs-metrics">
+      <div><dt><%= tr('Included') %></dt><dd><%= report.feed.count %></dd></div>
+      <div><dt><%= tr('Excluded') %></dt><dd><%= report.feed.excluded %></dd></div>
+      <div><dt><%= tr('Removed') %></dt><dd><%= report.feed.removed %></dd></div>
+      <div><dt><%= tr('Sales since') %></dt><dd><%= report.feed.earliest %></dd></div>
+    </dl>
+  <% } %>
+  <% if(!spark){ %>
+    <p><%= tr('Replication is disabled by the operator. Disconnect to remove local data or change sources.') %></p>
+  <% } else if(!sparkReady){ %>
+    <p><%= tr('Save this project’s Spark key with RESO replication and sold-data access. Ask the MLS or sponsoring broker about private analytics rights. A FlexMLS MCP login alone cannot authorize replication.') %></p>
+  <% } else if(!report.feed?.busy){ %>
+    <p><%= tr('Refresh active and pending residential listings plus closings from the start of the month two years ago. The request uses Spark’s replication service for up to 5,000 eligible records across 20 pages. No property addresses or precise locations are requested.') %></p>
+    <p><%= tr('Run this manually at least daily and as often as your agreement requires. Reports close after 24 hours without a successful refresh. Renew annual coverage after each update.') %></p>
+    <form method="post" action="<%= endpoint %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="action" value="refresh">
+      <input type="hidden" name="version" value="<%= report.version %>">
+      <label><%= tr('Licensed source name') %><input name="source" required maxlength="120" value="<%= report.source || '' %>" placeholder="<%= tr('MLS or approved source') %>"></label>
+      <div class="rs-grid">
+        <label><%= tr('Licensed ZIP codes') %><input name="zipCodes" required maxlength="100" value="<%= report.feed?.zipCodes||'' %>" placeholder="02108, 02109" <%= report.hasSource?'readonly':'' %>></label>
+        <label><%= tr('Permission expires at end of day (UTC)') %><input type="date" min="<%= today %>" required name="expiresOn" value="<%= report.expired?'':report.expiresOn||'' %>"></label>
+      </div>
+      <p><%= tr('Use up to ten five-digit ZIP codes separated by commas. Disconnect first to change ZIP codes, source or permission for professional names.') %></p>
+      <label class="rs-check"><input name="licensed" type="checkbox" value="1" required> <%= tr('My agreement permits replication, storage and private reporting for these ZIP codes, statuses and dates.') %></label>
+      <label class="rs-check"><input name="publicNames" type="checkbox" value="1"> <%= tr('My license also permits requesting and displaying agent and brokerage names in this private report.') %></label>
+      <% if(report.expired){ %><label class="rs-check"><input name="renew" type="checkbox" value="1" required> <%= tr('I renewed the agreement and confirmed permission to retain past data.') %></label><% } %>
+      <label class="rs-check"><input name="confirm" type="checkbox" value="1" required> <%= tr('I approve this request and any provider charges. Erase absent or ineligible listings across all months after a complete refresh. Remove this local feed when its permission expires.') %></label>
+      <button><%= tr('Refresh licensed sales') %></button>
+    </form>
+  <% } %>
+</section>

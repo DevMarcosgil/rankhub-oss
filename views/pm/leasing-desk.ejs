@@ -1,0 +1,76 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<div class="pmo">
+  <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+  <header class="pmo-top"><h1><%= tr('Leasing desk') %></h1><a class="pmo-button" href="/pm/applications?project=<%= projectId %>"><%= tr('Guest cards and applications') %></a></header>
+  <section class="pmo-panel">
+    <h2><%= tr('Find an available rental') %></h2>
+    <% if(financial){ %>
+      <form method="post" action="<%= base %>" class="pmo-stack">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <label><%= tr('Quick search without AI') %><input name="question" placeholder="<%= tr('2 beds up to $1,800') %>" maxlength="240" required aria-describedby="preference-help"></label>
+        <small id="preference-help"><%= tr('Use “at least 2 bedrooms”, “up to $1,800” or both. Enter only rental preferences. No provider charges.') %></small>
+        <button class="pmo-button" name="action" value="local"><%= tr('Apply preferences') %></button>
+      </form>
+      <% if(local){ %><p role="status" class="pmo-good" data-local-filters><%= tr('Preferences applied. No AI provider was contacted. Review the filters below.') %></p><% } %>
+    <% } %>
+    <% if(rights.admin&&financial){ %>
+    <details><summary><%= tr('Use AI to turn an inquiry into filters') %></summary>
+      <p><%= tr('Use only bedroom and price preferences. Leave out personal details. The assistant extracts filters and checks them against vacancies here.') %></p>
+      <form method="post" action="<%= base %>" class="pmo-stack">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <label><%= tr('Rental needs') %><input name="question" placeholder="<%= tr('Two bedrooms up to $1,800 per month') %>" required maxlength="240"></label>
+        <label class="pmo-check"><input type="checkbox" name="confirm" value="yes" required> <%= tr('Send this text to my workspace AI provider. Usage charges may apply.') %></label>
+        <button class="pmo-button" name="action" value="assist"><%= tr('Find matches with AI') %></button>
+      </form>
+    </details>
+    <% } %>
+    <% if(assisted){ %><p class="pmo-good"><%= tr('AI filled these filters. Verify the amounts before sharing a result.') %></p><% } %>
+    <form class="pmo-controls" method="get" action="/pm/leasing-desk">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label><%= tr('Minimum bedrooms') %><input type="number" min="0" max="20" name="beds" value="<%= selected.beds??'' %>"></label>
+      <% if(financial){ %><label><%= tr('Monthly limit ($)') %><input type="number" min="1" max="9999999" name="rent" value="<%= selected.rent??'' %>"></label><% } %>
+      <button class="pmo-button pmo-primary"><%= tr('Check vacancies') %></button><a class="pmo-button" href="<%= base %>"><%= tr('Reset') %></a>
+    </form>
+    <p><%= units.length %> <%= tr('of') %> <%= total %> <%= tr('vacant units.') %><% if(financial){ %> <%= tr('A price limit excludes units without a known rent.') %><% } %></p>
+    <% if(!total){ %><a href="/pm/units?project=<%= projectId %>"><%= tr('Review units and availability') %></a><% } %>
+    <% for(const u of units){ %>
+      <div class="pmo-row"><span><b><%= u.property %> · <%= u.label %></b><small><%= u.beds==null?'Bedrooms unknown':u.beds+' bedrooms' %><% if(financial){ %> · <%= u.market_rent_cents>0?money(u.market_rent_cents)+'/month':'Confirm rent' %><% } %></small></span>
+        <a href="/pm/applications?project=<%= projectId %>&amp;unit=<%= u.id %>"><%= tr('Add guest') %></a></div>
+    <% } %>
+  </section>
+  <div class="pmo-grid">
+    <% if(units.length){ %><section class="pmo-panel">
+      <h2><%= tr('Offer a 30-minute tour') %></h2>
+      <p><%= tr('You’ll host this visit. Anyone with the private link can book once. The visitor sees only the description and time.') %></p>
+      <form method="post" action="<%= base %>" class="pmo-stack">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <label><%= tr('Vacant unit') %><select name="unit" required><% for(const u of units){ %><option value="<%= u.id %>" <%= u.id===selectedUnit?'selected':'' %>><%= u.property %> · <%= u.label %></option><% } %></select></label>
+        <label><%= tr('Public description and meeting point') %><input name="label" maxlength="140" required></label>
+        <label><%= tr('Visit date') %><input type="date" name="on" min="<%= today %>" max="<%= until %>" required></label>
+        <label><%= tr('Time (Eastern)') %><select name="time" required><% for(let i=14;i<=41;i++){ const time=String(Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00'); %><option><%= time %></option><% } %></select></label>
+        <label><%= tr('Inquiry source') %><select name="source"><% for(const [id,label] of Object.entries(sources)){ %><option value="<%= id %>" <%= id==='other'?'selected':'' %>><%= label %></option><% } %></select></label>
+        <button class="pmo-button pmo-primary" name="action" value="offer"><%= tr('Create private booking link') %></button>
+      </form>
+    </section><% } %>
+    <section id="visits" class="pmo-panel">
+      <h2><%= tr('Upcoming tours') %></h2>
+      <% if(!tours.length){ %><p><%= tr('Offer a time for a vacant unit. When a guest books, their contact details and follow-up date appear on a new guest card.') %></p><% } %>
+      <% for(const t of tours){ %>
+        <article><p class="pmo-kicker"><%= t.day %> · <%= t.start_time %> <%= tr('Eastern ·') %> <%= t.host_id===host?'You host':'Host #'+t.host_id %></p>
+          <b><%= t.property %> · <%= t.label %></b><p><%= t.public_label %></p>
+          <% if(t.application_id){ %><p><a href="/pm/applications?project=<%= projectId %>&amp;card=<%= t.application_id %>"><%= tr('Booked · open guest card') %></a></p><% } %>
+          <% if(!t.available){ %><p class="pmo-alert"><%= tr('This unit is no longer vacant. Check with the guest.') %></p><% }else if(t.path){ %>
+            <p><a data-tour-link href="<%= t.path %>" target="_blank" rel="noopener noreferrer"><%= tr('Open private link') %></a> <%= tr('· Copy its address to share.') %></p>
+          <% } %>
+          <% if(host===t.host_id){ %><form action="<%= base %>" method="post">
+            <input type="hidden" name="project" value="<%= projectId %>"><input type="hidden" name="tour" value="<%= t.id %>">
+            <% if(t.application_id){ %><label class="pmo-check"><input type="checkbox" name="contacted" value="yes" required><%= tr('I contacted the guest about this cancellation.') %></label><% } %>
+            <button class="pmo-button" name="action" value="cancel"><%= t.application_id?'Cancel visit':'Withdraw link' %></button>
+          </form><% } %>
+        </article>
+      <% } %>
+    </section>
+  </div>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

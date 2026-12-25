@@ -1,0 +1,193 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-fee-plans.css') %>">
+<div class="pmo" data-pm-fees>
+  <nav class="pmo-top" aria-label="<%= tr('Fee navigation') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <a href="/pm/rent-review?project=<%= projectId %>"><%= tr('Rent and collections') %></a>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %></p>
+  <h1><%= title %></h1>
+  <% if(!building){ %>
+    <p class="pmo-good"><a href="/pm/properties?project=<%= projectId %>"><%= tr('Add a property') %></a> <%= tr('before scheduling resident fees.') %></p>
+  <% }else{ const pid=building.id; %>
+    <p><%= tr('Schedule one-time or repeating charges. Drafts wait for staff to review on each lease. Rent follows its own schedule.') %></p>
+    <form class="pmo-controls" method="get" action="/pm/fee-plans">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <label><%= tr('Property') %><select name="property">
+        <% for(const p of buildings){ %><option value="<%= p.id %>" <%= p.id===pid?'selected':'' %>><%= p.name %></option><% } %>
+      </select></label>
+      <button class="pmo-button"><%= tr('Open property') %></button>
+    </form>
+    <nav class="pmo-actions" aria-label="<%= tr('Fees for this property') %>">
+      <a class="pmo-button" href="#new-fee"><%= tr('Plan fees') %></a>
+      <a class="pmo-button" href="#schedules"><%= tr('Schedules') %></a>
+      <a class="pmo-button" href="#waivers"><%= tr('Late fee waivers') %></a>
+    </nav>
+    <h2 id="new-fee"><%= preview?'Review the schedule':'Plan fees' %> · <%= building.name %></h2>
+    <% if(preview){ %>
+      <section class="pmo-panel">
+        <h2><%= preview.label %> · <%= money(preview.total) %> <%= tr('total') %></h2>
+        <p><b><%= money(preview.amount) %></b> <%= tr('each time ×') %> <%= preview.dates.length %> <%= tr('dates ×') %> <%= preview.ids.length %> <%= tr('leases.') %></p>
+        <p><%= preview.leases.map(l=>l.label+' · lease #'+l.id).join(', ') %></p>
+        <p><%= tr('Draft on') %> <%= preview.dates.join(', ') %>.</p>
+        <p><%= tr('Today’s drafts are created on confirmation. Later drafts are created when the daily billing job runs or you run due dates below. A changed primary resident or an ineligible term skips that date.') %></p>
+        <form method="post" action="<%= url %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="property" value="<%= pid %>">
+          <% for(const id of preview.ids){ %><input type="hidden" name="leases" value="<%= id %>"><% } %>
+          <% for(const [key,v] of Object.entries({label:preview.label,kind:preview.kind,amount:dollars(preview.amount),unit:preview.unit,every:preview.every,first:preview.dates[0],count:preview.dates.length,stamp:preview.stamp})){ %>
+            <input type="hidden" name="<%= key %>" value="<%= v %>">
+          <% } %>
+          <label class="fee-check"><input type="checkbox" value="1" name="confirm" required><%= tr('I verified the agreements and authorize these recurring drafts. No charges will be posted here.') %></label>
+          <div class="pmo-actions"><button name="action" value="schedule" class="pmo-button pmo-primary"><%= tr('Confirm schedule') %></button><a class="pmo-button" href="<%= url %>"><%= tr('Cancel') %></a></div>
+        </form>
+      </section>
+    <% }else if(leases.length){ %>
+      <form method="post" action="<%= url %>#new-fee" class="pmo-panel">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="property" value="<%= pid %>">
+        <fieldset>
+          <legend><%= tr('Select leases') %></legend>
+          <div class="fee-leases">
+            <% for(const l of leases){ %>
+              <label class="fee-check"><input type="checkbox" name="leases" value="<%= l.id %>"><%= l.label %> <%= tr('· Lease #') %><%= l.id %> · <%= fmtDate(l.start_on) %> <%= tr('to') %> <%= fmtDate(l.move_out_on || l.end_on)||'ongoing' %></label>
+            <% } %>
+          </div>
+        </fieldset>
+        <p><%= tr('Select up to 100 leases and 1,200 charges. Each date must be inside every selected lease.') %></p>
+        <div class="pmo-grid">
+          <label><%= tr('Charge type') %><select name="kind"><option value="fee">Fee</option><option value="utility">Utility</option></select></label>
+          <label><%= tr('Invoice line description') %><input name="label" required maxlength="96" placeholder="<%= tr('Reserved parking') %>"></label>
+          <label><%= tr('Amount per lease each time (USD)') %><input name="amount" required maxlength="20" inputmode="decimal"></label>
+          <label><%= tr('First due date') %><input type="date" name="first" value="<%= today %>" min="<%= today %>" required></label>
+          <label><%= tr('Repeat every') %><input type="number" name="every" min="1" max="365" value="1" required></label>
+          <label><%= tr('Time unit') %><select name="unit"><option value="months">Months (up to 12 apart)</option><option value="days">Days (up to 365 apart)</option></select></label>
+          <label><%= tr('Number of dates') %><input type="number" name="count" min="1" max="60" value="1" required><small><%= tr('Enter 1 for a single charge.') %></small></label>
+        </div>
+        <button class="pmo-button pmo-primary" name="action" value="preview"><%= tr('Preview fees') %></button>
+      </form>
+    <% }else{ %>
+      <p class="pmo-good"><a href="/pm/leases?project=<%= projectId %>"><%= tr('Open leases') %></a> <%= tr('to add or activate a lease before scheduling fees.') %></p>
+    <% } %>
+    <h2 id="schedules"><%= tr('Schedules') %></h2>
+    <% if(!plans.length){ %><p><%= tr('No fee schedules for this property yet.') %></p><% } %>
+    <% if(plans.some(p=>p.dates.some(d=>d.state==='scheduled' && fmtDate(d.due_on)<=today))){ %>
+      <form class="pmo-panel" method="post" action="<%= url %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="property" value="<%= pid %>">
+        <label class="fee-check"><input type="checkbox" required name="confirm" value="1"><%= tr('Create drafts for all approved dates due through') %> <%= today %> <%= tr('at') %> <%= building.name %>.</label>
+        <button class="pmo-button" name="action" value="generate"><%= tr('Run due dates') %></button>
+      </form>
+    <% } %>
+    <% for(const plan of plans){ %>
+      <section class="pmo-panel">
+        <h2><%= plan.fee_label %> · #<%= plan.id %></h2>
+        <p><%= plan.remaining %> <%= tr('of') %> <%= plan.dates.length %> <%= tr('charges remaining') %><%= plan.remaining?' at '+money(plan.amount_cents)+' each':'' %></p>
+        <% if(plan.dates.some(d=>d.state==='skipped')){ %><p class="pmo-alert"><%= tr('Some dates were skipped after a resident or lease change. Review the affected leases.') %></p><% } %>
+        <details>
+          <summary><%= tr('Dates, leases and changes') %></summary>
+          <% for(const d of plan.dates){ %>
+            <div class="pmo-row"><a href="/pm/lease?project=<%= projectId %>&amp;id=<%= d.lease_id %>"><%= tr('Lease #') %><%= d.lease_id %></a>
+              <span><%= fmtDate(d.due_on) %></span><b><%= d.status?'#'+d.charge_id+' · '+d.status+' · '+money(d.amount_cents):d.state %></b>
+            </div>
+          <% } %>
+          <% for(const change of plan.changes){ %>
+            <p><%= fmtDate(change.changed_at) %> <%= tr('· Staff #') %><%= change.changed_by %> · <%= change.action==='cancel'?'Canceled remaining dates':money(change.old_cents)+' → '+money(change.next_cents) %> · <%= change.reason %></p>
+          <% } %>
+        </details>
+        <% if(plan.remaining){ %>
+          <details>
+            <summary><%= tr('Change all remaining fees or cancel') %></summary>
+            <form method="post" action="<%= url %>">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="property" value="<%= pid %>">
+              <input type="hidden" name="plan" value="<%= plan.id %>">
+              <input type="hidden" name="revision" value="<%= plan.revision %>">
+              <label><%= tr('Reason') %><input name="reason" required maxlength="300"></label>
+              <label><%= tr('New amount per charge (USD, leave blank to cancel)') %><input name="amount" inputmode="decimal" maxlength="20"></label>
+              <label class="fee-check"><input type="checkbox" value="1" name="confirm" required><%= tr('Apply this change to the remaining dates for every lease in this schedule. Existing drafts and invoices stay unchanged.') %></label>
+              <div class="pmo-actions">
+                <button class="pmo-button" value="reprice" name="action"><%= tr('Update amount') %></button>
+                <button class="pmo-button" value="cancel" name="action"><%= tr('Cancel remaining dates') %></button>
+              </div>
+            </form>
+          </details>
+        <% } %>
+      </section>
+    <% } %>
+    <h2 id="waivers"><%= tr('Late fee waivers') %></h2>
+    <p><%= tr('A request pauses an unposted late fee. A different authorized reviewer must approve or deny it. Approval voids the draft. For posted invoices, review the credit process in Payments.') %></p>
+    <section class="pmo-panel">
+      <% if(policy){ %>
+        <h2><%= tr('Policy #') %><%= policy.id %> <%= tr('· Up to') %> <%= money(policy.max_cents) %> <%= tr('per draft') %></h2>
+        <p><%= policy.annual_limit %> <%= tr('per lease per calendar year ·') %> <%= policy.terms %></p>
+      <% }else{ %><p><%= tr('An administrator needs to set a waiver policy for this property.') %></p><% } %>
+      <% if(rights.admin){ %>
+        <details>
+          <summary><%= policy?'Change':'Set' %> <%= tr('waiver policy') %></summary>
+          <form method="post" action="<%= url %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="property" value="<%= pid %>">
+            <div class="pmo-grid">
+              <label><%= tr('Maximum per draft (USD)') %><input name="max_amount" maxlength="20" inputmode="decimal" required></label>
+              <label><%= tr('Annual limit per lease') %><input type="number" name="limit" min="1" max="12" required></label>
+            </div>
+            <label><%= tr('When waivers are permitted') %><input name="terms" required maxlength="500"></label>
+            <label class="fee-check"><input type="checkbox" value="1" name="confirm" required><%= tr('I reviewed these terms. Existing requests must be resubmitted to use this policy.') %></label>
+            <button class="pmo-button" value="policy" name="action"><%= tr('Save policy') %></button>
+          </form>
+        </details>
+      <% } %>
+    </section>
+    <% if(!fees.length){ %><p><%= tr('No eligible late fee drafts waiting.') %></p><% } %>
+    <% for(const fee of fees){ %>
+      <section class="pmo-panel">
+        <a href="/pm/lease?project=<%= projectId %>&amp;id=<%= fee.lease_id %>"><%= tr('Lease #') %><%= fee.lease_id %></a>
+        · <%= fee.period %> <%= tr('· Draft #') %><%= fee.id %> · <b><%= money(fee.amount_cents) %></b>
+        <% if(policy && Number(fee.amount_cents)<=Number(policy.max_cents)){ %>
+          <details>
+            <summary><%= tr('Request a waiver') %></summary>
+            <form method="post" action="<%= url %>">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="property" value="<%= pid %>">
+              <input type="hidden" name="charge" value="<%= fee.id %>">
+              <input type="hidden" name="revision" value="<%= fee.revision %>">
+              <label><%= tr('Reason') %><input name="reason" required maxlength="300"></label>
+              <label class="fee-check"><input type="checkbox" value="1" name="confirm" required><%= tr('I checked the policy. Hold this draft for review.') %></label>
+              <button class="pmo-button" value="request" name="action"><%= tr('Request waiver') %></button>
+            </form>
+          </details>
+        <% }else if(policy){ %><small><%= tr('Above the current waiver maximum.') %></small><% } %>
+      </section>
+    <% } %>
+    <% if(waivers.length){ %><h2><%= tr('Requests and decision history') %></h2><% } %>
+    <% for(const w of waivers){ const own=Number(w.requested_by)===Number(userId); %>
+      <section class="pmo-panel">
+        <p class="pmo-kicker"><%= tr('Request #') %><%= w.id %> · <%= w.state %></p>
+        <a href="/pm/lease?project=<%= projectId %>&amp;id=<%= w.lease_id %>"><%= tr('Lease #') %><%= w.lease_id %></a>
+        <%= tr('· Draft #') %><%= w.charge_id %> · <b><%= money(w.amount_cents) %></b>
+        <p><%= fmtDate(w.requested_at) %> <%= tr('· Staff #') %><%= w.requested_by %> · <%= w.reason %></p>
+        <small><%= tr('Policy #') %><%= w.policy_id %> · <%= w.terms %> <%= tr('· Limit') %> <%= money(w.max_cents) %> · <%= w.annual_limit %> <%= tr('per lease each calendar year') %></small>
+        <% if(w.state==='pending'){ %>
+          <form method="post" action="<%= url %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="property" value="<%= pid %>">
+            <input type="hidden" name="waiver" value="<%= w.id %>">
+            <label><%= tr('Reason for this decision') %><input name="reason" required maxlength="300"></label>
+            <label class="fee-check"><input type="checkbox" value="1" name="confirm" required><%= tr('I reviewed this draft and the applicable policy.') %></label>
+            <% if(own){ %><button class="pmo-button" name="action" value="withdraw"><%= tr('Withdraw request') %></button>
+            <% }else{ %>
+              <div class="pmo-actions">
+                <% if(policy && w.policy_id===policy.id){ %><button class="pmo-button" name="action" value="approve"><%= tr('Approve and void draft') %></button>
+                <% }else{ %><p class="pmo-alert"><%= tr('Policy changed. Close this request before resubmitting.') %></p><% } %>
+                <button class="pmo-button" name="action" value="deny"><%= tr('Deny waiver') %></button>
+              </div>
+            <% } %>
+          </form>
+        <% }else{ %><p><%= fmtDate(w.decided_on) %> <%= tr('· Staff #') %><%= w.decided_by %> · <%= w.decision_note %></p><% } %>
+      </section>
+    <% } %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

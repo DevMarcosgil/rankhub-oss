@@ -1,0 +1,70 @@
+<%# CRM Today (spec 2026-10-04-one-journey §5): four lists and one Add lead button. Layout after the "dashboard of
+    lists" pattern; our words and tokens. No link to Messages, Campaigns or Workflows while sending is off (§7). %>
+<% const pid = project.id; const money = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }); const dd = n => n + ' day' + (n === 1 ? '' : 's'); %>
+<div class="crm-today">
+  <header class="today-head page-head">
+    <div><p class="crumbs"><%= project.name %> <%= tr('· CRM') %></p><h1><%= tr('Today') %></h1><p><%= tr('Leads waiting, bids with no answer, visits today and reviews to ask.') %></p></div>
+    <a class="btn" href="#add-lead"><%= tr('Add lead') %></a>
+  </header>
+  <% if (error) { %><p class="flash error" role="alert"><%= error %></p><% } else if (done) { %><p class="flash"><%= tr('Done.') %></p><% } %>
+  <% if (copied) { %><p class="flash"><%= tr('Review link ready to send by hand:') %> <input value="<%= copied %>" readonly aria-label="<%= tr('Review link') %>" onclick="this.select()"> <button type="button" class="journey-btn" data-copy="<%= copied %>"><%= tr('Copy') %></button></p><% } %>
+
+  <% const list = (key, title, l, rowFn) => { %>
+  <section class="today-list" aria-label="<%= title %>">
+    <h2><%= title %> <span class="count-pill"><%= l.count %></span></h2>
+    <% if (!l.count) { %><p class="today-meta"><%= tr('Nothing here right now.') %></p><% } %>
+    <% l.rows.forEach(r => { %><div class="today-row"><% rowFn(r) %></div><% }) %>
+    <% if (l.count > l.rows.length) { %><a class="btn-ghost" href="/crm?project=<%= pid %>&amp;show=<%= key %>"><%= tr('Show all') %> <%= l.count %></a><% } %>
+  </section>
+  <% } %>
+
+  <% list('leads', 'Leads waiting', vm.leads, r => { %>
+    <strong><%= r.name %></strong> <span class="today-meta"><%= r.title %> · <%= dd(r.days) %> <%= tr('waiting') %></span>
+    <span class="journey-actions">
+      <% if (r.tel) { %><a class="journey-btn" href="tel:<%= r.tel %>"><%= tr('Call') %></a><% } %>
+      <% if (vm.sendingOn) { %><a class="journey-btn" href="/crm/conversations?project=<%= pid %>&amp;contact=<%= r.contact_id %>"><%= tr('Text') %></a><% } %>
+      <form method="post" action="/crm/today/step"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="opportunity_id" value="<%= r.id %>"><input type="hidden" name="expected_stage_id" value="<%= r.stage_id %>">
+        <% if (r.journey_step === 'new_lead') { %><button class="journey-btn primary" name="step" value="contacted"><%= tr('Mark contacted') %></button><% } %>
+        <button class="journey-btn" name="step" value="visit_scheduled"><%= tr('Schedule visit') %></button></form>
+    </span>
+  <% }) %>
+
+  <% list('bids', 'Bids with no answer', vm.bids, r => { %>
+    <strong><%= r.name %></strong> <span class="today-meta"><%= r.title %><% if (!vm.hideMoney) { %> · <%= money(r.amount_cents) %><% } %> · <%= dd(r.days) %></span>
+    <span class="journey-actions">
+      <form method="post" action="/crm/today/follow-up"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="opportunity_id" value="<%= r.id %>"><button class="journey-btn primary"><%= tr('Follow up') %></button></form>
+      <form method="post" action="/crm/today/step"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="opportunity_id" value="<%= r.id %>"><input type="hidden" name="expected_stage_id" value="<%= r.stage_id %>"><button class="journey-btn" name="step" value="won"><%= tr('Won') %></button></form>
+      <details class="journey-more"><summary><%= tr('Lost') %></summary>
+        <form method="post" action="/crm/today/step"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="opportunity_id" value="<%= r.id %>"><input type="hidden" name="expected_stage_id" value="<%= r.stage_id %>"><input type="hidden" name="step" value="lost"><label><%= tr('Why') %><input name="lost_reason" required maxlength="200"></label><button class="journey-btn"><%= tr('Mark lost') %></button></form>
+      </details>
+    </span>
+  <% }) %>
+
+  <% list('visits', 'Visits today', vm.visits, r => { %>
+    <strong><%= r.name || r.title %></strong> <span class="today-meta"><%= r.title %><% if (r.when) { %> · <%= fmtLocal(r.when, auth.workspace.timezone) %><% } %></span>
+    <% if (r.maps) { %><a href="<%= r.maps %>" rel="noopener" target="_blank"><%= r.address %></a><% } %>
+    <% if (r.kind === 'job') { %><a href="/field/job?project=<%= pid %>&amp;job=<%= r.id %>"><%= tr('Open job') %></a><% } %>
+  <% }) %>
+
+  <% list('reviews', 'Reviews to ask', vm.reviews, r => { %>
+    <strong><%= r.name %></strong> <span class="today-meta"><%= tr('Paid ·') %> <%= r.job_code %></span>
+    <% if (vm.reviewUrl) { %><form method="post" action="/crm/today/review-link"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= r.id %>"><button class="journey-btn primary"><%= tr('Send review link') %></button></form>
+    <% } else { %><a href="/crm/reputation?project=<%= pid %>"><%= tr('Add your review link first') %></a><% } %>
+  <% }) %>
+
+  <section class="today-list" id="add-lead" aria-label="<%= tr('Add lead') %>">
+    <h2><%= tr('Add lead') %></h2>
+    <form method="post" action="/crm/today/lead" class="inputs">
+      <input type="hidden" name="project" value="<%= pid %>">
+      <label><%= tr('Name') %><input name="name" required maxlength="160" autocomplete="off"></label>
+      <label><%= tr('Phone') %><input name="phone" maxlength="40" inputmode="tel"></label>
+      <label><%= tr('Address') %><input name="address" maxlength="160"></label>
+      <label><%= tr('What they need') %><select name="service"><% vm.services.forEach(sv => { %><option><%= sv %></option><% }) %></select></label>
+      <label><%= tr('How they found us') %><input name="source" maxlength="40" list="lead-sources"><datalist id="lead-sources"><% vm.sources.forEach(sv => { %><option value="<%= sv %>"><% }) %></datalist></label>
+      <button class="journey-btn primary" type="submit">Add lead</button>
+    </form>
+  </section>
+  <p class="today-meta"><a href="/crm/opportunities?project=<%= pid %>">Open the full CRM board</a> · <a href="/crm/qr-codes?project=<%= pid %>">Review QR code</a></p>
+</div>
+<!-- /crm-today -->
+<script>document.querySelectorAll('[data-copy]').forEach(function (b) { b.addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(function () { b.textContent = 'Copied'; }); }); });</script>

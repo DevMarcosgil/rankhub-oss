@@ -1,0 +1,203 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const tabUrl = t => `/field/organize?project=${pid}&tab=${t}`;
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}"><input type="hidden" name="tab" value="${x.tab}">`;
+   const chip = l => `<span class="chip" style="background:${l.color};color:#fff">${l.name.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<nav class="field-tabs">
+  <% [['labels', 'Labels'], ['groups', 'Groups'], ['templates', 'Job templates'], ['fields', 'Custom fields']].forEach(([k, label]) => { %>
+  <a href="<%= tabUrl(k) %>" <%- k === x.tab ? 'aria-current="page"' : '' %>><%= label %></a>
+  <% }) %>
+</nav>
+
+<% if (x.tab === 'labels') { %>
+<div class="panel">
+  <h3><%= tr('Labels') %></h3>
+  <% if (!x.labels.length) { %><p class="muted"><%= tr('No labels yet. A label is a colored tag you put on a job (Insurance, Warranty, Rush, Commercial); the board filters by it.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Label') %></th><th><%= tr('Color') %></th><th><%= tr('On jobs') %></th><th></th></tr></thead><tbody>
+  <% x.labels.forEach(l => { %><tr>
+    <td><%- chip(l) %></td>
+    <td><form method="post" action="/field/organize" class="row"><%- hidden('update-label') %><input type="hidden" name="label_id" value="<%= l.id %>">
+      <input name="name" value="<%= l.name %>" maxlength="60" required aria-label="<%= tr('Label name') %>"><input type="color" name="color" value="<%= l.color %>" aria-label="<%= tr('Color') %>"><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form></td>
+    <td class="mono"><a href="/field/board?project=<%= pid %>&label=<%= l.id %>"><%= l.used %></a></td>
+    <td><form method="post" action="/field/organize" class="row" onsubmit="return window.confirm('Delete this label? It comes off every job; each Job Log keeps a line.')"><%- hidden('delete-label') %><input type="hidden" name="label_id" value="<%= l.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <form method="post" action="/field/organize" class="inputs"><%- hidden('create-label') %>
+    <label><%= tr('New label') %><input name="name" required maxlength="60" placeholder="<%= tr('Insurance') %>"></label>
+    <label><%= tr('Color') %><input type="color" name="color" value="<%= x.default_color %>"></label>
+    <button class="btn" type="submit"><%= tr('Create label') %></button>
+  </form>
+</div>
+<% } %>
+
+<% if (x.tab === 'groups') { const g = x.group; %>
+<% if (g) { %>
+<div class="panel">
+  <h3><%= g.group.name %> <span class="chip"><%= g.group.kind %></span> <span class="chip"><%= g.jobs.length %> <%= tr('job') %><%= g.jobs.length === 1 ? '' : 's' %></span> <a class="btn-ghost" href="<%= tabUrl('groups') %>"><%= tr('All groups') %></a></h3>
+  <% if (g.group.kind === 'smart') { %><p class="muted"><%= tr('Rules:') %> <%= g.group.rules_text %><%= tr('. Members are the live jobs that match right now.') %></p><% } %>
+  <% if (!g.jobs.length) { %><p class="muted"><%= g.group.kind === 'smart' ? 'No live job matches these rules.' : 'No jobs in this group yet. Add one below, or from the job\'s Overview tab.' %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Job ID') %></th><th><%= tr('Customer') %></th><th><%= tr('Status') %></th><th><%= tr('Address') %></th><% if (g.group.kind === 'manual') { %><th></th><% } %></tr></thead><tbody>
+  <% g.jobs.forEach(j => { %><tr><td><a class="mono" href="/field/job?project=<%= pid %>&job=<%= j.id %>"><%= j.job_code %></a></td><td><%= j.customer_name || '' %></td><td><%= j.status || '—' %></td><td><%= j.address || '' %><% if (!j.address) { %><span class="chip chip-warn"><%= tr('no address') %></span><% } %></td>
+    <% if (g.group.kind === 'manual') { %><td><form method="post" action="/field/organize" class="row"><%- hidden('remove-from-group') %><input type="hidden" name="group_id" value="<%= g.group.id %>"><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="group" value="<%= g.group.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></td><% } %></tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <% if (g.group.kind === 'manual') { const inGroup = new Set(g.jobs.map(j => Number(j.id))); const others = x.jobs.filter(j => !inGroup.has(Number(j.id))); %>
+  <% if (others.length) { %><form method="post" action="/field/organize" class="inputs"><%- hidden('add-to-group') %><input type="hidden" name="group_id" value="<%= g.group.id %>"><input type="hidden" name="group" value="<%= g.group.id %>">
+    <label><%= tr('Add a job') %><select name="job_id" required><% others.forEach(j => { %><option value="<%= j.id %>"><%= j.job_code %> · <%= j.customer_name %> · <%= j.status %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Add to group') %></button></form><% } %>
+  <% } %>
+  <form method="post" action="/field/organize" class="inputs"><%- hidden('update-group') %><input type="hidden" name="group_id" value="<%= g.group.id %>"><input type="hidden" name="group" value="<%= g.group.id %>">
+    <label><%= tr('Name') %><input name="name" value="<%= g.group.name %>" required maxlength="120"></label>
+    <% if (g.group.kind === 'smart') { const r = g.group.rules || {}; %>
+    <label><%= tr('Status is any of') %><select name="rule_status" multiple size="4"><% x.statuses.forEach(st => { %><option <%= (r.status_in || []).includes(st) ? 'selected' : '' %>><%= st %></option><% }) %></select></label>
+    <label><%= tr('Has any label') %><select name="rule_label" multiple size="4"><% x.labels.forEach(l => { %><option value="<%= l.id %>" <%= (r.label_in || []).map(Number).includes(Number(l.id)) ? 'selected' : '' %>><%= l.name %></option><% }) %></select></label>
+    <label><%= tr('Created from') %><input type="date" name="rule_created_from" value="<%= r.created_from || '' %>"></label>
+    <label><%= tr('Created to') %><input type="date" name="rule_created_to" value="<%= r.created_to || '' %>"></label>
+    <label><input type="checkbox" name="rule_no_price" value="1" <%= r.no_price ? 'checked' : '' %>> <%= tr('Has no price') %></label>
+    <label><%= tr('City is') %><input name="rule_city" value="<%= r.city || '' %>" maxlength="80" placeholder="<%= tr('Richmond') %>"></label>
+    <% } %>
+    <button class="btn" type="submit"><%= tr('Save group') %></button>
+  </form>
+  <form method="post" action="/field/organize" class="row" onsubmit="return window.confirm('Delete this group? Jobs are not touched.')"><%- hidden('delete-group') %><input type="hidden" name="group_id" value="<%= g.group.id %>"><button class="btn-ghost" type="submit"><%= tr('Delete group') %></button></form>
+</div>
+<% } %>
+<div class="panel">
+  <h3><%= tr('Groups') %></h3>
+  <% if (!x.groups.length) { %><p class="muted"><%= tr('No groups yet. A manual group is a set of jobs you add to; a smart group picks its jobs from rules and updates itself.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Group') %></th><th><%= tr('Kind') %></th><th><%= tr('Rules') %></th><th><%= tr('Jobs') %></th></tr></thead><tbody>
+  <% x.groups.forEach(gr => { %><tr><td><a href="<%= tabUrl('groups') %>&group=<%= gr.id %>"><strong><%= gr.name %></strong></a></td><td><span class="chip <%= gr.kind === 'smart' ? 'chip-accent' : '' %>"><%= gr.kind %></span></td><td class="muted"><%= gr.rules_text || '—' %></td><td class="mono"><a href="/field/board?project=<%= pid %>&group=<%= gr.id %>"><%= gr.count %></a></td></tr><% }) %>
+  </tbody></table>
+  <% } %>
+</div>
+<div class="panel">
+  <h3><%= tr('New group') %></h3>
+  <form method="post" action="/field/organize" class="inputs"><%- hidden('create-group') %>
+    <label><%= tr('Name') %><input name="name" required maxlength="120" placeholder="<%= tr('Spring storm claims') %>"></label>
+    <label><%= tr('Kind') %><select name="kind"><option value="manual">Manual (I add the jobs)</option><option value="smart">Smart (rules pick the jobs)</option></select></label>
+    <label><%= tr('Status is any of') %><select name="rule_status" multiple size="4"><% x.statuses.forEach(st => { %><option><%= st %></option><% }) %></select></label>
+    <label><%= tr('Has any label') %><select name="rule_label" multiple size="4"><% x.labels.forEach(l => { %><option value="<%= l.id %>"><%= l.name %></option><% }) %></select></label>
+    <label><%= tr('Created from') %><input type="date" name="rule_created_from"></label>
+    <label><%= tr('Created to') %><input type="date" name="rule_created_to"></label>
+    <label><input type="checkbox" name="rule_no_price" value="1"> <%= tr('Has no price') %></label>
+    <label><%= tr('City is') %><input name="rule_city" maxlength="80" placeholder="<%= tr('Richmond') %>"></label>
+    <button class="btn" type="submit"><%= tr('Create group') %></button>
+  </form>
+  <p class="muted"><%= tr('Rules only apply to a smart group. The city is read from the address after its first comma ("112 Main St, Richmond KY 40475" is Richmond).') %></p>
+</div>
+<% } %>
+
+<% if (x.tab === 'templates') { const t = x.template; const d = t ? t.defaults : {}; %>
+<% if (t) { %>
+<div class="panel">
+  <h3><%= tr('Edit job template:') %> <%= t.name %><% if (t.archived_at) { %> <span class="chip"><%= tr('archived') %></span><% } %> <a class="btn-ghost" href="<%= tabUrl('templates') %>"><%= tr('Cancel') %></a></h3>
+  <form method="post" action="/field/organize" class="inputs"><%- hidden('update-job-template') %><input type="hidden" name="template_id" value="<%= t.id %>">
+    <label><%= tr('Name') %><input name="name" value="<%= t.name %>" required maxlength="120"></label>
+    <label><%= tr('Status') %><select name="status"><option value="">—</option><% x.statuses.forEach(st => { %><option <%= d.status === st ? 'selected' : '' %>><%= st %></option><% }) %></select></label>
+    <label><%= tr('Type') %><select name="type"><option value="">—</option><% x.types.forEach(ty => { %><option <%= d.type === ty ? 'selected' : '' %>><%= ty %></option><% }) %></select></label>
+    <label><%= tr('Lead Source') %><%- include('../partials/sheet-dropdown.ejs', { name: 'lead_source', value: d.lead_source || '', max: 60, lists: x.sheet_lists, key: 't' + t.id }) %></label>
+    <label><%= tr('Crew Assigned') %><%- include('../partials/sheet-dropdown.ejs', { name: 'crew', value: d.crew || '', max: 120, lists: x.sheet_lists, key: 't' + t.id }) %></label>
+    <label><%= tr('Repair Description') %><textarea name="description" rows="2" maxlength="5000"><%= d.description || '' %></textarea></label>
+    <label><%= tr('Labels') %><select name="label_ids" multiple size="4"><% x.labels.forEach(l => { %><option value="<%= l.id %>" <%= (d.labels || []).map(Number).includes(Number(l.id)) ? 'selected' : '' %>><%= l.name %></option><% }) %></select></label>
+    <label><%= tr('Checklists') %><select name="checklist_template_ids" multiple size="4"><% x.checklist_templates.forEach(c => { %><option value="<%= c.id %>" <%= (d.checklist_templates || []).map(Number).includes(Number(c.id)) ? 'selected' : '' %>><%= c.name %> (<%= c.items.length %>)</option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Save template') %></button>
+  </form>
+  <p class="muted"><%= tr('The whole form is saved: a default left blank is removed.') %></p>
+</div>
+<% } %>
+<div class="panel">
+  <h3><%= x.archived ? 'Archived job templates' : 'Job templates' %> <a class="btn-ghost" href="<%= tabUrl('templates') %><%= x.archived ? '' : '&archived=1' %>"><%= x.archived ? 'Show live' : 'Show archived' %></a></h3>
+  <% if (!x.templates.length) { %><p class="muted"><%= x.archived ? 'Nothing archived.' : 'No job templates yet. A template is what a new job starts with: status, type, description, lead source, crew, labels and the checklists to add.' %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Template') %></th><th><%= tr('Defaults') %></th><th><%= tr('Labels') %></th><th><%= tr('Checklists') %></th><th><%= tr('Used') %></th><th></th></tr></thead><tbody>
+  <% x.templates.forEach(tp => { const dd = tp.defaults || {}; %><tr>
+    <td><strong><%= tp.name %></strong></td>
+    <td class="muted"><%= [dd.status && `Status ${dd.status}`, dd.type && `Type ${dd.type}`, dd.lead_source && `Lead Source ${dd.lead_source}`, dd.crew && `Crew ${dd.crew}`, dd.description && `“${dd.description.slice(0, 60)}${dd.description.length > 60 ? '…' : ''}”`].filter(Boolean).join(' · ') || '—' %></td>
+    <td><%- tp.labels.map(chip).join(' ') || '—' %></td>
+    <td class="muted"><%= tp.checklist_templates.map(c => c.name + (c.archived_at ? ' (archived)' : '')).join(', ') || '—' %></td>
+    <td class="mono"><%= tp.used %></td>
+    <td><% if (!tp.archived_at) { %><a class="btn-ghost" href="<%= tabUrl('templates') %>&template=<%= tp.id %>"><%= tr('Edit') %></a>
+      <form method="post" action="/field/organize" class="row"><%- hidden('archive-job-template') %><input type="hidden" name="template_id" value="<%= tp.id %>"><button class="btn-ghost" type="submit"><%= tr('Archive') %></button></form>
+      <% } else { %><form method="post" action="/field/organize" class="row"><%- hidden('restore-job-template') %><input type="hidden" name="template_id" value="<%= tp.id %>"><input type="hidden" name="archived" value="1"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form><% } %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } %>
+</div>
+<% if (!x.archived && !t) { %>
+<div class="panel">
+  <h3><%= tr('New job template') %></h3>
+  <form method="post" action="/field/organize" class="inputs"><%- hidden('create-job-template') %>
+    <label><%= tr('Name') %><input name="name" required maxlength="120" placeholder="<%= tr('Insurance reroof') %>"></label>
+    <label><%= tr('Status') %><select name="status"><option value="">—</option><% x.statuses.forEach(st => { %><option><%= st %></option><% }) %></select></label>
+    <label><%= tr('Type') %><select name="type"><option value="">—</option><% x.types.forEach(ty => { %><option><%= ty %></option><% }) %></select></label>
+    <label><%= tr('Lead Source') %><%- include('../partials/sheet-dropdown.ejs', { name: 'lead_source', value: '', max: 60, lists: x.sheet_lists, key: 'new' }) %></label>
+    <label><%= tr('Crew Assigned') %><%- include('../partials/sheet-dropdown.ejs', { name: 'crew', value: '', max: 120, lists: x.sheet_lists, key: 'new' }) %></label>
+    <label><%= tr('Repair Description') %><textarea name="description" rows="2" maxlength="5000"></textarea></label>
+    <label><%= tr('Labels') %><select name="label_ids" multiple size="4"><% x.labels.forEach(l => { %><option value="<%= l.id %>"><%= l.name %></option><% }) %></select></label>
+    <label><%= tr('Checklists') %><select name="checklist_template_ids" multiple size="4"><% x.checklist_templates.forEach(c => { %><option value="<%= c.id %>"><%= c.name %> (<%= c.items.length %>)</option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Create template') %></button>
+  </form>
+  <p class="muted"><%= tr('New job from template lives on the') %> <a href="/field/board?project=<%= pid %>"><%= tr('Job Board') %></a><%= tr('. What you type there wins; the template fills the rest. Checklist templates are managed on') %> <a href="/field/checklists?project=<%= pid %>"><%= tr('Checklists') %></a>.</p>
+</div>
+<% } %>
+<% } %>
+
+<% if (x.tab === 'fields') { %>
+<div class="panel">
+  <h3><%= x.archived ? 'Archived custom fields' : 'Custom fields' %> <a class="btn-ghost" href="<%= tabUrl('fields') %><%= x.archived ? '' : '&archived=1' %>"><%= x.archived ? 'Show live' : 'Show archived' %></a></h3>
+  <% if (!x.fields.length) { %><p class="muted"><%= x.archived ? 'Nothing archived.' : 'No custom fields yet. A field is your own column on every job (Permit #, Insurance carrier, Claim #, Gate code); values are typed on the Job page.' %></p><% } else { %>
+  <table><thead><tr><th>#</th><th><%= tr('Field') %></th><th><%= tr('Kind') %></th><th><%= tr('Options') %></th><th><%= tr('On card') %></th><th><%= tr('Values') %></th><th></th></tr></thead><tbody>
+  <% x.fields.forEach(f => { %><tr>
+    <td class="mono"><%= f.position %></td>
+    <td><% if (!f.archived_at) { %><form method="post" action="/field/organize" class="row"><%- hidden('update-field') %><input type="hidden" name="field_id" value="<%= f.id %>">
+      <input name="name" value="<%= f.name %>" maxlength="80" required aria-label="<%= tr('Field name') %>">
+      <% if (f.kind === 'select') { %><input name="options" value="<%= (f.options || []).join(', ') %>" aria-label="<%= tr('Options, comma separated') %>"><% } %>
+      <select name="show_on_card" aria-label="<%= tr('Show on card') %>"><option value="0">not on card</option><option value="1" <%= f.show_on_card ? 'selected' : '' %>>on card</option></select>
+      <input name="position" value="<%= f.position %>" size="2" inputmode="numeric" aria-label="<%= tr('Position') %>"><button class="btn-ghost" type="submit"><%= tr('Save') %></button></form><% } else { %><strong><%= f.name %></strong><% } %></td>
+    <td><span class="chip"><%= f.kind %></span></td>
+    <td class="muted"><%= (f.options || []).join(', ') || '—' %></td>
+    <td><%= f.show_on_card ? 'yes' : '—' %></td>
+    <td class="mono"><%= f.used %></td>
+    <td><% if (!f.archived_at) { %><form method="post" action="/field/organize" class="row" onsubmit="return window.confirm('Archive this field? Values stay; the field leaves the Job page until restored.')"><%- hidden('archive-field') %><input type="hidden" name="field_id" value="<%= f.id %>"><button class="btn-ghost" type="submit"><%= tr('Archive') %></button></form>
+      <% } else { %><form method="post" action="/field/organize" class="row"><%- hidden('restore-field') %><input type="hidden" name="field_id" value="<%= f.id %>"><input type="hidden" name="archived" value="1"><button class="btn-ghost" type="submit"><%= tr('Restore') %></button></form><% } %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } %>
+</div>
+<% if (!x.archived) { %>
+<div class="panel">
+  <h3><%= tr('New custom field') %></h3>
+  <form method="post" action="/field/organize" class="inputs"><%- hidden('create-field') %>
+    <label><%= tr('Name') %><input name="name" required maxlength="80" placeholder="<%= tr('Permit #') %>"></label>
+    <label><%= tr('Kind') %><select name="kind"><% x.field_kinds.forEach(k => { %><option><%= k %></option><% }) %></select></label>
+    <label><%= tr('Options (select only), one per line or comma separated') %><textarea name="options" rows="2"></textarea></label>
+    <label><input type="checkbox" name="show_on_card" value="1"> <%= tr('Show on the board card') %></label>
+    <button class="btn" type="submit"><%= tr('Create field') %></button>
+  </form>
+  <p class="muted"><%= tr('A field keeps its kind; to change it, archive the field and add a new one. Values are typed on the job\'s Overview tab and land in the Job Log.') %></p>
+</div>
+<% } %>
+<% } %>
+<% } %>
+<% const o13 = (vm.extra || {}).r13; if (vm.state === 'ok' && o13) { const pid13 = project ? project.id : ''; /* r13-field: Roofr #7 work types, JN #18 Job ID pattern */ %>
+<div class="panel" id="r13-organize">
+  <h3><%= tr('Work types') %></h3>
+  <p class="note"><%= tr('The kinds of work a job can be (repair, replacement, gutters, maintenance...). Pick one on the job header; the Job Board filters by it and the Report Builder has it as a column.') %></p>
+  <ul class="stack-list"><% o13.work_types.forEach(w => { %><li><%= w.name %> <small class="muted"><%= w.used %> <%= tr('job') %><%= w.used === 1 ? '' : 's' %></small>
+    <form method="post" action="/field/organize" style="display:inline"><input type="hidden" name="project" value="<%= pid13 %>"><input type="hidden" name="action" value="archive-work-type"><input type="hidden" name="work_type_id" value="<%= w.id %>"><button class="btn-ghost" type="submit"><%= tr('Archive') %></button></form></li><% }) %>
+    <% if (!o13.work_types.length) { %><li class="muted"><%= tr('No work types yet.') %></li><% } %></ul>
+  <% if (o13.archived_work_types.length) { %><p class="muted"><%= tr('Archived:') %> <% o13.archived_work_types.forEach(w => { %><form method="post" action="/field/organize" style="display:inline"><input type="hidden" name="project" value="<%= pid13 %>"><input type="hidden" name="action" value="restore-work-type"><input type="hidden" name="work_type_id" value="<%= w.id %>"><button class="btn-ghost" type="submit"><%= tr('Restore') %> <%= w.name %></button></form> <% }) %></p><% } %>
+  <form method="post" action="/field/organize" class="inputs"><input type="hidden" name="project" value="<%= pid13 %>"><input type="hidden" name="action" value="create-work-type">
+    <label><%= tr('New work type') %><input name="name" maxlength="80" required placeholder="<%= tr('Roof maintenance') %>"></label><button class="btn-ghost" type="submit"><%= tr('Add') %></button></form>
+
+  <h3><%= tr('Job ID pattern') %></h3>
+  <p class="note"><%= tr('How new jobs made here are numbered. Tokens:') %> <span class="mono">{YY}</span> <span class="mono">{YYYY}</span> <span class="mono">{SEQ}</span> <%= tr('or') %> <span class="mono">{SEQ:4}</span> <%= tr('(the next number, padded),') %> <span class="mono">{INITIALS}</span> <%= tr('and') %> <span class="mono">{LAST}</span> <%= tr('(the customer\'s). With a year token the number restarts each year. Blank = the built-in') %> <span class="mono"><%= tr('26-92-Smith') %></span><%= tr('. Existing Job IDs, imported rows and the Roofing Books sheet sync never change; a new ID that already exists is refused.') %></p>
+  <p><%= tr('Now:') %> <span class="mono"><%= o13.job_id_template ? o13.job_id_template.pattern : '{YY}-{SEQ:2}-{LAST} (built-in)' %></span><% if (o13.job_id_preview) { %> <%= tr('· next:') %> <span class="mono"><%= o13.job_id_preview %></span><% } %></p>
+  <% if (o13.can_admin) { %><form method="post" action="/field/organize" class="inputs"><input type="hidden" name="project" value="<%= pid13 %>"><input type="hidden" name="action" value="save-job-id-template">
+    <label><%= tr('Pattern') %><input name="pattern" maxlength="60" class="mono" value="<%= o13.job_id_template ? o13.job_id_template.pattern : '' %>" placeholder="CRR-{YYYY}-{SEQ:4}"></label><button class="btn-ghost" type="submit"><%= tr('Save pattern') %></button></form>
+  <% } else { %><p class="muted"><%= tr('Changing the pattern needs the admin permission.') %></p><% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

@@ -1,0 +1,139 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Shelf orders') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/merch.css') %>">
+<%
+ const money=c=>'$'+(Number(c)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const itemName=new Map(view.form.items.map(i=>[i.id,i.name]));
+%>
+<div class="rs-board merch">
+  <% if(error){ %><p class="rs-warn" role="alert"><%=error%></p><% } %>
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Shelf — Merchandising & Inventory') %></span>
+    <h1><%= tr('Orders') %></h1>
+    <p><%= tr('Purchase orders are drafts inside RankHub. Approving one makes it order-ready — nothing is ever sent to a vendor from here.') %></p>
+  </header>
+  <nav class="rs-links" aria-label="<%= tr('Shelf navigation') %>">
+    <a href="/ros/merch?project=<%=projectId%>"><%= tr('Shelf home') %></a>
+    <a href="/ros/shelf/scan?project=<%=projectId%>"><%= tr('Scan') %></a>
+    <a href="/ros/merch/receive?project=<%=projectId%>"><%= tr('Receiving') %></a>
+    <a href="/ros/shelf/checkout?project=<%=projectId%>"><%= tr('Checkout') %></a>
+    <a href="/ros/shelf/reports?project=<%=projectId%>"><%= tr('Reports') %></a>
+  </nav>
+
+  <section class="ros-card">
+    <h2><%= tr('Low stock') %></h2>
+    <% if(!view.lowStock.length){ %><p><%= tr('Nothing at or below its reorder point.') %></p><% } else { %>
+    <table class="merch-table">
+      <thead><tr><th><%= tr('Item') %></th><th><%= tr('Location') %></th><th><%= tr('On hand') %></th><th><%= tr('Reorder at') %></th><th><%= tr('Order up to') %></th></tr></thead>
+      <tbody><% for(const l of view.lowStock){ %><tr><td><%=l.name%> (<%=l.sku%>)</td><td><%=l.locationName%></td><td><%=l.onHand%></td><td><%=l.reorderPoint%></td><td><%=l.orderUpTo%></td></tr><% } %></tbody>
+    </table>
+    <% } %>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+      <input type="hidden" name="action" value="po_draft">
+      <label><%= tr('Draft orders for location') %>
+        <select name="location_id" required>
+          <% for(const l of view.form.locations){ %><option value="<%=l.id%>"><%=l.name%></option><% } %>
+        </select>
+      </label>
+      <button type="submit"><%= tr('Auto-draft POs from low stock (split by vendor)') %></button>
+    </form>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('New purchase order') %></h2>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>">
+      <input type="hidden" name="action" value="po_create">
+      <div class="rs-grid">
+        <label><%= tr('Vendor') %>
+          <select name="vendor_id">
+            <option value="">—</option>
+            <% for(const v of view.form.vendors){ %><option value="<%=v.id%>"><%=v.name%></option><% } %>
+          </select>
+        </label>
+        <label><%= tr('Deliver to') %>
+          <select name="location_id" required>
+            <% for(const l of view.form.locations){ %><option value="<%=l.id%>"><%=l.name%></option><% } %>
+          </select>
+        </label>
+        <label><%= tr('Expected date') %> <input type="date" name="expected_date"></label>
+      </div>
+      <% for(let n=0;n<3;n++){ %>
+      <div class="merch-line rs-grid">
+        <label><%= tr('Item') %>
+          <select name="item_id">
+            <option value="">—</option>
+            <% for(const i of view.form.items){ %><option value="<%=i.id%>"><%=i.name%> (<%=i.sku%>)</option><% } %>
+          </select>
+        </label>
+        <label><%= tr('Qty') %> <input name="qty" inputmode="numeric"></label>
+        <label><%= tr('Unit cost $') %> <input name="unit_cost" inputmode="decimal"></label>
+      </div>
+      <% } %>
+      <button type="submit"><%= tr('Create draft PO') %></button>
+    </form>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Purchase orders') %></h2>
+    <% if(!view.orders.length){ %><p><%= tr('No purchase orders yet.') %></p><% } %>
+    <% for(const po of view.orders){ %>
+    <div class="merch-line">
+      <h3>PO #<%=po.id%> — <%=po.status%><%=po.expectedDate?' · expected '+po.expectedDate:''%></h3>
+      <table class="merch-table">
+        <thead><tr><th><%= tr('Item') %></th><th><%= tr('Ordered') %></th><th><%= tr('Received') %></th><th><%= tr('Damaged') %></th><th><%= tr("Won't fulfill") %></th><th><%= tr('Unit cost') %></th></tr></thead>
+        <tbody><% for(const l of po.lines){ %><tr><td><%=l.name%> (<%=l.sku%>)</td><td><%=l.qtyOrdered%></td><td><%=l.qtyReceived%></td><td><%=l.qtyDamaged%></td><td><%=l.qtyWontFulfill%></td><td><%=money(l.unitCostCents)%></td></tr><% } %></tbody>
+      </table>
+      <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+        <input type="hidden" name="action" value="po_transition">
+        <input type="hidden" name="id" value="<%=po.id%>">
+        <label><%= tr('Move to') %>
+          <select name="to">
+            <option value="pending_approval">pending_approval (submit)</option>
+            <option value="approved">approved (manager)</option>
+            <option value="ordered">ordered (order-ready)</option>
+            <option value="cancelled">cancelled</option>
+          </select>
+        </label>
+        <button type="submit"><%= tr('Apply') %></button>
+      </form>
+      <% if(['approved','ordered','partially_received'].includes(po.status)){ %>
+      <form method="post" action="/ros/shelf?project=<%=projectId%>">
+        <input type="hidden" name="action" value="po_receive">
+        <input type="hidden" name="id" value="<%=po.id%>">
+        <% for(const l of po.lines){ %>
+        <div class="merch-line rs-grid">
+          <span><%=l.name%></span>
+          <input type="hidden" name="line_id" value="<%=l.id%>">
+          <label><%= tr('Received') %> <input name="qty_received" inputmode="numeric" value="0"></label>
+          <label><%= tr('Damaged') %> <input name="qty_damaged" inputmode="numeric" value="0"></label>
+          <label><%= tr("Won't fulfill") %> <input name="qty_wont_fulfill" inputmode="numeric" value="0"></label>
+        </div>
+        <% } %>
+        <button type="submit"><%= tr('Receive against this PO') %></button>
+      </form>
+      <% } %>
+    </div>
+    <% } %>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Reorder point for one item at one location') %></h2>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+      <input type="hidden" name="action" value="location_reorder">
+      <label><%= tr('Item') %>
+        <select name="item_id" required>
+          <% for(const i of view.form.items){ %><option value="<%=i.id%>"><%=i.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Location') %>
+        <select name="location_id" required>
+          <% for(const l of view.form.locations){ %><option value="<%=l.id%>"><%=l.name%></option><% } %>
+        </select>
+      </label>
+      <label><%= tr('Reorder point') %> <input name="reorder_point" inputmode="numeric" required></label>
+      <label><%= tr('Order up to') %> <input name="order_up_to" inputmode="numeric" required></label>
+      <button type="submit"><%= tr('Save') %></button>
+    </form>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

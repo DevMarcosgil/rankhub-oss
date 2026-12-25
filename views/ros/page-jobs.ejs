@@ -1,0 +1,75 @@
+<%#
+  ROS native Jobs list — renders the suite ros-job-card fragment once per job
+  from the adapter's listJobs read (same jobShape as the v2 job detail API).
+  Data: view = { project_id, count, stages: [{label, count}], jobs: [...] }.
+%>
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Jobs') }) %>
+<section class="ros-screen">
+  <header class="ros-screen-header">
+    <div>
+      <h1 class="ros-h1"><%= tr('Jobs') %></h1>
+      <p class="ros-muted"><% if (view.active_stage) { %><%= view.jobs.length %> <%= tr('in') %> <%= view.active_stage %> · <% } %><%= view.total %> <%= tr(view.total === 1 ? 'job on this board' : 'jobs on this board') %></p>
+    </div>
+    <% if (canEditJobs) { %>
+      <a class="ros-btn ros-btn-primary" href="/ros/leads/new?project=<%= projectId %>"><%= tr('Start a Job') %></a>
+    <% } %>
+  </header>
+
+  <% if (typeof canOpenRelated === 'function') { %>
+    <nav class="ros-action-row" aria-label="<%= tr('Related job records') %>">
+      <% for (const [path, label] of [['pipeline','Pipeline'], ['estimates','Estimates and proposals'], ['approvals','Owner approvals'], ['follow-ups','Follow-ups'], ['work-log','Work log']]) {
+        if (canOpenRelated('/ros/' + path)) { %>
+          <a class="ros-btn ros-btn-secondary" href="/ros/<%= path %>?project=<%= projectId %>"><%= tr(label) %></a>
+      <% } } %>
+    </nav>
+  <% } %>
+
+  <form role="search" method="get" action="/ros/jobs" class="ros-search-bar">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <% if (view.stage) { %><input type="hidden" name="stage" value="<%= view.stage %>"><% } %>
+    <label class="ros-label"><%= tr('Find a job') %>
+      <input name="q" type="search" maxlength="160" class="ros-input" value="<%= view.search %>" placeholder="<%= tr('Name, job number, address, type or description') %>">
+    </label>
+    <button type="submit" class="ros-btn ros-btn-primary"><%= tr('Search') %></button>
+    <% if (view.search || view.stage) { %>
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs?project=<%= projectId %>"><%= tr('Clear filters') %></a>
+    <% } %>
+  </form>
+
+  <% if (view.total === 500) { %><p class="ros-muted"><%= tr('Showing stages for the latest 500 matches. Refine your search for older jobs.') %></p><% } %>
+  <% if (view.stages.length) { %>
+  <nav class="ros-tab-strip" aria-label="<%= tr('Job stages') %>">
+    <a class="ros-tab-pill<%= view.active_stage ? '' : ' is-active' %>" href="/ros/jobs?project=<%= projectId %><%= view.search ? '&amp;q=' + encodeURIComponent(view.search) : '' %>"<% if (!view.active_stage) { %> aria-current="page"<% } %>><span><%= tr('All') %></span> <span class="ros-badge"><%= view.total %></span></a>
+    <% view.stages.forEach(function (s) { %>
+      <% if (view.search) { %>
+        <a class="ros-tab-pill<%= view.active_stage === s.label ? ' is-active' : '' %>" href="/ros/jobs?project=<%= projectId %>&amp;q=<%= encodeURIComponent(view.search) %>&amp;stage=<%= encodeURIComponent(s.key || s.label) %>"<% if (view.active_stage === s.label) { %> aria-current="page"<% } %>><span><%= tr(s.label) %></span> <span class="ros-badge"><%= s.count %></span></a>
+      <% } else { %>
+        <a class="ros-tab-pill<%= view.active_stage === s.label ? ' is-active' : '' %>" href="/ros/jobs?project=<%= projectId %>&amp;stage=<%= encodeURIComponent(s.label) %>"<% if (view.active_stage === s.label) { %> aria-current="page"<% } %>><span><%= tr(s.label) %></span> <span class="ros-badge"><%= s.count %></span></a>
+      <% } %>
+    <% }); %>
+  </nav>
+  <% } %>
+
+  <% if (!view.jobs.length && view.search) { %>
+    <p class="ros-body"><%= tr('No matching records.') %></p>
+  <% } else if (!view.jobs.length) { %>
+    <div class="ros-empty-card">
+      <% if (view.active_stage) { %>
+        <p class="ros-card-title"><%= tr('No jobs in {stage}.', { stage: tr(view.active_stage) }) %></p>
+        <p class="ros-muted"><a href="/ros/jobs?project=<%= projectId %>"><%= tr('See all jobs') %></a></p>
+      <% } else if (view.stage) { %>
+        <p class="ros-body"><%= tr('No matching records.') %></p>
+      <% } else { %>
+        <p class="ros-card-title"><%= tr('No jobs yet.') %></p>
+        <p class="ros-muted"><%= tr('When a job is created it shows up here, start to finish.') %></p>
+      <% } %>
+    </div>
+  <% } else { %>
+    <div class="ros-card-stack">
+      <% view.jobs.forEach(function (job) { %>
+        <%- include('../partials/ros-job-card.ejs', { job: job, projectId: view.project_id, nextStep: job.nextStep, statuses: view.statuses }) %>
+      <% }); %>
+    </div>
+  <% } %>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

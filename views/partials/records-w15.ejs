@@ -1,0 +1,81 @@
+<%# W1.5: the list tools of one custom record type: saved lists, sort and field filters, chosen columns, save as a list, export, and the CSV import. locals: x, t, base, pid, hidden, typeHidden, url (a function that builds this page's address with changes) %>
+<% const f = x.filters || {}; const cond = f.fields || []; const act = x.activeList; const keepName = act ? act.name : '';
+   const colPairs = (x.columns || []).map(c => ['columns', c]);
+   const filterPairs = [...(f.search ? [['search', f.search]] : []), ...(f.archived ? [['archived', '1']] : []), ...(f.created_from ? [['created_from', f.created_from]] : []), ...(f.created_to ? [['created_to', f.created_to]] : []),
+     ...cond.flatMap((c, i) => [['ff_' + i + '_key', c.key], ['ff_' + i + '_op', c.op], ['ff_' + i + '_value', c.value]]), ['sort', x.sort], ['dir', x.dir]];
+   const sortChoices = [['created', 'Added'], ['updated', 'Updated'], ['name', t.name_label], ['links', 'Links']].concat((x.sortable || []).map(fl => ['cf:' + fl.field_key, fl.label])); %>
+<div class="ol15" data-record-lists>
+  <ul class="ol15-lists" aria-label="<%= tr('Lists') %>">
+    <li><a class="chip <%= act ? 'chip-muted' : '' %>" href="<%= base %>?project=<%= pid %>&type=<%= t.object_key %>"><%= tr('All') %> <%= t.plural.toLowerCase() %></a></li>
+    <% (x.lists || []).forEach(l => { %><li><a class="chip <%= act && act.id === l.id ? '' : 'chip-muted' %>" data-list="<%= l.id %>" href="<%= base %>?project=<%= pid %>&type=<%= t.object_key %>&list=<%= l.id %>"><%= l.name %><%= l.share !== 'private' ? ' (' + l.share + ')' : '' %></a></li><% }) %>
+  </ul>
+  <form class="inputs" method="get" action="<%= base %>" data-record-filter><%- hidden %><input type="hidden" name="type" value="<%= t.object_key %>"><% if (act) { %><input type="hidden" name="list" value="<%= act.id %>"><% } %>
+    <label><%= tr('Search') %><input type="search" name="search" value="<%= f.search || '' %>" placeholder="Search <%= t.plural.toLowerCase() %>" maxlength="160"></label>
+    <label><%= tr('Sort by') %><select name="sort"><% sortChoices.forEach(([k, l]) => { %><option value="<%= k %>" <%= x.sort === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <label><%= tr('Order') %><select name="dir"><option value="asc" <%= x.dir === 'asc' ? 'selected' : '' %>>Ascending</option><option value="desc" <%= x.dir === 'desc' ? 'selected' : '' %>>Descending</option></select></label>
+    <label><%= tr('Added from') %><input type="date" name="created_from" value="<%= f.created_from || '' %>"></label>
+    <label><%= tr('Added to') %><input type="date" name="created_to" value="<%= f.created_to || '' %>"></label>
+    <label><input type="checkbox" name="archived" value="1" <%= f.archived ? 'checked' : '' %>> <%= tr('Archived') %></label>
+    <% for (let i = 0; i < 3; i++) { const c = cond[i] || {}; %>
+    <span class="ol15-filter-row"><label><%= tr('Field') %><select name="ff_<%= i %>_key"><option value="">Any field</option><% x.fields.filter(g => !g.archived_at).forEach(g => { %><option value="<%= g.field_key %>" <%= c.key === g.field_key ? 'selected' : '' %>><%= g.label %></option><% }) %></select></label>
+    <label><%= tr('is') %><select name="ff_<%= i %>_op"><% (x.fieldOps || []).forEach(o => { %><option value="<%= o %>" <%= c.op === o ? 'selected' : '' %>><%= { eq: 'equal to', neq: 'not equal to', contains: 'contains', empty: 'empty', not_empty: 'not empty', gt: 'greater than', lt: 'less than' }[o] %></option><% }) %></select></label>
+    <label><%= tr('Value') %><input name="ff_<%= i %>_value" value="<%= c.value || '' %>" maxlength="500"></label></span>
+    <% } %>
+    <button class="btn-ghost" type="submit"><%= tr('Apply') %></button>
+  </form>
+  <details><summary><%= tr('Columns') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- typeHidden %><input type="hidden" name="action" value="save-record-columns">
+      <% (x.columnChoices || []).forEach(c => { %><label><input type="checkbox" name="columns" value="<%= c.key %>" <%= (x.columns || []).includes(c.key) ? 'checked' : '' %>> <%= c.label %></label><% }) %>
+      <button class="btn-ghost" type="submit"><%= tr('Save my columns') %></button><button class="btn-ghost" type="submit" name="reset" value="1"><%= tr('Back to the standard columns') %></button>
+    </form>
+  </details>
+  <details><summary><%= act ? 'This list' : 'Save as a list' %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- typeHidden %><input type="hidden" name="action" value="save-record-list"><% if (act) { %><input type="hidden" name="list_id" value="<%= act.id %>"><% } %><% filterPairs.forEach(function (h) { %><input type="hidden" name="<%= h[0] %>" value="<%= h[1] %>"><% }); %><% colPairs.forEach(function (h) { %><input type="hidden" name="<%= h[0] %>" value="<%= h[1] %>"><% }); %>
+      <label><%= tr('Name') %><input name="name" required maxlength="80" value="<%= keepName %>"></label>
+      <label><%= tr('Who can use it') %><select name="share"><% (x.shares || []).forEach(sh => { %><option value="<%= sh %>" <%= act ? (act.share === sh ? 'selected' : '') : (sh === 'private' ? 'selected' : '') %>><%= { private: 'Only me (and admins)', view: 'Everyone: use only', edit: 'Everyone: use and change' }[sh] %></option><% }) %></select></label>
+      <button class="btn-ghost" type="submit"><%= act ? (act.can_edit ? 'Save changes to this list' : 'Save as a new list') : 'Save list' %></button>
+      <% if (act && !act.can_edit) { %><span class="note"><%= tr('You can use this list but not change it. Name it differently to keep your own copy.') %></span><% } %>
+    </form>
+    <% if (act) { %>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- typeHidden %><input type="hidden" name="action" value="duplicate-record-list"><input type="hidden" name="list_id" value="<%= act.id %>"><label><%= tr('Copy as') %><input name="name" maxlength="80" value="<%= act.name %> copy"></label><button class="btn-ghost" type="submit"><%= tr('Duplicate') %></button></form>
+    <% if (act.mine || x.canManage) { %><form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- typeHidden %><input type="hidden" name="action" value="delete-record-list"><input type="hidden" name="list_id" value="<%= act.id %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Delete this list? The records stay.')"><%= tr('Delete this list') %></button></form><% } %>
+    <% } %>
+  </details>
+  <p><a class="btn-ghost" href="/crm/export/records.csv?<%= new URLSearchParams(Object.fromEntries(Object.entries(Object.assign({ project: String(pid), type: t.object_key, list: act ? act.id : '', search: f.search || '', archived: f.archived ? '1' : '', created_from: f.created_from || '', created_to: f.created_to || '', sort: x.sort, dir: x.dir }, ...cond.map((c, i) => ({ ['ff_' + i + '_key']: c.key, ['ff_' + i + '_op']: c.op, ['ff_' + i + '_value']: c.value })))).filter(([, v]) => v !== ''))).toString() %>" data-export-records><%= tr('Export this list (CSV)') %></a></p>
+</div>
+
+<details class="panel ol15" data-record-import <%= x.importPreview ? 'open' : '' %>><summary><%= tr('Import') %> <%= t.plural.toLowerCase() %> <%= tr('from a CSV file') %></summary>
+<% const p = x.importPreview; %>
+<% if (p) { %>
+  <p class="ol15-counts"><%= tr('Preview of') %> <strong><%= p.total %></strong> <%= tr('rows (matching on') %> <%= p.dedupe === 'name' ? 'the ' + t.name_label.toLowerCase() : p.dedupe %>):
+    <% Object.entries(p.counts).forEach(([k, n]) => { %><span class="chip chip-muted"><%= n %> <%= k %></span> <% }) %> <%= tr('Nothing is saved until you apply.') %></p>
+  <% if (p.error_count) { %><p><a class="btn-ghost" href="/crm/export/import-errors.csv?project=<%= pid %>&batch=<%= p.id %>" data-imp-errors><%= tr('Download the error list (') %><%= p.error_count %>)</a></p><% } %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Row') %></th><th><%= t.name_label %></th><th><%= tr('Result') %></th></tr></thead><tbody>
+    <% p.rows.slice(0, 50).forEach(r => { %><tr><td class="mono"><%= r.row %></td><td><%= r.name %></td><td><%= r.disposition %><%= r.code ? ' ' + r.code : '' %><%= r.reason ? ': ' + r.reason : '' %></td></tr><% }) %>
+  </tbody></table></div>
+  <form method="post" action="<%= base %>"><%- hidden %><%- typeHidden %><input type="hidden" name="action" value="import-apply"><input type="hidden" name="batch_id" value="<%= p.id %>"><input type="hidden" name="confirm" value="1"><button class="btn" type="submit"><%= tr('Apply import') %></button></form>
+  <details><summary><%= tr('Change which column goes where') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- typeHidden %><input type="hidden" name="action" value="import-preview"><input type="hidden" name="mode" value="<%= p.mode %>"><input type="hidden" name="dedupe" value="<%= p.dedupe %>"><% if (p.update_empty) { %><input type="hidden" name="update_empty" value="1"><% } %>
+      <textarea name="csv" hidden><%= x.importCsv %></textarea>
+      <% [['name', t.name_label]].concat(x.fields.filter(g => !g.archived_at && !['file', 'signature'].includes(g.field_type)).map(g => [g.field_key, g.label])).forEach(([k, l]) => { %>
+        <label><%= l %><select name="map_<%= k %>"><option value="">Find it for me<%= p.mapped[k] ? ' (' + p.mapped[k] + ')' : '' %></option><% (p.headers || []).forEach(h => { %><option value="<%= h %>" <%= (p.mapped[k] || '').toLowerCase() === h.toLowerCase() ? 'selected' : '' %>><%= h %></option><% }) %></select></label>
+      <% }) %>
+      <button class="btn-ghost" type="submit"><%= tr('Preview again') %></button>
+    </form>
+  </details>
+<% } else { %>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- typeHidden %><input type="hidden" name="action" value="import-preview">
+    <label><%= tr('Choose a CSV file (up to 1.5 MB, 5,000 rows)') %><input type="file" accept=".csv,text/csv" data-imp-file></label>
+    <input type="hidden" name="filename" data-imp-filename>
+    <label><%= tr('Or paste CSV text. The first row names the columns:') %> <%= t.name_label %> <%= tr('(or name), then a column for each field, headed by the field\'s name or key') %><textarea name="csv" rows="5" required data-imp-text></textarea></label>
+    <label><%= tr('Existing records') %><select name="mode"><option value="create">Create new only; keep what is there</option><option value="update">Update existing only</option><option value="create_update">Create new and update existing</option></select></label>
+    <label><%= tr('Match a row to a record by') %><select name="dedupe"><option value="">Automatic (<%= Number(t.name_unique) ? 'the ' + t.name_label.toLowerCase() : x.uniqueFields.length ? 'a unique field' : 'the ' + t.name_label.toLowerCase() %>)</option><option value="name"><%= t.name_label %></option><% (x.uniqueFields || []).forEach(u => { %><option value="<%= u.field_key %>"><%= u.label %> (unique)</option><% }) %></select></label>
+    <label><input type="checkbox" name="update_empty" value="1"> <%= tr('A blank cell clears the saved value on a record it updates (otherwise a blank cell changes nothing)') %></label>
+    <button class="btn" type="submit"><%= tr('Preview') %></button>
+  </form>
+<% } %>
+<% if ((x.imports || []).length) { %><h4><%= tr('Recent imports') %></h4>
+  <ul class="inline-list"><% x.imports.forEach(b => { %><li><%= fmt(b.created_at, 'date') %> · <%= b.rows %> <%= tr('rows ·') %> <%= b.status %><%= b.result ? ' · ' + Object.entries(b.result).filter(([, n]) => n).map(([k, n]) => n + ' ' + k).join(', ') : '' %><% if (b.errors) { %> · <a href="/crm/export/import-errors.csv?project=<%= pid %>&batch=<%= b.id %>"><%= tr('Errors (') %><%= b.errors %>)</a><% } %></li><% }) %></ul>
+<% } %>
+</details>
+<script src="<%= asset('/static/crm-w14.js') %>" defer></script>

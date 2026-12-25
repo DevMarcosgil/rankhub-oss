@@ -1,0 +1,30 @@
+<%# Job page Overview: the Work orders panel (Roofr lane L4, RX-w1-37). locals: x (vm.extra), j (the job), pid.
+    Rows come from src/field/job-work-orders.js (the same list as /field/work-orders, this job only). The status picker and
+    Delete post to /field/work-orders with back_job, so the same server action runs (permission, job log, follow-ups) and the
+    user returns here. %>
+<% if (x.tab === 'overview' && x.job_work_orders) { const W = x.job_work_orders;
+   const hid = (a, w) => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}"><input type="hidden" name="work_order_id" value="${w.id}"><input type="hidden" name="revision" value="${w.revision}"><input type="hidden" name="back_job" value="${j.id}">`; %>
+<section class="panel" id="job-work-orders">
+  <h3><%= tr('Work orders on') %> <%= j.job_code %></h3>
+  <% if (!W.rows.length) { %>
+  <p class="muted"><%= tr('No work orders on this job yet.') %><% if (W.can_edit) { %> <a class="btn-ghost" href="/field/work-orders?project=<%= pid %>&amp;job=<%= j.id %>#new-work-order"><%= tr('New work order') %></a><% } %></p>
+  <% } else { %>
+  <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Order') %></th><th><%= tr('Assigned to') %></th><th><%= tr('Scheduled') %></th><th><%= tr('Status') %></th><th><%= tr('Menu') %></th></tr></thead><tbody>
+    <% W.rows.forEach(r => { %><tr>
+      <td><a href="/field/work-orders?project=<%= pid %>&amp;wo=<%= r.id %>">#<%= r.id %></a> <%= r.title %></td>
+      <td><%= r.assignee || 'Not assigned' %></td>
+      <td class="mono"><%= r.scheduled || 'Not scheduled' %></td>
+      <td><% if (W.can_edit) { %><form method="post" action="/field/work-orders" class="row"><%- hid('set-wo-status', r) %>
+        <select name="status" aria-label="Status of work order <%= r.id %>" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()"><% W.statuses.forEach(st => { %><option value="<%= st %>" <%= st === r.status ? 'selected' : '' %>><%= W.status_labels[st] %></option><% }) %></select><noscript><button class="btn-ghost" type="submit"><%= tr('Set') %></button></noscript></form>
+        <% } else { %><span class="chip"><%= r.status_label %></span><% } %></td>
+      <td><details><summary><%= tr('Actions') %></summary>
+        <a class="btn-ghost" href="/field/work-orders?project=<%= pid %>&amp;wo=<%= r.id %>"><%= tr('Open') %></a>
+        <a class="btn-ghost" href="/field/work-order/<%= r.id %>/work-order.pdf?project=<%= pid %>"><%= tr('Download PDF') %></a>
+        <% if (W.can_edit && r.can_delete) { %><form method="post" action="/field/work-orders" class="row" data-rh-confirm="Delete work order #<%= r.id %>? This cannot be undone."><%- hid('remove-wo', r) %><button class="btn-ghost" type="submit"><%= tr('Delete') %></button></form><% } %>
+      </details></td></tr>
+    <% }) %>
+  </tbody></table></div>
+  <% if (W.can_edit) { %><p><a class="btn-ghost" href="/field/work-orders?project=<%= pid %>&amp;job=<%= j.id %>#new-work-order"><%= tr('New work order') %></a></p><% } %>
+  <% } %>
+</section>
+<% } %>

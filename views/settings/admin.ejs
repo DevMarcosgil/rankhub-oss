@@ -1,0 +1,68 @@
+<%# Two-console admin layer, Phase 3 (B9/B10/B17): the unified Business Admin
+    home. People, invites, keys/seats, support grants, sign-in activity and the
+    audit preview in one place. Every value is escaped. %>
+<div class="page-head"><div><p class="crumbs"><%= tr('Settings') %></p><h1><%= tr('Admin home') %></h1><p class="blurb"><%= tr('Everyone in this workspace, every open invitation, keys and seats, support access, and the security record — in one place.') %></p></div></div>
+<% if (message) { %><p class="flash"><%= message %></p><% } %>
+<% if (error) { %><p class="error"><%= error %></p><% } %>
+<% const stamp = (v) => v ? new Date(v).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '—'; %>
+
+<% if (home.attention.length) { %>
+<section class="panel" id="attention">
+  <h3><%= tr('Needs attention') %></h3>
+  <% for (const a of home.attention) { %><p><%= a.email %> — <%= a.reason %></p><% } %>
+</section>
+<% } %>
+
+<section class="panel" id="people">
+  <h3><%= tr('People') %></h3>
+  <% for (const p of home.people) { %>
+    <p><a href="/settings/admin/people/<%= p.id %>"><%= p.name || p.email %></a> · <%= p.email %> · <%= p.role %>
+      · verified <%= p.email_verified ? 'yes' : 'no' %> · MFA <%= p.mfa ? 'on' : 'off' %>
+      <% if (p.seat_keys) { %> · <%= p.seat_keys %> seat key(s)<% } %>
+      <% if (p.deactivated) { %> · <strong>suspended</strong><% } %>
+      <% if (p.deleted) { %> · <strong>deleted</strong><% } %>
+      <% if (p.must_change) { %> · must change password<% } %>
+      · last login <%= stamp(p.last_login_at) %></p>
+  <% } %>
+  <p><a class="btn" href="/settings/members"><%= tr('Invite or manage people') %></a></p>
+</section>
+
+<section class="panel" id="invites">
+  <h3><%= tr('Open invitations') %></h3>
+  <% if (!home.invites.length) { %><p class="muted"><%= tr('None open.') %></p><% } %>
+  <% for (const i of home.invites) { %>
+    <p><%= i.email %> · <%= i.role %> · <%= i.state %> · expires <%= stamp(i.expires_at) %>
+      <% if (i.state === 'expired') { %>
+        <form method="post" action="/settings/members/invite" style="display:inline">
+          <input type="hidden" name="email" value="<%= i.email %>"><input type="hidden" name="role" value="<%= i.role %>">
+          <button type="submit"><%= tr('Send a new invitation') %></button>
+        </form>
+      <% } %></p>
+  <% } %>
+</section>
+
+<section class="panel" id="keys">
+  <h3><%= tr('API keys and agent seats') %></h3>
+  <p><%= home.keys.live %> live key(s), <%= home.keys.seat_bound %> seat-bound.</p>
+  <p><a class="btn" href="/settings/api-keys"><%= tr('Open keys and seats') %></a></p>
+</section>
+
+<section class="panel" id="support">
+  <h3><%= tr('Support access') %></h3>
+  <% if (!home.support_grants.length) { %><p class="muted"><%= tr('No active support grants.') %></p><% } %>
+  <% for (const g of home.support_grants) { %><p>Grant #<%= g.id %> · user <%= g.support_user_id %> · <%= g.access_level %> · expires <%= stamp(g.expires_at) %></p><% } %>
+  <p><a class="btn" href="/settings/security"><%= tr('Open security settings') %></a></p>
+</section>
+
+<section class="panel" id="signins">
+  <h3><%= tr('Recent sign-in activity') %></h3>
+  <% if (!home.sign_in_events.length) { %><p class="muted"><%= tr('Nothing recorded yet.') %></p><% } %>
+  <% for (const e of home.sign_in_events) { %><p><%= stamp(e.created_at) %> · <%= e.email || ('user ' + e.user_id) %> · <%= e.outcome %><% if (e.reason) { %> · <%= e.reason %><% } %></p><% } %>
+</section>
+
+<section class="panel" id="audit">
+  <h3><%= tr('Security activity') %></h3>
+  <% if (!home.audit_preview.length) { %><p class="muted"><%= tr('Nothing recorded yet.') %></p><% } %>
+  <% for (const e of home.audit_preview) { %><p><%= stamp(e.created_at) %> · <%= e.action %> · <%= e.actor_email || '' %> · <%= e.detail || '' %></p><% } %>
+  <p><a class="btn" href="/settings/admin/audit"><%= tr('Open the full record') %></a></p>
+</section>

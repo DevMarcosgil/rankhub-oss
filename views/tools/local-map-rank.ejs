@@ -1,0 +1,140 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && vm.message) { %><p class="note"><%= vm.message %></p><% } %>
+<% const pend = (vm.extra || {}).pending; if (pend && pend.pollUrl && ['queued', 'running'].includes(pend.state)) { const js = v => JSON.stringify(String(v)).replace(/</g, '\\u003c'); %>
+<p class="note" id="mr-pending" role="status" aria-live="polite"><%= tr('Waiting for background job #') %><%= pend.jobId %> (<span id="mr-state"><%= pend.state %></span><%= tr('). This page reloads when the grid is stored.') %></p>
+<script>(function () { var u = <%- js(pend.pollUrl) %>, d = <%- js(pend.doneUrl) %>, n = 0; function tick() { n++; fetch(u, { headers: { accept: 'application/json' }, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { var p = j && j.extra && j.extra.pending; if (!p || ['queued', 'running'].indexOf(p.state) < 0) { location.replace(d); return; } var s = document.getElementById('mr-state'); if (s) s.textContent = p.state; if (n < 200) setTimeout(tick, 4000); }).catch(function () { if (n < 200) setTimeout(tick, 8000); }); } setTimeout(tick, 4000); })();</script>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<% const mx = vm.extra || {}; if (project && mx.mode === 'schedule-share') { const biz = mx.biz || {}; %>
+<% if (mx.flash) { %><p class="flash"><%= ({ scheduled: 'Weekly schedule saved.', paused: 'Schedule paused.', resumed: 'Schedule resumed.', deleted: 'Schedule deleted.', shared: 'Share link created.', revoked: 'Share link revoked.', 'not-owner': 'Only the workspace owner can create or change schedules.', confirm: 'Tick the price confirmation to create a schedule.', 'no-keyword': 'Enter a keyword.', 'no-centre': 'No centre point for this business yet; set lat/lon first.' })[mx.flash] || '' %></p><% } %>
+<section class="panel">
+  <h3><%= tr('Weekly schedule') %></h3>
+  <% if (mx.isOwner) { %>
+  <form method="post" action="/x/map-rank/schedules" class="stack">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <div class="row">
+      <label><%= tr('Keyword') %><input type="text" name="keyword" list="mr-kws" placeholder="<%= tr('roof repair') %>" required></label>
+      <datalist id="mr-kws"><% (mx.keywords || []).forEach(k => { %><option value="<%= k %>"><% }) %></datalist>
+      <label>Grid<select name="grid"><% (mx.prices || []).forEach(p => { %><option value="<%= p.n %>" <%= p.n === 3 ? 'selected' : '' %>><%= p.n %> x <%= p.n %><%= priceHint(p.perRun, auth, { perMonth: p.perMonth }) %></option><% }) %></select></label>
+      <label>Radius km<input type="number" name="radius" min="0.5" max="25" step="0.5" value="2"></label>
+      <label>Tags<input type="text" name="tags" placeholder="<%= tr('money, richmond') %>"></label>
+      <label>First run<select name="start"><option value="week">in 7 days</option><option value="now">on the next tick</option></select></label>
+    </div>
+    <label class="row"><input type="checkbox" name="confirm" value="1"> I accept the price above per weekly run (list price; cells cached that day are free). Pause or delete any time.</label>
+    <button class="btn" type="submit">Create weekly schedule</button>
+    <p class="note">Centre: <%= biz.lat ? biz.lat + ', ' + biz.lon : 'none yet' %> (<%= biz.latLonSource || 'set lat/lon on the grid form' %>). Each run goes through the plan cap and the usage ledger like a manual run.</p>
+  </form>
+  <% } else { %><p class="note">Only the workspace owner can create weekly schedules (they spend every week).</p><% } %>
+</section>
+<section class="panel">
+  <h3>Read-only share link</h3>
+  <% if (mx.share) { %>
+    <% if (mx.share.path) { %><p><a class="mono" href="<%= mx.share.path %>" target="_blank" rel="noopener"><%= appUrl %><%= mx.share.path %></a></p><p class="note">Copy it now: this address is shown once and is not stored.</p>
+    <% } else { %><p class="note">A link is live (ends <code><%= mx.share.hint || '' %></code>). Its address was shown once when it was made. <% if (mx.isOwner) { %>Make a new one to get the address again; the old one then stops working.<% } %></p>
+    <form method="post" action="/x/share/maprank/<%= project.id %>/renew"><input type="hidden" name="back" value="/local/map-rank?project=<%= project.id %>&tab=schedule-share&op=shared"><button class="btn-ghost" type="submit">New link</button></form><% } %>
+    <p class="note">Shows the latest grid of each keyword and the tag summary for this project. It cannot run, edit or spend.</p>
+    <form method="post" action="/x/share/maprank/<%= project.id %>/revoke"><input type="hidden" name="back" value="/local/map-rank?project=<%= project.id %>&tab=schedule-share&op=revoked"><button class="btn-ghost" type="submit">Revoke link</button></form>
+  <% } else { %>
+    <form method="post" action="/x/share/maprank/<%= project.id %>"><input type="hidden" name="back" value="/local/map-rank?project=<%= project.id %>&tab=schedule-share&op=shared"><button class="btn-ghost" type="submit">Create read-only share link</button></form>
+  <% } %>
+</section>
+<% } %>
+<% if (project && mx.mode === 'grids') { const sel = mx.sel; %>
+<% if (mx.flash) { %><p class="flash"><%= mx.flash %></p><% } %>
+<section class="panel">
+  <h3>City grids</h3>
+  <% if ((mx.grids || []).length) { %>
+  <form method="get" action="/local/map-rank" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="tab" value="grids">
+    <label>Grid<select name="grid"><% mx.grids.forEach(gr => { %><option value="<%= gr.id %>" <%= sel && sel.id === gr.id ? 'selected' : '' %>><%= gr.label %> · "<%= gr.keyword %>"</option><% }) %></select></label>
+    <button class="btn-ghost" type="submit">Open</button>
+    <% if (sel) { %><a class="btn" href="/local/map-rank?project=<%= project.id %>&tab=grids&grid=<%= sel.id %>&run=1&action=run_grid&rk=<%= encodeURIComponent(mx.rk || '') %>">Run <%= sel.label %><%- include('../partials/price-hint.ejs', { usd: mx.price || 0 }) %></a><% } %>
+  </form>
+  <% if (sel) { %><p class="note"><%= sel.label %>: centre <span class="mono"><%= sel.lat %>, <%= sel.lon %></span>, <%= sel.n %> x <%= sel.n %> = <%= sel.n * sel.n %> Maps calls<%= priceHint(mx.unit, auth, { bare: true, sep: ' at', prefix: '' }) %>, <%= sel.radiusKm %> km radius, keyword "<%= sel.keyword %>". Nothing runs until you press Run.</p><% } %>
+  <% } %>
+  <form method="post" action="/x/map-rank/grids/defaults" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <label>Keyword for the defaults<input type="text" name="keyword" placeholder="<%= (mx.defaults && mx.defaults[0]) ? mx.defaults[0].keyword : 'roof repair' %>"></label>
+    <button class="btn-ghost" type="submit">Add default grids</button>
+    <span class="note"><%= (mx.defaults || []).length ? mx.defaults.map(d => d.label).join(', ') : 'Richmond 3x3 and Lexington 5x5 with your keyword' %>; configs only, no call.</span>
+  </form>
+  <details>
+    <summary class="small">Add a custom grid</summary>
+    <form method="post" action="/x/map-rank/grids" class="row">
+      <input type="hidden" name="project" value="<%= project.id %>">
+      <label>Label<input type="text" name="label" maxlength="100" placeholder="<%= tr('Berea 3x3') %>"></label>
+      <label>City<input type="text" name="city" maxlength="100" placeholder="<%= tr('Berea KY') %>"></label>
+      <label>Centre lat<input type="text" name="lat" required></label>
+      <label>Centre lon<input type="text" name="lon" required></label>
+      <label>Grid<select name="grid"><% (mx.prices || []).forEach(p => { %><option value="<%= p.n %>"><%= p.n %> x <%= p.n %><%= priceHint(p.perRun, auth) %></option><% }) %></select></label>
+      <label>Radius km<input type="number" name="radius" min="0.5" max="25" step="0.5" value="2"></label>
+      <label>Keyword<input type="text" name="keyword" required></label>
+      <button class="btn-ghost" type="submit">Save grid</button>
+    </form>
+  </details>
+</section>
+<% if (sel) { %>
+<section class="panel">
+  <h3>Weekly schedule for <%= sel.label %></h3>
+  <% if ((mx.scheds || []).some(x => x.active)) { %><p class="note">Scheduled weekly; manage it on the Schedule &amp; share tab.</p>
+  <% } else if (mx.isOwner) { %>
+  <form method="post" action="/x/map-rank/grids/<%= sel.id %>/schedule" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <label>First run<select name="start"><option value="week">in 7 days</option><option value="now">on the next tick</option></select></label>
+    <label class="row"><input type="checkbox" name="confirm" value="1"> I accept the weekly run<%- include('../partials/price-hint.ejs', { usd: mx.price || 0, perMonth: mx.perMonth || 0 }) %></label>
+    <button class="btn-ghost" type="submit">Schedule weekly</button>
+  </form>
+  <% } else { %><p class="note">Only the workspace owner can schedule grids.</p><% } %>
+</section>
+<% } %>
+<% if (mx.grid && mx.grid.cells) { %><%- include('../partials/map-grid.ejs', { g: mx.grid, title: `${sel.label}: "${mx.grid.keyword}" (run #${mx.viewing})` }) %><% } %>
+<% } %>
+<% if (project && !mx.mode) { const x = vm.extra || {}; const biz = x.biz || {}; %>
+<style>
+  .map-grid { display: grid; gap: 6px; max-width: 520px; margin: 0 0 14px; }
+  .map-cell { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-family: var(--mono); font-size: 18px; }
+  .map-cell.centre { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .map-cell.p1 { background: #cfe9d6; } .map-cell.p3 { background: #e3f2e7; } .map-cell.p10 { background: #f8ecd9; } .map-cell.p20 { background: #fbeceb; } .map-cell.none { color: var(--muted); }
+  .map-cell small { font-size: 10px; color: var(--muted); font-family: var(--mono); }
+</style>
+<section class="panel">
+  <h3>Grid settings</h3>
+  <form method="get" action="/local/map-rank" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <input type="hidden" name="run" value="1">
+    <input type="hidden" name="rk" value="<%= x.rk || '' %>"><%# BUG-008: one request key per rendered form: a retry of this Run reuses its job %>
+    <label>Keyword<input type="text" name="keyword" value="<%= x.keyword || '' %>" placeholder="<%= tr('roof repair') %>" required></label>
+    <label>Grid<select name="grid"><% [3,5,7].forEach(n => { %><option value="<%= n %>" <%= x.n === n ? 'selected' : '' %>><%= n %> x <%= n %> (<%= n*n %> calls, <%= x.durations && x.durations[n] ? x.durations[n].text : '' %>)</option><% }) %></select></label>
+    <label>Radius km<input type="number" name="radius" min="0.5" max="25" step="0.5" value="<%= x.radiusKm %>"></label>
+    <label>Centre lat<input type="text" name="lat" value="<%= biz.lat || '' %>"></label>
+    <label>Centre lon<input type="text" name="lon" value="<%= biz.lon || '' %>"></label>
+    <button class="btn-ghost" type="submit">Price it</button>
+    <% if (x.keyword && biz.lat) { %><button class="btn" type="submit" name="action" value="run">Run grid<%- include('../partials/price-hint.ejs', { usd: x.estimate || 0 }) %></button><% } %>
+  </form>
+  <p class="note">Centre source: <%= biz.latLonSource || 'none' %>. Match by <%= biz.cid ? 'CID ' + biz.cid : biz.domain ? 'domain ' + biz.domain : 'name ' + biz.name %>. Each cell is one Maps call<%= priceHint(x.unit, auth, { bare: true, sep: ' at', prefix: '' }) %><%= showPrices(auth) ? ' list price' : '' %>; nothing runs until you press Run grid.<% if (x.duration) { %> <span data-grid-duration>Run time: <%= x.duration.text %> for <%= x.duration.cells %> cells (one Maps call after another); it runs in the background, so you can leave this page.</span><% } %></p>
+</section>
+<% const g = x.grid; if (g && g.cells) { %>
+<section class="panel">
+  <h3>"<%= g.keyword %>" — <%= g.n %> x <%= g.n %>, <%= g.radiusKm %> km<% if (x.viewing) { %> (run #<%= x.viewing %>)<% } %></h3>
+  <div class="map-grid" style="grid-template-columns: repeat(<%= g.n %>, 1fr);">
+    <% g.cells.forEach(c => { const p = c.position; const cls = p == null ? 'none' : p <= 1 ? 'p1' : p <= 3 ? 'p3' : p <= 10 ? 'p10' : 'p20'; const centre = c.row === (g.n - 1) / 2 && c.col === (g.n - 1) / 2; %>
+      <div class="map-cell <%= cls %> <%= centre ? 'centre' : '' %>" title="<%= c.lat %>, <%= c.lon %><%= c.note ? ' · ' + c.note : '' %>"><%= p == null ? '—' : p %><small><%= c.total %> results</small></div>
+    <% }) %>
+  </div>
+  <p class="note">Green = top 3, amber = 4-10, red = 11-20, dash = not in the top 20 at that point. Hover a cell for its coordinates.</p>
+  <details>
+    <summary>Top 3 per cell</summary>
+    <ul class="inline-list">
+      <% g.cells.forEach(c => { %><li class="small"><span class="mono">[<%= c.row %>,<%= c.col %>]</span> <%= (c.top || []).map(t => `${t.rank}. ${t.title}${t.rating ? ' (' + t.rating + ')' : ''}`).join(' · ') || 'no results' %></li><% }) %>
+    </ul>
+  </details>
+</section>
+<% } %>
+<% } %>
+<%- include('../partials/charts.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% if (project && !mx.mode && vm.extra && vm.extra.runs && vm.extra.runs.length) { %>
+<p class="note">Open a stored grid: <% vm.extra.runs.forEach(r => { %><a href="/local/map-rank?project=<%= project.id %>&keyword=<%= encodeURIComponent(r.keyword) %>&view_run=<%= r.id %>">#<%= r.id %></a> <% }) %></p>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

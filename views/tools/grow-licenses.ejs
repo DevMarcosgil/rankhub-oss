@@ -1,0 +1,82 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const data = x.data || { items: [], summary: {}, history: [] }; const pid = project ? project.id : ''; const base = '/grow/licenses'; const items = (data.items || []).filter(r => x.filter === 'archived' ? r.archived : x.filter === 'due' ? ['expired', 'overdue', 'today', 'soon'].includes(r.alert) : x.filter === 'undated' ? !r.expires && !r.archived : x.filter === 'recurring' ? r.cadence && r.cadence !== 'none' && !r.archived : x.filter === 'filings' ? ['permit', 'filing'].includes(r.type) && !r.archived : x.filter === 'closed' ? r.status === 'closed' : !r.archived && r.status !== 'closed'); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Licenses & Permits') %></h3>
+  <p class="muted"><%= tr('Contractor licensing offices, renewal dates and reminders.') %></p>
+  <p>
+    <a class="btn-ghost" href="/ros/grow/licenses/calendar.ics?project=<%= pid %>"><%= tr('Download calendar (.ics)') %></a>
+    <a class="btn-ghost" href="/ros/grow/licenses/register.csv?project=<%= pid %>"><%= tr('Download register (CSV)') %></a>
+    <span class="muted"><%= tr('Exports run on the ROS routes, which stay mounted — same register, same owner gate.') %></span>
+  </p>
+  <p><% ['open', 'due', 'undated', 'recurring', 'filings', 'closed', 'archived'].forEach(f => { %><a class="btn-ghost" href="<%= base %>?project=<%= pid %>&filter=<%= f %>"><%= tr(f) %></a> <% }) %></p>
+</div>
+<div class="panel">
+  <h3><%= tr('Register') %></h3>
+  <table>
+    <thead><tr><th><%= tr('State') %></th><th><%= tr('Name') %></th><th><%= tr('Issuing office') %></th><th><%= tr('Status') %></th><th><%= tr('Expires') %></th><th><%= tr('Reminder') %></th><th></th></tr></thead>
+    <tbody>
+    <% items.forEach(r => { %><tr>
+      <td><%= r.state %></td><td><%= r.title %></td><td><%= r.authority %></td><td><%= tr((x.statuses || {})[r.status] || r.status) %></td>
+      <td><%= r.expires || '—' %></td><td><%= r.remindOn || '—' %></td>
+      <td><a href="<%= base %>?project=<%= pid %>&edit=<%= r.id %>"><%= tr('Edit') %></a></td>
+    </tr><% }) %>
+    </tbody>
+  </table>
+</div>
+<div class="panel">
+  <h3><%= x.selected ? tr('Edit record') : tr('Add a record') %></h3>
+  <% const r = x.selected || {}; %>
+  <form method="post" action="<%= base %>">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="<%= x.selected ? 'edit' : 'add' %>">
+    <% if (x.selected) { %><input type="hidden" name="id" value="<%= r.id %>"><input type="hidden" name="revision" value="<%= r.revision %>"><% } %>
+    <label><%= tr('State') %> <select name="state"><% (x.states || []).forEach(s => { %><option value="<%= s.code %>"<%= r.state === s.code ? ' selected' : '' %>><%= s.name || s.code %></option><% }) %></select></label>
+    <label><%= tr('Jurisdiction') %> <select name="level"><% Object.entries(x.levels || {}).forEach(([k, v]) => { %><option value="<%= k %>"<%= r.level === k ? ' selected' : '' %>><%= tr(String(v)) %></option><% }) %></select></label>
+    <label><%= tr('Status') %> <select name="status"><% Object.entries(x.statuses || {}).forEach(([k, v]) => { %><option value="<%= k %>"<%= r.status === k ? ' selected' : '' %>><%= tr(String(v)) %></option><% }) %></select></label>
+    <label><%= tr('Record type') %> <select name="type"><% Object.entries(x.types || {}).forEach(([k, v]) => { %><option value="<%= k %>"<%= (r.type || 'license') === k ? ' selected' : '' %>><%= tr(String(v?.label || v)) %></option><% }) %></select></label>
+    <label><%= tr('Schedule') %> <select name="cadence"><% Object.entries(x.cycles || {}).forEach(([k, v]) => { %><option value="<%= k %>"<%= (r.cadence || 'none') === k ? ' selected' : '' %>><%= tr(String(v?.label || v)) %></option><% }) %></select></label>
+    <label><%= tr('Name') %> <input name="title" value="<%= r.title || '' %>" maxlength="140"></label>
+    <label><%= tr('Issuing office') %> <input name="authority" value="<%= r.authority || '' %>" maxlength="160"></label>
+    <label><%= tr('Expires') %> <input type="date" name="expires" value="<%= r.expires || '' %>"></label>
+    <label><%= tr('Reminder days') %> <input name="days" value="<%= r.days ?? 30 %>"></label>
+    <label><%= tr('Evidence reference') %> <input name="evidence" value="<%= r.evidence || '' %>" maxlength="300"></label>
+    <label><%= tr('Responsible role') %> <input name="responsible" value="<%= r.responsible || '' %>" maxlength="80"></label>
+    <label><%= tr('Source URL') %> <input name="source" value="<%= r.source || '' %>" maxlength="500"></label>
+    <label><%= tr('Notes') %> <input name="notes" value="<%= r.notes || '' %>" maxlength="2000"></label>
+    <button class="btn" type="submit"><%= tr('Save record') %></button>
+  </form>
+  <% if (x.selected) { %>
+  <form method="post" action="<%= base %>" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="renew">
+    <input type="hidden" name="id" value="<%= r.id %>"><input type="hidden" name="revision" value="<%= r.revision %>">
+    <label><%= tr('New expiration') %> <input type="date" name="expires"></label>
+    <label><%= tr('New evidence reference') %> <input name="evidence" maxlength="300"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Renew') %></button>
+  </form>
+  <form method="post" action="<%= base %>" class="inline">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="<%= r.archived ? 'restore' : 'archive' %>">
+    <input type="hidden" name="id" value="<%= r.id %>"><input type="hidden" name="revision" value="<%= r.revision %>">
+    <button class="btn-ghost" type="submit"><%= r.archived ? tr('Restore') : tr('Archive') %></button>
+  </form>
+  <% } %>
+</div>
+<div class="panel">
+  <h3><%= tr('Plan checks for a state') %></h3>
+  <form method="post" action="<%= base %>">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="plan">
+    <label><%= tr('State') %> <select name="state"><% (x.states || []).forEach(s => { %><option value="<%= s.code %>"<%= x.region?.code === s.code ? ' selected' : '' %>><%= s.name || s.code %></option><% }) %></select></label>
+    <label><%= tr('Industry') %> <select name="industry"><% Object.entries(x.industries || {}).forEach(([k, v]) => { %><option value="<%= k %>"<%= x.industry === k ? ' selected' : '' %>><%= tr(String(v?.label || v)) %></option><% }) %></select></label>
+    <label><%= tr('Stage') %> <select name="phase"><% Object.entries(x.phases || {}).forEach(([k, v]) => { %><option value="<%= k %>"<%= x.phase === k ? ' selected' : '' %>><%= tr(String(v?.label || v)) %></option><% }) %></select></label>
+    <label><%= tr('City or county') %> <input name="city" value="<%= x.city || '' %>" maxlength="100"></label>
+    <button class="btn" type="submit"><%= tr('Add planned checks') %></button>
+  </form>
+  <% if ((x.preview || []).length) { %><ul><% x.preview.forEach(p => { %><li><%= p.title %> — <%= p.authority || '' %></li><% }) %></ul><% } %>
+  <% if ((x.localLinks || []).length) { %><ul><% x.localLinks.forEach(l => { %><li><a href="<%= l.href || l.url || '#' %>" target="_blank" rel="noopener"><%= l.label || l.href || l.url %></a></li><% }) %></ul><% } %>
+</div>
+<% if ((data.history || []).length) { %>
+<div class="panel"><h3><%= tr('History') %></h3><ul><% data.history.forEach(h => { %><li><%= h.created_at || '' %> · <%= h.title || '' %> · <%= tr(h.action || '') %></li><% }) %></ul></div>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

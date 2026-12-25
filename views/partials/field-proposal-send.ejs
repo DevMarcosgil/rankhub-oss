@@ -1,0 +1,70 @@
+<%# Lane B (Roofr re-audit 2026-10-30) RF-12: send the proposal by email or by text from this page, with what is missing
+    named, and the draft → sent → viewed → signed timeline with every send's delivery state. Expects p, x, pid, hidden(),
+    when() and canEdit. A draft is made ready (number, PDF, link) by the same click, then sent. %>
+<div class="panel roofr lb-send pb-step" id="pb-send">
+  <h3><%= tr('Send to the customer') %></h3>
+  <% const ch = x.send_channels || {}; const em = ch.email || {}; const sm = ch.sms || {}; const draft = p.status === 'draft'; const sendable = draft || ['sent', 'viewed', 'partially_signed'].includes(p.status); const blocked = draft && p.options.some(o => !o.ready || o.below_min_margin); %>
+  <% if (!sendable) { %><p class="muted"><%= tr('This proposal is') %> <%= p.status.replace('_', ' ') %><%= tr('; it is not sent again.') %></p>
+  <% } else if (!canEdit) { %><p class="muted"><%= tr('Sending needs the "money.edit" permission.') %></p>
+  <% } else { %>
+  <% if (draft) { %><p class="muted"><%= tr('Sending makes the proposal ready first (number, frozen options, PDF and customer link), then sends it.') %><%= blocked ? ' Blocked while an option is not priced or sits below its minimum margin.' : '' %></p><% } %>
+  <div class="row">
+    <form method="post" action="/field/proposal" style="display:inline"><%- hidden('send-email') %><input type="hidden" name="revision" value="<%= p.revision %>">
+      <button class="btn" type="submit" <%= em.ok && !blocked ? '' : 'disabled' %>><%= tr('Send by email') %><%= em.ok ? ' to ' + em.to : '' %></button></form>
+    <%# Roofr L5 RX-w8-32: the email dialog. Leave the subject and message blank to send the editable default email (Settings > System emails). %>
+    <% const dlg = x.email_dialog || { templates: [], files: [] }; const cos = p.cosigner || null; const cosOk = cos && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cos.email || ''); %>
+    <details class="lb-email-dialog" <%= x.email_preview ? 'open' : '' %>><summary class="btn-ghost"><%= tr('Write the email…') %></summary>
+    <form method="post" action="/field/proposal" enctype="multipart/form-data" class="inputs"><%- hidden('send-email') %><input type="hidden" name="revision" value="<%= p.revision %>">
+      <label><%= tr('To') %><input value="<%= em.ok ? em.to : '' %>" readonly aria-readonly="true"></label>
+      <% if (cos) { %><label class="row"><input type="checkbox" name="include_cosigner" value="1" <%= cosOk ? '' : 'disabled' %>> <%= tr('Also send to the co-signer,') %> <%= cos.name %><%= cosOk ? ' (' + cos.email + ')' : ' (no email on file)' %></label><% } %>
+      <label><%= tr('Cc (up to 10 addresses, separated by commas)') %><input name="cc" maxlength="600" autocomplete="off"></label>
+      <label><%= tr('Bcc (up to 10 addresses)') %><input name="bcc" maxlength="600" autocomplete="off"></label>
+      <% if (dlg.templates.length) { %><label><%= tr('Template') %><select name="template"><% let grp = ''; dlg.templates.forEach(function (t) { if (t.group !== grp) { if (grp) { %></optgroup><% } grp = t.group; %><optgroup label="<%= grp %>"><% } %><option value="<%= t.value %>"><%= t.label %></option><% }) %><% if (grp) { %></optgroup><% } %></select></label><% } %>
+      <label><%= tr('Subject (blank = the template\'s subject)') %><input name="subject" maxlength="200" placeholder="Proposal @number from @business"></label>
+      <label class="wide"><%= tr('Message (blank = the template\'s message)') %><textarea name="body" rows="5" maxlength="8000" placeholder="Hello @customer_name, your proposal @number is ready."></textarea></label>
+      <label><%= tr('Button label (typed messages)') %><input name="button_label" maxlength="60" value="View Proposal"></label>
+      <% if (dlg.files.length) { %><fieldset><legend><%= tr('Files from this job (up to 10, 20 MB together)') %></legend><% dlg.files.forEach(function (f) { %><label class="row"><input type="checkbox" name="attach" value="<%= f.id %>"> <%= f.name %> <span class="muted">(<%= Math.max(1, Math.round(f.size_bytes / 1024)) %> <%= tr('KB)') %></span></label><% }) %></fieldset><% } %>
+      <label><%= tr('Upload files') %><input type="file" name="upload" multiple></label>
+      <p class="note">Fields you can type: @customer_name, @business, @number, @cosigner_name, @job_address, @link. A saved template or snippet replaces the subject and message. The link goes last under the button label. Plain text with a button; no rich-text layout. Nothing goes out while Outbound email is off in Settings.</p>
+      <button class="btn" type="submit" <%= em.ok && !blocked ? '' : 'disabled' %>><%= tr('Send this email') %></button>
+      <button class="btn-ghost" type="submit" name="preview" value="1"><%= tr('Preview') %></button>
+    </form>
+    <% if (x.email_preview) { const pv = x.email_preview; %><div class="panel lb-preview"><h4><%= tr('Preview (nothing was sent)') %></h4>
+      <p><strong><%= tr('To:') %></strong> <%= pv.to %><%= pv.cosigner_to ? ', ' + pv.cosigner_to : '' %><br><% if (pv.cc.length) { %><strong><%= tr('Cc:') %></strong> <%= pv.cc.join(', ') %><br><% } %><% if (pv.bcc.length) { %><strong><%= tr('Bcc:') %></strong> <%= pv.bcc.join(', ') %><br><% } %><strong><%= tr('Subject:') %></strong> <%= pv.subject %></p>
+      <pre class="mono" style="white-space:pre-wrap"><%= pv.text %></pre>
+      <% if (pv.attachments.length) { %><p><strong><%= tr('Attached:') %></strong> <%= pv.attachments.map(function (a) { return a.name; }).join(', ') %></p><% } %></div><% } %>
+    </details>
+    <form method="post" action="/field/proposal" style="display:inline"><%- hidden('send-text') %><input type="hidden" name="revision" value="<%= p.revision %>">
+      <button class="btn-ghost" type="submit" <%= sm.ok && x.sms_on && !blocked ? '' : 'disabled' %>><%= tr('Send by text') %><%= sm.ok ? ' to ' + sm.to : '' %></button></form>
+    <%# RX-w8-33: the text dialog. A typed message with @fields, or a picked text template (no add-on gate). The text is drafted in the customer's thread and the phone send gate decides; a blocked text was not sent. %>
+    <% const tdlg = x.text_dialog || { templates: [] }; %>
+    <details class="lb-email-dialog" <%= x.text_preview ? 'open' : '' %>><summary class="btn-ghost"><%= tr('Write the text…') %></summary>
+    <form method="post" action="/field/proposal" class="inputs"><%- hidden('send-text') %><input type="hidden" name="revision" value="<%= p.revision %>">
+      <label><%= tr('To') %><input value="<%= sm.ok ? sm.to : '' %>" readonly aria-readonly="true"></label>
+      <% if (tdlg.templates.length) { %><label><%= tr('Text template') %><select name="template"><option value="">None, use the text below</option><% tdlg.templates.forEach(function (t) { %><option value="<%= t.value %>"><%= t.label %></option><% }) %></select></label><% } %>
+      <label class="wide"><%= tr('Message (blank = the standard one-line text)') %><textarea name="body" rows="4" maxlength="8000" placeholder="Hello @customer_name, your proposal @number is ready."></textarea></label>
+      <p class="note">Fields you can type: @customer_name, @business, @number, @job_address, @link. The link goes last, on its own line. A picked text template replaces the message. The send gate decides whether the text goes out; while texting is not configured the send is refused with what is missing.</p>
+      <button class="btn" type="submit" <%= sm.ok && x.sms_on && !blocked ? '' : 'disabled' %>><%= tr('Send this text') %></button>
+      <button class="btn-ghost" type="submit" name="preview" value="1"><%= tr('Preview') %></button>
+    </form>
+    <% if (x.text_preview) { const tpv = x.text_preview; %><div class="panel lb-preview"><h4><%= tr('Preview (nothing was sent)') %></h4>
+      <p><strong><%= tr('To:') %></strong> <%= tpv.to %></p>
+      <pre class="mono" style="white-space:pre-wrap"><%= tpv.text %></pre></div><% } %>
+    </details>
+  </div>
+  <% if (!em.ok) { %><p class="muted lb-missing"><%= tr('Email:') %> <%= em.why %> <a href="/field/job?project=<%= pid %>&job=<%= p.job.id %>"><%= tr('Job page') %></a></p><% } %>
+  <% if (!sm.ok) { %><p class="muted lb-missing"><%= tr('Text:') %> <%= sm.why %></p><% } else if (!x.sms_on) { %><p class="muted lb-missing"><%= tr('Text:') %> <%= x.sms_off_detail %></p><% } %>
+  <p class="muted"><%= tr('Email goes out only while outbound email is on (Settings). Every send is listed below with its delivery state.') %></p>
+  <% } %>
+  <% if (!draft) { %>
+  <ol class="timeline lb-timeline">
+    <% (x.timeline || []).forEach(t => { const names = { draft: 'Drafted', sent: t.sends && t.sends.length ? 'Sent' : 'Ready to share', viewed: 'Viewed by the customer', signed: 'Signed', declined: 'Declined', expired: 'Expired' }; %>
+    <li class="<%= t.done ? 'done' : 'todo' %>"><%= names[t.state] || t.state %><%= t.at ? ' ' + when(t.at) : t.done ? '' : ' (not yet)' %>
+      <% if (t.state === 'sent' && t.sends.length) { %><ul><% t.sends.forEach(s => { %><li><%= s.channel === 'email' ? 'Email' : 'Text' %> <%= tr('to') %> <%= s.destination %> <%= when(s.at) %> · <%= s.status %><%= s.blocked_reason ? ' (' + s.blocked_reason + ')' : '' %></li><% }) %></ul><% } %>
+    </li>
+    <% }) %>
+    <% if (p.cosigner) { %><li><%= tr('Co-signer:') %> <%= p.cosigner.name %><%= p.partially_signed_at ? ' · first signature ' + when(p.partially_signed_at) + (p.status === 'partially_signed' ? ', waiting for the co-signer' : '') : '' %></li><% } %>
+    <% if (p.views) { %><li class="r13-views"><%= tr('Opened by the customer:') %> <%= p.views.count %> <%= tr('time') %><%= p.views.count === 1 ? '' : 's' %><%= p.views.first_at ? ' · first ' + when(p.views.first_at) : '' %><%= p.views.last_at ? ' · last ' + when(p.views.last_at) : '' %> <small class="muted"><%= tr('(your own previews and link previews are not counted)') %></small></li><% } %>
+  </ol>
+  <% } %>
+</div>

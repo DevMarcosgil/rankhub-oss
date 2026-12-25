@@ -1,0 +1,45 @@
+<section class="pmo-panel">
+  <h2><%= tr('Add a member') %></h2>
+  <p><%= tr('Assign one billing owner per lot. Add voting seats separately using the same contact if needed. This register gives no account access.') %></p>
+  <form method="post" action="<%= href %>">
+    <input type="hidden" name="project" value="<%= projectId %>">
+    <input type="hidden" name="property" value="<%= association.id %>">
+    <div class="pmo-grid">
+      <label><%= tr('Role') %><select name="role" required>
+        <% for(const [key,label] of Object.entries(roles)){ %><option value="<%= key %>"><%= label %></option><% } %>
+      </select></label>
+      <label><%= tr('Lot for a billing owner') %><select name="unit">
+        <option value="">No lot for a voting seat</option>
+        <% for(const u of units){ if(owners.some(m=>m.unit_id===u.id)) continue; %><option value="<%= u.id %>"><%= u.label %></option><% } %>
+      </select></label>
+      <label><%= tr('Existing contact') %><select name="contact">
+        <option value="">Choose a person</option>
+        <% for(const c of contacts){ %><option value="<%= c.id %>"><%= c.name %> · #<%= c.id %></option><% } %>
+      </select></label>
+      <label><%= tr('Or enter a new contact’s name') %><input name="new_contact_name" maxlength="160"></label>
+    </div>
+    <button class="pmo-button pmo-primary" name="action" value="add"><%= tr('Add member') %></button>
+    <a class="pmo-button" data-allow-classic="true" href="/pm/property?project=<%= projectId %>&amp;id=<%= association.id %>"><%= tr('Manage lots') %></a>
+  </form>
+</section>
+<% for(const [label,group] of [['Billing owners',owners],['Board and committee',seats],['Former assignments',[...members.values()].filter(m=>m.ended_at)]]){ %>
+  <section class="pmo-panel">
+    <h2><%= label %> · <%= group.length %></h2>
+    <% for(const m of group){ %>
+      <details>
+        <summary><%= m.member_name %> · <%= m.lot?'Lot '+m.lot:roles[m.member_role] %></summary>
+        <p><%= tr('Contact #') %><%= m.contact_id %> <%= tr('· Added') %> <%= fmtDate(m.created_at) %> <%= tr('by staff #') %><%= m.created_by %>
+          <% if(m.ended_at){ %> <%= tr('· Ended') %> <%= fmtDate(m.ended_at) %> <%= tr('by staff #') %><%= m.ended_by %><% } %></p>
+        <% if(!m.ended_at){ %>
+          <form method="post" action="<%= href %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="property" value="<%= association.id %>">
+            <input type="hidden" name="member" value="<%= m.id %>">
+            <label class="pma-check"><input type="checkbox" name="confirm" value="1" required><%= tr('End this role now. Prior votes and approved charges, including future installments, stay with this record.') %></label>
+            <button class="pmo-button" name="action" value="retire"><%= tr('End assignment') %></button>
+          </form>
+        <% } %>
+      </details>
+    <% } %>
+  </section>
+<% } %>

@@ -1,0 +1,140 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Owner Approvals') }) %>
+<div class="ros-page" data-ros-page="approvals">
+  <header class="ros-page-head">
+    <div>
+      <h1><%= tr('Owner Approvals') %></h1>
+      <p class="ros-sub"><%= tr('Review pending owner sign-offs, record approve or decline decisions, capture signer details, and audit decision history.') %></p>
+    </div>
+  </header>
+
+  <% if (view.flash) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= view.flash %></div>
+  <% } %>
+
+  <section class="ros-kpi-strip" aria-label="<%= tr('Approval summary') %>">
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= tr('Pending') %></span>
+      <strong class="ros-kpi-value"><%= view.counts.pending %></strong>
+    </div>
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= tr('Approved') %></span>
+      <strong class="ros-kpi-value"><%= view.counts.approved %></strong>
+    </div>
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= tr('Declined') %></span>
+      <strong class="ros-kpi-value"><%= view.counts.declined %></strong>
+    </div>
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= tr('Expired') %></span>
+      <strong class="ros-kpi-value"><%= view.counts.expired %></strong>
+    </div>
+  </section>
+
+  <nav class="ros-tabs" aria-label="<%= tr('Approval status filter') %>">
+    <% (view.tabs || []).forEach((tab) => { %>
+      <a class="ros-tab <%= tab.active ? 'is-active' : '' %>" href="<%= tab.href %>">
+        <span><%= tab.label %></span>
+        <span class="ros-pill"><%= tab.count %></span>
+      </a>
+    <% }) %>
+  </nav>
+
+  <section class="ros-section" aria-label="<%= tr('Approvals list') %>">
+    <% if (!view.items || view.items.length === 0) { %>
+      <div class="ros-empty">
+        <p><%= tr('No') %> <%= view.active_status === 'all' ? '' : view.active_status + ' ' %><%= tr('owner approvals found.') %></p>
+      </div>
+    <% } else { %>
+      <div class="ros-list">
+        <% view.items.forEach((item) => { %>
+          <article class="ros-card" data-approval-id="<%= item.id %>" data-status="<%= item.status %>">
+            <div class="ros-card-head">
+              <div>
+                <h2><%= item.title %></h2>
+                <p class="ros-meta">
+                  <span><%= item.property_name %></span>
+                  <span>&middot;</span>
+                  <span><%= tr('Owner:') %> <%= item.owner_name %></span>
+                  <% if (item.created_at) { %>
+                    <span>&middot;</span>
+                    <span><%= String(item.created_at).slice(0, 10) %></span>
+                  <% } %>
+                </p>
+              </div>
+              <div class="ros-card-right">
+                <span class="ros-amount"><%= item.amount_display %></span>
+                <span class="ros-pill ros-pill-<%= item.status %>"><%= String(item.status || '').replace(/_/g, ' ') %></span>
+              </div>
+            </div>
+
+            <% if (item.notes || item.decision_note) { %>
+              <p class="ros-body-note"><%= item.decision_note || item.notes %></p>
+            <% } %>
+
+            <% if (item.job_href) { %>
+              <p class="ros-links"><a href="<%= item.job_href %>"><%= tr('Open linked job') %> &rarr;</a></p>
+            <% } %>
+
+            <% if (item.status === 'pending') { %>
+              <% if (item.zero_dollar_blocked) { %>
+                <p class="ros-warn"><%= tr('Zero-dollar approvals cannot be decided until a priced amount is set.') %></p>
+              <% } else if (item.can_decide_row) { %>
+                <form class="ros-decide-form" method="post" action="/ros/approvals/<%= encodeURIComponent(String(item.id)) %>/decide?project=<%= encodeURIComponent(String(projectId || '')) %>">
+                  <input type="hidden" name="project" value="<%= projectId || '' %>">
+                  <div class="ros-form-grid">
+                    <label class="ros-field">
+                      <span><%= tr('Decision note (optional)') %></span>
+                      <input type="text" name="note" maxlength="500" placeholder="<%= tr('Add approval or decline note') %>">
+                    </label>
+                    <label class="ros-field">
+                      <span><%= tr('Signer name (optional)') %></span>
+                      <input type="text" name="signer_name" maxlength="120" value="<%= item.owner_name %>">
+                    </label>
+                    <label class="ros-field">
+                      <span><%= tr('Signature data URL (optional)') %></span>
+                      <input type="text" name="signature_data_url" placeholder="<%= tr('data:image/png;base64,...') %>">
+                    </label>
+                  </div>
+                  <div class="ros-form-actions">
+                    <button type="submit" name="decision" value="approve" class="ros-btn ros-btn-primary"><%= tr('Approve') %></button>
+                    <button type="submit" name="decision" value="decline" class="ros-btn ros-btn-danger"><%= tr('Decline') %></button>
+                  </div>
+                </form>
+              <% } else { %>
+                <p class="ros-meta"><%= tr('View-only access: approval decisions require property edit and money permissions.') %></p>
+              <% } %>
+            <% } else if (item.decided_at) { %>
+              <p class="ros-meta"><%= tr('Decided on') %> <%= String(item.decided_at).slice(0, 10) %></p>
+            <% } %>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+
+  <% if (view.active_status === 'pending' && view.history && view.history.length > 0) { %>
+    <section class="ros-section" aria-label="<%= tr('Recent decision history') %>">
+      <h2><%= tr('Recent Decision History') %></h2>
+      <div class="ros-list">
+        <% view.history.slice(0, 20).forEach((h) => { %>
+          <article class="ros-card ros-card-compact" data-history-id="<%= h.id %>">
+            <div class="ros-card-head">
+              <div>
+                <strong><%= h.title %></strong>
+                <span class="ros-meta"> &mdash; <%= h.property_name %> (<%= h.owner_name %>)</span>
+              </div>
+              <div class="ros-card-right">
+                <span class="ros-amount"><%= h.amount_display %></span>
+                <span class="ros-pill ros-pill-<%= h.status %>"><%= String(h.status || '').replace(/_/g, ' ') %></span>
+              </div>
+            </div>
+            <% if (h.decision_note) { %>
+              <p class="ros-meta"><%= tr('Note:') %> <%= h.decision_note %></p>
+            <% } %>
+          </article>
+        <% }) %>
+      </div>
+    </section>
+  <% } %>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

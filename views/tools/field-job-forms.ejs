@@ -1,0 +1,60 @@
+<% if (((typeof libView !== 'undefined' && libView === 'app') || (typeof query !== 'undefined' && query?.panel)) && !(typeof embed !== 'undefined' && embed) && !(typeof printMode !== 'undefined' && printMode)) { %>
+<%- include('../partials/job-forms-workspace.ejs') %>
+<% } else { %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; %>
+<div class="panel" id="job-forms">
+  <h2><%= tr('Job forms') %></h2>
+  <p class="muted"><%= tr('Build a blank form and fill it on a job. These are your fields. Nothing is copied from a carrier.') %></p>
+  <a class="btn btn-secondary" href="/field/job-forms?project=<%= Number(pid) %>&amp;panel=library<% if (x.job_id) { %>&amp;job=<%= Number(x.job_id) %><% } %>"><%= tr('Browse the form library') %></a>
+  <% if (x.can_edit) { %>
+  <form method="post" action="/field/job-forms" class="inputs" id="form-builder">
+    <input type="hidden" name="project" value="<%= Number(pid) %>"><input type="hidden" name="action" value="form-save"><% if (x.job_id) { %><input type="hidden" name="job" value="<%= Number(x.job_id) %>"><% } %>
+    <label><%= tr('Form name') %><input name="name" maxlength="120" required></label>
+    <fieldset data-form-question><legend><%= tr('Question') %></legend>
+    <label><%= tr('Field') %><input name="label" maxlength="120" required aria-label="<%= tr('Field label') %>"></label>
+    <label><%= tr('Kind') %><select name="kind" aria-label="<%= tr('Field kind') %>"><% (x.kinds || []).forEach((k) => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+    <label><%= tr('Show when generating documents') %><select name="question_visibility"><option value="visible">With other questions in this form</option><option value="hidden">Only if this question is in the template</option></select></label></fieldset>
+    <button class="btn-ghost" type="button" data-add-question hidden><%= tr('Add another question') %></button>
+    <button class="btn" type="submit"><%= tr('Save form') %></button>
+  </form>
+  <script defer src="<%= asset('/static/field-form-questions.js') %>"></script>
+  <% } %>
+  <% (x.templates || []).forEach((t) => { %>
+  <section>
+    <h3><%= t.name %></h3>
+    <% if (x.can_edit) { %>
+    <form method="post" action="/field/job-forms">
+      <input type="hidden" name="project" value="<%= Number(pid) %>">
+      <input type="hidden" name="action" value="form-duplicate">
+      <input type="hidden" name="template_id" value="<%= t.id %>">
+      <% if (x.job_id) { %><input type="hidden" name="job" value="<%= Number(x.job_id) %>"><% } %>
+      <button class="btn btn-secondary" type="submit" aria-label="Duplicate <%= t.name %>"><%= tr('Duplicate form') %></button>
+    </form>
+    <details><summary><%= tr('Fields for document templates') %></summary><table><thead><tr><th><%= tr('Question') %></th><th><%= tr('From saved submission') %></th><th><%= tr('Ask when generating') %></th><th><%= tr('Show with list') %></th></tr></thead><tbody><% t.fields.forEach(f => { %><tr><td><%= f.label %></td><td><code>{{form.field.<%= f.id %>}}</code></td><td><code>{{question.<%= f.id %>}}</code></td><td>
+      <form method="post" action="/field/job-forms"><input type="hidden" name="project" value="<%= Number(pid) %>"><input type="hidden" name="action" value="form-visibility"><input type="hidden" name="field_id" value="<%= f.id %>"><input type="hidden" name="visibility" value="<%= f.question_hidden ? 'visible' : 'hidden' %>"><% if (x.job_id) { %><input type="hidden" name="job" value="<%= Number(x.job_id) %>"><% } %><button type="submit" class="btn-ghost"><%= f.question_hidden ? 'Show with list' : 'Hide from list' %></button></form>
+    </td></tr><% }) %></tbody></table></details>
+    <% } %>
+    <% if (x.job_id && x.can_fill) { %>
+    <form method="post" action="/field/job-forms" class="inputs">
+      <input type="hidden" name="project" value="<%= Number(pid) %>"><input type="hidden" name="action" value="form-fill"><input type="hidden" name="job_id" value="<%= Number(x.job_id) %>"><input type="hidden" name="template_id" value="<%= t.id %>">
+      <% t.fields.forEach((f) => { %>
+        <label><%= f.label %>
+          <% if (f.kind === 'note') { %><textarea name="f_<%= f.id %>" rows="3"></textarea>
+          <% } else if (f.kind === 'date') { %><input type="date" name="f_<%= f.id %>">
+          <% } else if (f.kind === 'whole' || f.kind === 'decimal') { %><input type="number" name="f_<%= f.id %>" step="<%= f.kind === 'whole' ? '1' : 'any' %>">
+          <% } else if (f.kind === 'yesno') { %><select name="f_<%= f.id %>" aria-label="<%= f.label %>"><option value=""></option><option value="yes">Yes</option><option value="no">No</option></select>
+          <% } else { %><input name="f_<%= f.id %>" aria-label="<%= f.label %>">
+          <% } %>
+        </label>
+      <% }) %>
+      <button class="btn" type="submit"><%= tr('Save answers') %></button>
+    </form>
+    <% } else { %><ul><% t.fields.forEach((f) => { %><li><%= f.label %> <span class="muted">(<%= f.kind %>)</span></li><% }) %></ul><% } %>
+  </section>
+  <% }) %>
+  <% if (!(x.templates || []).length) { %><p class="muted"><%= tr('No forms yet.') %></p><% } %>
+  <% if ((x.fills || []).length) { %><h3><%= tr('Filled on this job') %></h3><ul><% x.fills.forEach((f) => { %><li><%= f.name %></li><% }) %></ul><% } %>
+</div>
+<%- include('../partials/tool-foot.ejs') %>
+<% } %>

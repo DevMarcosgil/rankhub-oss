@@ -1,0 +1,150 @@
+<p><%= tr('Prepare payments from approved job bills. This worksheet moves no money. Payment status comes from Books.') %></p>
+<% if(!plan){ %>
+  <section class="pmo-panel">
+    <% if(receipts){ %>
+      <h2><%= tr('Verify existing payments') %></h2>
+      <p><%= tr('Select at least one bill with a payment in Books. Other invoices may be added for the same review. Bills already in a batch or verified against the current payment stay in their original batch. This review cannot generate payment instructions.') %></p>
+      <a href="<%= batchUrl %>"><%= tr('Prepare unpaid bills instead') %></a>
+    <% }else{ %>
+      <h2><%= tr('Choose unpaid bills') %></h2>
+      <a href="<%= batchUrl+'&receipts=1' %>"><%= tr('Already paid in part or in full? Verify existing payments') %></a>
+    <% } %>
+    <p><%= tr('Choose up to 50 bills approved in Books or accepted in this portal when Books requires no further approval. Recurring bills with no Books approval step require a separate check below. Resolve exceptions in Accounts payable.') %></p>
+    <% if(rows.length){ %>
+      <form method="post" action="<%= base %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="batches" value="1">
+        <% if(receipts){ %><input name="receipts" type="hidden" value="1"><% } %>
+        <% for(const r of rows){ %>
+          <% if(r.state==='Unpaid'||(receipts&&r.paymentDate&&r.recorded>0&&['Paid in Books','Review partial payment'].includes(r.state))){ %>
+            <label class="pmv-check"><input type="checkbox" name="bills" value="<%= r.id %>">
+              <span><%= r.vendor %> · <%= r.number %> · <%= money(r.amount) %><% if(r.recorded){ %><small><%= tr('Books payment ·') %> <%= money(r.recorded) %> <%= tr('on') %> <%= r.paymentDate %></small><% } %><small><%= r.property %><%= r.recurring?' · Recurring bill':'' %> <%= tr('· Job #') %><%= r.job %> <%= tr('· Due') %> <%= r.due||'date missing' %></small></span>
+            </label>
+          <% } else { %>
+            <p><a data-allow-classic="true" href="/books/bills/ap-<%= r.id %>?project=<%= projectId %>"><%= r.vendor %> · #<%= r.id %></a> · <%= r.state %></p>
+          <% } %>
+        <% } %>
+        <details>
+          <summary><%= tr('Track installments for one contract') %></summary>
+          <p><%= tr('Select two or more separate invoices from one vendor on the same job. Check that the invoice numbers are distinct and the total matches the contract. Never split an existing bill here.') %></p>
+          <div class="pmo-grid">
+            <label><%= tr('Contract reference') %><input name="contract" maxlength="64" placeholder="<%= tr('Example · Roof-12') %>"></label>
+            <label><%= tr('Contract total in USD') %><input name="contractTotal" inputmode="decimal" maxlength="18" placeholder="<%= tr('All installments') %>"></label>
+          </div>
+        </details>
+        <button name="action" value="preview" class="pmo-button pmo-primary"><%= tr('Review owner allocations') %></button>
+      </form>
+    <% } else { %><p><%= tr('No unbatched property bills. Open a vendor invoice to create a bill after review.') %></p><% } %>
+  </section>
+  <section class="pmo-panel pmo-list">
+    <h3><%= tr('Recurring property bills') %></h3>
+    <p><a data-allow-classic="true" href="/books/recurring?project=<%= projectId %>&amp;kind=bill"><%= tr('Set up in Books') %></a> <%= tr('with a property job. Reminders wait for your review. Scheduled bills create unpaid entries. Verify each invoice number and approval before batching.') %></p>
+    <% for(const item of recurring){ %>
+      <a data-allow-classic="true" class="pmo-row" href="/books/recurring?project=<%= projectId %>&amp;id=<%= item.id %>">
+        <span><%= item.name %> · <%= item.property %><small><%= item.mode==='reminder'?'Reminder':'Scheduled' %> · <%= fmtDate(item.next_on) %></small></span>
+        <b><%= money(item.amount_cents) %><small><%= item.last_error?'Review error':fmtDate(item.next_on)<=today?'Due now':'Upcoming' %></small></b>
+      </a>
+    <% } %>
+  </section>
+  <section class="pmo-panel pmo-list">
+    <h3><%= tr('Reviewed batches') %></h3>
+    <% if(!history.length){ %><p><%= tr('No saved instructions yet.') %></p><% } %>
+    <% for(const b of history){ %>
+      <a class="pmo-row" href="<%= batchUrl+'&batch='+b.id %>"><span><%= tr('Batch #') %><%= b.id %> · <%= fmtDate(b.approved_at) %> <%= tr('UTC') %></span><b><%= b.archived_at?'Archived':'Check status' %></b></a>
+    <% } %>
+  </section>
+<% } else { %>
+  <a href="<%= batchUrl %>"><%= tr('Back to batches') %></a>
+  <section class="pmo-panel">
+    <h2><%= batch?'Batch #'+batch.id:plan.receipts?'Review existing payments':'Review payment instructions' %></h2>
+    <strong data-batch-total><%= money(plan.total) %> · <%= plan.lines.length %> <%= tr('bills') %></strong>
+    <% if(plan.installments){ %>
+      <div data-installments>
+        <h3><%= tr('Installments ·') %> <%= plan.installments.contract %></h3>
+        <p><%= plan.lines[0].vendor %> <%= tr('· Job #') %><%= plan.lines[0].job %> · <%= plan.lines.length %> <%= tr('invoices totaling') %> <%= money(plan.installments.amount) %></p>
+      </div>
+    <% } %>
+    <p><%= tr('The amount shown for each bill is its original total. The owner breakdown allocates the expense using shares in effect on') %> <%= plan.date %> <%= tr('Eastern. Remaining cents go to the largest fractional shares.') %></p>
+    <% if(batch){ %>
+      <h3><%= tr('Payment verification') %></h3>
+      <p data-payment-summary><b><%= report.count %> <%= tr('of') %> <%= plan.lines.length %> <%= tr('verified in full') %></b>
+        <% if(report.partialCount){ %> · <%= report.partialCount %> <%= tr('partially verified') %><% } %>
+        <br><%= tr('Verified receipts ·') %> <b><%= money(report.verified) %></b> <%= tr('of') %> <%= money(plan.total) %>
+      </p>
+      <progress aria-label="<%= tr('Verified share of batch') %>" value="<%= report.verified %>" max="<%= plan.total %>"></progress>
+      <p data-balance><%= tr('Outstanding in Books ·') %> <b><%= report.unknown?'Check changed bills':money(report.remaining) %></b>
+        <% if(report.overpaid){ %> <%= tr('· Review') %> <%= report.overpaid %> <%= tr('overpaid separately. Excess payments do not reduce other balances.') %><% } %>
+      </p>
+      <p><%= tr('Record each external payment in Books, finish reconciliation, then verify its receipt below. A zero balance alone does not confirm receipt. Verification never issues funds or changes a bill.') %></p>
+      <details>
+        <summary><%= tr('How partial payments count') %></summary>
+        <p><%= tr('Books keeps one active payment per bill. A verified partial counts toward receipts and leaves the rest outstanding. Replacing a payment or undoing reconciliation removes the prior amount from verified receipts. Check the original records before any further payment.') %></p>
+        <p><%= tr('For installments invoiced separately, check each invoice and its own statement. Do not enter a second transfer as a replacement for the first.') %></p>
+      </details>
+      <a class="pmo-button" download href="<%= batchUrl+'&batch='+batch.id+'&download=verification' %>"><%= tr('Verification report CSV') %></a>
+      <a class="pmo-button" href="<%= batchUrl+'&batch='+batch.id %>"><%= tr('Refresh from Books') %></a>
+      <p><%= tr('Reviewed by staff #') %><%= batch.approved_by %> · <%= fmtDate(batch.approved_at) %> <%= tr('UTC') %></p>
+      <% if(batch.archived_at){ %><p class="pmo-alert"><%= tr('Archived. Discard all copies of these instructions.') %></p>
+      <% } else if(plan.receipts){ %>
+        <p><%= tr('Receipts only. Payment exports are disabled for this batch.') %></p>
+      <% } else if(stale){ %>
+        <p class="pmo-alert" role="alert"><%= tr('Payment exports stopped. Payment activity, the date or reviewed details changed. Check Books before preparing any replacement instructions.') %></p>
+      <% } else { %>
+        <p><%= tr('Check payment status again before issuing funds. Redownloading the same batch repeats the same instructions.') %></p>
+        <div class="pmo-actions">
+          <a class="pmo-button pmo-primary" download href="<%= batchUrl+'&batch='+batch.id+'&download=payouts' %>"><%= tr('Vendor payments CSV') %></a>
+          <a class="pmo-button" download href="<%= batchUrl+'&batch='+batch.id+'&download=allocations' %>"><%= tr('Owner costs CSV') %></a>
+        </div>
+      <% } %>
+    <% } %>
+  </section>
+  <% for(const bill of plan.lines){ %>
+    <section class="pmo-panel">
+      <h2><%= bill.vendor %> · <%= bill.number %></h2>
+      <% if(!batch&&bill.recorded){ %><p><%= tr('Books payment of') %> <%= money(bill.recorded) %> <%= tr('on') %> <%= bill.paymentDate %> <%= tr('· Remaining') %> <%= money(bill.amount-bill.recorded) %></p><% } %>
+      <% if(bill.recurring){ %><p><%= tr('Recurring bill · Occurrence #') %><%= bill.recurring %> · <%= bill.issued %></p><% } %>
+      <p><b><%= money(bill.amount) %></b> <%= tr('· Due') %> <%= bill.due||'date missing' %>
+        <% if(batch){ %> · <%= states.get(bill.id)||'Verify bill in Books' %><% } %>
+      </p>
+      <p><a data-allow-classic="true" href="/books/bills/ap-<%= bill.id %>?project=<%= projectId %>"><%= tr('Bill #') %><%= bill.id %></a> ·
+        <a data-allow-classic="true" href="/pm/property?project=<%= projectId %>&amp;id=<%= bill.propertyId %>#owners"><%= bill.property %></a></p>
+      <% if(batch){ %><%- include('vendors-verification.ejs',{check:report.checks.get(bill.id),bill}) %><% } %>
+      <dl class="pmo-totals">
+        <% for(const owner of bill.owners){ %>
+          <div><dt><%= owner.name %> · <%= (owner.bp/100).toFixed(2) %>%</dt><dd><%= money(owner.share) %></dd></div>
+        <% } %>
+      </dl>
+    </section>
+  <% } %>
+  <% if(!batch||!batch.archived_at){ %>
+    <section class="pmo-panel">
+      <form method="post" action="<%= base %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="batches" value="1">
+        <% if(batch){ %>
+          <input type="hidden" name="batch" value="<%= batch.id %>">
+          <label class="pmv-check"><input type="checkbox" name="confirm" value="yes" required><%= plan.receipts?'I checked all recorded payments and outstanding balances.':'I reconciled all pending payments and retired every previous export.' %> <%= tr('This will release any remaining unpaid bills.') %></label>
+          <button name="action" value="archive" class="pmo-button"><%= plan.receipts?'Archive receipt review':'Archive instructions' %></button>
+        <% } else { %>
+          <input type="hidden" name="stamp" value="<%= stamp %>">
+          <% if(plan.installments){ %>
+            <input type="hidden" name="contract" value="<%= plan.installments.contract %>">
+            <input type="hidden" name="contractTotal" value="<%= dollars(plan.installments.amount) %>">
+          <% } %>
+          <% for(const r of plan.lines){ %><input type="hidden" name="bills" value="<%= r.id %>"><% } %>
+          <% if(plan.lines.some(b=>b.recurring)){ %>
+            <label class="pmv-check"><input type="checkbox" name="recurring" value="yes" required><%= tr('I checked each recurring charge against the vendor invoice and approve including it in these instructions.') %></label>
+          <% } %>
+          <% if(plan.receipts){ %>
+            <input name="receipts" type="hidden" value="1">
+            <label class="pmv-check"><input type="checkbox" name="confirm" value="yes" required><%= tr('I checked these invoices, recorded payments and ownership shares. No funds or instructions will be issued.') %></label>
+            <button name="action" value="freeze" class="pmo-button pmo-primary"><%= tr('Start receipt review') %></button>
+          <% }else{ %>
+          <label class="pmv-check"><input type="checkbox" name="confirm" value="yes" required><%= tr('I verified the unpaid bills and approved the listed ownership shares and amounts. I understand no payment will be sent.') %></label>
+          <button name="action" value="freeze" class="pmo-button pmo-primary"><%= tr('Save for export') %></button>
+          <% } %>
+        <% } %>
+      </form>
+    </section>
+  <% } %>
+<% } %>

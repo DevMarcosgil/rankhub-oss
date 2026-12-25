@@ -1,0 +1,222 @@
+<%
+  const toolbar=Number(available)>0;
+  const narrowed=Boolean(filters.q || filters.area || filters.max || filters.total || filters.beds);
+  const local=url=>typeof url==='string' && /^\/(?!\/)/.test(url) && !/[\\\u0000-\u0020\u007f]/.test(url);
+  const pageUrl=url=>url.includes('#')?url:url+'#results';
+  const eastern=new Intl.DateTimeFormat('en-US',{
+    timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'
+  });
+  const bedroomOptions=[['','Any'],['0','Studio'],['1','1+ bedroom'],['2','2+ bedrooms'],['3','3+ bedrooms'],['4','4+ bedrooms']];
+  const ordering=[['featured','As listed'],['rent-asc','Lowest base rent'],['rent-desc','Highest base rent'],
+    ['total-asc','Lowest monthly total'],['total-desc','Highest monthly total']];
+%><!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title><%= title %> <%= tr('· Rentals') %></title>
+  <link rel="stylesheet" href="<%= asset('/static/pm-vacancy-site.css') %>">
+</head>
+<body>
+  <a class="skip" href="#results"><%= tr('Skip to rentals') %></a>
+  <header class="masthead">
+    <div class="wrap scene">
+      <p class="eyebrow">
+        <svg aria-hidden="true" viewBox="0 0 30 30" width="30" height="30" fill="none">
+          <path d="M3 14 15 4l12 10v12H3z" fill="currentColor"/>
+          <path d="M10 26V15a5 5 0 0 1 10 0v11" fill="#f6f2e8"/>
+          <path d="M15 18h6v8h-6z" fill="#c26240"/>
+        </svg>
+        <%= tr('Homes for rent') %>
+      </p>
+      <div class="welcome">
+        <h1><%= title %></h1>
+        <% if(intro){ %><p><%= intro %></p><% } %>
+      </div>
+      <svg class="neighborhood" viewBox="0 0 480 226" fill="none" aria-hidden="true" focusable="false">
+        <circle cx="311" cy="81" r="58" fill="#f1b864"/>
+        <path d="M7 215Q90 124 203 165T480 108V223H7Z" fill="#d9e2cf"/>
+        <path d="M61 222Q200 197 293 155T480 170V222Z" fill="#b2ccbd"/>
+        <path d="M55 81h85M82 73h39M365 93h75M397 85h27" stroke="#c4cdc2" stroke-width="2" stroke-linecap="round"/>
+        <g stroke="#194d46" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M174 32q7-1 11 5 1-6 10-7M202 16q5 0 8 4 2-5 8-6"/>
+          <path d="M408 182C380 182 392 72 405 57c9-11 31 125 3 125Z" fill="#2b7164"/>
+          <path d="M408 207v-87m0 40 8-12m-8-9-6-9"/>
+          <path d="M229 67h88l35 18v134H229Z" fill="#fef5db"/>
+          <path d="M317 67v152h35V85Z" fill="#db8560"/>
+          <path d="M221 59h96l42 20v8l-42-17h-96Z" fill="#21584e"/>
+          <path d="M244 85h18v24h-18zM282 85h18v24h-18zM244 128h18v24h-18zM282 128h18v24h-18z" fill="#97c7b6"/>
+          <path d="M253 85v24m38-24v24m-38 19v24m38-24v24M244 94h18m20 0h18m-56 43h18m20 0h18M237 115h69m-69 43h69"/>
+          <path d="M329 96l9 5v21l-9-5zM329 137l9 5v21l-9-5z" fill="#f9cc85"/>
+          <path d="M231 219v-46h76v46" fill="#458873"/>
+          <path d="M254 173v46m29-46v46"/>
+          <path d="M155 107V79h15v28" fill="#cf7953"/>
+          <path d="M92 151h147v68H92z" fill="#d67950"/>
+          <path d="M69 156 127 98h76l50 58Z" fill="#174c46"/>
+          <path d="M150 103l49 53m-29-53 47 53m-27-53 46 53" stroke="#648b78"/>
+          <path d="M83 151 127 105l44 46v68H83Z" fill="#fff4dc"/>
+          <path d="M68 156 127 94l58 62-6 5-52-54-53 54Z" fill="#c65d39"/>
+          <circle cx="127" cy="137" r="8" fill="#f3b853"/>
+          <path d="M127 129v16m-8-8h16M97 166h21v29H97ZM107 166v29m-10-17h21" fill="#abcbbb"/>
+          <path d="M131 219v-40a12 12 0 0 1 24 0v40Z" fill="#387667"/>
+          <path d="M135 198h2" stroke="#fff4dc"/>
+          <path d="M187 171h16v24h-16zM214 171h16v24h-16z" fill="#ffe5a7"/>
+          <path d="M195 171v24m27-24v24m-35-16h16m11 0h16"/>
+          <path d="M299 168v51h97v-51l-47-40Z" fill="#f6d291"/>
+          <path d="M287 171l62-51 59 51-5 7-54-45-56 45Z" fill="#215b52"/>
+          <path d="M314 219v-29h18v29m13-36h31v22h-31Z" fill="#e6f0dc"/>
+          <path d="M360 183v22m-15-12h31"/>
+          <path d="M49 195c-35 0-22-81 0-81s36 81 0 81Z" fill="#83b197"/>
+          <path d="M49 218v-63m0 16-8-9m8 19 13-15"/>
+          <path d="M14 220c-5-9 6-19 16-14 4-13 28-11 32 3 0-24 32-23 35 1 11-7 18 0 18 10Z" fill="#39796a"/>
+          <path d="M432 197c-25 0-23-69-1-77 17-7 32 77 1 77Z" fill="#eda761"/>
+          <path d="M432 218v-63m0 21 8-13m-8 2-7-8"/>
+          <path d="M370 220c-2-10 9-18 18-12 1-19 30-24 37-2 4-9 20-10 23 4 6-7 18-2 17 10Z" fill="#5f9b7a"/>
+          <path d="M2 220h476"/>
+        </g>
+      </svg>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <% if(toolbar){ %>
+      <form role="search" aria-label="<%= tr('Find a rental') %>" id="filters" method="get" action="<%= base %>#results" class="filters<%= areas.length?'':' no-area' %>">
+        <div class="keywords">
+          <label for="q"><%= tr('Search rentals') %></label>
+          <div class="input-wrap">
+            <svg aria-hidden="true" class="symbol" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 6 6"/></svg>
+            <input id="q" name="q" type="search" maxlength="100" autocomplete="off" value="<%= filters.q %>" placeholder="<%= tr('Keyword or feature') %>">
+          </div>
+        </div>
+        <% if(areas.length){ %>
+          <div class="area">
+            <label for="area"><%= tr('City and state') %></label>
+            <select id="area" name="area">
+              <option value=""><%= tr('All areas') %></option>
+              <% for(const area of areas){ %>
+                <option value="<%= area %>"<% if(filters.area===area){ %> selected<% } %>><%= area %></option>
+              <% } %>
+            </select>
+          </div>
+        <% } %>
+        <div>
+          <label for="max"><%= tr('Max base rent') %> <span><%= tr('(USD/mo)') %></span></label>
+          <div class="input-wrap budget">
+            <span class="symbol" aria-hidden="true">$</span>
+            <input id="max" name="max" type="number" min="1" max="1000000" step="1" inputmode="numeric" value="<%= filters.max %>" placeholder="<%= tr('Any') %>">
+          </div>
+        </div>
+        <div>
+          <label for="total"><%= tr('Max total') %> <span><%= tr('(USD/mo)') %></span></label>
+          <div class="input-wrap budget">
+            <span class="symbol" aria-hidden="true">$</span>
+            <input id="total" name="total" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal"
+              value="<%= filters.total %>" placeholder="<%= tr('Any') %>" aria-describedby="total-help">
+          </div>
+        </div>
+        <div>
+          <label for="beds"><%= tr('Bedrooms') %></label>
+          <select id="beds" name="beds">
+            <% for(const [value,label] of bedroomOptions){ %>
+              <option value="<%= value %>"<% if(filters.beds===value){ %> selected<% } %>><%= label %></option>
+            <% } %>
+          </select>
+        </div>
+        <div>
+          <label for="sort"><%= tr('Sort by') %></label>
+          <select id="sort" name="sort" aria-describedby="total-help">
+            <% for(const [value,label] of ordering){ %>
+              <option value="<%= value %>"<% if(filters.sort===value){ %> selected<% } %>><%= label %></option>
+            <% } %>
+          </select>
+        </div>
+        <button type="submit" class="action"><%= tr('Search') %></button>
+        <p class="budget-help" id="total-help"><%= tr('Monthly totals include base rent and required fixed fees. A maximum total hides homes with undisclosed monthly fees. Sorting by total puts those homes last.') %></p>
+      </form>
+    <% } %>
+
+    <section id="results" tabindex="-1" aria-labelledby="result-heading">
+      <% if(!toolbar){ %>
+        <div class="empty">
+          <h2 id="result-heading"><%= tr('No active listings') %></h2>
+          <p><%= tr('Check back here when new rentals are posted.') %></p>
+        </div>
+      <% }else if(!total){ %>
+        <div class="empty">
+          <h2 id="result-heading"><%= tr('No rentals match your search') %></h2>
+          <% if(filters.area&&!areas.includes(filters.area)){ %>
+            <p><%= tr('That area has no current listings. Try searching all areas.') %></p>
+          <% }else if(filters.total){ %>
+            <p><%= tr('Try increasing the maximum total or clearing it to include homes with undisclosed monthly fees.') %></p>
+          <% }else{ %>
+            <p><%= tr('Try a shorter search or remove a filter to see more homes.') %></p>
+          <% } %>
+          <a class="action" href="<%= base %>"><%= tr('Clear filters and see all rentals') %></a>
+          <a href="#filters"><%= tr('Edit search') %></a>
+        </div>
+      <% }else{ %>
+        <div class="result-head">
+          <h2 id="result-heading"><%= total.toLocaleString('en-US') %> <%= total===1?'rental':'rentals' %><%= narrowed?' found':'' %></h2>
+          <div class="tools">
+            <a class="edit" href="#filters"><%= tr('Edit search') %></a>
+            <% if(narrowed||filters.sort&&filters.sort!=='featured'){ %><a href="<%= base %>"><%= tr('Clear filters') %></a><% } %>
+          </div>
+        </div>
+        <div class="rentals">
+          <% for(const [i,item] of items.entries()){
+            const heading='rental-'+(i+1);
+            const expiry=new Date(item.expires_at);
+            const blurb=item.description||'';
+            const split=blurb.length>330 && items.length>1?blurb.indexOf(' ',235):-1;
+          %>
+            <article aria-labelledby="<%= heading %>">
+              <h3 id="<%= heading %>"><%= item.headline %></h3>
+              <% if(item.city&&item.state){ %>
+                <p class="location">
+                  <svg aria-hidden="true" class="symbol" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                  <%= item.city %>, <%= item.state %>
+                </p>
+              <% } %>
+              <%- include('rental-costs-public.ejs',{home:item,compact:true}) %>
+              <% if(blurb){ %>
+                <p class="copy"><%= split<0?blurb:blurb.slice(0,split) %></p>
+                <% if(split>0){ %>
+                  <details>
+                    <summary><%= tr('More about this home') %></summary>
+                    <p class="copy"><%= blurb.slice(split+1) %></p>
+                  </details>
+                <% } %>
+              <% } %>
+              <div class="card-foot">
+                <p><%= tr('Listing expires') %> <time datetime="<%= expiry.toISOString() %>"><%= eastern.format(expiry) %> <%= tr('ET') %></time></p>
+                <% if(local(item.inquiry_url)){ %>
+                  <a href="<%= item.inquiry_url %>" class="inquire" rel="nofollow noreferrer" aria-label="<%= tr('View & inquire about') %> <%= item.headline %>">
+                    <%= tr('View & inquire') %>
+                    <svg aria-hidden="true" class="symbol" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+                  </a>
+                <% } %>
+              </div>
+            </article>
+          <% } %>
+        </div>
+        <% if(local(prev)||local(next)){ %>
+          <nav aria-label="<%= tr('Rental pages') %>" class="pages">
+            <% if(local(prev)){ %><a rel="prev" href="<%= pageUrl(prev) %>"><span aria-hidden="true">←</span> <%= tr('Previous page') %></a><% } %>
+            <% if(typeof page==='number'&&typeof pages==='number'){ %>
+              <p aria-current="page"><%= tr('Page') %> <%= page %> <%= tr('of') %> <%= pages %></p>
+            <% } %>
+            <% if(local(next)){ %><a rel="next" href="<%= pageUrl(next) %>"><%= tr('Next page') %> <span aria-hidden="true">→</span></a><% } %>
+          </nav>
+        <% } %>
+      <% } %>
+    </section>
+  </main>
+  <% if(toolbar&&total){ %>
+    <footer class="wrap">
+      <p><strong><%= tr('Before you apply') %></strong> <%= tr('Confirm availability, monthly rent and additional fees with the leasing office.') %></p>
+    </footer>
+  <% } %>
+</body>
+</html>

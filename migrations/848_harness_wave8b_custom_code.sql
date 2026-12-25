@@ -1,0 +1,12 @@
+-- 848_harness_wave8b_custom_code.sql (Harness Wave 8b — Custom Tools, code kind, 2026-12-17)
+-- Migration number: 848. 847 is Wave 8a (custom tools, endpoint kind); 846 stays
+-- free for the Harness Tab lane. Wave 8b adds a second tool KIND on the same 8a
+-- definition/version model — no new tables: a code version's payload (source,
+-- runtime, secret references) rides one additive JSON column on the version row,
+-- so the lifecycle (content hash, Tier 3 activation, Tier 1 rollback, pause/kill,
+-- usage, health) is literally the 8a code path. The code body is part of the
+-- immutable version payload: any changed byte is a new version with a new hash.
+-- Resource limits ride the version's existing timeout_ms column; the sandbox's
+-- memory/output caps are executor constants in v1 (src/harness/code-sandbox.js).
+-- Additive + idempotent: a replay is a no-op.
+ALTER TABLE harness_custom_tool_versions ADD COLUMN IF NOT EXISTS code_json JSON NULL AFTER endpoint_json;

@@ -1,0 +1,70 @@
+<%# Roofr lane H (RX-w8-04/05/06, RX-w3-22/23/28): the ordered sections of a proposal or a template, and its cover.
+    Params: layout { sections, cover_layouts, addable, type_labels, tag_groups }, cover { layout, title }, url, action, ids (hidden inputs html), pid, editable. %>
+<div class="panel roofr lh-layout">
+  <h3><%= tr('Sections and cover') %></h3>
+  <p class="muted"><%= tr('The customer sees the sections in this order. Cover and Estimate always stay. A text section sits before or after the Estimate depending on where you put it. Hidden and removed sections are left out of the page and the PDF; their text is kept. An attached PDF is a section too: move it up or down to choose where its pages go in the PDF (above the Estimate, after it, or after the measurement report); Hide leaves the file out, and it is removed under PDF attachments.') %></p>
+  <ol class="lh-sections">
+  <% layout.sections.forEach(sec => { const fixed = sec.type === 'cover' || sec.type === 'estimate'; %>
+    <li class="<%= sec.visible ? '' : 'lh-off' %>">
+      <span class="chip"><%= layout.type_labels[sec.type] %></span> <strong><%= sec.name %></strong><%= sec.visible ? '' : ' (hidden from the customer)' %>
+      <% if (sec.type === 'text' && sec.content) { %><span class="muted"> · <%= sec.content.length > 80 ? sec.content.slice(0, 80) + '…' : sec.content %></span><% } %>
+      <% if (editable) { %>
+      <form method="post" action="<%= url %>" class="row lh-inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="<%= action %>"><%- ids %><input type="hidden" name="section_id" value="<%= sec.id %>">
+        <% if (sec.type !== 'cover') { %><button class="btn-ghost" name="op" value="up" type="submit" aria-label="Move <%= sec.name %> up"><%= tr('Up') %></button><button class="btn-ghost" name="op" value="down" type="submit" aria-label="Move <%= sec.name %> down"><%= tr('Down') %></button><% } %>
+        <% if (!fixed) { %><button class="btn-ghost" name="op" value="<%= sec.visible ? 'hide' : 'show' %>" type="submit"><%= sec.visible ? 'Hide' : 'Show' %></button><% if (sec.type !== 'pdf') { %><button class="btn-ghost" name="op" value="remove" type="submit"><%= tr('Remove') %></button><% } %><% } %>
+      </form>
+      <% if (sec.type === 'photos') { %>
+      <%# Roofr L3 (RX-w8-08, RX-w3-26): images per page on the customer page and in the PDF. Classic = the layout every proposal had before. %>
+      <form method="post" action="<%= url %>" class="row lh-inline"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="<%= action %>"><%- ids %><input type="hidden" name="section_id" value="<%= sec.id %>"><input type="hidden" name="op" value="layout">
+        <label><%= tr('Images per page') %><select name="per_page" aria-label="<%= tr('Images per page') %>"><option value="">Classic (as before)</option><% (layout.photo_layouts || [1, 2, 4, 6]).forEach(n => { %><option value="<%= n %>"<%= Number(sec.per_page) === n ? ' selected' : '' %>><%= n %><%= n === 4 ? ' (default)' : '' %></option><% }) %></select></label>
+        <button class="btn-ghost" type="submit"><%= tr('Save layout') %></button>
+      </form>
+      <% } %>
+      <% if (sec.type === 'text') { %>
+      <details><summary class="muted"><%= tr('Edit text') %></summary>
+        <form method="post" action="<%= url %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="<%= action %>"><%- ids %><input type="hidden" name="section_id" value="<%= sec.id %>"><input type="hidden" name="op" value="rename">
+          <label><%= tr('Heading') %><input name="name" value="<%= sec.name %>" maxlength="80"></label>
+          <label><%= tr('Format') %><select name="text_format" aria-label="<%= tr('Text format') %>"><option value="plain"<%= sec.format === 'rich' ? '' : ' selected' %>>Plain text</option><option value="rich"<%= sec.format === 'rich' ? ' selected' : '' %>>Rich text (bold, lists, links, table, size, colour)</option></select></label>
+          <label><%= tr('Text') %><textarea name="content" rows="6" maxlength="8000" class="lh-content"><%= sec.content || '' %></textarea></label>
+          <%- include('field-rich-toolbar.ejs') %>
+          <%- include('field-pills.ejs', { pills: layout.pills }) %>
+          <button class="btn-ghost" type="submit"><%= tr('Save text') %></button>
+        </form>
+      </details>
+      <% } %>
+      <% } %>
+    </li>
+  <% }) %>
+  </ol>
+  <% if (editable) { %>
+  <form method="post" action="<%= url %>" class="inputs lh-add"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="<%= action %>"><%- ids %><input type="hidden" name="op" value="add">
+    <label><%= tr('Add a section') %><select name="type" aria-label="<%= tr('Section type') %>"><% layout.addable.forEach(t => { %><option value="<%= t %>"><%= layout.type_labels[t] %></option><% }) %></select></label>
+    <label><%= tr('Heading (text sections)') %><input name="name" maxlength="80" placeholder="<%= tr('Notes') %>"></label>
+    <label><%= tr('Format (text sections)') %><select name="text_format" aria-label="<%= tr('Text format') %>"><option value="plain">Plain text</option><option value="rich">Rich text (bold, lists, links, table, size, colour)</option></select></label>
+    <label><%= tr('Images per page (Photos section)') %><select name="per_page" aria-label="<%= tr('Images per page') %>"><% (layout.photo_layouts || [1, 2, 4, 6]).forEach(n => { %><option value="<%= n %>"<%= n === 4 ? ' selected' : '' %>><%= n %></option><% }) %></select></label>
+    <label><%= tr('Text (text sections)') %><textarea name="content" rows="3" maxlength="8000" class="lh-content"></textarea></label>
+    <%- include('field-rich-toolbar.ejs') %>
+    <label><%= tr('Insert a field') %><select class="lh-tag" aria-label="<%= tr('Insert a field into the text') %>">
+      <option value="">Choose a field</option>
+      <% layout.tag_groups.forEach(g => { %><optgroup label="<%= g.group %>"><% g.tags.forEach(t => { %><option value="{{<%= t[0] %>}}"><%= t[1] %></option><% }) %></optgroup><% }) %>
+    </select></label>
+    <%- include('field-pills.ejs', { pills: layout.pills }) %>
+    <button class="btn-ghost" type="submit"><%= tr('Add section') %></button>
+  </form>
+  <script>document.querySelectorAll('.lh-pill').forEach(function (b) { b.addEventListener('click', function () { var ta = b.form.querySelector('.lh-content'); if (ta) { ta.value += (ta.value && !/\s$/.test(ta.value) ? ' ' : '') + b.getAttribute('data-token'); ta.focus(); } }); });</script>
+  <script>document.querySelectorAll('.lh-add .lh-tag').forEach(function (sel) { sel.addEventListener('change', function () { var ta = sel.form.querySelector('.lh-content'); if (sel.value && ta) { ta.value += sel.value; ta.focus(); } sel.value = ''; }); });</script>
+  <% if (typeof coverPreview !== 'undefined' && coverPreview) { %>
+  <%# Proposal Builder v2: the cover, as the document opens — Cover 3 navy/amber. Mirrors the two fields below live. %>
+  <div class="pb-cover" data-pb-cover-card>
+    <div class="pb-cover-kicker" data-pb-cover-kicker-out><%= coverPreview.label %> <%= tr('cover') %></div>
+    <div class="pb-cover-title" data-pb-cover-title-out><%= coverPreview.title %></div>
+    <div class="pb-cover-note" data-pb-cover-note-out><%= coverPreview.note %></div>
+  </div>
+  <% } %>
+  <form method="post" action="<%= url %>" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="<%= action %>"><%- ids %><input type="hidden" name="op" value="cover">
+    <label><%= tr('Cover layout') %><select name="cover_layout" data-pb-cover-layout aria-label="<%= tr('Cover layout') %>"><% layout.cover_layouts.forEach(l => { %><option value="<%= l.key %>"<%= (cover.layout || 'classic') === l.key ? ' selected' : '' %>><%= l.label %> — <%= l.note %></option><% }) %></select></label>
+    <label><%= tr('Cover title (blank = "Proposal" and its number)') %><input name="cover_title" data-pb-cover-title value="<%= cover.title || '' %>" maxlength="120"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save cover') %></button>
+  </form>
+  <% } else { %><p class="muted"><%= tr('Cover:') %> <%= (layout.cover_layouts.find(l => l.key === (cover.layout || 'classic')) || {}).label %><%= cover.title ? ' · title "' + cover.title + '"' : '' %><%= tr('. A proposal that was already sent is frozen; copy it to change the layout.') %></p><% } %>
+</div>

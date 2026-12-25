@@ -1,0 +1,12 @@
+-- resumable
+-- Migration 724: Sketch Pro kind on field_estimate_sketches (2026-12-10).
+-- Migration 336 created field_estimate_sketches with kind ENUM('floor','roof'),
+-- migration 377 added name and dropped the (estimate_id, kind) unique key, and
+-- migration 378 extended kind to ENUM('floor','roof','exterior').
+-- Migration 720 was a no-op (CREATE TABLE IF NOT EXISTS on an existing table).
+-- Adding 'sketch-pro' to the existing ENUM lets Sketch Pro persist its JSON in
+-- field_estimate_sketches.data without colliding with floor/roof/exterior plans
+-- and without creating a second sketches table.
+-- Replay-safe: MODIFY COLUMN preserves all existing values ('floor','roof','exterior').
+-- No new table, no DROP, no CHARACTER SET / COLLATE.
+ALTER TABLE field_estimate_sketches MODIFY COLUMN kind ENUM('floor','roof','exterior','sketch-pro') NOT NULL;

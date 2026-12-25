@@ -1,0 +1,810 @@
+<%- include('../partials/field-work-head.ejs') %>
+<% const bt = typeof tr === 'function' ? tr : (x => x); %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const money = c => c == null ? '—' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
+   const d = v => v ? new Date(v).toISOString().slice(0, 10) : ''; const r = x.record;
+   // The job's tabs, one entry each (a lane adds its tab as one line here). `label` may be a function of the record for a count.
+   const tabs = [
+     { key: 'overview', label: bt('Overview') },
+     ...(typeof canUseNotes === 'function' && typeof auth !== 'undefined' && canUseNotes(auth) && !r?.job?.deleted_at
+       ? [{ key: 'notebook', label: bt('Notes'), href: jid => `/field/jobs/${jid}/notes?project=${pid}` }] : []),
+     { key: 'measure', label: bt('Measure'), href: jid => `/field/measure?project=${pid}&job=${jid}` }, // roofr measure: its own page
+     { key: 'bids', label: bt('Bid options'), money: true },
+     { key: 'costing', label: bt('Job Costing'), money: true },
+     { key: 'ap', label: 'A/P', money: true },
+     { key: 'ar', label: 'A/R', money: true },
+     { key: 'checklists', label: rec => { const cp = rec.checklist_progress || { total: 0 }; return cp.total ? `${bt('Checklists')} ${cp.label}` : bt('Checklists'); } },
+     { key: 'forms', label: bt('Forms'), href: jid => `/field/job-forms?project=${pid}&job=${jid}&panel=library` },
+     { key: 'time', label: rec => { const tt = (rec.time && rec.time.totals) || { minutes: 0, running: 0 }; return tt.minutes || tt.running ? `${bt('Time')} ${tt.hours_label}${tt.running ? ' ●' : ''}` : bt('Time'); } },
+     { key: 'documents', label: () => (x.documents && x.documents.count ? `${bt('Documents')} ${x.documents.count}` : bt('Documents')), perm: 'documents_view' }, // documents lane
+     { key: 'estimates', label: rec => (rec.estimates && rec.estimates.length ? `${bt('Estimates & invoices')} ${rec.estimates.length}` : bt('Estimates & invoices')), money: true }, // jn104
+     { key: 'budget', label: bt('Budget'), money: true }, // jn108
+     { key: 'team', label: bt('Team') },
+     ...(x.features && x.features['jobs.insurance_tab'] ? [{ key: 'insurance', label: bt('Insurance') }] : []), // 109: carrier/claim/status for every role; amounts need money.view
+     { key: 'tasks', label: () => (x.task_count ? `${bt('Tasks')} ${x.task_count}` : bt('Tasks')) }, // jn105
+     { key: 'schedule', label: () => (x.schedule_count ? `${bt('Schedule')} ${x.schedule_count}` : bt('Schedule')) }, // field quick wins (B)
+     { key: 'sub-bids', label: bt('Sub bids'), href: jid => `/field/sub-bids?project=${pid}&job=${jid}` }, // migration 246: scope packages, invites, leveling, award
+    { key: 'proposals', label: bt('Proposals'), money: true, href: jid => `/field/proposals?project=${pid}&job=${jid}` }, // roofr-3
+     { key: 'photos', label: bt('Photos') }, // lane 3
+     { key: 'thread', label: bt('Notes & activity') }, // r12-jobs BQ-23: notes, photo comments, work orders and the log in one list
+     { key: 'inbox', label: () => (x.job_inbox && x.job_inbox.counts.all ? `${bt('Inbox')} ${x.job_inbox.counts.all}` : bt('Inbox')) }, // RX-w1-55: the job's email and text conversations, read only
+     { key: 'log', label: bt('Job Log') },
+     { key: 'timeline', label: bt('Timeline') }, // jobs-org (095)
+   ]; %>
+<% if (vm.flash) { %><p class="flash<%= vm.error ? ' flash-error' : '' %>" role="<%= vm.error ? 'alert' : 'status' %>"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash" role="status"><%= bt('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && !r) { %>
+<div class="panel"><h3><%= bt('Pick a job') %></h3>
+  <% if (!x.recent || !x.recent.length) { %><p><%= bt('No jobs yet.') %> <a href="/field/board?project=<%= pid %>"><%= bt('Create one on the Job Board.') %></a></p><% } else { %>
+  <ul><% x.recent.forEach(j => { %><li><a href="/field/job?project=<%= pid %>&job=<%= j.id %>" class="mono"><%= j.job_code %></a> <%= j.customer_name || '' %> · <%= bt(j.status) %></li><% }) %></ul>
+  <% } %>
+</div>
+<% } else if (vm.state === 'ok') { const j = r.job; const tabUrl = t => `/field/job?project=${pid}&job=${j.id}&tab=${t}`;
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}"><input type="hidden" name="job_id" value="${j.id}"><input type="hidden" name="tab" value="${x.tab}">`;
+   // field-permissions-enforce (2026-10-04): a control the role may not use is not rendered (the server refuses it anyway).
+   const P = Object.assign({ jobs_edit: true, money_view: true, money_edit: true, time_edit: true, documents_view: true, documents_edit: true, me: null }, x.perms || {});
+   const visibleTabs = tabs.filter(t => !(x.money_hidden && t.money) && !(t.perm && !P[t.perm]));
+   const tabLabel = t => typeof t.label === 'function' ? t.label(r) : t.label;
+   const activeTab = visibleTabs.find(t => t.key === x.tab); %>
+<% // jobs-org (095): star, labels, badges, trash banner
+   const o = x.org || { labels: [], all_labels: [], custom: [], groups: [], merged_from: [], merge_candidates: [], manual_groups: [] }; const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+   const labelChip = l => `<span class="chip" style="background:${esc(l.color)};color:#fff" title="${bt('Label')}">${esc(l.name)}</span>`; const trashed = !!j.deleted_at; %>
+<%# Field look (2026-10-31, Roofr pattern): the tab row sits right under the title; the header panel is the first thing in every tab. %>
+<% if (x.tab === 'photos') { %>
+<details class="photo-job-details" <%= vm.error ? 'open' : '' %>><summary><strong><%= j.customer_name || j.job_code %></strong> · <%= bt('Job details') %><% if (trashed || j.archived_at) { %> · <%= bt(trashed ? 'In trash' : 'Archived') %><% } %></summary>
+<% } %>
+<section class="panel field-job-context">
+  <a class="field-back" href="/field/board?project=<%= pid %>">‹ <%= bt('Job board') %></a>
+  <div class="field-job-identity"><span class="mono"><%= j.structured_job_code || j.job_code %></span><% if (j.structured_job_code) { %><span><%= j.job_code %></span><% } %><span class="chip"><%= bt(j.status || 'No status') %></span><% if (trashed || j.archived_at) { %><span class="chip chip-warn"><%= bt(trashed ? 'In trash · read only' : 'Archived') %></span><% } %></div>
+  <p class="job-customer-line" id="job-customer-name">
+    <% if (j.contact_id && j.customer_name) { %><a href="/crm/contacts?project=<%= pid %>&contact=<%= j.contact_id %>"><strong><%= j.customer_name %></strong></a><% } else { %><strong><%= j.customer_name || bt('No customer') %></strong><% } %>
+    <% if (j.customer_phone) { %> <a class="field-job-call" href="tel:<%= String(j.customer_phone).replace(/[^+\d]/g, '') %>"><%= bt('Call') %> <%= j.customer_phone %></a><% } %>
+    <% if (j.customer_email) { %> <%= j.customer_email %><% } %>
+    <% if (P.jobs_edit && !trashed) { %> <button type="button" class="btn-ghost" data-jc-open><%= bt('Change') %></button><% } %>
+    <br><%= j.address || bt('No street address yet') %>
+  </p>
+  <% if (j.description) { %><div class="job-scope-preview"><strong><%= bt('Scope of work') %></strong><p><%= j.description %></p></div><% } %>
+  <% if (x.tab === 'overview') { %><p><%= bt('Estimated labor:') %> <%= j.estimated_minutes == null ? bt('Unset') : j.estimated_minutes + ' min' %><% if (j.actual_minutes != null) { %> · <a href="<%= tabUrl('time') %>"><%= bt('Tracked labor:') %> <%= j.actual_minutes %> <%= bt('min') %></a><% } %><% if (j.task_count != null) { %> · <a href="<%= tabUrl('tasks') %>"><%= bt('Tasks:') %> <%= j.task_count %></a><% } %></p><% } %>
+  <% if (x.directions) { %><a class="btn-ghost field-job-directions" href="<%= x.directions.google %>" target="_blank" rel="noopener"><%= bt('Get directions') %></a><% } %>
+  <%- include('../partials/field-job-document-actions.ejs', { pid, j, allow: P.money_edit && P.money_view && !x.money_hidden }) %>
+  <% if (!trashed) { %><%- include('../partials/field-job-workflow.ejs', { pid, j, canEdit: P.jobs_edit && !j.archived_at, directions: x.directions || null, cjDocs: (x.record && x.record.estimates) || [] }) %><% } %>
+  <details class="field-job-admin" <%= vm.error ? 'open' : '' %>><summary><%= bt('Job details & actions') %></summary>
+
+  <h2 class="mono"><%= j.structured_job_code || j.job_code %> <span class="chip"><%= bt(j.status || 'No status') %></span><% if (j.days_in_status != null) { %> <span class="chip" title="<%= bt('Days in this status') %>"><%= j.days_in_status %>d</span><% } %><% if (j.lat != null && j.lng != null) { %> <span class="chip mono" title="<%= bt('Geocoded') %>">📍 <%= Number(j.lat).toFixed(4) %>, <%= Number(j.lng).toFixed(4) %></span><% } %>
+    <% if (!trashed && P.jobs_edit) { %><form method="post" action="/field/job" class="row" style="display:inline-block;vertical-align:middle"><%- hidden('star') %><input type="hidden" name="starred" value="<%= Number(j.starred) ? 0 : 1 %>"><button class="btn-ghost" type="submit" title="<%= bt(Number(j.starred) ? 'Unstar' : 'Star') %>" aria-pressed="<%= Number(j.starred) ? 'true' : 'false' %>"><%= Number(j.starred) ? '★ ' + bt('Starred') : '☆ ' + bt('Star') %></button></form> <a class="btn-ghost" href="/field/job?project=<%= pid %>&job=<%= j.id %>&tab=overview&editjob=1#job-edit"><%= bt('Edit job') %></a><% } else if (Number(j.starred)) { %><span class="chip">★</span><% } %>
+    <% if (j.archived_at) { %><span class="chip chip-muted"><%= bt('archived') %></span><% } %>
+    <% if (trashed) { %><span class="chip chip-bad"><%= bt('in the trash') %></span><% } %>
+    <% if (o.merged_into) { %><span class="chip chip-warn"><%= bt('merged into') %> <a class="mono" href="/field/job?project=<%= pid %>&job=<%= o.merged_into.id %>"><%= o.merged_into.job_code %></a></span><% } %>
+    <% if (!j.address) { %><span class="chip chip-warn"><%= bt('no address') %></span><% } %>
+  </h2>
+  <% if (P.jobs_edit && !trashed) { %>
+  <form method="post" action="/field/job" class="row" id="job-status">
+    <%- hidden('move') %><input type="hidden" name="expected_status" value="<%= j.status || '' %>">
+    <%# Status options translate their LABEL at render time only; the explicit
+    value attribute keeps the submitted/stored value the canonical English
+    status (Dec 20, 2026 stored-value residual fix — render map, no data change). %>
+<label><%= bt('Status') %> <select name="status" aria-label="<%= bt('Status') %>"><% x.statuses.forEach(st => { %><option value="<%= st %>" <%= st === j.status ? 'selected' : '' %>><%= bt(st) %></option><% }) %><% if (j.status && !(x.statuses || []).includes(j.status)) { %><option value="<%= j.status %>" selected><%= bt(j.status) %></option><% } %></select></label>
+    <button class="btn" type="submit"><%= bt('Update status') %></button>
+    <small class="muted"><%= bt('Same move as the board, including Paid. The Job Log, the sheet and notifications follow it.') %></small>
+  </form>
+  <% } %>
+  <%- include('../partials/journey-stepper.ejs', { stepper: x.journey || null }) %>
+  <%# lane E (RX-w1-26, 29, 30, 35, 44, 45, 56): job name, copy and directions, New menu, close date and owner, proposal value, measurement summary %>
+  <div class="job-extras" id="job-extras">
+    <% if (x.job_header && x.job_header.subtitle) { %><p><strong><%= x.job_header.title %></strong> <span class="muted"><%= x.job_header.subtitle %></span></p><% } %>
+    <p class="row">
+      <span class="chip chip-muted" title="<%= bt('How this job came to exist') %>"><%= x.created_via %></span>
+      <% (x.copy_items || []).forEach(ci => { %><button type="button" class="btn-ghost" data-copy="<%= esc(ci.text) %>" onclick="(function(b){var t=b.getAttribute('data-copy');var done=function(){var o=b.textContent;b.textContent='Copied';setTimeout(function(){b.textContent=o},1200)};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done)}else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){}a.remove()}})(this)"><%= ci.label %></button><% }) %>
+      <% if (x.directions) { %><a class="btn-ghost" href="<%= x.directions.google %>" target="_blank" rel="noopener"><%= bt('Directions (Google Maps)') %></a><a class="btn-ghost" href="<%= x.directions.apple %>" target="_blank" rel="noopener"><%= bt('Directions (Apple Maps)') %></a><% } %>
+      <% if (!trashed && (x.new_menu || []).length) { %><details class="job-new-menu" style="display:inline-block"><summary class="btn-ghost"><%= bt('New') %></summary><ul class="inline-list" style="list-style:none;margin:0;padding:4px 0"><% x.new_menu.forEach(mi => { %><li><a href="<%= mi.href %>"><%= mi.label %></a></li><% }) %></ul></details><% } %>
+    </p>
+    <% if (x.value_suggestion) { const vs = x.value_suggestion; %><form method="post" action="/field/job" class="row"><%- hidden('apply-value') %>
+      <span class="chip chip-warn"><%= bt('The {status} proposal totals {amount}', { status: bt(vs.status), amount: money(vs.value_cents) }) %><%= vs.current_cents == null ? '' : ' ' + bt('(the job says {amount})', { amount: money(vs.current_cents) }) %>.</span> <button class="btn-ghost" type="submit"><%= bt('Use this as the job value') %></button>
+    </form><% } %>
+    <% if (x.measure_summary && x.measure_summary.total_reports) { const ms = x.measure_summary; %><p class="muted"><%= bt('Measurements:') %> <%= ms.total_reports %> <%= bt(ms.total_reports === 1 ? 'report' : 'reports') %> (<%= ms.final_reports %> <%= bt('final') %>)<% if (ms.canceled_reports) { %>, <%= ms.canceled_reports %> <%= bt('canceled') %><% } %> · <%= ms.squares %> <%= bt('squares') %> · <%= ms.pitched_sqft.toLocaleString('en-US') %> <%= bt('sq ft pitched') %><% if (ms.predominant_pitch) { %> · <%= bt('pitch') %> <%= ms.predominant_pitch %><% } %> <small>(<%= bt('from the') %> <%= ms.based_on %>)</small> <a href="/field/measure?project=<%= pid %>&job=<%= j.id %>"><%= bt('Open') %></a></p><% } %>
+    <% if (P.jobs_edit && !trashed) { %><details><summary><%= bt('Job name, close date and owner') %></summary>
+      <form method="post" action="/field/job" class="inputs"><%- hidden('set-details') %>
+        <label><%= bt('Job name') %><input name="job_name" maxlength="160" value="<%= esc(j.job_name || '') %>" placeholder="<%= bt('Shown above the address') %>"></label>
+        <label><%= bt('Close date') %><input type="date" name="close_date" value="<%= esc(x.close_date || '') %>"></label>
+        <label><%= bt('Job owner') %><select name="owner_user_id"><option value=""><%= bt('No owner') %></option><% (x.members || []).forEach(u => { %><option value="<%= u.id %>" <%= String(u.id) === x.owner_user_id ? 'selected' : '' %>><%= u.name %></option><% }) %></select></label>
+        <button class="btn-ghost" type="submit"><%= bt('Save') %></button>
+      </form>
+    </details><% } %>
+  </div>
+
+  <% if (P.jobs_edit && !trashed) { %>
+  <details class="job-customer-edit" id="job-customer-edit">
+    <summary><%= bt(j.customer_name ? 'Change customer' : 'Add a customer') %></summary>
+    <form method="post" action="/field/job" class="inputs" id="job-customer" data-job-customer data-search="/field/job?format=json&amp;project=<%= pid %>&amp;pick=customers">
+    <%- hidden('change-customer') %><input type="hidden" name="revision" value="<%= j.revision %>">
+    <label><%= bt('Find a customer') %><input type="search" class="jc-q" placeholder="<%= bt('Type a name, phone or email') %>" autocomplete="off" aria-controls="job-customer-results"></label>
+    <input type="hidden" name="contact_id" value="">
+    <ul class="jc-results" id="job-customer-results" hidden></ul>
+    <details>
+      <summary><%= bt('Or add a new customer') %></summary>
+      <label><%= bt('Name') %><input name="customer_name" maxlength="160" autocomplete="off"></label>
+      <label><%= bt('Phone') %><input name="customer_phone" maxlength="40" inputmode="tel" autocomplete="off"></label>
+      <label><%= bt('Email') %><input name="customer_email" type="email" maxlength="254" autocomplete="off"></label>
+      <label><%= bt('Address') %><input name="customer_address" maxlength="300" autocomplete="off"></label>
+    </details>
+    <button class="btn" type="submit"><%= bt('Save customer') %></button>
+    <p class="note"><%= bt('Pick a contact above, or type a new name. The job number stays the same, a note in the Job Log records the change, and the customer updates everywhere the job shows. Picking the customer already on the job is refused.') %></p>
+    </form>
+  </details>
+  <script src="<%= asset('/static/job-customer.js') %>" defer></script>
+  <% } %>
+  <% if (x.job_contacts) { const jcs = x.job_contacts; %>
+  <div class="job-contacts">
+    <h3><%= bt('Contacts on this job') %></h3>
+    <% if (!jcs.length) { %><p class="muted"><%= bt('No contacts yet.') %></p><% } else { %><ul><% jcs.forEach(pc => { %><li><a href="/crm/contacts?project=<%= pid %>&contact=<%= pc.contact_id %>"><%= pc.name || pc.email %></a><%= pc.primary ? ' (primary customer)' : '' %> · <%= pc.type %><% if (pc.label) { %> · <%= pc.label %><% } %>
+      <% if (!pc.primary && P.jobs_edit && !trashed) { %><form method="post" action="/field/job" style="display:inline"><%- hidden('job-contact-remove') %><input type="hidden" name="job" value="<%= j.id %>"><input type="hidden" name="contact_id" value="<%= pc.contact_id %>"><button class="link" type="submit"><%= bt('Remove') %></button></form><% } %></li><% }) %></ul><% } %>
+    <% if (P.jobs_edit && !trashed) { %><form method="post" action="/field/job" class="inputs"><%- hidden('job-contact-add') %><input type="hidden" name="job" value="<%= j.id %>">
+      <label><%= bt('Contact\'s email') %><input name="email" type="email" maxlength="254" required></label>
+      <label><%= bt('Label') %><input name="label" maxlength="60" placeholder="<%= bt('Adjuster, cosigner') %>"></label>
+      <button class="btn-ghost" type="submit"><%= bt('Add contact') %></button></form>
+    <p class="note"><%= bt('The contact must exist on the Contacts page. Its type there (Customer, Insurance, Supplier, Vendor, Crew lead) decides which automation emails reach it.') %></p><% } %>
+  </div>
+  <% } %>
+  <% if (P.jobs_edit && !trashed) { %><p class="row"><a class="btn" href="<%= tabUrl('schedule') %>"><%= bt('Schedule') %></a></p><% } %>
+  <% const m13 = x.r13; if (m13) { /* r13-field: JN #17 cover, Roofr #7 work type, JN #15 subcontractor */ %>
+  <div class="r13-job-head">
+    <% if (m13.cover) { %><img class="r13-cover" src="<%= m13.cover.thumb_url %>" alt="Cover photo of <%= j.job_code %>"><% } %>
+    <p class="row"><% if (m13.work_type) { %><span class="chip" title="<%= bt('Work type') %>"><%= m13.work_type %></span><% } %><% if (m13.subcontractor) { %> <span class="chip" title="<%= bt('Subcontractor') %>"><%= bt('Sub:') %> <%= m13.subcontractor.label %></span><% } %><% if (m13.plans) { %> <a class="chip" href="/field/plans?project=<%= pid %>&job=<%= j.id %>"><%= bt('Maintenance plans') %> <%= m13.plans %></a><% } else if (P.jobs_edit && !trashed) { %> <a class="btn-ghost" href="/field/plans?project=<%= pid %>&job=<%= j.id %>&new=1#new-plan"><%= bt('Add maintenance plan') %></a><% } %></p>
+    <% if ((m13.people || []).length || (P.jobs_edit && !trashed)) { const roles = [['sales_rep', 'Sales reps'], ['crew', 'Crew'], ['subcontractor', 'Subcontractors']]; const pc = m13.people_choices; %>
+    <div class="r5a-people" aria-label="<%= bt('People on this job') %>">
+      <% roles.forEach(([role, label]) => { const list = (m13.people || []).filter(pp => pp.role === role); if (!list.length && !(P.jobs_edit && !trashed)) return; %>
+      <div class="r5a-role"><strong><%= label %></strong>
+        <% if (!list.length) { %><span class="muted"><%= bt('none') %></span><% } %>
+        <% list.forEach(pp => { %><span class="chip"><%= pp.name %><% if (pp.user_id) { %> <small class="muted"><%= bt('login') %></small><% } %><% if (P.jobs_edit && !trashed) { %>
+          <form method="post" action="/field/job" style="display:inline"><%- hidden('remove-job-person') %><input type="hidden" name="person_id" value="<%= pp.id %>"><button class="btn-ghost" type="submit" aria-label="Remove <%= pp.name %> from <%= label %>">x</button></form><% } %></span> <% }) %>
+        <% if (P.jobs_edit && !trashed && pc) { %>
+        <details><summary class="link"><%= bt('Add to') %> <%= label.toLowerCase() %></summary>
+          <form method="post" action="/field/job" class="inputs"><%- hidden('add-job-person') %><input type="hidden" name="role" value="<%= role %>">
+            <% if (role !== 'subcontractor') { %><label><%= bt('Login') %><select name="user_id"><option value="">None</option><% pc.logins.forEach(u => { %><option value="<%= u.id %>"><%= u.label %></option><% }) %></select></label><% } %>
+            <label><%= bt('Crew member') %><select name="member_id"><option value="">None</option><% pc.members.filter(mm => role !== 'subcontractor' || mm.kind === 'sub').forEach(mm => { %><option value="<%= mm.id %>"><%= mm.label %></option><% }) %></select></label>
+            <% if (role !== 'subcontractor') { %><label><%= bt('Or a name') %><input name="name" maxlength="120"></label><% } %>
+            <button class="btn-ghost" type="submit"><%= bt('Add') %></button>
+          </form>
+        </details><% } %>
+      </div>
+      <% }) %>
+    </div>
+    <% } %>
+    <% if (P.jobs_edit && !trashed) { %>
+    <details><summary class="link"><%= bt('Cover, work type, subcontractor') %></summary>
+      <form method="post" action="/field/job" class="inputs"><%- hidden('set-job-meta') %>
+        <label><%= bt('Work type') %><select name="work_type"><option value="">None</option><% m13.work_types.forEach(w => { %><option <%= w === m13.work_type ? 'selected' : '' %>><%= w %></option><% }) %><% if (m13.work_type && !m13.work_types.includes(m13.work_type)) { %><option selected><%= m13.work_type %></option><% } %></select></label>
+        <label><%= bt('Subcontractor') %><select name="subcontractor_member_id"><option value="">None</option><% m13.subcontractors.forEach(s => { %><option value="<%= s.id %>" <%= m13.subcontractor && s.id === m13.subcontractor.id ? 'selected' : '' %>><%= s.label %><%= s.crew_name ? ' · ' + s.crew_name : '' %></option><% }) %></select></label>
+        <% if (m13.photos.length) { %><fieldset class="r13-cover-pick"><legend><%= bt('Cover photo') %></legend>
+          <label><input type="radio" name="cover_photo_id" value="" <%= m13.cover ? '' : 'checked' %>> <%= bt('None') %></label>
+          <% m13.photos.forEach(ph => { %><label><input type="radio" name="cover_photo_id" value="<%= ph.id %>" <%= m13.cover && m13.cover.photo_id === ph.id ? 'checked' : '' %>><img src="<%= ph.thumb_url %>" alt="<%= ph.caption || ('Photo ' + ph.id) %>" loading="lazy"></label><% }) %>
+        </fieldset><% } else { %><p class="note"><%= bt('Add photos to pick a cover.') %></p><% } %>
+        <% if (!m13.work_types.length) { %><p class="note"><%= bt('Work types are listed on') %> <a href="/field/organize?project=<%= pid %>#r13-organize"><%= bt('Organize') %></a>.</p><% } %>
+        <button class="btn-ghost" type="submit"><%= bt('Save') %></button>
+      </form>
+    </details>
+    <% } %>
+  </div>
+  <% } %>
+  <% if (x.email_targets && x.email_targets.length) { %><div class="row jn107-email" aria-label="<%= bt('Email from this job') %>"><% x.email_targets.forEach(t => { %>
+    <form method="post" action="/crm/conversations"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="<%= t.collaborator_id ? 'open-collaborator' : 'open' %>"><% if (t.collaborator_id) { %><input type="hidden" name="collaborator_id" value="<%= t.collaborator_id %>"><% } else { %><input type="hidden" name="contact_id" value="<%= t.contact_id %>"><input type="hidden" name="channel" value="email"><% } %><input type="hidden" name="subject" value="<%= x.email_subject %>"><button class="btn-ghost" type="submit" title="<%= bt('Opens a draft in Conversations') %>"><%= bt('Email') %> <%= t.kind === 'customer' ? '' : t.kind + ' ' %><%= t.label %></button></form>
+  <% }) %></div><% } %>
+  <% if (o.labels.length) { %><p class="field-labels"><%- o.labels.map(labelChip).join(' ') %></p><% } %>
+  <% if (o.merged_from.length) { %><p class="muted"><%= bt('Merged into this job:') %> <%= o.merged_from.map(m => m.job_code).join(', ') %> <%= bt('(their lines are here; the Job Log says what moved).') %></p><% } %>
+  <% if (trashed) { %><form method="post" action="/field/job" class="row"><% if (P.jobs_edit) { %><%- hidden('restore') %><button class="btn" type="submit"><%= bt('Restore from trash') %></button><% } %> <span class="muted"><%= bt('This job is read-only while it is in the trash.') %> <a href="/field/trash?project=<%= pid %>"><%= bt('Trash') %></a></span></form><% } %>
+</details>
+</section>
+<% if (x.tab === 'photos') { %></details><% } %>
+<% if (typeof libView !== 'undefined' && libView === 'app' && !(typeof embed !== 'undefined' && embed) && x.tab === 'overview' && !trashed) { %>
+  <%- include('../partials/ros-job-work.ejs', { projectId: pid, jobId: j.id, progress: r.checklist_progress, canEdit: !!x.perms?.jobs_edit, readOnly: !!j.archived_at }) %>
+<% } %>
+<nav class="field-job-primary<%= x.tab === 'photos' ? ' photo-job-tabs' : '' %>" aria-label="<%= bt('Job work') %>">
+  <% const primaryOrder = ['overview', 'photos', 'notebook', 'checklists', 'forms', 'time', 'schedule', 'thread', 'inbox'];
+     const jobNav = visibleTabs.filter(t => primaryOrder.includes(t.key));
+     if (x.tab === 'photos') jobNav.sort((a, b) => primaryOrder.indexOf(a.key) - primaryOrder.indexOf(b.key));
+     jobNav.forEach(t => { %>
+  <a href="<%= t.href ? t.href(j.id) : tabUrl(t.key) %>" <%- t.key === x.tab ? 'aria-current="page"' : '' %>><%= tabLabel(t) %></a>
+  <% }) %>
+</nav>
+<details class="field-job-sections" <%= activeTab && !['overview', 'photos', 'checklists', 'time', 'schedule', 'thread', 'inbox'].includes(activeTab.key) ? 'open' : '' %>>
+  <summary><%= bt('All job sections') %><% if (activeTab) { %><span><%= tabLabel(activeTab) %></span><% } %></summary>
+  <div class="field-job-section-groups">
+  <% [['Plan & document', ['measure', 'documents', 'tasks', 'team', 'insurance']], ['Estimates & money', ['bids', 'costing', 'ap', 'ar', 'estimates', 'budget', 'sub-bids', 'proposals']], ['History', ['log', 'timeline']]].forEach(([label, keys]) => { const group = visibleTabs.filter(t => keys.includes(t.key)); if (!group.length) return; %>
+    <nav aria-label="<%= bt(label) %>"><h3><%= bt(label) %></h3><% group.forEach(t => { %><a href="<%= t.href ? t.href(j.id) : tabUrl(t.key) %>" <%- t.key === x.tab ? 'aria-current="page"' : '' %>><%= tabLabel(t) %></a><% }) %></nav>
+  <% }) %>
+  </div>
+</details>
+
+<% if (x.tab !== 'photos') { %><%- include('../partials/kpis.ejs') %><% } %>
+
+<% if (x.tab === 'overview') { %>
+<%- include('../partials/roofr-2026-controls.ejs', { roofrWidget: 'blocking-tasks', x, pid, job: j, blockingTasks: x.blockingTasks || [], mayEdit: P.jobs_edit && !trashed && !j.archived_at }) %>
+<% } %>
+<% if (x.tab === 'overview' && !P.jobs_edit) { /* field-permissions-enforce: read-only overview without jobs.edit */ %>
+<div class="panel"><table class="kv-ro"><tbody>
+  <% [['company','Company'],['status','Status'],['type','Type'],['address','Address'],['lead_source','Lead Source'],['sales_rep','Sales Rep'],['squares','Squares'],['crew','Crew Assigned'],['description','Repair Description']].forEach(([k, label]) => { %><tr><th><%= bt(label) %></th><td><%= j[k] == null ? '' : j[k] %></td></tr><% }) %>
+  <% if (!x.money_hidden) { %><tr><th><%= bt('Repair Price') %></th><td class="mono"><%= money(j.price_cents) %><% if (r.totals.money.price_source === 'bid') { %> <small class="muted"><%= bt('The job\'s price is the picked bid option') %> (<%= money(r.totals.money.price_cents) %>).</small><% } %></td></tr><% } %>
+  <% [['date_received','Date Received'],['date_sales','Sales Date'],['date_contract','Contract Date'],['date_permit_app','Permit App Date'],['date_material_del','Material Del Date'],['date_build_start','Build Start Date'],['date_build_end','Build End Date'],['date_completed','Date Completed']].forEach(([k, label]) => { %><tr><th><%= bt(label) %></th><td class="mono"><%= d(j[k]) %></td></tr><% }) %>
+  <% o.custom.filter(cf => cf.value != null && cf.value !== '').forEach(cf => { %><tr><th><%= cf.name %></th><td><%= cf.value %></td></tr><% }) %>
+</tbody></table>
+<% if (x.money_hidden) { %><p class="muted"><%= x.money_note %></p><% } %>
+<p class="muted"><%= bt('Your role can see this job but not edit it (jobs.edit).') %></p></div>
+<% } else if (x.tab === 'overview') { const failedUpdate = !!(vm.error && query && String(query.action) === 'update');
+   const fv = (name, fallback) => (failedUpdate && query[name] != null ? query[name] : fallback);
+   const priceShown = fv('price', j.price_cents == null ? '' : (Number(j.price_cents) / 100).toFixed(2));
+   const statusShown = String(fv('status', j.status || ''));
+   const typeShown = String(fv('type', j.type || ''));
+   const wfShown = fv('workflow_id', ''); %>
+<% if (!x.money_hidden) { %><%- include('../partials/field-quote-change-requests.ejs', { quoteChangeRequests: x.quoteChangeRequests, projectId: pid, canResolve: !!P.money_edit }) %><% } %>
+<% if (x.proposal_card && !x.money_hidden) { %><%- include('../partials/field-job-proposals.ejs', { pc: x.proposal_card, pid, money }) %><% } %>
+<details class="panel field-job-edit" id="job-edit" <%= failedUpdate || (query && String(query.editjob) === '1') ? 'open' : '' %>>
+  <summary><%= bt('Edit job details') %></summary>
+  <% const autosaveOn = P.jobs_edit && !trashed && !j.archived_at; %>
+  <% if (autosaveOn) { %><p class="muted" role="status" aria-live="polite" data-job-autosave-status data-job-autosave-url="/field/job/<%= j.id %>/autosave?project=<%= pid %>" hidden></p><% } %>
+  <form method="post" action="/field/job" class="inputs field-job-edit-form"<% if (autosaveOn) { %> data-job-autosave<% } %>>
+  <%- hidden('update') %><input type="hidden" name="revision" value="<%= j.revision %>">
+  <%# sheet-dropdowns (146): Company, Type, Lead Source, Sales Rep, Crew and Supplier take the Roofing Books' own dropdowns %>
+  <label><%= bt('Company') %><%- include('../partials/sheet-dropdown.ejs', { name: 'company', value: fv('company', j.company), max: 80, lists: x.sheet_lists }) %></label>
+  <label><%= bt('Status') %><select name="status"><option value="" <%= !statusShown ? 'selected' : '' %>>—</option><% x.statuses.forEach(st => { %><option value="<%= st %>" <%= st === statusShown ? 'selected' : '' %>><%= bt(st) %></option><% }) %><% if (statusShown && !x.statuses.includes(statusShown)) { %><option value="<%= statusShown %>" selected><%= bt(statusShown) %></option><% } %></select> <small class="muted"><%= bt('The status control at the top of this page is the board move. Saving here still updates the job.') %></small></label>
+  <% if (x.workflows && x.workflows.length > 1) { %><label><%= bt('Workflow') %><select name="workflow_id"><% x.workflows.forEach(w => { %><option value="<%= w.id %>" <%= (failedUpdate && wfShown !== '' ? String(w.id) === String(wfShown) : (j.workflow_id == null ? w.is_default : Number(w.id) === Number(j.workflow_id))) ? 'selected' : '' %>><%= w.name %></option><% }) %></select></label><% } %>
+  <label><%= bt('Type') %><select name="type"><option value="">—</option><% x.types.forEach(t => { %><option <%= t === typeShown ? 'selected' : '' %>><%= t %></option><% }) %><% if (typeShown && !x.types.includes(typeShown)) { %><option selected><%= typeShown %></option><% } %></select><% if (typeShown && !x.types.includes(typeShown)) { %> <small class="muted" data-off-list><%= bt('not in the sheet\'s dropdown') %></small><% } %></label>
+  <label><%= bt('Address') %><input name="address" value="<%= fv('address', j.address) %>" maxlength="255"></label>
+  <label><%= bt('Lead Source') %><%- include('../partials/lead-source-field.ejs', { value: fv('lead_source', j.lead_source), lists: x.sheet_lists, options: x.lead_source_options, manage: x.lead_source_manage, seed: x.lead_source_seed_empty }) %></label>
+  <label><%= bt('Sales Rep') %><%- include('../partials/sheet-dropdown.ejs', { name: 'sales_rep', value: fv('sales_rep', j.sales_rep), max: 80, lists: x.sheet_lists }) %></label>
+  <label><%= bt('Estimated labor (minutes)') %><input type="number" min="0" step="1" name="estimated_minutes" value="<%= fv('estimated_minutes', j.estimated_minutes ?? '') %>"></label>
+  <label><%= bt('Squares') %><input name="squares" value="<%= fv('squares', j.squares ?? '') %>" inputmode="decimal"></label>
+  <% if (x.money_hidden) { %><p class="muted"><%= x.money_note %></p><% } else if (!P.money_edit) { %><label><%= bt('Repair Price') %> <span class="mono"><%= money(j.price_cents) %></span> <small class="muted"><%= bt('(money.edit to change)') %></small><% if (r.totals.money.price_source === 'bid') { %> <small class="muted"><%= bt('The job\'s price is the picked bid option') %> (<%= money(r.totals.money.price_cents) %>).</small><% } %></label><% } else { %><label><%= bt('Repair Price ($)') %><input name="price" value="<%= priceShown %>" inputmode="decimal"><% if (r.totals.money.price_source === 'bid') { %> <small class="muted"><%= bt('The job\'s price is the picked bid option') %> (<%= money(r.totals.money.price_cents) %>). <%= bt('Saving a different amount here replaces it.') %></small><% } %></label><% } %>
+  <label><%= bt('Crew Assigned') %><%- include('../partials/sheet-dropdown.ejs', { name: 'crew', value: fv('crew', j.crew), max: 120, lists: x.sheet_lists }) %></label>
+  <label><%= bt('Repair Description') %><textarea name="description" rows="3" maxlength="5000"><%= fv('description', j.description || '') %></textarea></label>
+  <% [['date_received','Date Received'],['date_sales','Sales Date'],['date_contract','Contract Date'],['date_permit_app','Permit App Date'],['date_material_del','Material Del Date'],['date_build_start','Build Start Date'],['date_build_end','Build End Date'],['date_completed','Date Completed']].forEach(([k, label]) => { %>
+  <label><%= bt(label) %><input type="date" name="<%= k %>" value="<%= fv(k, d(j[k])) %>"></label>
+  <% }) %>
+  <button class="btn" type="submit"><%= bt('Save job') %></button> <a class="btn-ghost field-edit-cancel" href="<%= tabUrl('overview') %>"><%= bt('Cancel') %></a>
+  </form>
+</details>
+<% if (autosaveOn) { %><script src="<%= asset('/static/field-job-autosave.js') %>" defer></script><% } %>
+<%# r11-jobs BQ-31: the job's pin (drop it by hand or from the phone) and a QR code that opens this job %>
+<details class="panel" id="job-location"><summary><%= bt('Location and QR code') %><% if (j.lat != null) { %> <span class="chip"><%= bt(j.geocode_precision === 'manual' ? 'pinned by hand' : 'pinned') %></span><% } else if (j.geocode_precision === 'approximate') { %> <span class="chip chip-warn"><%= bt('approximate, no pin') %></span><% } %></summary>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('set-pin') %>
+    <label><%= bt('Latitude') %><input name="lat" value="<%= j.lat == null ? '' : j.lat %>" inputmode="decimal"></label>
+    <label><%= bt('Longitude') %><input name="lng" value="<%= j.lng == null ? '' : j.lng %>" inputmode="decimal"></label>
+    <button class="btn-ghost" type="button" data-use-location hidden><%= bt('Use my location') %></button>
+    <button class="btn" type="submit"><%= bt('Save pin') %></button> <small class="muted" data-location-note></small>
+  </form>
+  <% if (x.qr_svg) { %><figure class="job-qr" style="max-width:200px;margin:8px 0"><%- x.qr_svg %><figcaption class="muted"><small><%= bt('Scan to open') %> <%= j.job_code %> <%= bt('(sign-in required). Print it for the truck or the job folder.') %></small></figcaption></figure><% } %>
+</details>
+<%# r12-jobs BQ-22: the customer portal link (jobs.edit + money.view; the server sets portal_allowed and refuses the actions otherwise) %>
+<% if (x.portal_allowed) { %><details class="panel" id="job-portal"><summary><%= bt('Customer portal') %><% if (x.portal) { %> <span class="chip chip-good"><%= bt('live') %></span><% } %></summary>
+  <p class="muted"><small><%= bt('One private page for the customer: status, sent and signed proposals, issued invoices, documents marked for the customer and photos already shared. Never notes, costs, the Job Log or unshared photos.') %></small></p>
+  <% if (x.portal_new) { %><p style="overflow-wrap:anywhere"><%= bt('New link (shown once, copy it now):') %> <input readonly class="mono" size="60" value="<%= x.portal_new %>" aria-label="<%= bt('Customer portal link') %>"></p><% } %>
+  <% if (x.portal) { %><p style="overflow-wrap:anywhere"><%= bt('Live link ending') %> <code class="mono"><%= x.portal.token_hint %></code> <small class="muted">· <%= x.portal.views %> <%= bt('views') %> · <%= bt('its address was shown once when it was made; make a new link to get one again') %></small></p><% } %>
+  <form method="post" action="/field/job" class="row" style="display:inline"><%- hidden('portal-create') %><button class="btn-ghost" type="submit"><%= bt(x.portal ? 'Make a new link (turns this one off)' : 'Make portal link') %></button></form>
+  <% if (x.portal) { %><form method="post" action="/field/job" class="row" style="display:inline" data-rh-confirm="Turn off the customer portal link?"><%- hidden('portal-revoke') %><button class="btn-ghost" type="submit"><%= bt('Turn off') %></button></form><% } %>
+</details><% } %>
+<script>(function () { /* r11-jobs BQ-31: fill lat/lng from the phone's location; nothing is sent until the form is saved */
+  document.querySelectorAll('[data-use-location]').forEach(function (btn) {
+    btn.hidden = !navigator.geolocation;
+    btn.addEventListener('click', function () {
+      var form = btn.closest('form'); var note = form.querySelector('[data-location-note]');
+      if (note) note.textContent = 'Finding you...';
+      navigator.geolocation.getCurrentPosition(function (p) {
+        form.querySelector('[name=lat]').value = p.coords.latitude.toFixed(6); form.querySelector('[name=lng]').value = p.coords.longitude.toFixed(6);
+        if (note) note.textContent = 'Location set (about ' + Math.round(p.coords.accuracy) + ' m). Save to keep it.';
+      }, function (e) { if (note) note.textContent = 'Location not available: ' + e.message; }, { enableHighAccuracy: true, timeout: 15000 });
+    });
+  });
+})();</script>
+<% if (!trashed && P.jobs_edit) { /* field-permissions-enforce: labels, fields, groups, merge, archive, trash need jobs.edit */ %>
+<div class="panel field-org">
+  <h3><%= bt('Labels') %></h3>
+  <% if (!o.all_labels.length) { %><p class="muted"><%= bt('No labels yet.') %> <a href="/field/organize?project=<%= pid %>&tab=labels"><%= bt('Create labels on Organize') %></a>.</p><% } else { %>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('set-labels') %>
+    <% const on = new Set(o.labels.map(l => Number(l.id))); o.all_labels.forEach(l => { %><label><input type="checkbox" name="label_ids" value="<%= l.id %>" <%= on.has(Number(l.id)) ? 'checked' : '' %>> <%- labelChip(l) %></label><% }) %>
+    <button class="btn" type="submit"><%= bt('Save labels') %></button>
+  </form>
+  <% } %>
+</div>
+<div class="panel field-org">
+  <h3><%= bt('Custom fields') %></h3>
+  <% if (!o.custom.length) { %><p class="muted"><%= bt('No custom fields yet.') %> <a href="/field/organize?project=<%= pid %>&tab=fields"><%= bt('Define fields on Organize') %></a>.</p><% } else { %>
+  <% const panelAutosaveOn = P.jobs_edit && !trashed && !j.archived_at; %>
+  <form method="post" action="/field/job" class="inputs"<% if (panelAutosaveOn) { %> data-panel-autosave<% } %>><%- hidden('set-custom-values') %><input type="hidden" name="cf_form" value="1">
+    <% if (panelAutosaveOn) { %><p class="muted" role="status" aria-live="polite" data-panel-autosave-status hidden></p><% } %>
+    <% o.custom.forEach(cf => { const n = `cf_${cf.id}`; %>
+    <label><%= cf.name %><% if (cf.show_on_card) { %> <small class="muted"><%= bt('(on card)') %></small><% } %>
+      <% if (cf.kind === 'select') { %><select name="<%= n %>"><option value="">—</option><% (cf.options || []).forEach(op => { %><option <%= cf.value === op ? 'selected' : '' %>><%= op %></option><% }) %></select>
+      <% } else if (cf.kind === 'checkbox') { %><input type="checkbox" name="<%= n %>" value="1" <%= cf.value === '1' ? 'checked' : '' %>>
+      <% } else if (cf.kind === 'date') { %><input type="date" name="<%= n %>" value="<%= cf.value || '' %>">
+      <% } else if (cf.kind === 'number') { %><input name="<%= n %>" value="<%= cf.value || '' %>" inputmode="decimal">
+      <% } else { %><input name="<%= n %>" value="<%= cf.value || '' %>" maxlength="2000"><% } %>
+    </label>
+    <% }) %>
+    <button class="btn" type="submit"><%= bt('Save fields') %></button>
+  </form>
+  <% if (panelAutosaveOn) { %><script src="<%= asset('/static/field-job-panel-autosave.js') %>" defer></script><% } %>
+  <% } %>
+</div>
+<div class="panel field-org">
+  <h3><%= bt('Groups') %></h3>
+  <% if (o.groups.length) { %><p><% o.groups.forEach(g => { %><a class="chip <%= g.kind === 'smart' ? 'chip-accent' : '' %>" href="/field/organize?project=<%= pid %>&tab=groups&group=<%= g.id %>"><%= g.name %></a> <% if (g.kind === 'manual') { %><form method="post" action="/field/job" class="row" style="display:inline-block"><%- hidden('remove-from-group') %><input type="hidden" name="group_id" value="<%= g.id %>"><button class="btn-ghost" type="submit"><%= bt('Remove') %></button></form><% } %> <% }) %></p><% } else { %><p class="muted"><%= bt('In no group. Smart groups pick jobs by their rules; a manual group is one you add to.') %></p><% } %>
+  <% const inG = new Set(o.groups.map(g => Number(g.id))); const addable = o.manual_groups.filter(g => !inG.has(Number(g.id))); if (addable.length) { %>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('add-to-group') %>
+    <label><%= bt('Add to group') %><select name="group_id" required><% addable.forEach(g => { %><option value="<%= g.id %>"><%= g.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= bt('Add') %></button>
+  </form>
+  <% } %>
+</div>
+<% if (P.money_edit) { /* field-permissions-enforce: merge moves money lines */ %>
+<div class="panel field-org">
+  <h3><%= bt('Merge another job into this one') %></h3>
+  <% if (!o.merge_candidates.length) { %><p class="muted"><%= bt('No other live job to merge.') %></p><% } else { %>
+  <form method="post" action="/field/job" class="inputs" data-rh-confirm="Merge that job into this one? Its bids, costs, payables, receivables, checklists, time entries, labels and Job Log move here and it goes to the trash. This job keeps its own fields."><%- hidden('merge') %>
+    <label><%= bt('Job to fold in') %><select name="merge_job_id" required><% o.merge_candidates.forEach(c => { %><option value="<%= c.id %>"><%= c.job_code %> · <%= c.customer_name || '' %> · <%= c.status %><%= c.address ? ' · ' + c.address : '' %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= bt('Merge into') %> <%= j.job_code %></button>
+  </form>
+  <p class="muted"><%= bt('This job survives. Blank fields here (address, price, dates) take the other job\'s value; filled ones are never overwritten. The merge is written to both Job Logs.') %></p>
+  <p class="muted"><%= bt('Only live jobs for the same customer appear here: a merge moves money lines, so the two jobs must belong to one customer. A job for a different customer, one in the trash, or an archived job is left out on purpose.') %></p>
+  <% } %>
+</div>
+<% } %>
+<% if (x.locations && x.locations.length) { /* 109: the job's location (Company settings > Locations) */ %>
+<form method="post" action="/field/job" class="panel inputs"><%- hidden('set-location') %><input type="hidden" name="revision" value="<%= j.revision %>">
+  <label><%= bt('Location') %><select name="location_id"><option value="">—</option><% x.locations.forEach(l => { %><option value="<%= l.id %>" <%= String(l.id) === String(j.location_id) ? 'selected' : '' %>><%= l.name %><%= l.active ? '' : ' (inactive)' %></option><% }) %></select></label>
+  <button class="btn-ghost" type="submit"><%= bt('Save location') %></button>
+</form>
+<% } %>
+<div class="row" id="danger">
+  <% if (vm.error_code === 'cannot_trash_paid_job' && vm.error) { %><p class="flash flash-error" role="alert"><%= vm.error %></p><% } %>
+  <form method="post" action="/field/job" class="row" data-rh-confirm="Archive this job? It becomes read-only."><%- hidden('archive') %><button class="btn-ghost" type="submit"><%= bt('Archive job') %></button></form>
+  <form method="post" action="/field/job" class="row" data-rh-confirm="Move this job to the trash? It leaves the board and every total; it can be restored from Trash."><%- hidden('trash') %><button class="btn-ghost" type="submit"><%= bt('Move to trash') %></button></form>
+</div>
+<% } %>
+<% } %>
+
+<%# jn104: estimates and invoices on this job (crm_documents.field_job_id). %>
+<% if (x.tab === 'estimates' && !x.money_hidden) { const docs = r.estimates || []; %>
+<div class="panel">
+  <h3><%= bt('Estimates and invoices') %> <span class="chip"><%= docs.length %></span></h3>
+  <% if (!docs.length) { %><p class="muted"><%= bt('No estimates or invoices on this job yet.') %></p><% } else { %>
+  <table><thead><tr><th><%= bt('Number') %></th><th><%= bt('Kind') %></th><th><%= bt('Title') %></th><th><%= bt('Status') %></th><th><%= bt('Total') %></th><th><%= bt('Balance') %></th><th><%= bt('Due') %></th><th></th></tr></thead><tbody>
+  <% docs.forEach(doc => { %><tr>
+    <td class="mono"><%= doc.number || 'Draft #' + doc.id %></td><td><%= doc.kind %></td><td><%= doc.title %></td><td><span class="chip chip-muted"><%= doc.status %></span></td>
+    <td class="mono"><%= money(doc.total_cents) %></td><td class="mono"><%= doc.balance_cents == null ? '—' : money(doc.balance_cents) %></td><td class="mono"><%= d(doc.due_date) %></td>
+    <td><a href="<%= doc.open_path || `/field/payments?project=${pid}&tab=${doc.kind === 'invoice' ? 'invoices' : 'estimates'}&doc=${doc.id}` %>"><%= bt('Open') %></a></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <p class="muted"><%= bt('Drafts linked to this job appear here. Opening a draft form does not create or send a document.') %></p>
+</div>
+<div class="panel">
+  <h3><%= bt('Insurance-class estimates') %> <span class="chip"><%= (x.field_estimates || []).length %></span></h3>
+  <% if ((x.field_estimates || []).length) { %><ul class="muted"><% x.field_estimates.forEach(e => { %><li><a href="/field/estimate?project=<%= pid %>&id=<%= e.id %>"><%= e.name %></a> · <%= e.kind %> · <%= e.status %><%= e.rcv_cents == null ? '' : ' · RCV ' + money(e.rcv_cents) %></li><% }) %></ul><% } %>
+  <%- include('../partials/est-start-form.ejs', { pid, jobId: j.id, jobs: [], canEdit: P.money_edit }) %>
+  <p class="muted"><%= bt('Areas (rooms, roofs), lines, totals page and the Cotality XML export live on the estimate page.') %></p>
+</div>
+<% if (x.unbilled) { const u = x.unbilled; %>
+<div class="panel">
+  <h3><%= bt('Completed work not invoiced') %></h3>
+  <p class="muted"><%= bt('Select completed time and actual job costs to add to a new draft. Worker pay rates are never used as customer rates. Review the draft before issuing; this does not send it.') %></p>
+  <% if (!u.time.length && !u.costs.length) { %><p class="muted"><%= bt('Nothing is ready to bill on this job.') %></p><% } else { %>
+    <% if (P.money_edit) { %><form method="post" action="/field/job" class="inputs"><%- hidden('draft-from-unbilled') %>
+      <% if (u.time.length) { %><fieldset><legend><%= bt('Time') %></legend><% u.time.forEach(e => { %><label class="row"><input type="checkbox" name="time_ids" value="<%= e.id %>"> <%= e.worker_name %> · <span class="mono"><%= e.date %>, <%= (Number(e.minutes) / 60).toFixed(2) %> <%= bt('hours') %></span><% if (e.note) { %> · <%= e.note %><% } %></label><% }) %></fieldset>
+      <label><%= bt('Customer hourly bill rate ($)') %><input name="hourly_bill_rate" inputmode="decimal" placeholder="e.g. 95.00"><small class="muted"><%= bt('Required when you select time. Set this customer rate explicitly; it is separate from worker pay.') %></small></label><% } %>
+      <% if (u.costs.length) { %><fieldset><legend><%= bt('Job costs') %></legend><% u.costs.forEach(c => { %><label class="row"><input type="checkbox" name="cost_ids" value="<%= c.id %>"> <%= c.materials_text || `Job cost #${c.id}` %> · <span class="mono"><%= money(c.amount_cents) %></span></label><% }) %></fieldset>
+      <label><%= bt('Markup on selected costs (%)') %><input name="cost_markup_pct" inputmode="decimal" value="0" min="0" max="500" step="0.01"><small class="muted"><%= bt('Optional, from 0% to 500%.') %></small></label><% } %>
+      <button class="btn" type="submit"><%= bt('Create draft invoice') %></button>
+    </form><% } else { %><p class="muted"><%= bt('You can view these unbilled items. The owner must give your role money.edit to create an invoice.') %></p><% } %>
+  <% } %>
+</div>
+<% } %>
+<% } %>
+
+<% if (x.money_hidden && ['bids','costing','ap','ar'].includes(x.tab)) { %><div class="panel"><p class="muted"><%= x.money_note %></p></div><% } %>
+<% if (x.tab === 'bids' && !x.money_hidden) { %>
+<div class="panel">
+  <% const pickedBid = r.bids.find(b => Number(b.picked)); if (pickedBid && r.totals.money.price_source === 'bid') { %><p class="muted"><%= bt('This picked option is the job\'s price (') %><%= money(r.totals.money.price_cents) %><%= bt('). Saving a different Repair Price on Overview replaces it. The option stays in this list.') %></p><% } %>
+  <table><thead><tr><th><%= bt('Option') %></th><th><%= bt('Amount') %></th><th><%= bt('Description') %></th><th></th></tr></thead><tbody>
+  <% r.bids.forEach(b => { %><tr><td><%= b.label %><% if (Number(b.picked)) { %> <span class="chip"><%= bt('picked') %></span><% } %></td><td class="mono"><%= money(b.amount_cents) %></td><td><%= b.description %></td>
+    <td><% if (P.money_edit) { %><form method="post" action="/field/job" class="row"><%- hidden('pick-bid') %><input type="hidden" name="bid_id" value="<%= b.id %>"><button class="btn-ghost" type="submit"><%= bt('Customer picked this') %></button></form>
+        <form method="post" action="/field/job" class="row" data-rh-confirm="Remove this line? The Job Log keeps what it held."><%- hidden('remove-line') %><input type="hidden" name="line" value="bid"><input type="hidden" name="id" value="<%= b.id %>"><button class="btn-ghost" type="submit"><%= bt('Remove') %></button></form><% } %></td></tr><% }) %>
+  </tbody></table>
+  <% if (P.money_edit) { %><form method="post" action="/field/job" class="inputs"><%- hidden('add-bid') %>
+    <label><%= bt('Option name') %><input name="label" required maxlength="80" placeholder="<%= bt('Option 1 - repair') %>"></label>
+    <label><%= bt('Amount ($)') %><input name="amount" required inputmode="decimal"></label>
+    <label><%= bt('Description') %><input name="description" maxlength="5000"></label>
+    <button class="btn" type="submit"><%= bt('Add option') %></button>
+  </form><% } %>
+</div>
+<% } %>
+
+<% // Books Alerts (2026-10-08): ?edit=<id> on a money tab opens that line's edit form (money.edit). The form carries the job's
+   // revision and the line's fingerprint (line_rev): a change made since the page was opened is a 409, never overwritten.
+   const EL = x.edit_line || null; const dollars = c => c == null || c === '' ? '' : (Number(c) / 100).toFixed(2);
+   const editHref = id => `${tabUrl(x.tab)}&edit=${id}#edit-line`;
+   const editHidden = (line, id) => `${hidden('edit-line')}<input type="hidden" name="line" value="${line}"><input type="hidden" name="id" value="${id}"><input type="hidden" name="revision" value="${EL ? EL.revision : ''}"><input type="hidden" name="line_rev" value="${EL ? EL.rev : ''}">`;
+   const editLink = id => P.money_edit ? `<a class="btn-ghost" href="${editHref(id)}" data-edit-line="${id}">Edit</a>` : ''; %>
+<% if (EL && EL.missing && ['costing', 'ap', 'ar'].includes(x.tab)) { %><p class="flash"><%= bt('Line #') %><%= EL.missing %> <%= bt('is not on this job\'s') %> <%= x.tab === 'costing' ? 'Job Costing' : x.tab === 'ap' ? 'A/P' : 'A/R' %> <%= bt('tab (removed, or on another job).') %></p><% } %>
+<% if (x.tab === 'costing' && !x.money_hidden) { %>
+<div class="panel">
+  <%# lane E (RX-w1-39): what the signed proposals promised against what the job has cost so far %>
+  <% if (x.projected) { const pj = x.projected; %><p class="muted"><%= bt('Signed proposals:') %> <strong><%= pj.proposals %></strong> <%= bt('totalling') %> <strong class="mono"><%= money(pj.projected_cents) %></strong> <%= bt('· cost so far') %> <strong class="mono"><%= money(pj.actual_cents) %></strong><% if (pj.pct_used != null) { %> (<%= pj.pct_used %><%= bt('% of it)') %><% } %><% if (pj.over) { %> <span class="chip chip-bad"><%= bt('cost is over the signed total') %></span><% } %> <a href="/field/proposals?project=<%= pid %>&job=<%= j.id %>"><%= bt('View proposals') %></a></p><% if (!pj.proposals) { %><p class="muted"><%= bt('No proposal is signed on this job yet.') %></p><% } %><% } %>
+  <table><thead><tr><th><%= bt('Date') %></th><th><%= bt('Actual Revenue') %></th><th><%= bt('Actual Materials') %></th><th><%= bt('Sub Labor') %></th><th><%= bt('Employee Labor') %></th><th><%= bt('Material List') %></th><th></th></tr></thead><tbody>
+  <% r.costs.forEach(c => { %><tr><td><%= d(c.cost_date) %></td><td class="mono"><%= money(c.revenue_cents) %></td><td class="mono"><%= money(c.materials_cents) %></td><td class="mono"><%= money(c.sub_labor_cents) %></td><td class="mono"><%= money(c.employee_labor_cents) %></td><td><%= c.materials_text %></td>
+    <td><%- editLink(c.id) %><% if (P.money_edit) { %><form method="post" action="/field/job" class="row" data-rh-confirm="Remove this line? The Job Log keeps what it held."><%- hidden('remove-line') %><input type="hidden" name="line" value="cost"><input type="hidden" name="id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= bt('Remove') %></button></form><% } %></td></tr><% }) %>
+  </tbody></table>
+  <% const ec = EL && EL.line === 'cost' && P.money_edit ? r.costs.find(c => Number(c.id) === EL.id) : null; if (ec) { %>
+  <form method="post" action="/field/job" class="inputs" id="edit-line" data-edit-form="cost"><%- editHidden('cost', ec.id) %>
+    <h3><%= bt('Edit Job Costing line #') %><%= ec.id %></h3>
+    <label><%= bt('Date') %><input type="date" name="cost_date" value="<%= d(ec.cost_date) %>"></label>
+    <label><%= bt('Actual Revenue ($)') %><input name="revenue" inputmode="decimal" value="<%= dollars(ec.revenue_cents) %>"></label>
+    <label><%= bt('Actual Materials ($)') %><input name="materials" inputmode="decimal" value="<%= dollars(ec.materials_cents) %>"></label>
+    <label><%= bt('Sub Labor ($)') %><input name="sub_labor" inputmode="decimal" value="<%= dollars(ec.sub_labor_cents) %>"></label>
+    <label><%= bt('Employee Labor ($)') %><input name="employee_labor" inputmode="decimal" value="<%= dollars(ec.employee_labor_cents) %>"></label>
+    <label><%= bt('Material List') %><input name="materials_text" maxlength="5000" value="<%= ec.materials_text || '' %>"></label>
+    <button class="btn" type="submit"><%= bt('Save line') %></button> <a class="btn-ghost" href="<%= tabUrl('costing') %>"><%= bt('Cancel') %></a>
+  </form><% } %>
+  <% if (P.money_edit) { %><form method="post" action="/field/job" class="inputs"><%- hidden('add-cost') %>
+    <label><%= bt('Date') %><input type="date" name="cost_date"></label>
+    <label><%= bt('Actual Revenue ($)') %><input name="revenue" inputmode="decimal"></label>
+    <label><%= bt('Actual Materials ($)') %><input name="materials" inputmode="decimal"></label>
+    <label><%= bt('Sub Labor ($)') %><input name="sub_labor" inputmode="decimal"></label>
+    <label><%= bt('Employee Labor ($)') %><input name="employee_labor" inputmode="decimal"></label>
+    <label><%= bt('Material List') %><input name="materials_text" maxlength="5000"></label>
+    <button class="btn" type="submit"><%= bt('Add line') %></button>
+  </form><% } %>
+</div>
+<% } %>
+
+<% if (x.tab === 'ap' && !x.money_hidden) { %>
+<div class="panel">
+  <table><thead><tr><th><%= bt('Invoice or Check #') %></th><th><%= bt('Supplier') %></th><th><%= bt('Invoice Date') %></th><th><%= bt('Amount Owed') %></th><th><%= bt('Paid') %></th><th></th></tr></thead><tbody>
+  <% r.ap.forEach(a => { %><tr><td><%= a.invoice_no %></td><td><%= a.supplier %></td><td><%= d(a.invoice_date) %></td><td class="mono"><%= money(a.amount_cents) %></td>
+    <td data-ap-paid="<%= a.paid_at ? '1' : '0' %>"><% if (a.paid_at) { %><span class="chip"><%= bt('paid') %> <%= money(a.paid_cents) %> · <%= d(a.paid_at) %></span><% if (P.money_edit) { %> <form method="post" action="/field/job" class="row"><%- hidden('mark-unpaid') %><input type="hidden" name="id" value="<%= a.id %>"><button class="btn-ghost" type="submit"><%= bt('Undo') %></button></form><% } %>
+      <% } else if (P.money_edit) { %><form method="post" action="/field/job" class="row"><%- hidden('mark-paid') %><input type="hidden" name="id" value="<%= a.id %>"><input type="date" name="paid_at" value="<%= x.today %>" aria-label="<%= bt('Paid date') %>"><button class="btn-ghost" type="submit"><%= bt('Mark paid') %></button></form><% } else { %><span class="muted"><%= bt('unpaid') %></span><% } %></td>
+    <td><%- editLink(a.id) %><% if (P.money_edit) { %><form method="post" action="/field/job" class="row" data-rh-confirm="Remove this line? The Job Log keeps what it held."><%- hidden('remove-line') %><input type="hidden" name="line" value="ap"><input type="hidden" name="id" value="<%= a.id %>"><button class="btn-ghost" type="submit"><%= bt('Remove') %></button></form><% } %></td></tr><% }) %>
+  </tbody></table>
+  <% const ea = EL && EL.line === 'ap' && P.money_edit ? r.ap.find(a => Number(a.id) === EL.id) : null; if (ea) { %>
+  <form method="post" action="/field/job" class="inputs" id="edit-line" data-edit-form="ap"><%- editHidden('ap', ea.id) %>
+    <h3><%= bt('Edit A/P line #') %><%= ea.id %></h3>
+    <label><%= bt('Invoice or Check #') %><input name="invoice_no" maxlength="60" value="<%= ea.invoice_no || '' %>"></label>
+    <label><%= bt('Supplier') %><%- include('../partials/sheet-dropdown.ejs', { name: 'supplier', value: ea.supplier || '', max: 120, lists: x.sheet_lists, attrs: 'required' }) %></label>
+    <label><%= bt('Invoice Date') %><input type="date" name="invoice_date" value="<%= d(ea.invoice_date) %>"></label>
+    <label><%= bt('Amount Owed ($)') %><input name="amount" required inputmode="decimal" value="<%= dollars(ea.amount_cents) %>"></label>
+    <% if (ea.paid_at) { %><label><%= bt('Paid date') %><input type="date" name="paid_at" value="<%= d(ea.paid_at) %>"></label>
+    <label><%= bt('Amount paid ($)') %><input name="paid" inputmode="decimal" value="<%= dollars(ea.paid_cents) %>"></label><% } %>
+    <button class="btn" type="submit"><%= bt('Save line') %></button> <a class="btn-ghost" href="<%= tabUrl('ap') %>"><%= bt('Cancel') %></a>
+  </form><% } %>
+  <% if (P.money_edit) { %><form method="post" action="/field/job" class="inputs"><%- hidden('add-ap') %>
+    <label><%= bt('Invoice or Check #') %><input name="invoice_no" maxlength="60"></label>
+    <label><%= bt('Supplier') %><%- include('../partials/sheet-dropdown.ejs', { name: 'supplier', value: '', max: 120, lists: x.sheet_lists, attrs: 'required' }) %></label>
+    <label><%= bt('Invoice Date') %><input type="date" name="invoice_date"></label>
+    <label><%= bt('Due date') %><input type="date" name="due_date" title="<%= bt('Blank = the invoice date plus the vendor\'s terms (Books › Vendors)') %>"></label>
+    <label><%= bt('Amount Owed ($)') %><input name="amount" required inputmode="decimal"></label>
+    <button class="btn" type="submit"><%= bt('Add payable') %></button>
+  </form><% } %>
+</div>
+<% } %>
+
+<% if (x.tab === 'ar' && !x.money_hidden) { %>
+<div class="panel">
+  <p class="small muted"><%= bt('Mark paid writes the date in the Job Log. Books posts the payment on the invoice date. The Roofing Books A/R sheet stays read-only, so this change is not pushed to the sheet.') %></p>
+  <table><thead><tr><th><%= bt('Invoice #') %></th><th><%= bt('Invoice Date') %></th><th><%= bt('Due') %></th><th><%= bt('Amount') %></th><th><%= bt('Paid') %></th><th><%= bt('Balance') %></th><th></th></tr></thead><tbody>
+  <% r.ar.forEach(a => { const arBal = Number(a.amount_cents) - Number(a.paid_cents); %><tr><td><%= a.invoice_no %></td><td><%= d(a.invoice_date) %></td><td><%= d(a.due_date) %></td><td class="mono"><%= money(a.amount_cents) %></td>
+    <td data-ar-paid="<%= Number(a.paid_cents) > 0 ? '1' : '0' %>"><% if (Number(a.paid_cents) > 0) { %><span class="chip"><%= bt('paid') %> <%= money(a.paid_cents) %></span><% if (P.money_edit) { %> <form method="post" action="/field/job" class="row"><%- hidden('mark-ar-unpaid') %><input type="hidden" name="id" value="<%= a.id %>"><button class="btn-ghost" type="submit"><%= bt('Undo') %></button></form><% } %><% } else { %><span class="muted"><%= bt('unpaid') %></span><% } %>
+      <% if (P.money_edit && arBal !== 0) { %><form method="post" action="/field/job" class="row"><%- hidden('mark-ar-paid') %><input type="hidden" name="id" value="<%= a.id %>"><input type="date" name="paid_at" value="<%= x.today %>" aria-label="<%= bt('Paid date') %>"><input name="paid" inputmode="decimal" placeholder="<%= dollars(a.amount_cents) %>" aria-label="<%= bt('Amount paid') %>" title="<%= bt('Leave blank to mark the full amount') %>"><button class="btn-ghost" type="submit"><%= bt('Mark paid') %></button></form><% } %></td>
+    <td class="mono"><%= money(arBal) %></td>
+    <td><%- editLink(a.id) %><% if (P.money_edit) { %><form method="post" action="/field/job" class="row" data-rh-confirm="Remove this line? The Job Log keeps what it held."><%- hidden('remove-line') %><input type="hidden" name="line" value="ar"><input type="hidden" name="id" value="<%= a.id %>"><button class="btn-ghost" type="submit"><%= bt('Remove') %></button></form><% } %></td></tr><% }) %>
+  </tbody></table>
+  <% const arInvoices = (r.estimates || []).filter(doc => doc.kind === 'invoice' && !['draft', 'void'].includes(doc.status)); if (arInvoices.length) { %>
+  <h3><%= bt('Invoices on this job') %></h3>
+  <table data-ar-invoices><thead><tr><th><%= bt('Number') %></th><th><%= bt('Status') %></th><th><%= bt('Total') %></th><th><%= bt('Balance') %></th><th><%= bt('Due') %></th><th></th></tr></thead><tbody>
+  <% arInvoices.forEach(doc => { %><tr><td class="mono"><%= doc.number %></td><td><span class="chip chip-muted"><%= doc.status %></span></td><td class="mono"><%= money(doc.total_cents) %></td><td class="mono"><%= doc.balance_cents == null ? '—' : money(doc.balance_cents) %></td><td class="mono"><%= d(doc.due_date) %></td><td><a href="<%= doc.open_path || `/field/payments?project=${pid}&tab=invoices&doc=${doc.id}` %>"><%= bt('Open') %></a></td></tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <% const er = EL && EL.line === 'ar' && P.money_edit ? r.ar.find(a => Number(a.id) === EL.id) : null; if (er) { %>
+  <form method="post" action="/field/job" class="inputs" id="edit-line" data-edit-form="ar"><%- editHidden('ar', er.id) %>
+    <h3><%= bt('Edit A/R line #') %><%= er.id %></h3>
+    <p class="muted"><small><%= bt('The payment on this line posts on its Invoice Date, so changing the date moves both. The Roofing Books A/R tab is read-only from RankHub: change the same row in the sheet too.') %></small></p>
+    <label><%= bt('Invoice #') %><input name="invoice_no" maxlength="60" value="<%= er.invoice_no || '' %>"></label>
+    <label><%= bt('Invoice Date') %><input type="date" name="invoice_date" value="<%= d(er.invoice_date) %>"></label>
+    <label><%= bt('Due Date') %><input type="date" name="due_date" value="<%= d(er.due_date) %>"></label>
+    <label><%= bt('Amount ($)') %><input name="amount" required inputmode="decimal" value="<%= er.amount_cents == null ? '' : (Number(er.amount_cents) < 0 ? '-' : '') + dollars(Math.abs(Number(er.amount_cents))) %>"></label>
+    <label><%= bt('Paid ($)') %><input name="paid" inputmode="decimal" value="<%= dollars(er.paid_cents) %>"></label>
+    <button class="btn" type="submit"><%= bt('Save line') %></button> <a class="btn-ghost" href="<%= tabUrl('ar') %>"><%= bt('Cancel') %></a>
+  </form><% } %>
+  <% if (P.money_edit) { %><form method="post" action="/field/job" class="inputs"><%- hidden('add-ar') %>
+    <label><%= bt('Invoice #') %><input name="invoice_no" maxlength="60"></label>
+    <label><%= bt('Invoice Date') %><input type="date" name="invoice_date"></label>
+    <label><%= bt('Due Date') %><input type="date" name="due_date"></label>
+    <label><%= bt('Amount ($)') %><input name="amount" required inputmode="decimal"></label>
+    <label><%= bt('Paid ($)') %><input name="paid" inputmode="decimal"></label>
+    <button class="btn" type="submit"><%= bt('Add receivable') %></button>
+  </form><% } %>
+</div>
+<% } %>
+
+<% if (x.tab === 'checklists') { const lists = r.checklists || []; const stageLabel = s => s ? ` <span class="chip" title="A ${s} photo must be on this job before the item can be checked off">photo: ${s} needed first</span>` : '';
+   const kinds = x.kinds || ['check']; const whens = x.whens || ['done', 'not_done', 'equals']; const whenLabel = { done: 'is done', not_done: 'is not done', equals: 'equals' }; %>
+<section class="field-checklists">
+<p class="row"><a class="btn-ghost" href="/field/job?project=<%= pid %>&job=<%= j.id %>&format=csv&table=0" title="<%= bt('This job\'s checklists: checklist, item, kind, done, by, when, value, note. No customer data.') %>"><%= bt('Export checklists CSV') %></a></p>
+<% if (!lists.length) { %><div class="panel"><p class="muted"><%= bt('No checklists on this job yet. Add one from a template or start a blank list below.') %></p></div><% } %>
+<% lists.forEach(cl => { const hiddenItems = cl.items.filter(it => it.visible === false); %>
+<div class="panel checklist" data-checklist="<%= cl.id %>">
+  <h3><%= cl.name %> <span class="chip <%= cl.progress.total && cl.progress.done === cl.progress.total ? 'chip-good' : '' %>"><%= cl.progress.label %></span><% if (cl.progress.total && cl.progress.done === cl.progress.total) { %> <a class="btn-ghost" href="/field/checklist/<%= cl.id %>.pdf?project=<%= pid %>" target="_blank" rel="noopener" title="<%= bt('The completed checklist as a PDF: every item, answer, who and when, and photo thumbnails') %>"><%= bt('PDF') %></a><% } %><%# r12-jobs BQ-25 %><% if (hiddenItems.length) { %> <small class="muted" title="<%= bt('Conditional items wait on other steps') %>"><%= hiddenItems.length %> <%= bt('hidden until other steps are done') %></small><% } %></h3>
+  <% if (!cl.items.length) { %><p class="muted"><%= bt('No items yet.') %></p><% } %>
+  <table><tbody class="checklist-items" data-checklist="<%= cl.id %>"<%- P.jobs_edit && cl.items.filter(it => it.visible !== false).length > 1 ? ' data-sortable="1"' : '' %>>
+  <% cl.items.filter(it => it.visible !== false).forEach(it => { %>
+  <tr class="checklist-item <%= Number(it.done) ? 'done' : '' %>" data-kind="<%= it.kind || 'check' %>" data-item="<%= it.id %>">
+    <td><% if (P.jobs_edit && cl.items.filter(i2 => i2.visible !== false).length > 1) { %><span class="checklist-handle" title="<%= bt('Drag to reorder') %>" aria-hidden="true">&#8942;&#8942;</span> <% } %>
+      <form method="post" action="/field/job" class="row"><%- hidden('toggle-item') %>
+        <input type="hidden" name="item_id" value="<%= it.id %>"><input type="hidden" name="expected_done" value="<%= Number(it.done) ? 1 : 0 %>"><input type="hidden" name="done" value="<%= Number(it.done) ? 0 : 1 %>">
+        <label><input type="checkbox" <%= Number(it.done) ? 'checked' : '' %> onchange="this.form.submit()" aria-label="<%= bt('Done') %>"> <span><span class="mono muted">#<%= it.position %></span> <%= it.text %></span></label>
+        <noscript><button class="btn-ghost" type="submit"><%= Number(it.done) ? 'Undo' : 'Done' %></button></noscript>
+      </form>
+      <% if (it.kind === 'text' || it.kind === 'number') { %>
+      <form method="post" action="/field/job" class="row"><%- hidden('set-value') %><input type="hidden" name="item_id" value="<%= it.id %>">
+        <input name="value" value="<%= it.value == null ? '' : it.value %>" <%= it.kind === 'number' ? 'inputmode="decimal"' : 'maxlength="2000"' %> placeholder="<%= it.kind === 'number' ? 'Number' : 'Answer' %>" aria-label="<%= it.kind === 'number' ? 'Number' : 'Answer' %>"><button class="btn-ghost" type="submit"><%= bt('Save') %> <%= it.kind %></button>
+      </form>
+      <% } else if (['dropdown', 'date', 'paragraph'].includes(it.kind)) { /* r12-jobs BQ-25 */ %>
+      <form method="post" action="/field/job" class="row"><%- hidden('set-value') %><input type="hidden" name="item_id" value="<%= it.id %>">
+        <% if (it.kind === 'dropdown') { %><select name="value" aria-label="<%= bt('Answer') %>"><option value="">—</option><% (it.options || []).forEach(op => { %><option <%= it.value === op ? 'selected' : '' %>><%= op %></option><% }) %></select>
+        <% } else if (it.kind === 'date') { %><input type="date" name="value" value="<%= it.value || '' %>" aria-label="<%= bt('Date') %>">
+        <% } else { %><textarea name="value" rows="3" maxlength="5000" placeholder="<%= bt('Answer') %>" aria-label="<%= bt('Answer') %>"><%= it.value || '' %></textarea><% } %><button class="btn-ghost" type="submit"><%= bt('Save') %> <%= it.kind %></button>
+      </form>
+      <% } else if (it.kind === 'photo') { %>
+      <p class="row"><button class="btn-ghost" type="button" disabled title="<%= bt('Photos are attached from the camera lane once it ships; check the box when the photo is taken.') %>"><%= bt('Attach photo') %></button> <small class="muted"><%= bt('photo item: the camera lane attaches it later; nothing is stored here yet') %></small></p>
+      <% } %>
+      <% if (it.condition_label) { %><small class="muted"><%= it.condition_label %></small><% } %>
+    </td>
+    <td><%- stageLabel(it.required_photo_stage) %><% if (it.kind && it.kind !== 'check') { %> <span class="chip" title="<%= bt('Item kind') %>"><%= it.kind %></span><% } %></td>
+    <td><% if (Number(it.done)) { %><small class="muted"><%= it.done_by_name || '' %> <%= it.done_at_et ? it.done_at_et + ' ET' : '' %></small><% } %></td>
+    <td><form method="post" action="/field/job" class="row"><%- hidden('note-item') %><input type="hidden" name="item_id" value="<%= it.id %>"><input name="note" value="<%= it.note || '' %>" maxlength="500" placeholder="<%= bt('Note') %>" aria-label="<%= bt('Note') %>"><button class="btn-ghost" type="submit"><%= bt('Save') %></button></form></td>
+    <td><% if (P.jobs_edit) { %><form method="post" action="/field/job" class="row" data-rh-confirm="Remove this item? The Job Log keeps it."><%- hidden('remove-item') %><input type="hidden" name="item_id" value="<%= it.id %>"><button class="btn-ghost" type="submit"><%= bt('Remove') %></button></form><% } %></td>
+  </tr>
+  <% }) %>
+  </tbody></table>
+  <% if (hiddenItems.length) { %><p class="muted"><%= bt('Waiting:') %> <%= hiddenItems.map(it => `#${it.position} ${it.text} (${it.condition_label})`).join(' · ') %></p><% } %>
+  <% if (P.jobs_edit) { %><form method="post" action="/field/job" class="inputs"><%- hidden('add-item') %><input type="hidden" name="checklist_id" value="<%= cl.id %>">
+    <label><%= bt('New item') %><input name="text" required maxlength="255" placeholder="<%= bt('What has to get done') %>"></label>
+    <label><%= bt('Kind') %><select name="kind"><% kinds.forEach(k => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+    <label><%= bt('Dropdown options') %><input name="options" maxlength="2000" placeholder="<%= bt('Pass, Fail, N/A') %>" aria-label="<%= bt('Dropdown options, separated by commas') %>"></label><%# r12-jobs BQ-25 %>
+    <label><%= bt('Photo needed') %><select name="required_photo_stage"><option value="">—</option><% x.stages.forEach(st => { %><option value="<%= st %>"><%= st %></option><% }) %></select></label>
+    <label><%= bt('Show only when item #') %><input name="condition_item" size="2" inputmode="numeric" placeholder="—" aria-label="<%= bt('Show only when item number') %>"></label>
+    <label><select name="condition_when" aria-label="<%= bt('Condition') %>"><% whens.forEach(w => { %><option value="<%= w %>"><%= whenLabel[w] %></option><% }) %></select></label>
+    <label><%= bt('value') %><input name="condition_value" size="8" placeholder="<%= bt('for equals') %>" aria-label="<%= bt('Condition value') %>"></label>
+    <button class="btn" type="submit"><%= bt('Add item') %></button>
+  </form>
+  <form method="post" action="/field/job" class="row" data-rh-confirm="Remove this whole checklist? The Job Log keeps its progress."><%- hidden('remove-checklist') %><input type="hidden" name="checklist_id" value="<%= cl.id %>"><button class="btn-ghost" type="submit"><%= bt('Remove checklist') %></button></form><% } %>
+</div>
+<% }) %>
+<% if (P.jobs_edit && lists.length) { %>
+<form id="checklist-reorder" method="post" action="/field/job" hidden><%- hidden('reorder-items') %><input type="hidden" name="checklist_id"><input type="hidden" name="order"><input type="hidden" name="expected"></form>
+<script src="<%= asset('/static/vendor/Sortable.min.js') %>" defer></script>
+<script src="<%= asset('/static/field-checklist-sort.js') %>" defer></script>
+<% } %>
+<% if (P.jobs_edit) { %><div class="panel">
+  <h3><%= bt('Add a checklist') %></h3>
+  <% if (x.templates && x.templates.length) { %>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('add-checklist') %>
+    <label><%= bt('From template') %><select name="template_id" required><% x.templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %> (<%= t.items.length %>)</option><% }) %></select></label>
+    <button class="btn" type="submit"><%= bt('Add from template') %></button>
+  </form>
+  <% } else { %><p class="muted"><%= bt('No templates yet.') %> <a href="/field/checklists?project=<%= pid %>"><%= bt('Create one or add the starter templates.') %></a></p><% } %>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('add-checklist') %>
+    <label><%= bt('Blank checklist name') %><input name="name" required maxlength="120" placeholder="<%= bt('Punch list') %>"></label>
+    <label><%= bt('Items, one per line') %><textarea name="items" rows="3" maxlength="20000"></textarea></label>
+    <button class="btn" type="submit"><%= bt('Add blank checklist') %></button>
+  </form>
+  <p class="muted"><%= bt('Templates are managed on') %> <a href="/field/checklists?project=<%= pid %>"><%= bt('Checklists') %></a><%= bt('. A checklist copies the template when it is added; editing the template later does not change it.') %></p>
+</div><% } %>
+</section>
+<% } %>
+
+<% if (x.tab === 'time') { const tm = r.time || { entries: [], totals: { minutes: 0, running: 0, cost_cents: 0, unrated_minutes: 0, hours_label: '0h' } }; const running = tm.entries.filter(e => e.running); const stopped = tm.entries.filter(e => !e.running); const allWorkers = x.workers || []; const mine = w => P.me != null && w.user_id != null && Number(w.user_id) === Number(P.me);
+   const workers = P.time_edit ? allWorkers : allWorkers.filter(mine); /* field-permissions-enforce: without time.edit, only my own worker */
+   const canStop = e => P.time_edit || allWorkers.some(w => Number(w.id) === Number(e.worker_id) && mine(w)); const hl = m => { const h = Number(m || 0) / 60; return h.toFixed(2).replace(/\.?0+$/, '') + 'h'; }; %>
+<section class="field-time">
+<div class="panel">
+  <h3><%= bt('Running timers') %> <span class="chip <%= running.length ? 'chip-accent' : '' %>"><%= running.length %></span></h3>
+  <% if (!running.length) { %><p class="muted"><%= bt('No one is on the clock for this job.') %></p><% } else { %>
+  <table><thead><tr><th><%= bt('Worker') %></th><th><%= bt('Started (ET)') %></th><th><%= bt('On the clock') %></th><th><%= bt('Break (min)') %></th><th></th></tr></thead><tbody>
+  <% running.forEach(e => { %><tr class="time-running">
+    <td><strong><%= e.worker_name %></strong><% if (e.note) { %><br><small class="muted"><%= e.note %></small><% } %></td>
+    <td class="mono"><%= e.date %> <%= e.start_et %></td><td class="mono"><%= hl(e.elapsed_minutes) %></td>
+    <td colspan="2"><% if (canStop(e)) { %><form method="post" action="/field/job" class="row"><%- hidden('stop-timer') %><input type="hidden" name="entry_id" value="<%= e.id %>">
+      <input name="break_minutes" value="0" inputmode="numeric" size="3" aria-label="<%= bt('Break minutes') %>"><button class="btn" type="submit"><%= bt('Stop') %></button></form><% } %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <% if (workers.length) { %>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('start-timer') %>
+    <label><%= bt('Worker') %><select name="worker_id" required><% workers.forEach(w => { %><option value="<%= w.id %>" <%= w.running ? 'disabled' : '' %>><%= w.name %><%= w.running ? ' (on the clock)' : '' %></option><% }) %></select></label>
+    <label><%= bt('Note') %><input name="note" maxlength="500" placeholder="<%= bt('Tear-off, drive time, cleanup') %>"></label>
+    <button class="btn" type="submit"><%= bt('Start timer') %></button>
+  </form>
+  <% } else if (!P.time_edit) { %><p class="muted"><%= bt('Your login is not linked to a worker, so there is no timer to start. The owner links it on') %> <a href="/field/timesheets?project=<%= pid %>"><%= bt('Timesheets') %></a>.</p><% } else { %><p class="muted"><%= bt('No workers yet.') %> <a href="/field/timesheets?project=<%= pid %>"><%= bt('Add the crew on Timesheets') %></a> <%= bt('first.') %></p><% } %>
+</div>
+<div class="panel">
+  <h3><%= bt('Time on this job') %> <span class="chip"><%= tm.totals.hours_label %></span><% if (tm.totals.cost_cents) { %> <span class="chip" title="<%= bt('Minutes x the worker\'s hourly rate') %>"><%= bt('labor') %> <%= money(tm.totals.cost_cents) %></span><% } %></h3>
+  <% if (!stopped.length) { %><p class="muted"><% if (workers.length) { %><%= bt('No time entries yet. Start a timer above or type one below.') %><% } else { %><%= bt('No time entries yet. Timers and typed entries need a worker first —') %> <a href="/field/timesheets?project=<%= pid %>"><%= bt('add the crew on Timesheets') %></a>.<% } %></p><% } else { %>
+  <table><thead><tr><th><%= bt('Worker') %></th><th><%= bt('Date') %></th><th><%= bt('Start–End (ET)') %></th><th><%= bt('Break') %></th><th><%= bt('Time') %></th><th><%= bt('Labor cost') %></th><th><%= bt('Note') %></th><th></th></tr></thead><tbody>
+  <% stopped.forEach(e => { %><tr>
+    <td><%= e.worker_name %></td><td class="mono"><%= e.date %></td><td class="mono"><%= e.start_et %>–<%= e.end_et %></td><td class="mono"><%= e.break_minutes ? e.break_minutes + ' min' : '—' %></td>
+    <td class="mono"><%= hl(e.minutes) %></td><td class="mono"><%= e.cost_cents == null ? '—' : money(e.cost_cents) %></td><td><%= e.note %></td>
+    <td><% if (P.time_edit) { %><form method="post" action="/field/job" class="row" data-rh-confirm="Remove this time entry? The Job Log keeps it."><%- hidden('remove-time') %><input type="hidden" name="entry_id" value="<%= e.id %>"><button class="btn-ghost" type="submit"><%= bt('Remove') %></button></form>
+      <details class="time-edit"><summary class="btn-ghost"><%= bt('Edit') %></summary><%# r11-jobs BUG-024: missed punch, logged with old and new values %>
+        <form method="post" action="/field/job" class="inputs"><%- hidden('update-time') %><input type="hidden" name="entry_id" value="<%= e.id %>">
+          <label><%= bt('Date') %><input type="date" name="date" value="<%= e.date %>" required></label>
+          <label><%= bt('Start') %><input type="time" name="start" value="<%= e.start_et %>"></label>
+          <label><%= bt('End') %><input type="time" name="end" value="<%= e.end_et %>"></label>
+          <label><%= bt('Break (min)') %><input name="break_minutes" value="<%= e.break_minutes %>" inputmode="numeric"></label>
+          <label><%= bt('Note') %><input name="note" value="<%= e.note %>" maxlength="500"></label>
+          <button class="btn" type="submit"><%= bt('Save') %></button>
+        </form></details><% } %><% if (e.edited) { %> <small class="muted" title="<%= bt('Changed after it was recorded; the Job Log has the old values') %>"><%= bt('edited') %></small><% } %></td>
+  </tr><% }) %>
+  </tbody><tfoot><tr><th colspan="4"><%= bt('Total') %></th><th class="mono"><%= tm.totals.hours_label %></th><th class="mono"><%= money(tm.totals.cost_cents) %></th><th colspan="2" class="muted"><%= tm.totals.unrated_minutes ? hl(tm.totals.unrated_minutes) + ' by workers without a rate' : '' %></th></tr></tfoot></table>
+  <% } %>
+  <% if (P.time_edit && workers.length) { %>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('add-time') %>
+    <label><%= bt('Worker') %><select name="worker_id" required><% workers.forEach(w => { %><option value="<%= w.id %>"><%= w.name %></option><% }) %></select></label>
+    <label><%= bt('Date') %><input type="date" name="date" value="<%= x.today %>" required></label>
+    <label><%= bt('Start') %><input type="time" name="start"></label>
+    <label><%= bt('End') %><input type="time" name="end"></label>
+    <label><%= bt('or Minutes') %><input name="minutes" inputmode="numeric" placeholder="90"></label>
+    <label><%= bt('Break (min)') %><input name="break_minutes" inputmode="numeric" value="0"></label>
+    <label><%= bt('Note') %><input name="note" maxlength="500"></label>
+    <button class="btn" type="submit"><%= bt('Add time') %></button>
+  </form>
+  <p class="muted"><%= bt('Type start and end (Eastern), or just the minutes. Labor cost is minutes x the worker\'s hourly rate from') %> <a href="/field/timesheets?project=<%= pid %>"><%= bt('Timesheets') %></a><%= bt('; it never changes Job Costing.') %></p>
+  <% } %>
+</div>
+</section>
+<% } %>
+
+<% if (x.tab === 'overview' && x.notebook_notes) { const nb = x.notebook_notes; %>
+<section class="panel field-job-notes">
+  <h3><%= bt('Job notebook') %> <span class="chip"><%= nb.total %></span> <a class="btn-ghost" href="/field/jobs/<%= j.id %>/notes?project=<%= pid %>"><%= bt('Open Notes') %></a></h3>
+  <% if (!nb.notes.length) { %><p class="muted"><%= bt('No notebook notes yet. Anything saved from the Notes tab shows here too. Quick notes saved on the Log tab live in the Job Log below, in both shells.') %></p><% } %>
+  <% nb.notes.forEach(n => { %>
+  <article class="job-note">
+    <strong><%= n.title || bt('Untitled note') %></strong> <span class="muted"><%= String(n.updated || '').slice(0, 10) %></span>
+    <p><%= String(n.body || '').slice(0, 240) %></p>
+  </article>
+  <% }) %>
+</section>
+<% } %>
+
+<% if (x.tab === 'overview' && x.job_calls && x.job_calls.length) { %>
+<section class="panel field-job-calls">
+  <h3><%= bt('Calls about this job') %> <span class="chip"><%= x.job_calls.length %></span></h3>
+  <ul class="inline-list">
+  <% x.job_calls.forEach(k => { %><li><span class="mono"><%= String(k.called_at || '').slice(0, 16) %></span> · <%= k.direction === 'inbound' ? bt('Incoming') : bt('Outgoing') %> · <%= k.contact_name || '' %><%= k.disposition ? ' · ' + k.disposition : '' %><%= k.note ? ' · ' + k.note : '' %></li><% }) %>
+  </ul>
+</section>
+<% } %>
+
+<% if (x.tab === 'timeline') { const days = x.timeline || []; %>
+<div class="panel field-timeline">
+  <h3><%= bt('Timeline') %> <span class="chip"><%= r.log.length %> <%= bt(r.log.length === 1 ? 'event' : 'events') %></span></h3>
+  <p class="muted"><%= bt('Every Job Log line by day (Eastern time), newest first. Internal: nothing here is shared with the customer.') %></p>
+  <% if (!days.length) { %><p class="muted"><%= bt('Nothing yet.') %></p><% } %>
+  <% days.forEach(day => { %>
+  <section class="timeline-day">
+    <h4><%= day.label %> <small class="muted mono"><%= day.date %></small></h4>
+    <ol class="timeline-entries" style="list-style:none;padding-left:0;border-left:2px solid var(--line);margin-left:6px">
+      <% day.entries.forEach(e => { %><li style="padding:4px 0 4px 12px"><span class="mono"><%= e.time %></span> <span class="chip"><%= e.kind %></span> <%= e.said %><% if (e.next_action) { %> <small class="muted">→ <%= e.next_action %></small><% } %> <small class="muted"><%= e.source %></small></li><% }) %>
+    </ol>
+  </section>
+  <% }) %>
+</div>
+<% } %>
+
+<% if (x.tab === 'documents' && x.documents && x.documents.hidden) { /* field-permissions-enforce: documents.view */ %>
+<div class="panel"><p class="muted"><%= x.documents.note %></p></div>
+<% } else if (x.tab === 'documents') { /* documents lane (2026-10-04): views/tools/field-job-documents.ejs */ %>
+<%- include('field-job-documents.ejs', { x, pid, j, hidden }) %>
+<% } %>
+
+<% if (x.tab === 'insurance' && x.insurance) { /* 109: views/tools/field-job-insurance.ejs */ %>
+<%- include('field-job-insurance.ejs', { x, pid, j, hidden }) %>
+<% } %>
+
+<%# field-users-roles (2026-10-04): people on this job (logins and groups with a role label) and collaborators (outside people, no login). %>
+<% if (x.tab === 'team') { const tm = x.team || { assignments: [], collaborators: [], members: [], groups: [], role_labels: [], kinds: [] }; const canEdit = !x.perms || x.perms.jobs_edit; %>
+<section class="field-team">
+<div class="panel">
+  <h3><%= bt('People on this job') %> <span class="chip"><%= tm.assignments.length %></span></h3>
+  <% if (!tm.assignments.length) { %><p class="muted"><%= bt('No one is assigned yet. Assigned people see this job under') %> <strong><%= bt('My jobs') %></strong> <%= bt('on the Job Board.') %></p><% } else { %>
+  <table><thead><tr><th><%= bt('Who') %></th><th><%= bt('Role') %></th><th><%= bt('Assigned by') %></th><th></th></tr></thead><tbody>
+  <% tm.assignments.forEach(a => { %><tr>
+    <td><% if (a.kind === 'group') { %><span class="chip"><%= bt('group') %></span> <% } %><strong><%= a.name %></strong><% if (a.email) { %> <small class="muted"><%= a.email %></small><% } %><% if (a.deactivated) { %> <span class="chip chip-muted"><%= bt('deactivated') %></span><% } %></td>
+    <td><%= a.role_label %></td><td><small class="muted"><%= a.assigned_by %></small></td>
+    <td><% if (canEdit) { %><form method="post" action="/field/job" class="row"><%- hidden('unassign') %><input type="hidden" name="assignment_id" value="<%= a.id %>"><button class="btn-ghost" type="submit"><%= bt('Remove') %></button></form><% } %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <% if (canEdit) { %>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('assign') %>
+    <label><%= bt('Person') %><select name="user_id"><option value="">—</option><% tm.members.forEach(m => { %><option value="<%= m.id %>"><%= m.name || m.email %><%= m.field_role_name ? ` (${m.field_role_name})` : '' %></option><% }) %></select></label>
+    <label><%= bt('or Group') %><select name="group_id"><option value="">—</option><% tm.groups.forEach(g => { %><option value="<%= g.id %>"><%= g.name %> (<%= g.members.length %>)</option><% }) %></select></label>
+    <label><%= bt('Role') %><select name="role_label"><% tm.role_labels.forEach(l => { %><option value="<%= l %>" <%= l === 'crew' ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= bt('Assign') %></button>
+  </form>
+  <p class="muted"><%= bt('Logins and groups are managed on') %> <a href="/field/team?project=<%= pid %>"><%= bt('Team') %></a><%= bt('. Pick one person or one group per assignment.') %></p>
+  <% } else { %><p class="muted"><%= bt('Your role cannot change assignments (jobs.edit).') %></p><% } %>
+</div>
+<div class="panel">
+  <h3><%= bt('Collaborators') %> <span class="chip"><%= tm.collaborators.length %></span></h3>
+  <p class="muted"><%= bt('Outside people on this job: subs, suppliers, adjusters, inspectors. A contact card on the job, never a login.') %></p>
+  <% if (tm.collaborators.length) { %>
+  <table><thead><tr><th><%= bt('Name') %></th><th><%= bt('Kind') %></th><th><%= bt('Company') %></th><th><%= bt('Phone') %></th><th><%= bt('Email') %></th><th><%= bt('Notes') %></th><th></th></tr></thead><tbody>
+  <% tm.collaborators.forEach(c => { %><tr>
+    <td><strong><%= c.name %></strong></td><td><%= c.kind %></td><td><%= c.company %></td><td class="mono"><%= c.phone || '' %></td><td><%= c.email || '' %></td><td><%= c.notes %></td>
+    <td><% if (canEdit) { %><form method="post" action="/field/job" class="row" data-rh-confirm="Remove this collaborator? The Job Log keeps the line."><%- hidden('remove-collaborator') %><input type="hidden" name="collaborator_id" value="<%= c.id %>"><button class="btn-ghost" type="submit"><%= bt('Remove') %></button></form><% } %></td>
+  </tr><% }) %>
+  </tbody></table>
+  <% } %>
+  <% if (canEdit) { %>
+  <form method="post" action="/field/job" class="inputs"><%- hidden('add-collaborator') %>
+    <label><%= bt('Name') %><input name="name" required maxlength="120"></label>
+    <label><%= bt('Kind') %><select name="kind"><% tm.kinds.forEach(k => { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+    <label><%= bt('Company') %><input name="company" maxlength="120"></label>
+    <label><%= bt('Phone') %><input name="phone" maxlength="40" inputmode="tel"></label>
+    <label><%= bt('Email') %><input name="email" type="email" maxlength="254"></label>
+    <label><%= bt('Notes') %><input name="notes" maxlength="2000"></label>
+    <button class="btn" type="submit"><%= bt('Add collaborator') %></button>
+  </form>
+  <% } %>
+</div>
+</section>
+<% } %>
+
+<%- include('../partials/field-job-task-list.ejs', { x, j, pid }) %>
+<%- include('../partials/field-job-tasks.ejs', { x, j, pid }) %>
+<% if (x.tab === 'schedule' && x.schedule?.bookingLinks?.length) { %>
+<section class="panel"><h3><%= bt('Online bookings') %></h3><ul class="inline-list">
+  <% x.schedule.bookingLinks.forEach(link => { %><li>
+    <a href="/crm/calendars?project=<%= pid %>&amp;tab=list&amp;calendar_id=<%= link.calendar_id %>&amp;from=<%= link.day %>&amp;to=<%= link.day %>#booking-<%= link.id %>"><%= bt('Booking #') %><%= link.id %></a>
+    · <%= link.link_kind === 'assessment' ? 'Assessment' : 'One-off job' %> · <%= link.when %>
+    <% if (link.status === 'cancelled') { %><%= bt('· Cancelled') %><% } else if (link.arrival_window_label) { %><%= bt('· Arrival window') %> <%= link.arrival_window_label %><% } %>
+  </li><% }) %>
+</ul></section>
+<% } %>
+<%- include('../partials/field-job-schedule.ejs', { x, j, pid }) %>
+<%- include('../partials/field-job-work-orders.ejs', { x, j, pid }) %>
+<% if (x.tab === 'budget') { %><%- include('field-job-budget.ejs', { x, pid, j, hidden, money }) %><% } %>
+<% if (x.tab === 'thread' && x.thread) { /* r12-jobs BQ-23 */ %>
+<div class="panel job-thread">
+  <% if (P.jobs_edit) { %><form method="post" action="/field/job" class="inputs"><%- hidden('add-note') %>
+    <label><%= bt('Note') %><textarea name="said" required rows="3" maxlength="<%= x.note_max || 5000 %>" placeholder="Post to this job's thread. **bold**, *italic*, __underline__, [text](https://link), @Name to mention"></textarea></label>
+    <button class="btn" type="submit"><%= bt('Post note') %></button>
+  </form><% } %>
+  <%- include('../partials/roofr-job-inbox-activity.ejs', { x, baseHref: tabUrl('thread') }) %>
+</div>
+<% } %>
+
+<%- include('../partials/field-job-inbox.ejs', { x, j, pid }) %>
+<% if (x.tab === 'log') { %>
+<div class="panel">
+  <% if (P.jobs_edit) { %><form method="post" action="/field/job" class="inputs"><%- hidden('add-note') %>
+    <label><%= bt('Note') %><textarea name="said" required rows="2" maxlength="2000"></textarea></label>
+    <label><%= bt('Next action') %><input name="next_action" maxlength="255"></label>
+    <button class="btn" type="submit"><%= bt('Add note') %></button>
+  </form><% } %>
+  <form method="get" action="/field/job" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job" value="<%= j.id %>"><input type="hidden" name="tab" value="log">
+    <fieldset><legend><%= bt('Show') %></legend><% Object.entries(x.log_groups || {}).forEach(([k, l]) => { %><label><input type="checkbox" name="logf" value="<%= k %>" <%= (x.log_selected || []).includes(k) ? 'checked' : '' %>> <%= l %> (<%= (x.log_counts || {})[k] || 0 %>)</label> <% }) %></fieldset>
+    <button class="btn-ghost" type="submit"><%= bt('Filter') %></button> <a class="btn-ghost" href="<%= tabUrl('log') %>"><%= bt('All') %></a>
+  </form>
+  <table><thead><tr><th><%= bt('When') %></th><th><%= bt('Event') %></th><th><%= bt('What was said') %></th><th><%= bt('Next action') %></th><th><%= bt('From') %></th></tr></thead><tbody>
+  <% (x.log_filtered || r.log).forEach(l => { %><tr><td class="mono"><%= l.when_et %> <%= bt('ET') %></td><td><%= l.kind %></td><td><%= l.said %></td><td><%= l.next_action %></td><td><%= l.source %></td></tr><% }) %>
+  </tbody></table>
+</div>
+<% } %>
+
+<% if (x.tab === 'photos') { %>
+  <%- include('../partials/field-photos-grid.ejs', { ph: x.photos, pid, base: tabUrl('photos'), jobPhotosTab: true }) %>
+  <%- include('../partials/kpis.ejs') %>
+  <p class="row"><a class="btn-ghost" href="/field/photo-ai?project=<%= pid %>&job_id=<%= j.id %>"><%= bt('Photo AI') %></a></p>
+<% } %>
+<% } %>
+<% if (x.tab === 'overview') { %><%- include('../partials/jn-2026-panels.ejs', { jnWidget: 'loan-tracker', jobLoans: x.job_loans || [], loanAction: '/field/job/loan?project=' + pid + '&job=' + ((x.record && x.record.job && x.record.job.id) || '') }) %><% } %>
+<%- include('../partials/tool-foot.ejs') %>

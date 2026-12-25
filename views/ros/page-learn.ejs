@@ -1,0 +1,142 @@
+<% if(!classicTraining){ %><%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Play & Learn')}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/play-learn.css') %>">
+<% if(['games','challenges'].includes(tab)){ %><link rel="stylesheet" href="<%= asset('/static/learn-challenges.css') %>"><% } %>
+<% if(tab==='games'){ %><link rel="stylesheet" href="<%= asset('/static/learn-coming-soon.css') %>"><% } %>
+<%
+const allChecks = progress.reduce((n,p)=>n+p.total,0);
+const page = id => home+'&track='+id, here = course ? page(course.id) : home;
+const selected = course ? lessons[course.id] : [];
+const offline = {
+  href:home+'&download=field',
+  file:'market-campaign.html',
+  description:'Run a home services or real estate business across six fictional districts.',
+  instructions:'Save the HTML file and open it in the latest Chrome or Edge. The game uses no customer data. Progress stays offline and does not sync.',
+};
+const local = {titles, page, here, selected, offline};
+const finished = progress.filter(p=>p.complete).length;
+const passed = progress.reduce((n,p)=>n+p.mastered,0);
+const runs = progress.reduce((n,p)=>n+p.sessions,0);
+const items = [['games','Games'],['challenges','Quick challenges'],...(market?[['market','Market Campaign']]:[]),['path','My path'],['print','Workbooks'],...(owner?[['team','Team']]:[])];
+%>
+<div class="pl" data-course="<%= course?.id||'hub' %>">
+  <header class="pl-top">
+    <div><span class="pl-tag"><%= project.name %> <%= tr('· Training') %></span>
+      <h1><a href="<%= home %>"><%= tr('Play') %> &amp; <%= tr('Learn') %></a></h1>
+    </div>
+    <nav class="pl-tabs" aria-label="<%= tr('Training') %>">
+      <% for(const [key,label] of items){ %>
+        <a href="<%= key==='market'?market:key==='games'?home:home+'&tab='+key %>" <%= !course&&key===tab?'aria-current=page':'' %>><%= label %></a>
+      <% } %>
+    </nav>
+  </header>
+  <% if(error){ %><p role="alert" class="pl-note"><%= error %> <a href="<%= quick?.href||here %>"><%= tr('View latest progress') %></a></p><% } %>
+  <% if(!writable){ %><p class="pl-note"><%= tr('You can read lessons, download workbooks and play offline. Playing and saving in RankHub require write access.') %></p><% } %>
+  <% if(course){ %>
+    <div class="pl-bar">
+      <div><span class="pl-tag"><%= titles[course.id] %><% if(mine.due){ %> · <%= mine.complete?'Complete':mine.due<today?'Overdue':'Due' %> <%= mine.due %><% } %></span>
+      <h2><%= course.title %></h2></div>
+      <nav class="pl-tabs" aria-label="<%= tr('Course') %>">
+        <% for(const [key,label] of [['play','Play'],['study','Lessons '+mine.mastered+'/'+mine.total],['history','My log'],['apply','Apply'],['print','PDFs']]){ %>
+          <a href="<%= here+'&tab='+key %>" <%= tab===key?'aria-current=page':'' %>><%= label %></a>
+        <% } %>
+      </nav>
+    </div>
+  <% } %>
+  <% if(tab==='challenges'){ %>
+    <%- include('learn-challenges.ejs',{quick}) %>
+  <% }else if(tab==='games'){ %>
+    <section class="pl-welcome">
+      <div><h2><%= tr('What would you do next?') %></h2>
+      <p><%= tr('Make a call, see what it costs and try another path. Every case is fictional. Your progress saves here without changing any live jobs or accounts.') %></p>
+      <a class="pl-upcoming-link" href="#coming-soon"><%= tr('Coming soon · Preview') %> <%= comingSoon.length %> <%= tr('games ↓') %></a></div>
+      <dl class="pl-totals">
+        <div><dt><%= tr('Tracks') %></dt><dd><%= finished %><small> / <%= courses.length %></small></dd></div>
+        <div><dt><%= tr('Checks') %></dt><dd><%= passed %><small> / <%= allChecks %></small></dd></div>
+        <div><dt><%= tr('Runs') %></dt><dd><%= runs %></dd></div>
+      </dl>
+    </section>
+    <% if(shelf?.recent){ %>
+      <a class="qc-banner qc-last" data-quick-resume href="<%= home %>&amp;tab=challenges&amp;game=<%= shelf.recent.id %>">
+        <img src="<%= asset('/static/play-learn/challenges/'+shelf.recent.id+'.svg') %>" width="160" height="90" alt="">
+        <span><strong><%= shelf.recent.title %></strong><small><%= tr('Latest unfinished challenge ·') %> <%= shelf.started %> <%= tr('in progress') %></small></span>
+        <b><%= tr('Resume →') %></b>
+      </a>
+    <% } %>
+    <a href="<%= home %>&amp;tab=challenges" class="qc-banner">
+      <img src="<%= asset('/static/play-learn/challenges/offers.svg') %>" width="160" height="90" alt="">
+      <span><strong><%= tr('15 quick challenges') %></strong><small><%= shelf?.won?shelf.won+' of '+shelf.total+' won · ':'' %><%= tr('Compare offers, plan a first hire or test a sale in 6–18 minutes.') %></small></span>
+      <b><%= tr('Choose a case →') %></b>
+    </a>
+    <% if(market){const done=campaign&&+campaign.played>=+campaign.turns; %>
+      <section class="pl-campaign-link" aria-label="<%= tr('Market Campaign') %>">
+        <img src="<%= asset('/static/play-learn/districts.svg') %>" width="200" height="108" alt="">
+        <div><span class="pl-tag"><%= campaign?'Month '+campaign.played+' of '+campaign.turns:'Long game · 12, 24 or 48 months' %></span>
+          <h2><a href="<%= market %>"><%= tr('Market Campaign') %></a></h2>
+          <p><%= tr('Compete for customers on your local map. Try a new hire, test ad spend and compare your team with nearby rivals.') %></p>
+          <% if(shelf?.reminder){ %>
+            <a data-pilot-reminder href="<%= market %>&amp;mode=pilot"><%= tr('30-day experiment ·') %> <%= shelf.reminder.label %> · <%= shelf.reminder.dueDay %> <%= tr('UTC →') %></a>
+          <% }else{ %>
+            <a href="<%= market %>&amp;mode=pilot"><%= tr('Track a 30-day business experiment →') %></a>
+          <% } %>
+        </div>
+        <a class="pl-btn" href="<%= market %>"><%= done?'Review results':campaign?'Resume campaign':'Start campaign' %> →</a>
+      </section>
+    <% } %>
+    <aside class="pl-bar pl-feedback" aria-labelledby="offline-title">
+      <div>
+        <span class="pl-tag" id="offline-title"><%= tr('Offline practice · Market Campaign') %></span>
+        <p><strong><%= offline.description %></strong></p>
+        <p id="offline-instructions"><%= offline.instructions %></p>
+      </div>
+      <a class="pl-btn alt" href="<%= offline.href %>" download="<%= offline.file %>" aria-describedby="offline-instructions"><%= tr('Download offline game') %></a>
+    </aside>
+    <% const reminders=progress.filter(p=>p.plan||(!p.complete&&p.due)); if(reminders.length){ %>
+      <div class="pl-alerts"><strong><%= tr('Next reviews') %></strong>
+      <% for(const p of reminders){ for(const [when,apply] of [[p.plan?.due,true],[!p.complete&&p.due,false]]){ if(!when) continue; %>
+        <a href="<%= page(p.track)+(apply?'&tab=apply':'') %>"><%= titles[p.track] %> · <%= apply?'Exercise':'Training' %> <%= when<today?'overdue ':'' %><%= when %></a>
+      <% }} %>
+        <a href="<%= home %>&amp;download=calendar"><%= tr('Save dates · ICS') %></a>
+      </div>
+    <% } %>
+    <div class="pl-grid">
+      <% for(const [i,c] of courses.entries()){const p=progress[i]; %>
+        <article class="pl-card" data-course="<%= c.id %>">
+          <a class="pl-scene" href="<%= page(c.id) %>" aria-label="Open <%= c.title %>"><img width="400" height="216" alt="" src="<%= asset('/static/play-learn/'+c.id+'.svg') %>">
+           <span><%= p.complete?'✓ Complete':p.playing?'In progress':p.sessions?'Played':'0'+(i+1) %></span>
+          </a>
+          <div class="pl-body">
+            <span class="pl-tag"><%= titles[c.id] %> · <%= c.rounds %> <%= c.unit.toLowerCase() %>s</span>
+            <h3><a href="<%= page(c.id) %>"><%= c.title %></a></h3>
+            <p><%= c.subtitle %></p>
+            <% if(p.due&&!p.complete){ %><strong class="pl-due"><%= p.due<today?'Overdue':'Due' %> <%= p.due %></strong><% } %>
+            <div class="pl-actions">
+              <a class="pl-btn" href="<%= page(c.id) %>"><%= p.playing?'Resume · '+p.game.round+'/'+c.rounds:p.sessions?'See result':'Play' %> →</a>
+              <a href="<%= page(c.id)+'&tab=study' %>"><%= tr('Lessons ·') %> <%= p.mastered %>/<%= p.total %></a>
+            </div>
+          </div>
+        </article>
+      <% } %>
+      <aside class="pl-panel pl-teach">
+        <span class="pl-tag"><%= tr('Group practice') %></span>
+        <h3><%= tr('Run a workshop') %></h3>
+        <p><%= tr('Open a game and choose workshop case 17. Everyone gets the same starting numbers.') %></p>
+        <ol><li><%= tr('Predict what will change.') %></li><li><%= tr('Record the result on paper.') %></li><li><%= tr('Replay one choice. What did it cost?') %></li></ol>
+        <a class="pl-btn alt" href="<%= home %>&amp;tab=print"><%= tr('Get the workbooks →') %></a>
+      </aside>
+    </div>
+    <p class="pl-muted"><%= tr('Finish one run and pass three checks to complete a track. You can learn from a loss. Open My log in each track to share progress with the owner.') %></p>
+    <%- include('learn-coming-soon.ejs',{comingSoon}) %>
+  <% }else if(tab==='path'){ %>
+    <%- include('learn-path.ejs',local) %>
+  <% }else if(tab==='apply'){ %>
+    <%- include('learn-apply.ejs',local) %>
+  <% }else if(tab==='play'){ %>
+    <%- include('learn-play.ejs',local) %>
+  <% }else if(tab==='print'){ %>
+    <%- include('learn-print.ejs',local) %>
+  <% }else{ %>
+    <%- include('learn-progress.ejs',local) %>
+  <% } %>
+  <footer class="pl-foot"><%= tr('Practice only · No licenses or qualifications awarded. Verify costs, local rules and safety requirements with qualified professionals.') %></footer>
+</div>
+<% if(!classicTraining){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

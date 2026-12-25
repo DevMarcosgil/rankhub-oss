@@ -1,0 +1,114 @@
+<%
+  const {roleTemplates,credentials,capabilities,filters}=trainingTools;
+  const {summary,list,selected}=training;
+  const selectWorker=id=>planUrl+'&worker='+id+'#employee';
+  const browse=(filter,page=1)=>planUrl+'&team='+filter+'&teamPage='+page+'&find='+encodeURIComponent(training.find)+'#roster';
+  const roleTitle=key=>key ? roleTemplates[key][0] : 'Unassigned';
+  const names=(codes,labels)=>codes.map(k=>Array.isArray(labels[k])?labels[k][0]:labels[k]).join(', ');
+%>
+<section class="hp-panel hp-matrix" id="training">
+  <div class="hp-history">
+    <div><p class="hp-kicker"><%= tr('All active Field workers ·') %> <%= live.date %></p><h2><%= tr('Team training') %></h2></div>
+    <a data-allow-classic="true" href="/field/timesheets?project=<%= projectId %>"><%= tr('Manage workers') %></a>
+  </div>
+  <% if (typeof practiceTeam !== 'undefined' && practiceTeam) { %>
+    <p><a href="/ros/learn?project=<%= projectId %>&amp;tab=team"><%= tr('Play') %> &amp; <%= tr('Learn · Shared practice results') %></a>
+      <%= tr('· Review training goals separately from verified skills and credentials.') %></p>
+  <% } %>
+  <% if (!summary.workers) { %>
+    <p><%= tr('Add your first worker in Timesheets to track responsibilities, training and renewals. You can plan a hire below before a job opens.') %></p>
+  <% } else { %>
+    <dl class="hp-metrics">
+      <div><dt><%= tr('Ready with a backup') %></dt><dd><%= summary.ready %> <%= tr('of') %> <%= summary.workers %></dd></div>
+      <div><dt><%= tr('No role assigned') %></dt><dd><%= summary.unassessed %></dd></div>
+      <div><dt><%= tr('Credentials expired') %></dt><dd><%= summary.expired %></dd></div>
+      <div><dt><%= tr('Expire in 30 days') %></dt><dd><%= summary.dueSoon %></dd></div>
+    </dl>
+    <p><%= tr('Coverage requires two different active workers who meet the role’s skill and credential requirements. Check the team before delegating. An owner covering a new hire counts here only with a qualified Field record.') %></p>
+    <div class="hp-actions">
+      <a class="hp-outline" href="<%= browse('all') %>"><%= tr('Review roster') %></a>
+      <a href="<%= browse('backup') %>"><%= tr('Backup gaps ·') %> <%= summary.missingBackup %></a>
+      <a href="<%= browse('skills') %>"><%= tr('Skill gaps ·') %> <%= summary.missingSkills %></a>
+      <a href="<%= browse('renewals') %>"><%= tr('Review credentials') %></a>
+      <% if (summary.overdueGoals) { %><a href="<%= browse('coaching') %>"><%= tr('Overdue goals ·') %> <%= summary.overdueGoals %></a><% } %>
+    </div>
+    <p><a href="<%= url %>&amp;format=training-calendar"><%= tr('Save team deadlines to calendar') %></a> <%= tr('· Includes future credential and coaching dates for the full roster. Names stay private. Replace this calendar when plans change.') %></p>
+    <% if (training.renewals.length) { %>
+      <details <%= training.group==='renewals'?'open':'' %>>
+        <summary><%= tr('Earliest renewals · Up to 10 matching records') %></summary>
+        <% for (const record of training.renewals) { %>
+          <a class="hp-history" href="<%= selectWorker(record.id) %>">
+            <strong><%= record.name %> · <%= credentials[record.kind] %></strong>
+            <span class="hp-warning"><%= record.status==='expired'?'Expired':'Due' %> · <%= record.expires %></span>
+          </a>
+        <% } %>
+      </details>
+    <% } %>
+    <details>
+      <summary><%= tr('Compare role requirements and skills') %></summary>
+      <% if (summary.roles.length) { %>
+        <div class="hp-scroll" role="region" aria-label="<%= tr('Gaps by role') %>" tabindex="0">
+          <table>
+            <thead><tr><th scope="col"><%= tr('Role') %></th><th scope="col"><%= tr('Ready') %></th><th scope="col"><%= tr('Skill gaps') %></th><th scope="col"><%= tr('Credential gaps') %></th><th scope="col"><%= tr('Backup gaps') %></th></tr></thead>
+            <tbody>
+              <% for (const r of summary.roles) { %>
+                <tr><th scope="row"><%= r.label %></th><td><%= r.ready %> / <%= r.workers %></td><td><%= r.missingSkills %></td><td><%= r.missingCredentials %></td><td><%= r.missingBackup %></td></tr>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+        <p><%= tr('Each gap counts workers. One role assignment may need attention in more than one column.') %></p>
+      <% } %>
+      <div class="hp-scroll" role="region" aria-label="<%= tr('Skill requirements and capacity') %>" tabindex="0">
+        <table>
+          <thead><tr><th scope="col"><%= tr('Skill') %></th><th scope="col"><%= tr('Required') %></th><th scope="col"><%= tr('Gaps') %></th><th scope="col"><%= tr('Independent') %></th><th scope="col"><%= tr('Trainers') %></th></tr></thead>
+          <tbody>
+            <% for (const s of summary.skills) { %>
+              <tr><th scope="row"><%= s.label %></th><td><%= s.required %></td><td><%= s.gap %></td><td><%= s.independent %></td><td><%= s.trainers %></td></tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+      <p><%= tr('Required counts workers assigned to roles needing that skill. Gaps count assigned workers who still need supervision or verification. Independent includes all active workers with a demonstration or prior assessment, including trainers.') %></p>
+    </details>
+    <details id="roster" <%= training.expanded?'open':'' %>>
+      <summary><%= tr('Worker records ·') %> <%= training.total %> <%= tr('matches') %></summary>
+      <form method="get" action="/ros/grow/hiring#roster" class="hp-grid hp-lookup">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <% if (plan) { %><input type="hidden" name="plan" value="<%= plan.id %>"><% } %>
+        <label><%= tr('Find a worker') %><input type="search" name="find" value="<%= training.find %>" maxlength="100"></label>
+        <label><%= tr('Show') %><select name="team">
+          <% for (const [key,label] of Object.entries(filters)) { %><option value="<%= key %>" <%= key===training.group?'selected':'' %>><%= label %></option><% } %>
+        </select></label>
+        <button class="hp-button"><%= tr('Filter roster') %></button>
+      </form>
+      <% if (!list.length) { %><p><%= tr('No workers match.') %> <a href="<%= planUrl %>&amp;team=all#roster"><%= tr('Show everyone') %></a></p><% } %>
+      <% for (const item of list) { %>
+        <a class="hp-history hp-member" href="<%= selectWorker(item.id) %>" <%= selected?.id===item.id?'aria-current=page':'' %>>
+          <div><strong><%= item.name %> · #<%= item.id %></strong><small><%= roleTitle(item.role) %></small></div>
+          <div>
+            <% if (!item.role) { %><%= tr('Assign a role') %>
+            <% } else if (item.ready) { %><%= tr('Ready with backup') %>
+            <% } else { %>
+              <% if (item.missingSkills) { %><span><%= tr('Skills ·') %> <%= item.missingSkills %></span><% } %>
+              <% if (item.missingCredentials) { %><span><%= tr('Credentials ·') %> <%= item.missingCredentials %></span><% } %>
+              <% if (!item.covered) { %><span><%= tr('Check backup') %></span><% } %>
+            <% } %>
+            <% if (item.renewals) { %><small><%= tr('Expired or due ·') %> <%= item.renewals %></small><% } %>
+            <% if (item.openGoals) { %><small><%= tr('Goals open ·') %> <%= item.openGoals %> <%= tr('· Overdue ·') %> <%= item.overdue %></small><% } %>
+          </div>
+        </a>
+      <% } %>
+      <% if (training.pages>1) { %>
+        <nav class="hp-actions" aria-label="<%= tr('Worker pages') %>">
+          <% if (training.page>1) { %><a href="<%= browse(training.group,training.page-1) %>"><%= tr('Previous') %></a><% } %>
+          <span><%= tr('Page') %> <%= training.page %> <%= tr('of') %> <%= training.pages %></span>
+          <% if (training.page<training.pages) { %><a href="<%= browse(training.group,training.page+1) %>"><%= tr('Next') %></a><% } %>
+        </nav>
+      <% } %>
+    </details>
+    <% if (selected) { %>
+      <%- include('./hiring-employee.ejs',{member:selected,roleTemplates,credentials,capabilities,names,roleTitle,selectWorker,planUrl}) %>
+    <% } %>
+  <% } %>
+</section>

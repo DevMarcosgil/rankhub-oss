@@ -1,0 +1,148 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-installments.css') %>">
+<div class="pm-installments">
+  <nav aria-label="<%= tr('Rent navigation') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <a href="/pm/rent-review?project=<%= projectId %>&amp;view=late"><%= tr('Past due rent') %></a>
+    <% if(lease){ %><a href="<%= base %>"><%= tr('All schedules') %></a><% } %>
+  </nav>
+  <p class="pi-label"><%= project.name %> <%= tr('· Internal only ·') %> <%= today %> <%= tr('Eastern') %></p>
+  <h1><%= tr('Rent installments') %></h1>
+  <p><%= tr('Plan a way to catch up on overdue rent. This tracker creates no agreement or legal relief. It never changes invoice dates, collects money, sends notices or pauses fees or enforcement.') %></p>
+  <% if(!editable){ %><p class="pi-info"><%= tr('Read only. Staff need permission to edit leases and money to preview or change a schedule.') %></p><% } %>
+  <% if(!lease){ %>
+    <section>
+      <h2><%= tr('Choose a lease') %></h2>
+      <p><%= tr('Open schedules come first, followed by leases with past due rent and previous schedules. Balances include all verified overdue rent today.') %></p>
+      <% if(!rows.length){ %>
+        <p class="pi-info"><%= tr('No overdue rent or schedules to review. Check') %> <a href="/pm/rent-review?project=<%= projectId %>&amp;view=check"><%= tr('invoices needing review') %></a> <%= tr('for missing dates or links.') %></p>
+      <% } %>
+      <% for(const row of rows){ %>
+        <a class="pi-row pi-link" href="<%= base+'&lease='+row.id %>">
+          <span><b><%= row.property %> · <%= row.unit %></b><br><%= tr('Lease #') %><%= row.id %><%= row.tenants?' · '+row.tenants:'' %></span>
+          <span><b><%= money(row.overdue) %> <%= tr('past due') %></b><br><%= row.active?'Track open schedule':row.plans?'Review history':'Review invoices' %> →</span>
+        </a>
+      <% } %>
+    </section>
+  <% } else { %>
+    <section>
+      <p class="pi-label"><%= tr('Lease #') %><%= lease.id %> · <%= lease.status %></p>
+      <h2><%= lease.property %> · <%= lease.unit %></h2>
+      <p><b><%= money(total) %></b> <%= tr('in verified overdue rent today. Only posted rent invoices with a valid past due date and a positive balance qualify. Fees, deposits, drafts and future charges stay separate.') %></p>
+      <% if(excluded){ %><p class="pi-alert"><%= excluded %> <%= tr('rent invoices excluded. Check dates, charges, currency and invoice links before following up.') %></p><% } %>
+      <a href="/pm/lease?project=<%= projectId %>&amp;id=<%= lease.id %>"><%= tr('Check the lease and charges →') %></a>
+    </section>
+    <% if(problem){ %><p role="alert" class="pi-alert"><%= problem %></p><% } %>
+    <% if(active){ const progress=active.progress,opening=active.opening,remaining=opening.total-progress.matched;
+      const items=scheduleRows(opening.schedule,progress,today);
+      const next=items.find(row=>row.left);
+    %>
+      <section data-active-plan>
+        <p class="pi-label"><%= tr('Open schedule #') %><%= active.id %> <%= tr('· Started') %> <%= active.opened %></p>
+        <h2><%= money(opening.total) %> <%= tr('across') %> <%= items.length %> <%= tr('installments') %></h2>
+        <div class="pi-totals">
+          <div><%= tr('Matched receipts') %><strong data-matched><%= money(progress.matched) %></strong></div>
+          <div><%= tr('Unmatched') %><strong><%= money(remaining) %></strong></div>
+        </div>
+        <% if(progress.review){ %>
+          <p role="alert" class="pi-alert"><b><%= tr('Review required.') %></b> <%= tr('Matching is suspended on the invoices flagged below. Verify the ledger before relying on a target. Cancel and revise if needed.') %></p>
+        <% } else if(next){ %>
+          <p class="pi-info"><%= tr('Next uncovered target ·') %> <b><%= money(next.left) %></b> <%= tr('on') %> <%= next.due %></p>
+        <% } else { %>
+          <p class="pi-info"><%= tr('Receipts cover every target. Verify the records before closing this schedule.') %></p>
+        <% } %>
+        <% for(const row of items){ %>
+          <div class="pi-row"><span><b><%= row.due %></b><br><%= money(row.amount) %></span>
+            <span><b><%= row.label %></b><br><%= tr('Matched') %> <%= money(row.covered) %></span></div>
+        <% } %>
+        <h3><%= tr('Covered invoices at opening') %></h3>
+        <% for(const [i,c] of opening.covered.entries()){ const match=progress.matches[i]; %>
+          <div class="pi-row"><span><b><%= c.number %></b> <%= tr('· Due') %> <%= c.due %><br><%= money(c.balance) %> <%= tr('at opening') %></span>
+            <span><%= match.issue || 'Matched '+money(match.matched) %></span></div>
+        <% } %>
+        <p><%= tr('Only new, unreversed receipts on these invoices dated from') %> <%= active.opened %> <%= tr('through today count. The tracker compares the combined amount against the earliest targets first. It does not assign payments to installments or verify bank settlement. New charges, credits and gift cards never count as receipts.') %></p>
+        <% if(editable){ %>
+          <form method="post" action="<%= detail %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="lease" value="<%= lease.id %>">
+            <input type="hidden" name="plan" value="<%= active.id %>">
+            <input type="hidden" name="stamp" value="<%= stamp %>">
+            <label class="pi-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('I checked the invoices. Closing stops tracking and keeps this history.') %></label>
+            <% if(!progress.review && !remaining){ %>
+              <button name="action" value="complete"><%= tr('Mark schedule complete') %></button>
+            <% } %>
+            <details>
+              <summary><%= tr('Cancel tracking') %></summary>
+              <label><%= tr('Reason for cancellation') %>
+                <select name="reason">
+                  <option value="">Choose a reason</option>
+                  <% for(const [key,label] of Object.entries(reasons)){ %><option value="<%= key %>"><%= label %></option><% } %>
+                </select>
+              </label>
+              <button class="pi-cancel" name="action" value="cancel"><%= tr('Cancel this schedule') %></button>
+            </details>
+          </form>
+        <% } %>
+      </section>
+    <% } else if(total){ %>
+      <section>
+        <h2><%= tr('Rent included in a new schedule') %></h2>
+        <% for(const c of covered){ %>
+          <div class="pi-row"><span><b><%= c.number %></b> <%= tr('· Due') %> <%= c.due %></span><b><%= money(c.balance) %></b></div>
+        <% } %>
+        <% if(editable){ %>
+          <% if(preview){ %>
+            <div class="pi-info">
+              <h3><%= tr('Preview ·') %> <%= cadences[preview.cadence] %></h3>
+              <% for(const row of preview.schedule){ %>
+                <div class="pi-row"><span><%= row.due %></span><b><%= money(row.amount) %></b></div>
+              <% } %>
+              <div class="pi-row"><strong><%= tr('Total') %></strong><strong><%= money(preview.total) %></strong></div>
+              <form method="post" action="<%= detail %>">
+                <input type="hidden" name="project" value="<%= projectId %>">
+                <input type="hidden" name="lease" value="<%= lease.id %>">
+                <input type="hidden" name="stamp" value="<%= stamp %>">
+                <% for(const [key,value] of Object.entries(form)){ %><input type="hidden" name="<%= key %>" value="<%= value %>"><% } %>
+                <label class="pi-check"><input type="checkbox" value="1" name="confirm" required> <%= tr('I reviewed these invoices and dates. Save this internal schedule only.') %></label>
+                <button name="action" value="save"><%= tr('Save reviewed schedule') %></button>
+              </form>
+            </div>
+          <% } %>
+          <h3><%= preview?'Adjust and preview again':'Plan the installments' %></h3>
+          <p><%= tr('Choose a first date within 90 days. Leave the first amount blank for equal payments. Any spare cents go to the earliest installments. Monthly targets use the last day in shorter months.') %></p>
+          <form method="post" action="<%= detail %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="lease" value="<%= lease.id %>">
+            <div class="pi-grid">
+              <label><%= tr('First target date') %><input type="date" name="first" value="<%= form.first %>" min="<%= today %>" max="<%= addDays(today,90) %>" required></label>
+              <label><%= tr('Installments including the first') %><input type="number" name="count" min="2" max="24" value="<%= form.count %>" required></label>
+              <label><%= tr('Frequency') %><select name="cadence">
+                <% for(const [key,label] of Object.entries(cadences)){ %><option value="<%= key %>" <%= form.cadence===key?'selected':'' %>><%= label %></option><% } %>
+              </select></label>
+              <label><%= tr('First amount in USD (optional)') %><input type="text" inputmode="decimal" maxlength="17" name="initial" value="<%= form.initial %>"></label>
+            </div>
+            <button name="action" value="preview"><%= tr('Preview schedule') %></button>
+          </form>
+        <% } %>
+      </section>
+    <% } else { %>
+      <p class="pi-info"><%= tr('No verified rent is past due on this lease. There is nothing to schedule.') %></p>
+    <% } %>
+    <% if(history.length){ %>
+      <section data-history>
+        <h2><%= tr('Schedule history') %></h2>
+        <p><%= tr('These totals reflect the time each schedule closed. Later reversals and adjustments do not update this history.') %></p>
+        <% for(const plan of history){ %>
+          <details>
+            <summary>#<%= plan.id %> · <%= plan.reason==='completed'?'Completed':'Canceled' %> <%= plan.closed %> · <%= money(plan.opening.total) %></summary>
+            <p><%= tr('Opened') %> <%= plan.opened %> <%= tr('by staff #') %><%= plan.openedBy %><%= tr('. Closed by staff #') %><%= plan.closedBy %><%= reasons[plan.reason]?' · '+reasons[plan.reason]:'' %>.</p>
+            <p><%= tr('Matched at close') %> <%= money(plan.progress.matched) %><%= plan.progress.review?' · Review required':'' %>.</p>
+            <% for(const c of plan.opening.covered){ %><p><%= c.number %> <%= tr('· Due') %> <%= c.due %> · <%= money(c.balance) %> <%= tr('at opening') %></p><% } %>
+            <% for(const row of plan.opening.schedule){ %><div class="pi-row"><span><%= row.due %></span><b><%= money(row.amount) %></b></div><% } %>
+          </details>
+        <% } %>
+      </section>
+    <% } %>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

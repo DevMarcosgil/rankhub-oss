@@ -1,0 +1,97 @@
+<link rel="stylesheet" href="<%= asset('/static/billing.css') %>">
+<div class="page-head"><div><p class="crumbs"><a href="/settings/plan"><%= tr('Settings · Plan') %> &amp; <%= tr('usage') %></a></p><h1><%= tr('Billing') %></h1><p class="blurb"><%= tr('Manage your plan and see the data allowance available to this workspace.') %></p></div></div>
+<% if (typeof showAiUsage !== 'undefined' && showAiUsage) { %><p><a class="btn btn-quiet" href="/billing/ai-usage"><%= tr('View AI usage') %></a></p><% } %><section class="kpis billing-kpis">
+  <div class="kpi"><span class="label"><%= tr('Current plan') %></span><span class="value"><%= plan.label %></span><span class="sub">$<%= plan.priceUsd %><%= tr('/month') %></span></div>
+  <div class="kpi"><span class="label"><%= tr('Subscription') %></span><span class="value"><%= ({ active: 'Active', canceled: 'Canceled', past_due: 'Past due' })[billing.subscription?.status] || 'None' %></span><span class="sub"><%= billing.subscription?.current_period_end ? 'Period ends ' + new Date(billing.subscription.current_period_end).toISOString().slice(0,10) + ' UTC' : 'No billing period received' %></span></div>
+  <div class="kpi"><span class="label"><%= tr('Data') %> &amp; <%= tr('AI this month') %></span><span class="value">$<%= spent.toFixed(4) %></span><span class="sub">$<%= plan.dataUsdPerMonth.toFixed(2) %> <%= tr('allowance, resets on the first day of each month (UTC)') %></span></div>
+  <div class="kpi"><span class="label"><%= tr('Pending calls') %></span><span class="value">$<%= spend.pendingUsd.toFixed(4) %></span><span class="sub"><%= spend.pendingCalls %> <%= tr('calls awaiting completion or reconciliation') %></span></div>
+</section>
+<% if (billing.subscription?.status === 'past_due' && auth.workspace.plan !== 'internal') { %><section class="panel"><h2><%= tr('Payment needs attention') %></h2><p><%= tr('Your workspace currently has the Free allowance. Update payment details with your billing provider to restore paid access.') %></p></section><% } %>
+<% if (billing.restartReminder) { const reminder = billing.restartReminder; %>
+<section class="panel" aria-labelledby="billing-reminder">
+  <h2 id="billing-reminder"><%= tr('Thinking of coming back?') %></h2>
+  <% if (reminder.scheduled) { %>
+    <p role="status"><%= tr('Reminder scheduled for') %> <%= reminder.date %> <%= tr('UTC. You can cancel before the email is processed.') %></p>
+  <% } else { %>
+    <p><%= tr('Get one email in seven days at your verified address. This won\'t restart your subscription or charge your card.') %></p>
+  <% } %>
+  <form method="post" action="/billing/restart-reminder">
+    <input type="hidden" name="reminder_choice" value="<%= reminder.scheduled ? 'cancel' : 'schedule' %>">
+    <button class="btn" type="submit"><%= reminder.scheduled ? 'Cancel reminder' : 'Remind me in 7 days' %></button>
+  </form>
+</section>
+<% } %>
+<% if (billing.trials?.length) { %>
+<section class="panel">
+  <h2><%= tr('Receptionist trials') %></h2>
+  <% billing.trials.forEach(trial => { const ended = new Date(trial.trial_ends_at) <= new Date(); %>
+    <p><strong><%= trial.name %></strong> · <%= ended ? 'Ended' : 'Ends' %> <%= new Date(trial.trial_ends_at).toISOString().slice(0, 10) %> <%= tr('UTC.') %>
+    <% if (plan.apps.includes('field')) { %><a href="/field/ai-receptionist?project=<%= trial.project_id %>"><%= tr('Use your workspace plan') %></a>
+    <% } else { %><%= ended ? 'Choose a plan and turn the receptionist back on in Field.' : 'Choose a plan before the trial ends to keep answering calls.' %><% } %></p>
+  <% }); %>
+</section>
+<% } %>
+<% if (billing.requests?.length) { %>
+<section class="panel">
+  <h2><%= tr('Usage requests') %></h2>
+  <p><%= tr('Review the agency, month and amount. Each payment is separate. Contact your agency to dispute a line before paying.') %></p>
+  <% billing.requests.forEach(line => { %>
+    <% if (line.disputed) { %>
+      <p><strong><%= line.name %></strong> · <%= line.period %> <%= tr('· Ask your agency to verify this calculation before paying.') %></p>
+    <% } else { %>
+    <form method="post" action="/billing/usage">
+      <input type="hidden" name="line" value="<%= line.id %>">
+      <p><strong><%= line.name %></strong> · <%= line.period %> · <%= line.formula || (line.category + " · " + Number(line.units) + " units") %></p>
+      <button class="btn" type="submit"><%= tr('Review $') %><%= line.dollars %> <%= tr('in Stripe') %></button>
+    </form>
+    <% } %>
+  <% }); %>
+</section>
+<% } %>
+<% if (billing.stripe) { const stripe = billing.stripe; %>
+  <% if (stripe.returned && stripe.pending) { %>
+    <section class="panel" role="status"><h2><%= tr('Checking payment') %></h2><p><%= tr('Your plan will update when Stripe confirms payment.') %> <a href="/billing"><%= tr('Check again') %></a></p></section>
+  <% } %>
+  <% if (stripe.portal) { %>
+    <section class="panel">
+      <h2><%= tr('Manage subscription') %></h2>
+      <p><%= tr('View invoices, update a card or manage your subscription securely with Stripe.') %></p>
+      <form method="post" action="/billing/portal"><button type="submit" class="btn"><%= billing.subscription?.status === 'past_due' ? 'Resolve payment' : 'Open billing portal' %></button></form>
+    </section>
+  <% } %>
+  <% if (stripe.canStart && (!stripe.returned || !stripe.pending)) { %>
+    <section class="panel">
+      <h2><%= stripe.pending ? 'Finish checkout' : billing.subscription?.status === 'canceled' ? 'Restart your subscription' : 'Choose a plan' %></h2>
+      <p><%= tr('One monthly price per workspace. Both plans include SEO, CRM and Field. Your plan changes only after Stripe confirms payment.') %></p>
+      <div class="billing-plans">
+      <% for (const key of ['pro','agency']) { if (stripe.pending && stripe.pending.plan !== key) continue; const p = PLANS[key]; %>
+        <form method="post" action="/billing/checkout">
+          <input type="hidden" name="plan" value="<%= key %>">
+          <h3><%= p.label %> · $<%= p.priceUsd %> <%= tr('per month') %></h3>
+          <p><%= p.projects %> <%= tr('projects · $') %><%= p.dataUsdPerMonth %> <%= tr('monthly data and AI allowance') %><%= p.whiteLabel ? ' · Custom branding' : '' %></p>
+          <button type="submit" class="btn"><%= stripe.pending ? 'Resume' : 'Choose' %> <%= p.label %> <%= tr('in Stripe') %></button>
+        </form>
+      <% } %>
+      </div>
+      <% if (stripe.pending?.state === 'open') { %>
+        <form method="post" action="/billing/checkout/close"><button type="submit" class="btn btn-quiet"><%= tr('Close unpaid checkout to change plans') %></button></form>
+      <% } %>
+    </section>
+  <% } %>
+<% } else if (billing.requests) { %>
+  <section class="panel"><h2><%= tr('Agency plan') %></h2><p><%= tr('Contact your agency to change your plan.') %></p></section>
+<% } else if (billing.subscription?.provider === 'stripe') { %>
+  <section class="panel"><h2><%= tr('Manage subscription') %></h2><p><%= tr('Online subscription management is temporarily unavailable. Contact your RankHub administrator for billing help.') %></p></section>
+<% } else if (auth.workspace.plan !== 'internal') { %>
+<section class="panel"><h2><%= tr('Manage subscription') %></h2>
+  <% if (billing.links.portal) { %><a class="btn" href="<%= billing.links.portal %>" target="_blank" rel="noopener noreferrer"><%= tr('Manage payments or cancel') %></a><p class="note"><%= tr('Sign in with your billing provider to manage this subscription. Changes appear after the provider confirms them.') %></p>
+  <% } else { %><p><%= tr('Online subscription management has not been configured yet. Contact your RankHub administrator for payment or cancellation help.') %></p><% } %>
+</section>
+<section class="panel"><h2><%= tr('Choose a plan') %></h2><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Plan') %></th><th><%= tr('Monthly price') %></th><th><%= tr('Data') %> &amp; <%= tr('AI allowance') %></th><th></th></tr></thead><tbody>
+  <% ['pro','agency'].forEach(key => { const p = PLANS[key]; %><tr><td><%= p.label %></td><td>$<%= p.priceUsd %></td><td>$<%= p.dataUsdPerMonth %></td><td><% if (billing.links.checkout[key]) { %><a href="<%= billing.links.checkout[key] %>" target="_blank" rel="noopener noreferrer"><%= tr('Choose') %> <%= p.label %></a><% } else { %><%= tr('Checkout is not configured') %><% } %></td></tr><% }); %>
+</tbody></table></div><p class="note"><%= tr('Use the same owner email at checkout. An authenticated payment confirmation activates your plan. A saved report can be viewed without a new data charge.') %></p></section>
+<% } %>
+<section class="table-block"><div class="table-head"><h2><%= tr('Recent billing updates') %></h2></div><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Received event time (UTC)') %></th><th><%= tr('Result') %></th></tr></thead><tbody>
+  <% if (!billing.events.length) { %><tr><td colspan="2"><%= tr('No billing updates received yet.') %></td></tr><% } %>
+  <% billing.events.forEach(event => { %><tr><td><%= new Date(event.occurred_at).toISOString() %></td><td><%= event.status %></td></tr><% }); %>
+</tbody></table></div></section>

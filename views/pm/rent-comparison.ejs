@@ -1,0 +1,97 @@
+<% if (!classic) { %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-rent-review.css') %>">
+<%
+  const {target:t,comparison:c,units,sampleSize,propertyCount,criteria,missing}=report;
+  const unitLink=t?'/pm/unit?project='+projectId+'&id='+t.id:'';
+  const home='/pm/rent-comparison?project='+projectId;
+%>
+<div class="pm-comparison pm-rent-review">
+  <a href="/pm/home?project=<%= projectId %>"><%= tr('‹ Property management') %></a>
+  <div class="prr-toolbar">
+    <div>
+      <p class="prr-eyebrow"><%= project.name %> · <%= report.today %> <%= tr('Eastern') %></p>
+      <h1><%= tr('Compare rents') %></h1>
+      <p><%= tr('Choose a home to check monthly rents for similar homes in your portfolio.') %></p>
+    </div>
+    <div class="prr-actions"><a href="/pm/rent-roll?project=<%= projectId %>"><%= tr('Rent roll') %></a></div>
+  </div>
+  <% if (!units.length) { %>
+    <section class="prr-empty">
+      <h2><%= tr('No residential units available') %></h2>
+      <p><%= tr('Check that your property is active, the unit is online and you have access to it.') %></p>
+      <a class="prr-follow" data-allow-classic="true" href="/pm/properties?project=<%= projectId %>"><%= tr('Open properties') %></a>
+    </section>
+  <% } else { %>
+    <form class="prr-toolbar prr-empty" action="/pm/rent-comparison" method="get">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <div>
+        <label><%= tr('Property and unit') %>
+          <select name="unit" required>
+            <option value=""><%= tr('Choose a unit') %></option>
+            <% for(const u of units) { %>
+              <option value="<%= u.id %>" <%= u.id===t?.id?'selected':'' %>><%= u.property %> · <%= u.label %></option>
+            <% } %>
+          </select>
+        </label>
+      </div>
+      <div class="prr-actions">
+        <button type="submit"><%= tr('Compare rents') %></button>
+        <% if(t){ %><a href="<%= home %>"><%= tr('Reset') %></a><% } %>
+      </div>
+    </form>
+  <% } %>
+
+  <% if(t){ %>
+    <section class="prr-empty">
+      <div class="prr-toolbar">
+        <h2><%= t.property %> · <%= t.label %></h2>
+        <div class="prr-actions">
+          <% if(canForecast){ %>
+            <a href="/pm/forecast?project=<%= projectId %>&amp;property=<%= t.propertyId %>&amp;view=market#market-unit-<%= t.id %>"><%= tr('Nearby asking rents') %></a>
+          <% } %>
+          <a href="<%= unitLink %>"><%= tr('View unit') %></a>
+        </div>
+      </div>
+      <% if (missing.length) { %>
+        <p><%= tr('Complete the following details before comparing rents.') %></p>
+        <div class="prr-note"><strong><%= tr('Missing') %> <%= missing.join(', ') %></strong></div>
+        <p><%= tr('Enter city and state on the') %> <a href="/pm/property?project=<%= projectId %>&id=<%= t.propertyId %>"><%= tr('property') %></a><%= tr('. Add bedrooms, bathrooms and square feet on the') %> <a href="<%= unitLink %>"><%= tr('unit') %></a><%= tr('. Use zero bedrooms for a studio.') %></p>
+      <% } else { %>
+        <p><%= t.city %>, <%= t.state %> · <%= t.beds===0?'Studio':t.beds+' bed' %> · <%= t.baths %> <%= tr('bath ·') %> <%= t.sqft.toLocaleString('en-US') %> <%= tr('sq ft') %></p>
+        <p><%= tr('Current monthly rent ·') %> <strong><%= t.currentCents==null?'Unavailable':money(t.currentCents) %></strong></p>
+        <p class="prr-selection"><strong><%= sampleSize %> <%= tr('comparable') %> <%= sampleSize===1?'home':'homes' %></strong> <%= tr('across') %> <%= propertyCount %> <%= propertyCount===1?'property':'properties' %> · <%= Math.ceil(t.sqft*4/5) %>–<%= Math.floor(t.sqft*6/5) %> <%= tr('sq ft') %></p>
+        <% if(c){ %>
+          <section class="prr-metrics" aria-label="<%= tr('Comparable monthly rents') %>">
+            <div><h2><%= tr('Median rent') %></h2><strong data-median><%= money(c.medianCents) %></strong><p><%= tr('Middle of the sample') %></p></div>
+            <div><h2><%= tr('Lowest rent') %></h2><strong><%= money(c.lowCents) %></strong></div>
+            <div><h2><%= tr('Highest rent') %></h2><strong><%= money(c.highCents) %></strong></div>
+            <% if(t.currentCents!=null){ const difference=t.currentCents-c.medianCents; %>
+              <div><h2><%= tr('This unit') %></h2><strong><%= difference===0?'At median':money(Math.abs(difference)) %></strong>
+                <% if(difference){ %><p><%= difference>0?'Above':'Below' %> <%= tr('the median') %></p><% } %>
+              </div>
+            <% } %>
+          </section>
+          <p><%= tr('The median is the middle rent after sorting. With an even count it averages the two middle rents. Check the lease, condition, amenities, concessions and local rules before making a decision.') %></p>
+        <% } else { %>
+          <div class="prr-note">
+            <strong><%= tr('Need at least') %> <%= criteria.minimum %> <%= tr('comparable homes') %></strong>
+            <p><%= tr('There are too few matches to show a rent estimate. Check the unit details and current lease dates across your portfolio.') %></p>
+          </div>
+        <% } %>
+      <% } %>
+    </section>
+  <% } %>
+
+  <section class="prr-empty">
+    <h2><%= tr('How homes qualify') %></h2>
+    <p><%= criteria.source %> <%= tr('The selected home is excluded from the sample.') %></p>
+    <ul>
+      <li><%= criteria.area %></li>
+      <li><%= criteria.rooms %></li>
+      <li><%= criteria.floorArea %></li>
+    </ul>
+    <p><%= tr('Each home counts once. We include active leases and leases on notice through the earlier of the end date and move-out day. We skip future starts, conflicting current leases, incomplete records and offline units.') %></p>
+    <p><%= tr('This comparison excludes external listings, fees, deposits and payments. It cannot establish a market rate. It never changes a lease or a listing.') %></p>
+  </section>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

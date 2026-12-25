@@ -1,0 +1,90 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const base = `/books/settings?project=${pid}`; const st = x.settings; const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December']; %>
+<% if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<% if (vm.flash && vm.statusCode) { %><p class="flash error"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <h3><%= tr('Chart of accounts') %></h3>
+  <% if (!st) { %>
+    <p><%= tr('Pick the chart this book starts from. You can add accounts later; system accounts (A/R, A/P, Undeposited Funds, Sales Tax Payable and the rest) come from the chart and stay.') %></p>
+    <% if (x.perms.books_close) { %>
+    <form method="post" action="<%= base %>" class="inputs">
+      <input type="hidden" name="action" value="setup">
+      <label><%= tr('Chart') %> <select name="chart"><option value="contractor">Contractor (roofing, repair, remodel)</option><option value="realtor">Real estate (the Realty Books chart)</option></select></label>
+      <button class="btn" type="submit"><%= tr('Set up this book') %></button>
+    </form>
+    <% } else { %><p class="muted"><%= tr('An owner or admin (books.close) sets up the chart.') %></p><% } %>
+  <% } else { %>
+    <p><%= st.chart === 'realtor' ? 'Real estate' : 'Contractor' %> <%= tr('chart,') %> <%= x.accounts.length %> <%= tr('accounts.') %> <a href="/books/accounts?project=<%= pid %>"><%= tr('Open the chart of accounts') %></a><% if (st.chart === 'realtor') { %> · <a href="/books/realty-sync?project=<%= pid %>"><%= tr('Manage Realty Books sheet sync') %></a><% } %></p>
+  <% } %>
+</div>
+<% if (st) { %>
+<div class="panel">
+  <h3><%= tr('Defaults and fiscal year') %></h3>
+  <form method="post" action="<%= base %>" class="inputs">
+    <input type="hidden" name="action" value="save-settings">
+    <label><%= tr('Income') %> <select name="default_income_account_id" <%= x.perms.books_edit ? '' : 'disabled' %>><% x.accounts.filter(a => a.type === 'income' && a.active).forEach(a => { %><option value="<%= a.id %>" <%= Number(a.id) === Number(st.default_income_account_id) ? 'selected' : '' %>><%= a.number %> <%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Expense') %> <select name="default_expense_account_id" <%= x.perms.books_edit ? '' : 'disabled' %>><% x.accounts.filter(a => a.type === 'expense' && a.active).forEach(a => { %><option value="<%= a.id %>" <%= Number(a.id) === Number(st.default_expense_account_id) ? 'selected' : '' %>><%= a.number %> <%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Bank') %> <select name="default_bank_account_id" <%= x.perms.books_edit ? '' : 'disabled' %>><% x.accounts.filter(a => a.is_bank && a.active).forEach(a => { %><option value="<%= a.id %>" <%= Number(a.id) === Number(st.default_bank_account_id) ? 'selected' : '' %>><%= a.number %> <%= a.name %></option><% }) %></select></label>
+    <label><%= tr('Fiscal year starts') %> <select name="fiscal_year_start" <%= x.perms.books_edit ? '' : 'disabled' %>><% MONTHS.forEach((m, i) => { %><option value="<%= i + 1 %>" <%= Number(st.fiscal_year_start) === i + 1 ? 'selected' : '' %>><%= m %></option><% }) %></select></label>
+    <label><%= tr('Accounting basis') %> <select name="accounting_basis" <%= x.perms.books_edit ? '' : 'disabled' %>><option value="cash" <%= (st.accounting_basis || 'cash') === 'cash' ? 'selected' : '' %>>Cash</option><option value="accrual" <%= st.accounting_basis === 'accrual' ? 'selected' : '' %>>Accrual</option></select></label>
+    <p class="small muted"><%= tr('Reports, the chart, the register, Home and Alerts use this when no basis is chosen on the page. Accounts Receivable and Accounts Payable, their registers, the Home A/R and A/P tiles, and the Receivables and Payables tabs always use the accrual ledger: those lines are accrual-only. The dropdown on a report still opens the other basis. Entries keep both, so switching back does not repost anything. Books vs Jobs stays on accrual, because that is how bills and invoices are recorded.') %></p>
+    <% if (x.perms.books_edit) { %><button class="btn" type="submit"><%= tr('Save') %></button><% } %>
+  </form>
+</div>
+<div class="panel" data-payments-to-bank>
+  <h3><%= tr('Payments') %></h3>
+  <form method="post" action="<%= base %>" class="inputs">
+    <input type="hidden" name="action" value="set-payments-to-bank">
+    <label><input type="checkbox" name="payments_to_bank" value="1" <%= Number(st.payments_to_bank) ? 'checked' : '' %> <%= x.perms.books_close ? '' : 'disabled' %>> <%= tr('Payments go straight to Checking (the default bank account) instead of 1050 Undeposited Funds') %></label>
+    <% if (x.perms.books_close) { %><button class="btn-ghost" type="submit"><%= tr('Save') %></button><% } %>
+  </form>
+  <p class="small muted"><%= tr('New payments only. Payments already in Undeposited Funds move to the bank with') %> <a href="/books/deposit?project=<%= st.project_id %>"><%= tr('Record deposit') %></a>.</p>
+</div>
+<% } %>
+<% } %>
+<% if (vm.state === 'ok' && st && x.backfill) { const bf = x.backfill; const c = bf.counts; %>
+<div class="panel">
+  <h3><%= tr('Back-fill') %></h3>
+  <% if (bf.from) { %>
+    <p><%= tr('Back-filled from') %> <%= bf.from %><% if (bf.at) { %> <%= tr('(last run') %> <%= new Date(bf.at).toISOString().slice(0, 16).replace('T', ' ') %> <%= tr('UTC)') %><% } %><%= tr('. New invoices, payments, bills and costs post as they are recorded.') %></p>
+    <% if (c) { %><p class="small"><%= c.posted %> <%= tr('posted,') %> <%= c.skipped %> <%= tr('already posted,') %> <%= c.failed %> <%= tr('refused.') %></p>
+      <% if (c.failures && c.failures.length && x.perms.money_view) { %><ul class="small"><% c.failures.forEach(f => { %><li><%= f.kind %> #<%= f.id %>: <%= f.message %></li><% }) %></ul><% } %>
+    <% } %>
+  <% } else { %>
+    <p><%= tr('The ledger starts when you run the back-fill: it posts every invoice, payment, credit, bill, job cost and company expense from the start date (and anything still open from before it), then every new one posts as it is recorded. The start date is fixed once chosen.') %></p>
+  <% } %>
+  <% if (x.perms.books_close) { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <input type="hidden" name="action" value="run-backfill">
+    <label><%= tr('Start') %> <input type="date" name="backfill_from" value="<%= bf.from || bf.default_from %>" <%= bf.from ? 'readonly' : '' %>></label>
+    <button class="btn" type="submit"><%= bf.from ? 'Run again (posts only what is missing)' : 'Start the ledger' %></button>
+  </form>
+  <% } else { %><p class="muted"><%= tr('An owner or admin (books.close) runs the back-fill.') %></p><% } %>
+  <% if (bf.from && x.perms.books_close) { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <input type="hidden" name="action" value="repost-ar">
+    <button class="btn-ghost" type="submit"><%= tr('Post missing job A/R') %></button>
+    <p class="small muted"><%= tr('Job A/R saved before the ledger was on sits on the job and on Receivables, and is missing from the A/R account. This posts those rows only. A row already in the ledger is left as it is. It does not run by itself.') %></p>
+  </form>
+  <% } %>
+</div>
+<% } %>
+<% if (x.approval) { const A = x.approval; %>
+<div class="panel" id="bill-approval">
+  <h3><%= tr('Bill approval') %></h3>
+  <p class="small"><%= tr('When on, a bill entered in the app or the chat at or above the minimum waits for approval before it can be marked paid. Sheet and import rows, vendor credits and expenses paid on entry never wait. Approvers: the group below, or everyone who can close the books.') %></p>
+  <% if (x.perms && x.perms.books_close) { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <input type="hidden" name="action" value="save-approval">
+    <label><input type="checkbox" name="bill_approval_on" value="1" <%= A.on ? 'checked' : '' %>> <%= tr('Bills need approval') %></label>
+    <label><%= tr('Minimum ($)') %> <input name="bill_approval_min" inputmode="decimal" value="<%= A.min %>"></label>
+    <label><%= tr('Approvals needed') %> <input name="bill_approvals_needed" type="number" min="1" max="5" value="<%= A.needed %>"></label>
+    <label><%= tr('Approvers') %> <select name="bill_approval_group_id"><option value="">Everyone with books.close</option><% A.groups.forEach(g => { %><option value="<%= g.id %>" <%= A.group_id === g.id ? 'selected' : '' %>><%= g.name %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Save approval rule') %></button>
+  </form>
+  <% } else { %><p><%= A.on ? `On, ${A.needed} approval${A.needed === 1 ? '' : 's'} needed.` : 'Off.' %></p><% } %>
+</div>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

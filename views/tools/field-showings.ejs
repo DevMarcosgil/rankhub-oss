@@ -1,0 +1,65 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const fl = x.filter || {}; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<form method="get" action="/pm/showings" class="inputs" data-form="filter">
+  <input type="hidden" name="project" value="<%= pid %>">
+  <label><%= tr('Property') %> <select name="property_id"><option value="">Every property</option><% x.properties.forEach(pr => { %><option value="<%= pr.id %>" <%= String(pr.id) === String(fl.property_id) ? 'selected' : '' %>><%= pr.name %></option><% }) %></select></label>
+  <label><%= tr('When') %> <select name="when"><% [['upcoming', 'Coming up'], ['past', 'Past'], ['all', 'All']].forEach(([k, l]) => { %><option value="<%= k %>" <%= fl.when === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Show') %></button>
+</form>
+<%- include('../partials/tables.ejs') %>
+<% if (x.rollup) { %>
+<h2><%= tr('Feedback') %></h2>
+<p class="muted"><%= x.rollup.count %> <%= tr('response') %><%= x.rollup.count === 1 ? '' : 's' %><% if (x.rollup.avg_rating) { %> <%= tr('· average rating') %> <%= x.rollup.avg_rating %> <%= tr('of 5') %><% } %> <%= tr('· priced low') %> <%= x.rollup.price.low %><%= tr(', about right') %> <%= x.rollup.price.fair %><%= tr(', high') %> <%= x.rollup.price.high %></p>
+<ul><% x.feedback.forEach(f => { %><li><%= f.when %><% if (f.agent_name) { %> · <%= f.agent_name %><% } %><% if (f.rating != null) { %> · <%= f.rating %> <%= tr('of 5') %><% } %><% if (f.price_label) { %> · <%= f.price_label %><% } %><% if (f.note) { %><br><%= f.note %><% } %></li><% }) %></ul>
+<% } %>
+<% if (p.properties_edit) { %>
+<% const open = x.showings.filter(s => s.status === 'approved' || s.status === 'done'); if (open.length) { %>
+<h2><%= tr('Record feedback') %></h2>
+<form method="post" action="/pm/showings" class="inputs" data-form="feedback">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="feedback">
+  <label><%= tr('Showing') %> <select name="showing_id"><% open.forEach(s => { %><option value="<%= s.id %>"><%= s.when %> · <%= s.property_name %><% if (s.agent_name) { %> · <%= s.agent_name %><% } %></option><% }) %></select></label>
+  <label><%= tr('Rating') %> <select name="rating"><option value="">None</option><% [1, 2, 3, 4, 5].forEach(n => { %><option value="<%= n %>"><%= n %> of 5</option><% }) %></select></label>
+  <label><%= tr('Price') %> <select name="price_view"><option value="">No view</option><% x.price_views.forEach(v => { %><option value="<%= v %>"><%= x.price_labels[v] %></option><% }) %></select></label>
+  <label><%= tr('Note') %> <input name="note" maxlength="2000" placeholder="<%= tr('What the buyer\'s agent said') %>"></label>
+  <button class="btn" type="submit"><%= tr('Save feedback') %></button>
+</form>
+<% } %>
+<h2><%= tr('Book a showing') %></h2>
+<% if (!x.calendars.length) { %><p class="muted"><%= tr('Make a calendar first in CRM › Calendars; showings are booked on one so two never overlap.') %></p><% } else { %>
+<form method="post" action="/pm/showings" class="inputs" data-form="request">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="request"><input type="hidden" name="request_key" value="<%= x.request_key %>">
+  <label><%= tr('Property') %> <select name="property_id" required><% x.properties.forEach(pr => { %><option value="<%= pr.id %>" <%= String(pr.id) === String(fl.property_id) ? 'selected' : '' %>><%= pr.name %></option><% }) %></select></label>
+  <label><%= tr('Kind') %> <select name="kind"><% x.kinds.forEach(k => { %><option value="<%= k %>"><%= x.kind_labels[k] %></option><% }) %></select></label>
+  <label><%= tr('Calendar') %> <select name="calendar_id" required><% x.calendars.forEach(c => { %><option value="<%= c.id %>"><%= c.name %> (<%= c.timezone %>)</option><% }) %></select></label>
+  <label><%= tr('Date') %> <input type="date" name="date" required></label>
+  <label><%= tr('Time') %> <input type="time" name="time" step="300" required></label>
+  <label><%= tr('Length, minutes (blank = the calendar\'s)') %> <input name="duration_minutes" inputmode="numeric" maxlength="3"></label>
+  <label><%= tr('Buyer\'s agent') %> <input name="agent_name" maxlength="120"></label>
+  <label><%= tr('Or the agent\'s contact') %> <select name="agent_contact_id"><option value="">None</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <label><%= tr('Notes for staff') %> <input name="notes" maxlength="2000"></label>
+  <button class="btn" type="submit"><%= tr('Book') %></button>
+</form>
+<p class="muted"><%= tr('The seller answers on the showing card; nothing is sent. The card shows the time, the agent\'s name and the status, never the agent\'s phone or email or these notes.') %></p>
+<% } %>
+<% if (fl.property_id) { %>
+<h2><%= tr('Seller\'s showing card') %></h2>
+<% if (x.new_seller_link) { %><p><%= tr('New card link (shown once, copy it now):') %> <input readonly value="<%= x.new_seller_link %>" size="60" aria-label="<%= tr('Seller\'s showing card link') %>"></p><% } %>
+<% if (x.seller_link) { %>
+<p><%= tr('Live card ending') %> <code class="mono"><%= x.seller_link.token_hint %></code> <small class="muted"><%= tr('opened') %> <%= x.seller_link.views %> <%= tr('time') %><%= x.seller_link.views === 1 ? '' : 's' %></small></p>
+<form method="post" action="/pm/showings" class="inputs" data-form="seller-link-off">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="seller-link-off"><input type="hidden" name="property_id" value="<%= fl.property_id %>">
+  <button class="btn-ghost" type="submit"><%= tr('Turn off the card') %></button>
+</form>
+<% } %>
+<form method="post" action="/pm/showings" class="inputs" data-form="seller-link">
+  <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="action" value="seller-link"><input type="hidden" name="property_id" value="<%= fl.property_id %>">
+  <button class="btn" type="submit"><%= x.seller_link ? 'Make a new card (turns off the old one)' : "Make the seller's showing card" %></button>
+</form>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

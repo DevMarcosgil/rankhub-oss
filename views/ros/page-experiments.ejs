@@ -1,0 +1,106 @@
+<%- include('../partials/ros-native-head.ejs',{pageTitle: tr('Experiment tracker')}) %>
+<link rel="stylesheet" href="<%= asset('/static/territory-board.css') %>">
+<%
+const qs='?project='+projectId, root='/ros/grow/experiments'+qs;
+const base=root+'&vertical='+vertical;
+const cash=v=>v===null||v===undefined?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(v/100);
+const verdictLabel={met:'Met',not_met:'Not met',insufficient_data:'Insufficient data'};
+const metricLabel={cac:'CAC (spend per lead)',contribution:'Contribution',leads:'Leads',revenue:'Revenue'};
+const thresholdText=e=>e.metric==='leads'?String(e.threshold):cash(e.threshold);
+const c=current;
+const editing=c||null;
+%>
+<div class="territory growth-cp">
+  <header class="tr-top">
+    <div><small><%= project.name %> <%= tr('· Real campaigns') %></small><h1><%= tr('Experiment tracker') %></h1></div>
+    <nav aria-label="<%= tr('Experiment tools') %>">
+      <% if(canJournal){ %><a href="/ros/grow/campaigns<%= qs %>"><%= tr('Campaign journal') %></a><% } %>
+      <% if(canLive){ %><a href="/ros/grow/campaigns-live<%= qs %>"><%= tr('Live Campaigns') %></a><% } %>
+      <a href="<%= base %>&amp;new=1"><%= tr('＋ New experiment') %></a>
+    </nav>
+  </header>
+  <% if(error||saved){ %><p class="tr-note" role="status"><%= error||'Saved. No messages sent or money spent.' %></p><% } %>
+  <nav class="cp-toggle" aria-label="<%= tr('Industry') %>">
+    <% for(const [key,title] of [['services','Home services'],['realty','Real estate sales']]){ %>
+      <a href="<%= root %>&amp;vertical=<%= key %>" <%= vertical===key?'aria-current=page':'' %>><%= title %></a>
+    <% } %>
+  </nav>
+  <div class="tr-grid">
+    <div class="cp-card">
+      <% if(c){ const r=c.result, b=r.baseline, t=r.test; %>
+        <small><%= tr('Experiment') %> · <%= c.status %> · <%= c.campaignMarket||'' %></small>
+        <h2><%= c.hypothesis %></h2>
+        <p><%= tr('Testing') %> <%= c.variableKind %>: <%= c.variableLabel %> · <%= tr('Success metric') %> <%= metricLabel[c.metric] %> · <%= tr('Threshold') %> <%= thresholdText(c) %></p>
+        <% if(r.verdict==='insufficient_data'){ %>
+          <p class="tr-note" role="status"><%= !b.rounds?'No rounds recorded for the baseline period yet.':!t.rounds?'No rounds recorded for the test period yet.':'A period has rounds but no leads, so CAC cannot be computed yet.' %></p>
+        <% } %>
+        <div class="cp-metrics">
+          <div><small><%= tr('Verdict') %></small><strong><%= verdictLabel[r.verdict] %></strong></div>
+          <div><small><%= metricLabel[c.metric] %> <%= tr('(test)') %></small><strong><%= r.metricValue===null?'—':(c.metric==='leads'?r.metricValue:cash(r.metricValue)) %></strong></div>
+        </div>
+        <table class="cp-table">
+          <thead><tr><th></th><th><%= tr('Baseline (rounds') %> <%= c.baselineFrom %>–<%= c.baselineTo %>)</th><th><%= tr('Test (rounds') %> <%= c.testFrom %>–<%= c.testTo %>)</th></tr></thead>
+          <tbody>
+            <tr><td><%= tr('Rounds recorded') %></td><td><%= b.rounds %></td><td><%= t.rounds %></td></tr>
+            <tr><td><%= tr('Spend') %></td><td><%= cash(b.spend) %></td><td><%= cash(t.spend) %></td></tr>
+            <tr><td><%= tr('Leads') %></td><td><%= b.leads %></td><td><%= t.leads %></td></tr>
+            <tr><td><%= tr('Revenue') %></td><td><%= cash(b.revenue) %></td><td><%= cash(t.revenue) %></td></tr>
+            <tr><td><%= tr('CAC (spend per lead)') %></td><td><%= cash(b.cac) %></td><td><%= cash(t.cac) %></td></tr>
+            <tr><td><%= tr('Contribution') %></td><td><%= cash(b.contribution) %></td><td><%= cash(t.contribution) %></td></tr>
+          </tbody>
+        </table>
+        <p><%= tr('Results are computed from the campaign journal rounds you entered. Nothing here is simulated.') %> <%= book.source %>.</p>
+      <% } %>
+      <details <%= c?'':'open' %>><summary><%= c?tr('Edit this experiment'):tr('Plan an experiment') %></summary>
+        <% if(!book.campaigns.length){ %>
+          <p><%= tr('Start a growth campaign and record at least one round first — experiments run on real campaign rounds.') %></p>
+        <% }else{ %>
+          <form method="post" action="<%= base %><%= editing?'&amp;id='+editing.id:'' %>">
+            <% if(editing){ %><input type="hidden" name="id" value="<%= editing.id %>"><% } %>
+            <label><%= tr('Campaign') %><select required name="campaign"><% for(const camp of book.campaigns){ %>
+              <option value="<%= camp.id %>" <%= editing&&editing.campaignId===camp.id?'selected':'' %>><%= camp.market %> · <%= camp.state %> · <%= camp.rounds %> <%= tr('rounds') %></option><% } %>
+            </select></label>
+            <label><%= tr('Control campaign (optional — supplies the baseline instead of the baseline rounds)') %><select name="controlCampaign">
+              <option value=""><%= tr('None — use the baseline rounds of the same campaign') %></option>
+              <% for(const camp of book.campaigns){ %>
+              <option value="<%= camp.id %>" <%= editing&&editing.controlCampaignId===camp.id?'selected':'' %>><%= camp.market %> · <%= camp.state %> · <%= camp.rounds %> <%= tr('rounds') %></option><% } %>
+            </select></label>
+            <label><%= tr('Hypothesis') %><input name="hypothesis" required maxlength="500" value="<%= editing?editing.hypothesis:'' %>"></label>
+            <div class="cp-inputs">
+              <label><%= tr('What is being tested') %><select name="variableKind">
+                <% for(const k of ['channel','tactic','market']){ %><option value="<%= k %>" <%= editing&&editing.variableKind===k?'selected':'' %>><%= k %></option><% } %>
+              </select></label>
+              <label><%= tr('Variable') %><input name="variableLabel" required maxlength="240" value="<%= editing?editing.variableLabel:'' %>"></label>
+            </div>
+            <div class="cp-inputs">
+              <label><%= tr('Baseline first round') %><input type="number" name="baselineFrom" min="1" required value="<%= editing?editing.baselineFrom:1 %>"></label>
+              <label><%= tr('Baseline last round') %><input type="number" name="baselineTo" min="1" required value="<%= editing?editing.baselineTo:1 %>"></label>
+              <label><%= tr('Test first round') %><input type="number" name="testFrom" min="1" required value="<%= editing?editing.testFrom:2 %>"></label>
+              <label><%= tr('Test last round') %><input type="number" name="testTo" min="1" required value="<%= editing?editing.testTo:2 %>"></label>
+            </div>
+            <div class="cp-inputs">
+              <label><%= tr('Success metric') %><select name="metric">
+                <% for(const m of Object.keys(metricLabel)){ %><option value="<%= m %>" <%= editing&&editing.metric===m?'selected':'' %>><%= metricLabel[m] %></option><% } %>
+              </select></label>
+              <label><%= tr('Threshold ($, or a lead count for the leads metric)') %><input name="threshold" required maxlength="14" value="<%= editing?(editing.metric==='leads'?editing.threshold:(editing.threshold/100)):'' %>"></label>
+              <label><%= tr('Status') %><select name="status">
+                <% for(const st of ['planned','running','decided']){ %><option value="<%= st %>" <%= editing&&editing.status===st?'selected':'' %>><%= st %></option><% } %>
+              </select></label>
+            </div>
+            <button class="tr-primary"><%= editing?tr('Save experiment'):tr('Create experiment') %></button>
+          </form>
+        <% } %>
+      </details>
+    </div>
+    <aside><small><%= book.experiments.length %> <%= tr('experiments') %></small>
+      <h2><%= tr('Experiments') %></h2>
+      <% if(!book.experiments.length){ %><p><%= tr('No experiments yet. Declare a hypothesis and a threshold, then let the real campaign rounds decide it.') %></p><% } %>
+      <% for(const e of book.experiments){ %><a class="cp-record" href="<%= base %>&amp;id=<%= e.id %>" <%= c&&e.id===c.id?'aria-current=page':'' %>>
+        <small><%= e.status %> · <%= verdictLabel[e.result.verdict] %></small>
+        <b><%= e.hypothesis %></b><span><%= e.campaignMarket||'' %> · <%= e.variableKind %>: <%= e.variableLabel %></span>
+        <span><%= metricLabel[e.metric] %> · <%= tr('threshold') %> <%= thresholdText(e) %></span></a>
+      <% } %>
+    </aside>
+  </div>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

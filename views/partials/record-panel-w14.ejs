@@ -1,0 +1,79 @@
+<%# W1.4 D-A1-026/027/028: side panel of a company or custom record. locals: p (readPanel + neighbours), kind, base, pid, hidden, idField (company_id | record_id), self (the row), details [[label, value]], tab, hideEmpty, calendars, qs (links) %>
+<% const tabs = [['details', 'Details'], ['associations', 'Contacts'], ['conversations', 'Conversations'], ['appointments', 'Appointments'], ['tasks', 'Tasks'], ['notes', 'Notes']]; const cur = tabs.some(t => t[0] === tab) ? tab : 'details'; %>
+<section class="panel rp14" data-record-panel data-kind="<%= kind %>">
+  <div class="rp14-nav">
+    <% if (p.prev) { %><a class="btn-ghost" data-panel-prev href="<%= qs({ [kind]: p.prev }) %>" aria-label="<%= tr('Previous') %>">&larr; <%= tr('Previous') %></a><% } else { %><span class="btn-ghost" aria-disabled="true">&larr; <%= tr('Previous') %></span><% } %>
+    <span class="muted mono"><%= p.position %> <%= tr('of') %> <%= p.total %></span>
+    <% if (p.next) { %><a class="btn-ghost" data-panel-next href="<%= qs({ [kind]: p.next }) %>" aria-label="<%= tr('Next') %>"><%= tr('Next') %> &rarr;</a><% } else { %><span class="btn-ghost" aria-disabled="true"><%= tr('Next') %> &rarr;</span><% } %>
+  </div>
+  <nav class="list-chips" aria-label="<%= tr('Panel sections') %>"><% tabs.forEach(t => { %><a class="<%= cur === t[0] ? 'active' : '' %>" data-panel-tab="<%= t[0] %>" href="<%= qs({ [kind]: p.id, ptab: t[0], hide_empty: hideEmpty ? '1' : '' }) %>"><%= t[1] %><% if (t[0] !== 'details' && p.counts[{ associations: 'contacts' }[t[0]] || t[0]] != null) { %> <span class="count mono"><%= p.counts[{ associations: 'contacts' }[t[0]] || t[0]] %></span><% } %></a><% }) %></nav>
+
+  <% if (cur === 'details') { %>
+  <p><a class="btn-ghost" data-hide-empty href="<%= qs({ [kind]: p.id, ptab: 'details', hide_empty: hideEmpty ? '' : '1' }) %>"><%= hideEmpty ? 'Show empty fields' : 'Hide empty fields' %></a></p>
+  <dl class="rp14-details"><% details.filter(d => !hideEmpty || (d[1] !== '' && d[1] != null)).forEach(d => { %><dt><%= d[0] %></dt><dd><%= d[1] === '' || d[1] == null ? '—' : d[1] %></dd><% }) %></dl>
+
+  <% } else if (cur === 'associations') { %>
+  <% if (!p.contacts.length) { %><p class="note"><%= tr('No contacts linked yet.') %></p><% } %>
+  <ul class="inline-list"><% p.contacts.forEach(m => { %><li><a href="/crm/contacts?project=<%= pid %>&contact=<%= m.id %>"><%= m.name %></a> <span class="mono"><%= m.email || '' %></span></li><% }) %></ul>
+
+  <% } else if (cur === 'conversations') { %>
+  <form method="post" action="<%= base %>" class="inputs rp14-form">
+    <%- hidden %><input type="hidden" name="action" value="start-conversation"><input type="hidden" name="<%= idField %>" value="<%= p.id %>"><input type="hidden" name="<%= kind %>" value="<%= p.id %>"><input type="hidden" name="ptab" value="<%= cur %>">
+    <label><%= tr('Start a conversation with') %><select name="contact_id" required><% p.contacts.forEach(m => { %><option value="<%= m.id %>"><%= m.name %></option><% }) %></select></label>
+    <label><%= tr('Channel') %><select name="channel"><option value="email">Email</option><option value="sms">Text</option><option value="whatsapp">WhatsApp</option></select></label>
+    <button class="btn-ghost" type="submit" <%= p.contacts.length ? '' : 'disabled' %>><%= tr('Open thread') %></button>
+  </form>
+  <% if (!p.conversations.length) { %><p class="note"><%= tr('No conversations yet.') %></p><% } else { %>
+  <form method="post" action="<%= base %>" class="rp14-form">
+    <%- hidden %><input type="hidden" name="action" value="link-conversations"><input type="hidden" name="<%= idField %>" value="<%= p.id %>"><input type="hidden" name="<%= kind %>" value="<%= p.id %>"><input type="hidden" name="ptab" value="<%= cur %>">
+    <ul class="rp14-list"><% p.conversations.forEach(c => { %><li><label><input type="checkbox" name="conversation_ids" value="<%= c.id %>"> <a href="/crm/conversations?project=<%= pid %>&conversation=<%= c.id %>"><%= c.contact_name %> (<%= c.channel %>)</a></label> <span class="muted"><%= c.linked ? 'linked' : '' %> <%= c.last_preview || '' %></span></li><% }) %></ul>
+    <button class="btn-ghost" type="submit"><%= tr('Link ticked to this') %> <%= kind %></button>
+    <button class="btn-ghost" type="submit" name="unlink" value="1"><%= tr('Unlink ticked') %></button>
+  </form>
+  <% } %>
+
+  <% } else if (cur === 'appointments') { %>
+  <form method="post" action="<%= base %>" class="inputs rp14-form">
+    <%- hidden %><input type="hidden" name="action" value="book-for"><input type="hidden" name="<%= idField %>" value="<%= p.id %>"><input type="hidden" name="<%= kind %>" value="<%= p.id %>"><input type="hidden" name="ptab" value="<%= cur %>">
+    <label><%= tr('Contact') %><select name="contact_id" required><% p.contacts.forEach(m => { %><option value="<%= m.id %>"><%= m.name %></option><% }) %></select></label>
+    <label><%= tr('Calendar') %><select name="calendar_id" required><% (calendars || []).forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('Date') %><input type="date" name="date" required></label><label><%= tr('Time') %><input type="time" name="time" required></label>
+    <button class="btn-ghost" type="submit" <%= p.contacts.length && (calendars || []).length ? '' : 'disabled' %>><%= tr('Book') %></button>
+  </form>
+  <% if (!p.appointments.length) { %><p class="note"><%= tr('No appointments yet.') %></p><% } else { %>
+  <form method="post" action="<%= base %>" class="rp14-form">
+    <%- hidden %><input type="hidden" name="action" value="link-appointments"><input type="hidden" name="<%= idField %>" value="<%= p.id %>"><input type="hidden" name="<%= kind %>" value="<%= p.id %>"><input type="hidden" name="ptab" value="<%= cur %>">
+    <ul class="rp14-list"><% p.appointments.forEach(a => { %><li><label><input type="checkbox" name="appointment_ids" value="<%= a.id %>"> <%= new Date(a.start_ms).toLocaleString('en-US') %> · <%= a.title || a.calendar_name %> · <%= a.contact_name %></label> <span class="muted"><%= a.status %><%= a.linked ? ', linked' : '' %></span></li><% }) %></ul>
+    <button class="btn-ghost" type="submit"><%= tr('Link ticked to this') %> <%= kind %></button>
+    <button class="btn-ghost" type="submit" name="unlink" value="1"><%= tr('Unlink ticked') %></button>
+  </form>
+  <% } %>
+
+  <% } else if (cur === 'tasks') { %>
+  <% if (!p.tasks.length) { %><p class="note"><%= tr('No tasks for these contacts.') %></p><% } %>
+  <ul class="rp14-list"><% p.tasks.forEach(t => { %><li><%= t.done ? '✓ ' : '' %><a href="/crm/tasks?project=<%= pid %>"><%= t.title %></a> <span class="muted"><%= t.contact_name %><%= t.due_at ? ' · due ' + fmt(t.due_at, 'date') : '' %></span></li><% }) %></ul>
+
+  <% } else if (cur === 'notes') { %>
+  <form method="post" action="<%= base %>" class="inputs rp14-form">
+    <%- hidden %><input type="hidden" name="action" value="add-panel-note"><input type="hidden" name="<%= idField %>" value="<%= p.id %>"><input type="hidden" name="<%= kind %>" value="<%= p.id %>"><input type="hidden" name="ptab" value="<%= cur %>">
+    <label><%= tr('Add a note') %><textarea name="body" rows="3" maxlength="5000" required></textarea></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save note') %></button>
+  </form>
+  <form method="get" action="<%= base %>" class="inputs rp14-form" role="search"><input type="hidden" name="project" value="<%= pid %>"><% Object.entries(locals.keepQuery || {}).forEach(([k, v]) => { %><input type="hidden" name="<%= k %>" value="<%= v %>"><% }) %><input type="hidden" name="ptab" value="notes">
+    <label><%= tr('Search the notes') %><input type="search" name="notes_search" value="<%= (locals.notesSearch || '') %>" maxlength="100"></label>
+    <% if (kind === 'company' && p.notesSource != null) { %>
+    <label><%= tr('Source') %><select name="notes_source"><% [['', 'All notes'], ['company', 'Company notes'], ['associated', 'Associated notes']].forEach(([value, label]) => { %><option value="<%= value %>"<%= p.notesSource === value ? ' selected' : '' %>><%= label %></option><% }) %></select></label>
+    <% } %><button class="btn-ghost" type="submit"><%= tr('Search') %></button></form>
+  <% if (kind === 'record' && (locals.shareNotes || []).length) { %>
+  <details class="rp14-share"><summary><%= tr('Show a note from a contact or deal here') %></summary>
+    <form method="post" action="<%= base %>" class="inputs rp14-form"><%- hidden %><input type="hidden" name="action" value="share-note"><input type="hidden" name="record_id" value="<%= p.id %>"><input type="hidden" name="ptab" value="notes">
+      <label><%= tr('Note') %><select name="note_id"><% locals.shareNotes.forEach(n => { %><option value="<%= n.id %>"><%= n.contact_name %><%= n.deal ? ' (deal)' : '' %>: <%= n.body %></option><% }) %></select></label>
+      <button class="btn-ghost" type="submit"><%= tr('Show on this record') %></button>
+    </form>
+  </details>
+  <% } %>
+  <% if (kind === 'company' && p.notesSource != null && !p.notes.length) { %><p class="note"><%= p.notesSource || locals.notesSearch ? 'No notes match these filters.' : 'No notes yet.' %></p><% } %>
+  <ul class="rp14-list"><% p.notes.forEach(n => { %><li><div><%= n.body %></div><span class="muted"><%= n.author %> · <%= fmt(n.created_at, 'date') %><%= n.shared ? ' · shared from a contact note' : '' %></span>
+    <% if (n.mine || canManage) { %><form method="post" action="<%= base %>" class="rp14-inline"><%- hidden %><input type="hidden" name="action" value="delete-panel-note"><input type="hidden" name="note_id" value="<%= n.id %>"><input type="hidden" name="<%= kind %>" value="<%= p.id %>"><input type="hidden" name="ptab" value="<%= cur %>"><button class="btn-ghost" type="submit" onclick="return window.confirm('Delete this note?')"><%= tr('Delete') %></button></form><% } %></li><% }) %></ul>
+  <% } %>
+</section>

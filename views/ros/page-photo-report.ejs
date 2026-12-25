@@ -1,0 +1,66 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s); %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Photo Report') }) %>
+<div class="ros-page" data-ros-page="photo-report" data-brand-key="<%= typeof brandKey !== 'undefined' && brandKey ? brandKey : 'default' %>">
+  <header class="ros-page-head">
+    <div>
+      <h1><%= ct('Photo Report') %>: <%= report.job_title %></h1>
+      <p class="ros-sub">
+        <span><%= report.header && report.header.company_name ? report.header.company_name : 'RankHub' %></span>
+        <% if (report.job_address) { %><span> &middot; <%= report.job_address %></span><% } %>
+      </p>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-primary ros-no-print" href="/ros/capture?project=<%= encodeURIComponent(String(projectId || '')) %>&amp;job=<%= encodeURIComponent(String(jobId || '')) %>"><%= ct('+ Add Job Photos') %></a>
+      <button type="button" class="ros-btn ros-btn-secondary ros-no-print" data-ros-print="1"><%= ct('Print Sheet') %></button>
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs/<%= encodeURIComponent(String(jobId)) %>?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('Back to Job') %></a>
+    </div>
+  </header>
+
+  <%- include('./ros-job-subnav.ejs', { jobId, projectId, currentTool: 'photo-report' }) %>
+
+  <section class="ros-kpi-strip" aria-label="<%= ct('Photo counts') %>">
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= ct('Total Photos') %></span>
+      <strong class="ros-kpi-value"><%= report.total_photos %></strong>
+    </div>
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= ct('Before') %></span>
+      <strong class="ros-kpi-value"><%= (report.before || []).length %></strong>
+    </div>
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= ct('During') %></span>
+      <strong class="ros-kpi-value"><%= (report.during || []).length %></strong>
+    </div>
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= ct('After') %></span>
+      <strong class="ros-kpi-value"><%= (report.after || []).length %></strong>
+    </div>
+  </section>
+
+  <% if (report.missing_notice) { %>
+    <p class="ros-warn"><%= report.missing_notice === 'Add at least 1 Before photo and 1 After photo for a complete proof-of-work report.' ? ct(report.missing_notice) : report.missing_notice %></p>
+  <% } %>
+
+  <% [
+    { key: 'before', label: 'Before', list: report.before || [] },
+    { key: 'during', label: 'During', list: report.during || [] },
+    { key: 'after', label: 'After', list: report.after || [] }
+  ].forEach((group) => { %>
+    <section class="ros-section" aria-label="<%= ct(group.label + ' photos') %>">
+      <h2><%= ct(group.label) %> (<%= group.list.length %>)</h2>
+      <% if (group.list.length === 0) { %>
+        <p class="ros-meta"><%= ct('No ' + group.key + ' photos uploaded for this job.') %></p>
+      <% } else { %>
+        <div class="ros-photo-grid">
+          <% group.list.forEach((p) => { const _src = p.url && typeof projectId !== 'undefined' && projectId && !String(p.url).includes('project=') ? p.url + (String(p.url).includes('?') ? '&' : '?') + 'project=' + encodeURIComponent(String(projectId)) : p.url; %>
+            <figure class="ros-card" data-photo-id="<%= p.id %>">
+              <img src="<%= _src %>" alt="<%= p.caption || ct(group.label + ' photo') %>" loading="lazy">
+              <figcaption class="ros-meta"><%= p.caption || ct(group.label + ' photo') %></figcaption>
+            </figure>
+          <% }) %>
+        </div>
+      <% } %>
+    </section>
+  <% }) %>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

@@ -1,0 +1,79 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s);
+  const visitText = (text, count) => ct(text).replace('{n}', () => count).replace('{date}', () => batch.to_date); %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Weather Delay') }) %>
+<div class="ros-page" data-ros-page="weather-delay">
+  <%- include('../partials/ros-unified-tabs.ejs', { family: 'schedule', active: 'weather', projectId }) %>
+  <header class="ros-page-head">
+    <div>
+      <h1><%= ct('Weather Delay Rescheduler') %></h1>
+      <p class="ros-sub"><%= ct('Move a rain-out day to a new date and get plain-English texts for each homeowner.') %></p>
+    </div>
+  </header>
+
+  <% if (moved) { %>
+    <div class="ros-banner ros-banner-ok" role="status"><%= visitText('Moved {n} scheduled visit(s) to {date}.', movedCount) %></div>
+  <% } %>
+  <% if (errorMsg) { %>
+    <div class="ros-banner ros-banner-warn" role="alert"><%= errorMsg %></div>
+  <% } %>
+
+  <section class="ros-card" aria-label="<%= ct('Preview weather delay') %>">
+    <h2><%= ct('Pick Dates') %></h2>
+    <form class="ros-form-grid" method="get" action="/ros/schedule/weather">
+      <% if (projectId) { %><input type="hidden" name="project" value="<%= projectId %>"><% } %>
+      <label class="ros-field">
+        <span><%= ct('Rain-Out Date') %></span>
+        <input class="ros-input" type="date" name="from_date" required value="<%= batch.from_date %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Move Jobs To') %></span>
+        <input class="ros-input" type="date" name="to_date" required value="<%= batch.to_date %>">
+      </label>
+      <label class="ros-field">
+        <span><%= ct('Reason') %></span>
+        <input class="ros-input" type="text" name="reason" maxlength="120" value="<%= reason %>">
+      </label>
+      <div class="ros-form-actions">
+        <button type="submit" class="ros-btn ros-btn-secondary"><%= ct('Preview Affected Jobs') %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="ros-section" aria-label="<%= ct('Affected visits') %>">
+    <h2><%= ct('Affected Visits') %> (<%= batch.affected_count %>)</h2>
+    <% if (!batch.items || batch.items.length === 0) { %>
+      <div class="ros-card"><p class="ros-muted"><%= ct('No scheduled visits found on') %> <%= batch.from_date %>.</p></div>
+    <% } else { %>
+      <form method="post" action="/ros/schedule/weather<%= qs %>">
+        <input type="hidden" name="project" value="<%= projectId || '' %>">
+        <input type="hidden" name="from_date" value="<%= batch.from_date %>">
+        <input type="hidden" name="to_date" value="<%= batch.to_date %>">
+        <input type="hidden" name="reason" value="<%= reason %>">
+        <div class="ros-form-actions">
+          <button type="submit" class="ros-btn ros-btn-primary"><%= visitText('Move All {n} Visit(s) to {date}', batch.affected_count) %></button>
+        </div>
+      </form>
+      <% batch.items.forEach((it, idx) => {
+           const _wDigits = String(it.phone || '').replace(/[^\d+]/g, '');
+           const _wSms = _wDigits && it.sms_text ? `sms:${_wDigits}?body=${encodeURIComponent(String(it.sms_text))}` : ''; %>
+        <article class="ros-card">
+          <h3><%= it.customer_name %></h3>
+          <% if (it.phone) { %><p class="ros-sub"><%= ct('Phone:') %> <a href="tel:<%= it.phone %>"><%= it.phone %></a></p><% } %>
+          <pre class="ros-pre" id="weather-sms-<%= idx %>"><%= it.sms_text %></pre>
+          <div class="ros-action-row">
+            <% if (_wSms) { %>
+              <a class="ros-btn ros-btn-primary" href="<%= _wSms %>"><%= ct('Send Delay Text') %></a>
+            <% } %>
+            <% if (it.sms_text) { %>
+              <button type="button" class="ros-btn ros-btn-secondary" data-ros-copy="#weather-sms-<%= idx %>"><%= ct('Copy Text') %></button>
+            <% } %>
+            <% if (_wDigits) { %>
+              <a class="ros-btn ros-btn-secondary" href="tel:<%= _wDigits %>"><%= ct('Call') %></a>
+            <% } %>
+          </div>
+        </article>
+      <% }) %>
+    <% } %>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

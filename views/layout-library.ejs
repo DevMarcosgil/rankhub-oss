@@ -1,0 +1,56 @@
+<% const rosLauncher = typeof rosGuarded !== 'undefined' && rosGuarded && typeof uiShell !== 'undefined' && uiShell === 'ros'; %><!doctype html>
+<html lang="<%= typeof lang !== 'undefined' ? lang : 'en' %>">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title><%= typeof title !== 'undefined' && title ? title + ' · ' : '' %><%= appName %></title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="<%= asset('/static/favicon.svg') %>" type="image/svg+xml">
+<link rel="stylesheet" href="<%= asset('/static/rh-tokens.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/library.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/ros-apple.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/ux-55yo-fixes.css') %>">
+<% if (rosLauncher) { %><link rel="stylesheet" href="<%= asset('/static/ros-universal-schema.css') %>">
+<% } %><link rel="stylesheet" href="<%= asset('/static/rh-primitives.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/ros-ios-polish.css') %>">
+<script src="<%= asset('/static/rh-primitives.js') %>" defer></script>
+</head>
+<body<% if (rosLauncher) { %> data-shell="ros"<% } %> class="lib">
+<a class="ros-skip" href="#ros-content"><%= tr('Skip to work area') %></a>
+<% if (rosLauncher) { %><%
+  const business = typeof project !== 'undefined' && project ? project : null;
+  const options = typeof projects !== 'undefined' && Array.isArray(projects) ? projects : [];
+%><%- include('partials/ros-page-head-snippet.ejs', {
+  nativeNav: { projects: options, switchPath: currentPath, persistView: true },
+  projectId: business?.id,
+  rosBack: currentPath === '/library' ? null : rosBack,
+  rosSchema: { zones: { topbar: { project_name: business?.name || appName, classic_toggle_href: '/overview' } } }
+}) %><% } else { %><header class="lib-bar">
+  <div class="lib-bar-in">
+    <% if (typeof libBack !== 'undefined' && libBack) { %><a class="lib-back" href="/library"><span class="chev" aria-hidden="true">‹</span> <%= tr('All apps') %></a><% } else { %><span class="lib-brand"><span class="mark" aria-hidden="true"></span><%= appName %></span><% } %>
+  <% if (typeof projects !== 'undefined' && Array.isArray(projects) && projects.length > 0) { const _activeId = (typeof activeProject !== 'undefined' && activeProject && activeProject.id) ? activeProject.id : ((typeof project !== 'undefined' && project && project.id) ? project.id : (typeof projectId !== 'undefined' ? projectId : null)); %><select aria-label="<%= tr('Switch business') %>" style="min-height: 44px; max-width: 170px;" onchange="if(this.value)window.location.href='?project='+encodeURIComponent(this.value)"><% projects.forEach(function(p) { %><option value="<%= p.id %>" <%= ((_activeId !== null && String(p.id) === String(_activeId)) || (_activeId === null && p.active)) ? 'selected' : '' %>><%= p.name %></option><% }); %></select><% } %>  <span class="spacer"></span>
+    <%- include('partials/library-toggle.ejs', { libView: typeof libView === 'undefined' ? 'app' : libView }) %>
+  </div>
+</header><% } %>
+<main class="lib-wrap" id="ros-content" tabindex="-1" style="padding-bottom: 96px;">
+  <%- body %>
+</main>
+<%- include('partials/library-dock.ejs') %>
+<script>
+  // Leaving for an app saves the library scroll position; coming back (link or the
+  // browser's Back button) restores it, so the library feels like one place.
+  (function () {
+    var key = 'rh-lib-scroll:' + location.pathname + location.search;
+    try {
+      var saved = sessionStorage.getItem(key);
+      if (saved !== null) window.scrollTo(0, parseInt(saved, 10) || 0);
+      var t;
+      window.addEventListener('scroll', function () {
+        clearTimeout(t);
+        t = setTimeout(function () { try { sessionStorage.setItem(key, String(window.scrollY)); } catch (e) {} }, 120);
+      }, { passive: true });
+    } catch (e) {}
+  })();
+</script>
+<% if (rosLauncher) { %><%- include('partials/ros-tool-foot-snippet.ejs') %><% } %></body>
+</html>

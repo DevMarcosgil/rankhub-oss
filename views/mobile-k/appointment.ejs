@@ -1,0 +1,35 @@
+<%- include('_style') %>
+<% const pid = project.id; const money = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }); const when = ms => { const o = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }; try { return new Date(ms).toLocaleString('en-US', { ...o, timeZone: vm.timezone || 'America/New_York' }); } catch (e) { return new Date(ms).toLocaleString('en-US', { ...o, timeZone: 'America/New_York' }); } };
+  const tabs = ['details','attendees','answers','notes','activity'].concat(vm.money_view ? ['payments'] : []); %>
+<div class="mk">
+  <h1><%= vm.title %></h1>
+  <p><%= when(vm.start_ms) %> · <%= vm.status %></p>
+  <nav class="tabs" aria-label="<%= tr('Appointment tabs') %>"><% tabs.forEach(t => { %><a href="?project=<%= pid %>&amp;tab=<%= t %>" <%= vm.tab === t ? 'aria-current=page' : '' %>><%= t[0].toUpperCase() + t.slice(1) %></a><% }) %></nav>
+  <% if (vm.tab === 'details') { %>
+    <div class="card">
+      <div class="row"><span><%= tr('Customer') %></span><span><a href="/crm/mobile/contacts/<%= vm.contact.id %>/files?project=<%= pid %>"><%= vm.contact.name %></a></span></div>
+      <% if (vm.contact.tel) { %><div class="row"><span><%= tr('Phone') %></span><a href="tel:<%= vm.contact.tel %>"><%= vm.contact.tel %></a></div><% } %>
+      <div class="row"><span><%= tr('Calendar') %></span><span><%= vm.calendar %></span></div>
+      <% if (vm.service) { %><div class="row"><span><%= tr('Service') %></span><span><%= vm.service.name %> (<%= vm.service.minutes %> <%= tr('min)') %></span></div><% } %>
+      <% if (vm.series) { %><div class="row"><span><%= tr('Repeats') %></span><span><%= tr('Every') %> <%= vm.series.every %> <%= vm.series.freq %><%= tr(', visit') %> <%= vm.series.index %> <%= tr('of') %> <%= vm.series.occurrences %></span></div><% } %>
+      <% if (vm.location_note) { %><div class="row"><span><%= tr('Note') %></span><span><%= vm.location_note %></span></div><% } %>
+      <% if (vm.meeting_url) { %><div class="row"><span><%= tr('Video link') %></span><span><%= vm.meeting_url %></span></div><% } %>
+      <% if (vm.job_id) { %><div class="row"><span><%= tr('Job') %></span><a href="/field/job?project=<%= pid %>&amp;id=<%= vm.job_id %>"><%= tr('Open job') %></a></div><% } %>
+    </div>
+  <% } else if (vm.tab === 'attendees') { %>
+    <div class="card">
+      <% if (vm.attendees.assigned) { %><div class="row"><span><%= tr('Goes') %></span><span><%= vm.attendees.assigned.name %></span></div><% } %>
+      <% vm.attendees.staff.forEach(s => { %><div class="row"><span><%= tr('Staff') %></span><span><%= s.name %></span></div><% }) %>
+      <% vm.attendees.guests.forEach(g => { %><div class="row"><span><%= tr('Guest') %></span><span><%= g.name %> <%= g.email %></span></div><% }) %>
+      <% if (!vm.attendees.assigned && !vm.attendees.staff.length && !vm.attendees.guests.length) { %><p><%= tr('No one else is on this appointment.') %></p><% } %>
+    </div>
+  <% } else if (vm.tab === 'answers') { %>
+    <div class="card"><% if (!vm.answers.length) { %><p><%= tr('No form answers were collected.') %></p><% } %><% vm.answers.forEach(a => { %><div class="row"><span><%= a.question %></span><span><%= a.answer %></span></div><% }) %></div>
+  <% } else if (vm.tab === 'notes') { %>
+    <div class="card"><% if (!vm.notes.length) { %><p><%= tr('No notes on this customer.') %></p><% } %><% vm.notes.forEach(nt => { %><div class="row"><span><%= nt.body %></span><small><%= nt.kind === 'appointment' ? 'Appointment' : 'Customer' %><% if (nt.author) { %> · <%= nt.author %><% } %></small></div><% }) %></div>
+  <% } else if (vm.tab === 'activity') { %>
+    <div class="card"><% if (!vm.activity.length) { %><p><%= tr('No activity recorded yet.') %></p><% } %><% vm.activity.forEach(a => { %><div class="row"><span><%= a.action %> <%= a.detail %></span></div><% }) %></div>
+  <% } else if (vm.tab === 'payments' && vm.money_view) { %>
+    <div class="card"><% if (!vm.payments.length) { %><p><%= tr('No invoices for this customer.') %></p><% } %><% vm.payments.forEach(p => { %><div class="row"><span><%= p.number %> · <%= p.status %></span><span><%= money(p.balance_cents) %> <%= tr('owed') %></span></div><% }) %></div>
+  <% } %>
+</div>

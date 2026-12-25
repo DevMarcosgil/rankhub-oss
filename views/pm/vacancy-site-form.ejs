@@ -1,0 +1,44 @@
+<form method="post" action="<%= base %>" class="pmo-stack pm-vacancy-form" <% if(site){ %>data-refresh-site<% }else{ %>data-new-site="<%= group.name %>"<% } %>>
+  <input type="hidden" name="project" value="<%= projectId %>">
+  <input type="hidden" name="channel" value="<%= group.name %>">
+  <input type="hidden" name="stamp" value="<%= group.stamp %>">
+  <% if(site){ %>
+    <input type="hidden" name="siteId" value="<%= site.id %>">
+    <input type="hidden" name="revision" value="<%= site.revision %>">
+    <p><%= tr('The website address and expiration stay the same. Saving replaces the inventory and all old inquiry links. Check any new selections before you save.') %></p>
+  <% } %>
+  <label><%= tr('Public website name') %><input name="title" required minlength="3" maxlength="90" placeholder="<%= tr('Example rentals') %>" value="<%= site?.title||'' %>"></label>
+  <label><%= tr('Public introduction') %><textarea name="intro" rows="3" minlength="3" maxlength="500" required placeholder="<%= tr('Tell renters what to expect and how to get in touch.') %>"><%= site?.intro||'' %></textarea></label>
+  <small><%= tr('Do not include resident details, codes, exact addresses or private contact information.') %></small>
+  <% if(!site){ %>
+    <label><%= tr('Website access lasts') %><select name="duration"><option value="7"><%= tr('7 days') %></option><option value="14"><%= tr('14 days') %></option><option value="30"><%= tr('30 days') %></option></select></label>
+  <% } %>
+  <fieldset>
+    <legend><%= tr('Choose 1 to 100 homes') %></legend>
+    <p><%= tr('Renters see the headline, base rent, disclosed costs, bedroom count and listing expiration. Property names and unit labels below are for staff.') %></p>
+    <% for(const o of group.offers){ %>
+      <label class="pmo-check pm-choose-home">
+        <input type="checkbox" name="listings" value="<%= o.id %>" <%= site?.selected.includes(o.id)?'checked':'' %>>
+        <span>
+          <b><%= o.headline %></b> · <%= money(o.approved_rent) %> <%= tr('monthly base rent') %>
+          <%- include('listings-staff-costs.ejs',{home:o}) %>
+          <small><%= o.property %> · <%= o.label %> · <%= o.beds==null?'Bedroom count unknown':o.beds===0?'Studio':o.beds+' bed' %> <%= tr('· Expires') %> <%= businessTime(o.expires_at) %> <%= tr('Eastern') %></small>
+          <small><%= o.approved_city?o.approved_city+', '+o.approved_state:'No approved location' %> · <%= o.allow_inquiry?'Accepts inquiries':'No inquiries' %></small>
+          <small class="pm-offer-description"><%= tr('Optional description ·') %> <%= o.description %></small>
+        </span>
+      </label>
+    <% } %>
+  </fieldset>
+  <fieldset>
+    <legend><%= tr('Optional public details') %></legend>
+    <label class="pmo-check"><input type="checkbox" name="descriptions" value="yes" <%= site?.include_descriptions?'checked':'' %>><%= tr('Include descriptions. I checked the text and any business contact details.') %></label>
+    <% if(group.offers.some(o=>o.approved_city)){ %>
+      <label class="pmo-check"><input type="checkbox" name="areas" value="yes" <%= site?.include_area?'checked':'' %>><%= tr('Include approved cities and states.') %></label>
+    <% } %>
+    <% if(group.offers.some(o=>o.allow_inquiry)){ %>
+      <label class="pmo-check"><input type="checkbox" name="inquiries" value="yes" <%= site?.include_inquiries?'checked':'' %>><%= tr('Accept inquiries on eligible homes. Review guest cards in Rental applications.') %></label>
+    <% } %>
+  </fieldset>
+  <label class="pmo-check"><input type="checkbox" name="confirm" value="yes" required><%= tr('I reviewed these homes and approve the selected details for public viewing.') %></label>
+  <button class="pmo-button pmo-primary" name="action" value="<%= site?'refresh-site':'publish-site' %>"><%= site?'Update website':'Publish website' %></button>
+</form>

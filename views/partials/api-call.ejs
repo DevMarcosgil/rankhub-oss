@@ -1,0 +1,34 @@
+<%# "API" button (Ahrefs-style, api-parity 2026-10-02): the exact REST and MCP call for the view on screen, with its
+    params. Built from the page's own query string; gate and form fields (run, action, confirm, format, _csrf) are left
+    out, so the call shown never spends. Keys: Settings > API keys. %>
+<% const apiSkip = ['run', 'action', 'read_action', 'confirm', 'format', '_csrf', 'save', 'wa_action', 'table', 'project', 'saved', 'share_view'];
+   const apiKey = `${toolkit.key}/${tool.slug}`;
+   const apiArgs = Object.create(null);
+   if (project) apiArgs.project = project.id;
+   for (const [k, v] of Object.entries(query || {})) {
+     if (apiSkip.includes(k) || v === '' || v == null) continue;
+     if (k === 'd' && apiKey !== 'crm/dashboard') continue;
+     if (k === 'competitors') { apiArgs.competitors = [].concat(v).flatMap((x) => String(x).split(',')).map((x) => x.trim()).filter(Boolean); continue; }
+     apiArgs[k] = Array.isArray(v) ? v.map(String) : (k === 'location' && /^\d+$/.test(String(v)) ? Number(v) : String(v));
+   }
+   const apiBase = (typeof appUrl !== 'undefined' && appUrl) ? appUrl.replace(/\/$/, '') : '';
+   const apiQs = new URLSearchParams(Object.entries(apiArgs).flatMap(([k, v]) => [].concat(v).map(value => [k, value]))).toString();
+   const quoteShell = (value) => `'${value.replace(/'/g, "'\\''")}'`;
+   const curlGet = `curl -s "${apiBase}/api/v1/tools/${apiKey}${apiQs ? `?${apiQs}` : ''}" \\\n  -H "Authorization: Bearer $RANKHUB_API_KEY"`;
+   const curlPost = `curl -s -X POST ${apiBase}/api/v1/catalog/${apiKey}/execute \\\n  -H "Authorization: Bearer $RANKHUB_API_KEY" -H "Content-Type: application/json" \\\n  -d ${quoteShell(JSON.stringify({ ...apiArgs, dry_run: true }))}`;
+   const mcpCall = JSON.stringify({ name: 'run_tool', arguments: { tool: apiKey, args: apiArgs } }, null, 2);
+   const mcpReport = JSON.stringify({ name: 'execute_report', arguments: { report: apiKey, params: apiArgs, dry_run: true } }, null, 2); %>
+<details class="api-call columns-menu">
+  <summary class="btn-ghost" title="<%= tr('The REST and MCP call for this view') %>"><%= tr('API') %></summary>
+  <div class="menu api-call-menu">
+    <p class="muted"><%= tr('This view as a call. Reads never spend; add') %> <span class="mono"><%= tr('"run": true') %></span> <%= tr('to buy un-cached data (plan caps apply). Key:') %> <a href="/settings/api-keys"><%= tr('Settings') %> &gt; <%= tr('API keys') %></a>.</p>
+    <div class="api-resources"><a href="/api/v1/tools/<%= apiKey %>/schema"><%= tr('Tool input schema') %></a><a href="/api/v1/docs"><%= tr('API documentation') %></a></div>
+    <p class="label"><%= tr('REST (read-only)') %></p>
+    <pre class="mono"><%= curlGet %></pre>
+    <p class="label"><%= tr('REST: quote first (dry run)') %></p>
+    <pre class="mono"><%= curlPost %></pre>
+    <p class="label"><%= tr('MCP (') %><span class="mono"><%= apiBase %><%= tr('/mcp') %></span>)</p>
+    <pre class="mono"><%= mcpCall %></pre>
+    <pre class="mono"><%= mcpReport %></pre>
+  </div>
+</details>

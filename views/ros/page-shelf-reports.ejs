@@ -1,0 +1,104 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Shelf reports') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/merch.css') %>">
+<%
+ const money=c=>'$'+(Number(c)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const pct=v=>v==null?'n/a':v+'%';
+ const ratio=v=>v==null?'n/a':v.toFixed(2);
+ const rep=view.report;
+%>
+<div class="rs-board merch">
+  <% if(error){ %><p class="rs-warn" role="alert"><%=error%></p><% } %>
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Shelf — Merchandising & Inventory') %></span>
+    <h1><%= tr('Reports') %></h1>
+    <p><%= tr('Margin, sell-through and GMROI by department; dead stock with the dollars tied up. Every number comes from the movement ledger and current stock — nothing is typed in.') %></p>
+  </header>
+  <nav class="rs-links" aria-label="<%= tr('Shelf navigation') %>">
+    <a href="/ros/merch?project=<%=projectId%>"><%= tr('Shelf home') %></a>
+    <a href="/ros/shelf/scan?project=<%=projectId%>"><%= tr('Scan') %></a>
+    <a href="/ros/shelf/orders?project=<%=projectId%>"><%= tr('Orders') %></a>
+    <a href="/ros/shelf/checkout?project=<%=projectId%>"><%= tr('Checkout') %></a>
+  </nav>
+
+  <% if(rep){ %>
+  <section class="ros-card">
+    <h2><%= tr('Totals (trailing year)') %></h2>
+    <p><%= tr('Revenue') %> <%=money(rep.totals.revenueCents)%> · <%= tr('Margin') %> <%=money(rep.totals.marginCents)%> · <%= tr('Stock at cost') %> <%=money(rep.totals.inventoryCostCents)%> · GMROI <%=ratio(rep.totals.gmroi)%> · <%= tr('Dead stock tied up') %> <%=money(rep.deadStockTiedUpCents)%></p>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('By department') %></h2>
+    <table class="merch-table">
+      <thead><tr><th><%= tr('Department') %></th><th><%= tr('Units sold') %></th><th><%= tr('Revenue') %></th><th><%= tr('Margin $') %></th><th><%= tr('On hand') %></th><th><%= tr('Stock at cost') %></th><th><%= tr('Sell-through') %></th><th>GMROI</th></tr></thead>
+      <tbody>
+      <% for(const d of rep.departments){ %>
+        <tr><td><%=d.name%></td><td><%=d.unitsSold%></td><td><%=money(d.revenueCents)%></td><td><%=money(d.marginCents)%></td><td><%=d.onHandUnits%></td><td><%=money(d.inventoryCostCents)%></td><td><%=pct(d.sellThroughPct)%></td><td><%=ratio(d.gmroi)%></td></tr>
+      <% } %>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Best & worst sellers') %></h2>
+    <table class="merch-table">
+      <thead><tr><th><%= tr('Item') %></th><th><%= tr('Units sold') %></th><th><%= tr('Margin $') %></th><th><%= tr('On hand') %></th><th><%= tr('Sell-through') %></th></tr></thead>
+      <tbody>
+      <% for(const i of rep.bestSellers){ %><tr><td><%=i.name%> (<%=i.sku%>)</td><td><%=i.unitsSold%></td><td><%=money(i.marginCents)%></td><td><%=i.onHand%></td><td><%=pct(i.sellThroughPct)%></td></tr><% } %>
+      <% for(const i of rep.worstSellers){ %><tr class="merch-dim"><td><%=i.name%> (<%=i.sku%>)</td><td><%=i.unitsSold%></td><td><%=money(i.marginCents)%></td><td><%=i.onHand%></td><td><%=pct(i.sellThroughPct)%></td></tr><% } %>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Dead stock (no sale in 90 days)') %></h2>
+    <% if(!rep.deadStock.length){ %><p><%= tr('Nothing is sitting dead.') %></p><% } else { %>
+    <table class="merch-table">
+      <thead><tr><th><%= tr('Item') %></th><th><%= tr('Units') %></th><th><%= tr('Age (days)') %></th><th><%= tr('Bucket') %></th><th><%= tr('Tied up') %></th></tr></thead>
+      <tbody><% for(const d of rep.deadStock){ %><tr><td><%=d.name%> (<%=d.sku%>)</td><td><%=d.units%></td><td><%=d.ageDays%></td><td><%=d.bucket%></td><td><%=money(d.tiedUpCents)%></td></tr><% } %></tbody>
+    </table>
+    <% } %>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Low stock') %></h2>
+    <% if(!rep.lowStock.length){ %><p><%= tr('Nothing at or below its reorder point.') %></p><% } else { %>
+    <table class="merch-table">
+      <thead><tr><th><%= tr('Item') %></th><th><%= tr('Location') %></th><th><%= tr('On hand') %></th><th><%= tr('Reorder at') %></th></tr></thead>
+      <tbody><% for(const l of rep.lowStock){ %><tr><td><%=l.name%> (<%=l.sku%>)</td><td><%=l.locationName%></td><td><%=l.onHand%></td><td><%=l.reorderPoint%></td></tr><% } %></tbody>
+    </table>
+    <% } %>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Shelf roles') %></h2>
+    <p class="merch-dim"><%= tr('GM assigns roles. Pricing and count approval are manager acts; floor staff may only mark down within the limit.') %></p>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+      <input type="hidden" name="action" value="role_assign">
+      <label><%= tr('User ID') %> <input name="user_id" inputmode="numeric" required></label>
+      <label><%= tr('Role') %>
+        <select name="role">
+          <option value="gm">gm</option>
+          <option value="assistant_gm">assistant_gm</option>
+          <option value="dept_head">dept_head</option>
+          <option value="dept_employee">dept_employee</option>
+          <option value="stocking">stocking</option>
+          <option value="cashier">cashier</option>
+        </select>
+      </label>
+      <button type="submit"><%= tr('Assign role') %></button>
+    </form>
+    <h3><%= tr('Pull a for-sale item for a job') %></h3>
+    <form method="post" action="/ros/shelf?project=<%=projectId%>" class="rs-grid">
+      <input type="hidden" name="action" value="transfer_job">
+      <label><%= tr('Item ID') %> <input name="item_id" inputmode="numeric" required></label>
+      <label><%= tr('Location ID') %> <input name="location_id" inputmode="numeric" required></label>
+      <label><%= tr('Qty') %> <input name="qty" inputmode="numeric" required></label>
+      <label><%= tr('Job reference') %> <input name="job_ref" maxlength="100" required></label>
+      <label><%= tr('Reason') %> <input name="reason" maxlength="200" required></label>
+      <button type="submit"><%= tr('Transfer to job') %></button>
+    </form>
+  </section>
+  <% } %>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

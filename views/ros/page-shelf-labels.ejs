@@ -1,0 +1,61 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Shelf labels') }) %>
+<link rel="stylesheet" href="<%= asset('/static/strategy-resources.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/merch.css') %>">
+<style>
+  @media print { .merch .no-print { display:none; } .shelf-label { break-inside:avoid; } }
+  .shelf-label { display:inline-block; border:1px solid #333; border-radius:6px; padding:10px 14px; margin:6px; min-width:220px; }
+  .shelf-label .sl-price { font-size:26px; font-weight:700; }
+  .shelf-label .sl-bar { font-family:'Courier New',monospace; letter-spacing:2px; font-size:18px; }
+</style>
+<%
+ const money=c=>'$'+(Number(c)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+%>
+<div class="rs-board merch">
+  <% if(error){ %><p class="rs-warn" role="alert"><%=error%></p><% } %>
+  <header class="rs-hero no-print">
+    <span class="rs-kicker"><%= tr('Shelf — Merchandising & Inventory') %></span>
+    <h1><%= tr('Labels') %></h1>
+    <p><%= tr('Item barcode labels and shelf-edge labels from one screen — the label small-store tools skip. Print from here, from receiving, or after a count.') %></p>
+  </header>
+  <nav class="rs-links no-print" aria-label="<%= tr('Shelf navigation') %>">
+    <a href="/ros/merch?project=<%=projectId%>"><%= tr('Shelf home') %></a>
+    <a href="/ros/merch/items?project=<%=projectId%>"><%= tr('Items') %></a>
+    <a href="/ros/merch/receive?project=<%=projectId%>"><%= tr('Receiving') %></a>
+  </nav>
+
+  <section class="ros-card no-print">
+    <form method="get" action="/ros/shelf/labels" class="rs-grid">
+      <input type="hidden" name="project" value="<%=projectId%>">
+      <label><%= tr('Label kind') %>
+        <select name="kind">
+          <option value="item" <%=view.kind==='item'?'selected':''%>>item (barcode)</option>
+          <option value="shelf" <%=view.kind==='shelf'?'selected':''%>>shelf-edge (price)</option>
+        </select>
+      </label>
+      <label><%= tr('Items') %>
+        <select name="item_id" multiple size="8">
+          <% for(const i of view.form.items){ %><option value="<%=i.id%>"><%=i.name%> (<%=i.sku%>)</option><% } %>
+        </select>
+      </label>
+      <button type="submit"><%= tr('Build labels') %></button>
+    </form>
+    <% if(view.labels.length){ %><button type="button" data-rh-print><%= tr('Print labels') %></button><% } %>
+  </section>
+
+  <section>
+    <% for(const l of view.labels){ %>
+    <div class="shelf-label">
+      <div><%=l.name%></div>
+      <% if(l.kind==='shelf'){ %>
+        <div class="sl-price"><%=money(l.priceCents)%></div>
+        <div><%=l.sku%><%=l.binLocation?' · '+l.binLocation:''%></div>
+      <% } else { %>
+        <div class="sl-bar">*<%=l.barcode%>*</div>
+        <div><%=l.barcode%></div>
+        <div><%=money(l.priceCents)%> · <%=l.sku%><%=l.uniqueNumber?' · '+l.uniqueNumber:''%></div>
+      <% } %>
+    </div>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

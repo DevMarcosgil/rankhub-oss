@@ -1,0 +1,44 @@
+<%# views/simple/setup.ejs — three questions, one per screen. Spec 2026-10-04-simple-mode §4. The only price is the owner's weekly map-check estimate in step 3. %>
+<section class="simple-setup">
+  <p class="progress"><%= tr('Step') %> <%= step %> <%= tr('of 3') %></p>
+  <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+  <% if (typeof removed !== 'undefined' && removed) { %><p class="note" role="status"><%= tr('Simple setup removed from') %> <%= project.name %><%= tr('. Tracked keywords and rank history are still in Position Tracking; answer the three questions again to bring Simple mode back.') %></p><% } %>
+  <% if (step === 1) { %>
+  <h1><%= tr('What do you do?') %></h1>
+  <p class="lead"><%= tr('Pick the services people search for. You can change this later.') %></p>
+  <form method="post" action="/simple/setup/1" class="choices">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <% services.forEach(s => { %><label class="choice"><input type="checkbox" name="services" value="<%= s %>" <%= chosenServices.includes(s) ? 'checked' : '' %>> <span><%= s %></span></label><% }) %>
+    <label class="choice other"><%= tr('Something else') %> <input type="text" name="other" placeholder="<%= tr('e.g. chimney repair') %>" maxlength="60"></label>
+    <button class="btn" type="submit"><%= tr('Next') %></button>
+  </form>
+  <% } else if (step === 2) { %>
+  <h1><%= tr('Where?') %></h1>
+  <p class="lead"><%= tr('The towns you want to be found in.') %></p>
+  <form method="post" action="/simple/setup/2" class="choices">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <% suggestedTowns.forEach(t => { %><label class="choice"><input type="checkbox" name="towns" value="<%= t %>" <%= chosenTowns.includes(t) ? 'checked' : '' %>> <span><%= t %></span></label><% }) %>
+    <label class="choice other"><%= tr('Another town') %> <input type="text" name="other" placeholder="<%= tr('e.g. Danville') %>" maxlength="40"></label>
+    <button class="btn" type="submit"><%= tr('Next') %></button>
+  </form>
+  <p class="back"><a href="/simple/setup?step=1&project=<%= project.id %>"><%= tr('Back') %></a></p>
+  <% } else { %>
+  <h1><%= tr('Who do you lose to?') %></h1>
+  <p class="lead"><%= tr('Up to three businesses that show up above you. We will show you exactly why.') %></p>
+  <% if (unknownTowns.length) { %><p class="note"><%= unknownTowns.join(', ') %><%= tr(': Google does not sell town-level data for this place, so it is checked as') %> <%= fallbackName %>.</p><% } %>
+  <form method="post" action="/simple/setup/3" class="choices">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <% for (let i = 0; i < 3; i++) { const sug = rivalsSuggested[i]; const val = chosenRivals[i] || (sug && (sug.domain || sug.name)) || ''; %>
+    <label class="choice other"><%= tr('Rival') %> <%= i + 1 %> <input type="text" name="rivals" value="<%= val %>" placeholder="<%= tr('business name or website') %>" maxlength="120"></label>
+    <% } %>
+    <% if (owner && maps && maps.grids > 0) { %>
+    <label class="choice confirm"><input type="checkbox" name="confirm" value="1"> <span><%= tr('Also turn on weekly map checks:') %> <%= maps.grids %> <%= tr('map grid') %><%= maps.grids === 1 ? '' : 's' %> <%= tr('(5 x 5, 2 km) every week') %><%= maps.hint %><%= tr('. The first check runs now. You can pause them on the Map Rank schedules tab.') %></span></label>
+    <% } else if (!owner) { %>
+    <p class="note"><%= tr('Your owner turns on weekly map checks.') %></p>
+    <% } %>
+    <button class="btn" type="submit"><%= tr('Start tracking') %></button>
+  </form>
+  <p class="muted"><%= tr('RankHub checks these searches every week inside your plan.') %></p>
+  <p class="back"><a href="/simple/setup?step=2&project=<%= project.id %>"><%= tr('Back') %></a></p>
+  <% } %>
+</section>

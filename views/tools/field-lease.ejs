@@ -1,0 +1,175 @@
+<%- include('../partials/page-head.ejs') %>
+<link rel="stylesheet" href="<%= asset('/static/pm-leases.css') %>">
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const p = x.perms || {}; const n = x.lease;
+   const dollars = (c) => (c == null ? '' : (Number(c) / 100).toFixed(2)); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && n) { const edit = p.leases_edit && n.status !== 'ended'; const money = edit && p.money_edit && !x.money_hidden;
+     const hidden = (action) => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${action}"><input type="hidden" name="id" value="${n.id}">`;
+     const statusFields = action => hidden(action) + '<input type="hidden" name="revision" value="' + n.revision + '">';
+     const draft = n.status === 'draft';
+     const canRenew = money && !draft && !n.renewal; %>
+<nav class="pm-lease-nav" aria-label="<%= tr('Lease actions') %>">
+  <a href="/pm/leases?project=<%= pid %>"><%= tr('All leases') %></a>
+  <% if (n.move_in) { %><a href="#move-in"><%= tr('Move-in checklist') %></a><% } %>
+  <% if (edit) { %>
+    <% if (!n.scheduled) { %>
+      <a href="#new-person"><%= tr('Add a person') %></a>
+      <a href="#lease-details"><%= tr('Edit terms') %></a>
+      <% if (canRenew) { %><a href="#renewal"><%= tr('Renew') %></a><% } %>
+      <% if (!draft) { %><a href="#tenant-portal"><%= tr('Tenant portal') %></a><% } %>
+    <% } %>
+    <a href="#status"><%= draft ? (n.scheduled ? 'Withdraw renewal' : 'Activate or withdraw') : 'Move-out' %></a>
+  <% } %>
+</nav>
+<h2><%= tr('Lease #') %><%= n.id %> · <a href="/pm/unit?project=<%= pid %>&id=<%= n.unit_id %>"><%= n.property_name %> · <%= n.unit_label %></a></h2>
+<p class="muted"><%= n.start_on %> <%= tr('to') %> <%= n.end_on || 'month to month' %> · <%= n.status_label %><% if (!x.money_hidden) { %> <%= tr('· rent $') %><%= dollars(n.rent_in_force_cents) %><%= tr(', due day') %> <%= n.due_day %><%= tr(', deposit $') %><%= dollars(n.deposit_cents) %><% if (n.late_fee_cents != null && n.grace_days != null) { %><%= tr(', late fee $') %><%= dollars(n.late_fee_cents) %> <%= tr('after') %> <%= n.grace_days %> <%= tr('days (drafted, never posted on its own)') %><% } %><% } %><% if (n.renewal_of_id) { %> <%= tr('· renews') %> <a href="/pm/lease?project=<%= pid %>&id=<%= n.renewal_of_id %>"><%= tr('lease #') %><%= n.renewal_of_id %></a><% } %></p>
+<% if (n.renewal) { %><p><%= n.renewal.scheduled ? 'Scheduled renewal' : 'Review renewal offer' %> · <a href="/pm/lease?project=<%= pid %>&id=<%= n.renewal.id %>"><%= tr('lease #') %><%= n.renewal.id %></a> (<%= n.renewal.start_on %> <%= tr('to') %> <%= n.renewal.end_on || 'month to month' %>)</p><% } %>
+<% if (n.turnover) { %><p><%= tr('Turnover:') %> <a href="/pm/turns?project=<%= pid %>&id=<%= n.turnover.id %>">#<%= n.turnover.id %></a> (<%= n.turnover.status %>)</p><% } %>
+<% if (edit) { %>
+<p class="pm-lease-guide">
+  <% if (n.scheduled) { %>
+    <%= tr('Scheduled for') %> <%= n.start_on %><%= tr('. The daily run will switch leases then. To change the terms, withdraw this offer and draft another.') %>
+  <% } else if (draft && !n.tenants) { %>
+    <a href="#new-person"><%= tr('Add a tenant') %></a> <%= tr('before activation. The first tenant receives the invoice on their account.') %>
+  <% } else if (draft) { %>
+    <%= tr('Check the terms, people and signed agreement before') %> <a href="#status"><%= tr('activating') %></a>.
+    <% if (n.renewal_of_id) { %><%= tr('A future renewal takes effect on its start date. If the tenants change, the old portal link will close.') %><% } else { %><%= tr('Activation reserves this unit now. Rent starts on the first due day within the term.') %><% } %>
+  <% } else if (n.status === 'notice') { %>
+    <%= tr('Move-out is set for') %> <%= n.move_out_on %><%= tr('. Review the inspection, keys and deposit before ending the lease. Track repairs separately on the Turn board.') %>
+  <% } else if (n.renewal) { %>
+    <%= tr('Open the renewal to review its terms or withdraw it before ending this lease.') %>
+  <% } else { %>
+    <% if (canRenew) { %><%= tr('Staying?') %> <a href="#renewal"><%= tr('Draft a renewal') %></a> <%= tr('for the next term.') %> <% } %>
+    <% if (p.jobs_edit) { %><%= tr('Leaving?') %> <a href="#status"><%= tr('Record the move-out date') %></a> <%= tr('to start a turnover.') %><% } else { %><%= tr('Ask a teammate with job editing access to record move-out notice.') %><% } %>
+  <% } %>
+</p>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (n.move_in) { %><%- include('../partials/pm-lease-move-in.ejs',{checklist:n.move_in,edit,n,x,hidden}) %><% } %>
+<%- include('../partials/tables.ejs') %>
+<% if (x.expiry) { %>
+<h2><%= tr('Documents and expiry') %></h2>
+<% if (x.expiry.documents.length) { %>
+<ul><% x.expiry.documents.forEach(d => { %><li><%= d.name %><% if (d.doc_type) { %> · <%= d.doc_type_label %><% } %><% if (d.expires_on) { %> <%= tr('· expires') %> <%= d.expires_on %><% } %><% if (d.state === 'expiring' || d.state === 'expired') { %> · <strong><%= d.state_label %></strong><% } %></li><% }) %></ul>
+<% } else { %>
+<p class="muted"><%= tr('No documents on this lease yet. Upload the signed lease or the tenant\'s proof of renters insurance as a customer document on a job of this unit.') %></p>
+<% } %>
+<% if (x.expiry.can_edit && x.expiry.documents.length) { %>
+<p class="muted"><%= tr('A lease or renters-insurance document expiring within') %> <%= x.expiry.days %> <%= tr('days is flagged here and on the unit page. A published workflow on "Lease or insurance document expiring" can make a task; nothing is sent.') %></p>
+<form method="post" action="/pm/lease" class="inputs" data-form="set-expiry"><%- hidden('set-expiry') %>
+  <label><%= tr('Document') %> <select name="document_id" required><% x.expiry.documents.forEach(d => { %><option value="<%= d.id %>"><%= d.name %><%= d.doc_type ? ' (' + d.doc_type_label + (d.expires_on ? ', ' + d.expires_on : '') + ')' : '' %></option><% }) %></select></label>
+  <label><%= tr('Type') %> <select name="doc_type"><option value="">Keep current type</option><% x.expiry.doc_types.forEach(k => { %><option value="<%= k %>"><%= x.expiry.doc_type_labels[k] %></option><% }) %><option value="none">None (clears the type and the date)</option></select></label>
+  <label><%= tr('Expires on (blank keeps the current date)') %> <input type="date" name="expires_on"></label>
+  <label><input type="checkbox" name="clear_expiry" value="1"> <%= tr('Remove the expiry date') %></label>
+  <button class="btn" type="submit"><%= tr('Save type and expiry') %></button>
+</form>
+<% } %>
+<% } %>
+<% if (edit) { %>
+<h2 id="status"><%= draft ? 'Lease status' : 'Move-out' %></h2>
+<% if (draft && !n.scheduled && n.tenants) { %>
+<form method="post" action="/pm/lease" class="inputs" data-form="activate">
+  <%- statusFields('activate') %><button class="btn" type="submit"><%= n.renewal_of_id ? 'Activate renewal from ' + n.start_on : 'Activate lease' %></button>
+</form>
+<% } %>
+<% if (n.status === 'active' && p.jobs_edit && !n.renewal?.scheduled) { %>
+<p class="muted"><%= tr('Use the actual move-out date. Notice creates the turnover and keeps the lease open for final checks.') %></p>
+<form method="post" action="/pm/lease" class="inputs" data-form="notice"><%- statusFields('notice') %>
+  <label><%= tr('Move-out date') %> <input type="date" name="move_out_on" min="<%= n.start_on %>" value="<%= n.end_on || '' %>" required></label>
+  <button class="btn" type="submit"><%= tr('Record notice and open turnover') %></button>
+</form>
+<% } %>
+<% if (n.renewal) { %>
+<p><a href="/pm/lease?project=<%= pid %>&id=<%= n.renewal.id %>#status"><%= tr('Withdraw renewal #') %><%= n.renewal.id %></a> <%= tr('before ending this lease.') %></p>
+<% } else { const endLabel = n.scheduled ? 'Withdraw scheduled renewal' : draft ? 'Withdraw draft' : 'End lease'; %>
+<details class="pm-lease-panel">
+  <summary><%= endLabel %></summary>
+  <p><%= draft ? 'This permanently closes the draft. Any current lease stays in place.' : 'This permanently stops future rent runs for this lease and turns off its tenant portal. Existing invoices and turnovers stay open.' %></p>
+  <form method="post" action="/pm/lease" class="inputs" data-form="end"><%- statusFields('end') %>
+    <button class="btn-ghost" type="submit"><%= endLabel %> <%= tr('now') %></button>
+  </form>
+</details>
+<% } %>
+<% if (!n.scheduled) { %>
+<h2 id="new-person"><%= tr('Add a person') %></h2>
+<p class="muted"><%= tr('The first tenant is the billing contact. Add a replacement before removing a tenant. Removing any tenant turns off the current portal link.') %></p>
+<form method="post" action="/pm/lease" class="inputs" data-form="add-party"><%- hidden('add-party') %>
+  <label><%= tr('Contact') %> <select name="contact_id" required><option value="">Choose a contact</option><% x.contacts.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+  <label><%= tr('Role') %> <select name="role"><% x.party_roles.forEach(r => { %><option value="<%= r %>"><%= r %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Add') %></button>
+</form>
+<h2 id="lease-details"><%= tr('Edit lease') %></h2>
+<p class="muted"><%= tr('Leave the end date blank for a month-to-month lease. Once active, use a rent step for a new rate.') %></p>
+<form method="post" action="/pm/lease" class="inputs" data-form="update"><%- hidden('update') %><input type="hidden" name="revision" value="<%= n.revision %>">
+  <% if (draft) { %>
+    <label><%= tr('Start') %> <input type="date" name="start_on" value="<%= n.start_on %>" required></label>
+    <% if (money) { %><label><%= tr('Rent ($)') %> <input name="rent" inputmode="decimal" value="<%= dollars(n.rent_cents) %>" required></label><% } %>
+  <% } %>
+  <label><%= tr('End') %> <input type="date" name="end_on" value="<%= n.end_on || '' %>"></label>
+  <label><%= tr('Rent due day') %> <input name="due_day" inputmode="numeric" maxlength="2" value="<%= n.due_day %>"></label>
+  <% if (money) { %><label><%= tr('Deposit ($)') %> <input name="deposit" inputmode="decimal" value="<%= dollars(n.deposit_cents) %>"></label>
+  <label><%= tr('Late fee ($, blank = none)') %> <input name="late_fee" inputmode="decimal" value="<%= dollars(n.late_fee_cents) %>"></label>
+  <label><%= tr('Grace days (blank = no late fee)') %> <input name="grace_days" inputmode="numeric" maxlength="2" value="<%= n.grace_days == null ? '' : n.grace_days %>"></label><% } %>
+  <label><%= tr('Lease document') %> <select name="document_id"><option value="">None</option><% x.documents.forEach(d => { %><option value="<%= d.id %>" <%= Number(d.id) === Number(n.document_id) ? 'selected' : '' %>><%= d.name %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Save') %></button>
+</form>
+<% if (money) { %>
+<h2><%= tr('Rent step') %></h2>
+<p class="muted"><%= tr('Choose the first day the new monthly rent applies. Existing invoices stay unchanged.') %></p>
+<form method="post" action="/pm/lease" class="inputs" data-form="add-step"><%- hidden('add-step') %>
+  <label><%= tr('From') %> <input type="date" name="effective_on" required></label><label><%= tr('Rent ($)') %> <input name="rent" inputmode="decimal" required></label><button class="btn" type="submit"><%= tr('Add step') %></button>
+</form>
+<h2><%= tr('Add a charge') %></h2>
+<form method="post" action="/pm/lease" class="inputs" data-form="add-charge"><%- hidden('add-charge') %>
+  <label><%= tr('Kind') %> <select name="kind"><% x.hand_kinds.forEach(k => { %><option value="<%= k %>"><%= x.kind_labels[k] %></option><% }) %></select></label>
+  <label><%= tr('Amount ($)') %> <input name="amount" inputmode="decimal" required></label><label><%= tr('Due') %> <input type="date" name="due_on" required></label>
+  <label><%= tr('Memo') %> <input name="memo" maxlength="300"></label><button class="btn" type="submit"><%= tr('Add as draft') %></button>
+</form>
+<% const drafts = x.charges.filter(c => c.status === 'draft' && !c.document_id); if (drafts.length) { %>
+<h2><%= tr('Change a draft charge') %></h2>
+<form method="post" action="/pm/lease" class="inputs" data-form="update-charge"><%- hidden('update-charge') %>
+  <label><%= tr('Charge') %> <select name="charge_id"><% drafts.forEach(c => { %><option value="<%= c.id %>"><%= c.kind_label %> <%= c.period %><%= c.memo ? ': ' + c.memo : '' %></option><% }) %></select></label>
+  <label><%= tr('Amount ($)') %> <input name="amount" inputmode="decimal" required></label><button class="btn" type="submit"><%= tr('Save') %></button>
+</form><% } %>
+<% const open = x.charges.filter(c => c.status === 'posted' && c.balance_cents > 0); if (open.length) { %>
+<h2><%= tr('Record a payment') %></h2>
+<form method="post" action="/pm/lease" class="inputs" data-form="record-payment"><%- hidden('record-payment') %><input type="hidden" name="request_key" value="<%= x.request_key %>">
+  <label><%= tr('Charge') %> <select name="charge_id"><% open.forEach(c => { %><option value="<%= c.id %>"><%= c.kind_label %> <%= c.period %> · open $<%= dollars(c.balance_cents) %></option><% }) %></select></label>
+  <label><%= tr('Amount ($)') %> <input name="amount" inputmode="decimal" required></label>
+  <label><%= tr('Method') %> <select name="method"><% x.methods.forEach(m => { %><option value="<%= m %>"><%= m %></option><% }) %></select></label>
+  <label><%= tr('Received on') %> <input type="date" name="received_on"></label><label><%= tr('Reference') %> <input name="reference" maxlength="120"></label>
+  <button class="btn" type="submit"><%= tr('Record payment') %></button>
+</form><% } %>
+<% if (canRenew) { %>
+<h2 id="renewal"><%= tr('Offer a renewal') %></h2>
+<p class="muted"><%= tr('Use the next term’s dates and monthly rent. The offer copies the people, deposit and fee settings. Attach your own customer document so the tenant can review and sign in the portal. Activate the accepted renewal separately.') %></p>
+<form method="post" action="/pm/lease" class="inputs" data-form="offer-renewal"><%- statusFields('offer-renewal') %>
+  <label><%= tr('Start') %> <input type="date" name="start_on" value="<%= x.next_start %>" min="<%= x.next_start %>" required></label><label><%= tr('End') %> <input type="date" name="end_on"></label><label><%= tr('Rent ($)') %> <input name="rent" inputmode="decimal" required></label>
+  <label><%= tr('Offer document') %> <select name="document_id"><option value="">None yet</option><% x.documents.forEach(d => { %><option value="<%= d.id %>"><%= d.name %></option><% }) %></select></label>
+  <button class="btn" type="submit"><%= tr('Draft the offer') %></button>
+</form><% } %>
+<% } %>
+<% if (p.properties_edit && p.jobs_edit && n.status !== 'draft') { %>
+<h2><%= tr('Self-inspection on the tenant portal') %></h2>
+<form method="post" action="/pm/lease" class="inputs" data-form="self-inspection"><%- hidden('self-inspection') %>
+  <label><%= tr('Kind') %> <select name="kind"><option value="move_in">Move-in</option><option value="move_out">Move-out</option></select></label>
+  <label><%= tr('Date') %> <input type="date" name="performed_on"></label><button class="btn" type="submit"><%= tr('Schedule') %></button>
+</form>
+<% } %>
+<% if (x.inspections.length) { %><p><%= tr('Inspections on this lease:') %> <% x.inspections.forEach(i => { %><a href="/pm/inspection?project=<%= pid %>&id=<%= i.id %>">#<%= i.id %> <%= i.kind_label %> (<%= i.status_label %>)</a> <% }) %></p><% } %>
+<% if (!draft) { %>
+<h2 id="tenant-portal"><%= tr('Tenant portal') %></h2>
+<% if (x.tenant_link) { %>
+<% if (x.new_tenant_link) { %><p><%= tr('New link (shown once; copy it and give it to the tenant yourself, it is never sent):') %> <input readonly class="mono" size="60" value="<%= x.new_tenant_link %>" aria-label="<%= tr('New tenant portal link') %>"></p><% } %>
+<p><%= tr('Live link ending') %> <code class="mono"><%= x.tenant_link.token_hint %></code> <small class="muted"><%= x.tenant_link.views %> <%= tr('views · its address was shown once when it was made; make a new link to get one again') %></small></p>
+<form method="post" action="/pm/lease" class="inputs" data-form="tenant-link-off"><%- hidden('tenant-link-off') %><button class="btn-ghost" type="submit"><%= tr('Turn off') %></button></form>
+<% } %>
+<% if (n.status === 'active' || n.status === 'notice') { %>
+<form method="post" action="/pm/lease" class="inputs" data-form="tenant-link"><%- hidden('tenant-link') %><button class="btn" type="submit"><%= x.tenant_link ? 'Make a new link (turns the old one off)' : 'Make the tenant portal link' %></button></form>
+<% } %>
+<% } %>
+<% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

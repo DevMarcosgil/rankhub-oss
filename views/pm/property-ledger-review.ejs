@@ -1,0 +1,73 @@
+<% const {entry,history,preview,stamp,canEdit,closed}=detail; %>
+<p><a href="<%= link %>"><%= tr('Back to activity') %></a></p>
+<h2><%= tr('Journal #') %><%= entry.id %> · <%= entry.kind.replaceAll('_',' ') %> · <%= entry.day %></h2>
+<p><%= tr('Assign a whole line to one book. Classifications apply to cash and accrual reporting and follow any reversal. Use Books to correct the source transaction.') %></p>
+<% if(!canEdit){ %><p class="pmo-alert"><%= closed?'This period is closed.':'This entry has more than 150 lines and requires separate review.' %></p><% } %>
+<% if(preview){ %>
+  <section data-preview>
+    <h2><%= tr('Review both accounting bases') %></h2>
+    <p><%= tr('Amounts marked “Internal offset” balance each property with the management company. Confirm this relationship with your accountant. No payment or new posting will be made.') %></p>
+    <div class="pmo-grid">
+    <% for(const {basis,groups} of preview.previews){ %>
+      <section class="pmo-panel pmo-list">
+        <h3><%= basis==='cash'?'Cash':'Accrual' %></h3>
+        <% if(!groups.length){ %><p><%= tr('No lines on this basis.') %></p><% } %>
+        <% for(const g of groups){ %>
+          <h3><%= g.name %></h3>
+          <% for(const line of g.rows){ %>
+            <div class="pmo-row"><span><%= line.name %><% if(line.generated){ %><small><%= tr('Internal offset') %></small><% } %></span>
+              <b><%= line.debit?'Dr':'Cr' %> <%= money(line.debit||line.credit) %></b></div>
+          <% } %>
+          <div class="pmo-row"><%= tr('Debits') %> <%= money(g.debit) %> <%= tr('· Credits') %> <%= money(g.credit) %></div>
+        <% } %>
+      </section>
+    <% } %>
+    </div>
+    <form method="post" action="<%= link %>" data-save>
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="journal" value="<%= entry.id %>">
+      <input type="hidden" name="stamp" value="<%= stamp %>">
+      <input type="hidden" name="token" value="<%= preview.token %>">
+      <input type="hidden" name="reason" value="<%= preview.reason %>">
+      <% for(const l of preview.proposed){ %><input type="hidden" name="line_<%= l.line %>" value="<%= l.book %>"><% } %>
+      <p><%= tr('Reason ·') %> <%= preview.reason %></p>
+      <label class="pmo-check"><input type="checkbox" name="confirm" value="yes" required><%= tr('I checked each line and the balancing amounts.') %></label>
+      <div class="pmo-actions"><button name="action" value="approve" class="pmo-button pmo-primary"><%= tr('Save classification') %></button>
+        <a href="#choose-lines"><%= tr('Change allocation') %></a></div>
+    </form>
+  </section>
+<% } %>
+<form method="post" action="<%= link %>" data-classify id="choose-lines">
+  <input type="hidden" name="project" value="<%= projectId %>">
+  <input type="hidden" name="journal" value="<%= entry.id %>">
+  <input type="hidden" name="stamp" value="<%= stamp %>">
+  <h2><%= tr('Choose a book for each line') %></h2>
+  <div class="pmo-grid">
+    <% for(const [index,l] of entry.lines.entries()){ const chosen=preview?preview.proposed[index].book:l.book; %>
+      <section class="pmo-panel">
+        <h3><%= l.number %> · <%= l.name %></h3>
+        <p><%= l.debit?'Debit':'Credit' %> <%= money(l.debit||l.credit) %> · <%= l.basis==='both'?'Cash and accrual':l.basis %></p>
+        <p><%= tr('Current book ·') %> <%= names.get(l.book) %></p>
+        <% if(canEdit){ %><label><%= tr('Book for line #') %><%= l.line %>
+          <select required name="line_<%= l.line %>"><option value=""><%= tr('Choose a book') %></option>
+            <option value="0" <%= chosen===0?'selected':'' %>><%= tr('Management company') %></option>
+            <% for(const p of properties){ if(p.archived_at&&p.id!==l.book)continue; %>
+              <option value="<%= p.id %>" <%= chosen===p.id?'selected':'' %>><%= names.get(p.id) %></option>
+            <% } %>
+          </select>
+        </label><% } %>
+      </section>
+    <% } %>
+  </div>
+  <% if(canEdit){ %>
+    <div class="pmo-controls">
+      <label><%= tr('Reason for this assignment') %><input name="reason" value="<%= preview?.reason||'' %>" required minlength="3" maxlength="220" placeholder="<%= tr('For example, company paid the property’s repair bill') %>"></label>
+      <button name="action" value="preview" class="pmo-button pmo-primary"><%= tr('Preview balances') %></button>
+    </div>
+  <% } %>
+</form>
+<section id="history">
+  <h2><%= tr('Classification history') %></h2>
+  <% if(!history.length){ %><p><%= tr('No classification saved yet.') %></p><% } %>
+  <% for(const item of history){ %><p><%= tr('Version') %> <%= item.revision %> <%= tr('· Staff #') %><%= item.assigned_by %> · <%= new Date(item.created_at).toISOString().slice(0,10) %> · <%= item.reason %></p><% } %>
+</section>

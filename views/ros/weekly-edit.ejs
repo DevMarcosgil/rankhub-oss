@@ -1,0 +1,75 @@
+<%
+  const measured = item.unit!=='count';
+  const step = measured ? '0.01' : '1';
+  const minimum = item.key==='margin' ? '-999999999999.99' : '0';
+  const maximum = item.unit==='percent' ? '100' : '999999999999.99';
+  const mode = measured ? 'decimal' : 'numeric';
+  const unit = units[item.unit];
+  const nextOwner = cell.goal?.owner || ownerName;
+  const hidden = actionName => include('./weekly-inputs.ejs',{ actionName,measure:item,start:cell.week });
+%>
+<details <%= !cell.goal ? 'open':'' %>>
+  <summary><%= cell.goal ? 'Change owner or goal' : 'Set owner and goal' %></summary>
+  <p><%= tr('The target applies from') %> <%= cell.week %> <%= tr('until the next dated goal or pause. Select an earlier week to apply a goal to that period. A name assigns responsibility here only.') %></p>
+  <form method="post" action="<%= url %>#measure">
+    <%- hidden('goal') %>
+    <div class="wk-grid">
+      <label><%= tr('Responsible person') %><input required name="owner" maxlength="80" value="<%= nextOwner %>" placeholder="<%= item.seat %>"></label>
+      <label><%= tr('Direction') %><select name="direction">
+        <% for (const [key,label] of Object.entries(directions)) { %>
+          <option value="<%= key %>" <%= key===(cell.goal?.direction || item.direction)?'selected':'' %>><%= label %></option>
+        <% } %>
+      </select></label>
+      <label><%= tr('Weekly goal (') %><%= unit %>)<input name="target" type="number" inputmode="<%= mode %>" required min="<%= minimum %>" max="<%= maximum %>" step="<%= step %>" value="<%= decimal(item.key,cell.goal?.threshold) %>"></label>
+    </div>
+    <button><%= tr('Save weekly goal') %></button>
+  </form>
+  <% if (cell.goal) { %>
+    <details>
+      <summary><%= tr('Pause this goal') %></summary>
+      <form method="post" action="<%= url %>#measure">
+        <%- hidden('pause') %>
+        <label><%= tr('Why pause from') %> <%= cell.week %>?<textarea name="why" rows="2" required maxlength="500"></textarea></label>
+        <button class="wk-alt"><%= tr('Pause goal') %></button>
+      </form>
+    </details>
+  <% } %>
+</details>
+<details>
+  <summary><%= cell.manual ? 'Edit actual or restore source' : 'Enter this week’s actual' %></summary>
+  <p><%= tr('Keep the original source visible. Use a manual figure only when the records are incomplete or need a correction.') %></p>
+  <form method="post" action="<%= url %>#measure">
+    <%- hidden('actual') %>
+    <label><%= tr('Actual (') %><%= unit %>)<input type="number" inputmode="<%= mode %>" name="value" step="<%= step %>" min="<%= minimum %>" max="<%= maximum %>" required value="<%= decimal(item.key,cell.actual) %>"></label>
+    <label><%= tr('Source or reason') %><textarea name="why" maxlength="500" required rows="2"></textarea></label>
+    <button><%= tr('Save actual') %></button>
+  </form>
+  <% if (cell.manual) { %>
+    <form method="post" action="<%= url %>#measure">
+      <%- hidden('reset') %>
+      <label><%= tr('Why restore the source?') %><textarea name="why" maxlength="500" required rows="2"></textarea></label>
+      <button class="wk-alt"><%= tr('Restore source value') %></button>
+    </form>
+  <% } %>
+</details>
+<details <%= cell.result==='miss' || cell.action ? 'open':'' %>>
+  <summary><%= cell.action ? 'Manage corrective action' : 'Add a corrective action' %></summary>
+  <% if (!cell.action?.done) { %>
+    <form method="post" action="<%= url %>#measure">
+      <%- hidden('followup') %>
+      <div class="wk-grid">
+        <label><%= tr('Action owner') %><input name="owner" required maxlength="80" value="<%= cell.action?.owner || nextOwner %>"></label>
+        <label><%= tr('Due date') %><input type="date" name="due" required min="<%= data.today %>" value="<%= cell.action?.due || due %>"></label>
+      </div>
+      <label><%= tr('Next step') %><textarea name="note" required maxlength="500" rows="3"><%= cell.action?.note || '' %></textarea></label>
+      <button><%= tr('Save corrective action') %></button>
+    </form>
+  <% } %>
+  <% if (cell.action) { %>
+    <form method="post" action="<%= url %>#measure">
+      <%- hidden(cell.action.done?'reopen':'resolve') %>
+      <label><%= cell.action.done?'Why reopen?':'What changed?' %><textarea name="note" required maxlength="500" rows="2"></textarea></label>
+      <button class="wk-alt"><%= cell.action.done?'Reopen action':'Close action' %></button>
+    </form>
+  <% } %>
+</details>

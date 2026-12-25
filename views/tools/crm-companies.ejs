@@ -1,0 +1,96 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/companies'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">'; %>
+<% const failed = vm.error && query ? query : null; const tc = failed && failed.action === 'create-company' ? failed : {}; /* CO02: a refused save keeps what was typed */ %>
+<% const msg = () => { %><p class="flash<%= vm.error ? ' flash-error' : '' %>" role="<%= vm.error ? 'alert' : 'status' %>"><%= vm.flash %><% if (vm.duplicate) { %> <a href="/crm/companies?project=<%= project ? project.id : '' %>&amp;company=<%= vm.duplicate.id %>"><%= tr('Open') %> <%= vm.duplicate.name %></a><% } %></p><% }; %>
+<% if (vm.flash && !tc.action) { msg(); } else if (!vm.flash && query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<link rel="stylesheet" href="<%= asset('/static/crm-w13.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/crm-w14.css') %>">
+<% const fl = x.filters || {}; const listQs = (extra) => { const p = new URLSearchParams({ project: String(pid) }); for (const k of ['search', 'owner', 'created_from', 'created_to', 'field_key', 'field_op', 'field_value']) if (fl[k]) p.set(k, String(fl[k])); if ((fl.tags_all || []).length) p.set('tags_all', fl.tags_all.join(',')); if ((fl.tags_none || []).length) p.set('tags_none', fl.tags_none.join(',')); if (fl.archived) p.set('archived', '1'); if (x.activeList) p.set('list', String(x.activeList.id)); p.set('sort', x.sort); p.set('dir', x.dir); for (const [k, v] of Object.entries(extra || {})) p.set(k, String(v)); return p.toString(); }; %>
+<%- include('../partials/company-tools.ejs', { x, base, pid, hidden }) %>
+<details class="panel" <%= tc.action ? 'data-keep-open open' : x.adding ? 'open' : '' %>><summary><%= tr('Add a company') %></summary>
+  <% if (tc.action && vm.flash) { msg(); } /* CO02: the refusal sits in the drawer, next to the values that were kept */ %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="create-company">
+    <label><%= tr('Name') %><input name="name" required maxlength="160" value="<%= tc.name || '' %>"></label>
+    <label><%= tr('Website') %><input name="domain" maxlength="190" placeholder="<%= tr('example.com') %>" value="<%= tc.domain || '' %>"></label>
+    <label><%= tr('Phone') %><input name="phone" maxlength="40" value="<%= tc.phone || '' %>"></label>
+    <label><%= tr('Address') %><input name="address" maxlength="300" value="<%= tc.address || '' %>"></label>
+    <button class="btn" type="submit"><%= tr('Save company') %></button>
+  </form>
+</details>
+<% if (!x.companies.length) { %>
+<%- include('../partials/crm-empty.ejs', { empty: { message: x.search ? 'No companies match this search' : 'No companies yet', hint: x.search ? 'Try another name, or clear the search.' : 'Add the businesses your contacts work for, then link contacts to them.', primary: x.search ? { label: 'Clear search', href: base + '?project=' + pid } : { label: '+ Add company', href: base + '?project=' + pid + '&add=1' }, secondary: { label: 'Open contacts', href: '/crm/contacts?project=' + pid } } }) %>
+<% } else { %>
+<section class="table-block">
+  <form method="post" action="<%= base %>" id="company-bulk">
+  <%- hidden %><input type="hidden" name="action" value="bulk-companies"><input type="hidden" name="confirm" value="">
+  <div class="table-head"><h3><%= x.labels ? x.labels.companies.plural : 'Companies' %> <span class="count mono"><%= x.companies.length %></span></h3>
+    <div class="bulk-bar">
+      <select name="op" aria-label="<%= tr('Bulk action') %>"><option value="email">Email their contacts (draft)</option><option value="workflow">Add their contacts to a workflow</option><% if (x.canManage) { %><option value="delete">Delete</option><% } %></select>
+      <select name="workflow_id" aria-label="<%= tr('Workflow') %>"><option value="">Workflow</option><% (x.workflows || []).forEach(w => { %><option value="<%= w.id %>"><%= w.name %></option><% }) %></select>
+      <input name="subject" maxlength="200" placeholder="<%= tr('email subject') %>" aria-label="<%= tr('Email subject') %>">
+      <input name="body" maxlength="10000" placeholder="<%= tr('email message') %>" aria-label="<%= tr('Email message') %>">
+      <button class="btn-ghost" type="submit" onclick="var f=this.form,o=f.elements.op.value;if(o==='delete'){if(!window.confirm('Delete the ticked companies? You can restore them from the Bulk tab.'))return false;f.elements.confirm.value='1';}else{f.elements.confirm.value='';}"><%= tr('Apply to ticked') %></button>
+      <button class="btn-ghost" type="submit" formmethod="get" formaction="/crm/export/companies.csv" formnovalidate disabled aria-disabled="true" data-export-ticked><%= tr('Export ticked') %></button><!-- W1.3 F-060: off until something is ticked -->
+      <a class="btn-ghost" href="/crm/export/companies.csv?<%= listQs({ all: '1' }) %>"><%= tr('Export all') %><%= x.activeList || Object.keys(fl).length ? ' (this list)' : '' %></a>
+    </div></div>
+  <div class="table-wrap"><table class="data">
+    <% const cols = x.columns || []; const label = Object.assign(Object.fromEntries((x.columnChoices || []).map(([k, l]) => [k, l])), Object.fromEntries((x.fieldChoices || []).map(c => [c.key, c.label]))); const sortable = ['website', 'phone', 'address', 'contacts', 'owner', 'added']; %>
+    <thead><tr><th><input type="checkbox" data-tick-all aria-label="<%= tr('Tick all companies') %>"></th>
+      <th><a class="sort-link" href="<%= base %>?<%= listQs({ sort: 'name', dir: x.sort === 'name' && x.dir === 'asc' ? 'desc' : 'asc' }) %>"><%= tr('Company') %><%= x.sort === 'name' ? (x.dir === 'asc' ? ' ▲' : ' ▼') : '' %></a></th>
+      <% cols.forEach(c => { const k = c.startsWith('cf:') ? c : c; %><th<%- c === 'contacts' ? ' class="num"' : '' %>><a class="sort-link" href="<%= base %>?<%= listQs({ sort: k, dir: x.sort === k && x.dir === 'asc' ? 'desc' : 'asc' }) %>"><%= label[c] || c %><%= x.sort === k ? (x.dir === 'asc' ? ' ▲' : ' ▼') : '' %></a></th><% }) %></tr></thead>
+    <tbody><% x.companies.forEach(c => { %><tr>
+      <td><input type="checkbox" name="ids" value="<%= c.id %>" aria-label="Tick <%= c.name %>"></td><td><a href="<%= base %>?project=<%= pid %>&company=<%= c.id %>"><%= c.name %></a></td>
+      <% cols.forEach(cn => { %><td<%- cn === 'contacts' ? ' class="num mono"' : cn === 'added' ? ' class="mono"' : cn === 'tags' ? ' class="co-tags"' : '' %>><%
+        if (cn === 'website') { %><%= c.domain %><% } else if (cn === 'phone') { %><%= c.phone %><% } else if (cn === 'address') { %><%= c.address %><% }
+        else if (cn === 'contacts') { %><a href="/crm/contacts?project=<%= pid %>&company_id=<%= c.id %>"><%= c.contacts %></a><% }
+        else if (cn === 'owner') { %><%= c.owner_name || '' %><% }
+        else if (cn === 'tags') { %><% c.tags.forEach(t => { %><span class="chip chip-muted"><%= t %></span><% }) %><% }
+        else if (cn === 'added') { %><%= fmt(c.created_at, 'date') %><% }
+        else if (cn.startsWith('cf:')) { %><%= (c.fields || {})[cn.slice(3)] || '' %><% }
+      %></td><% }) %>
+    </tr><% }) %></tbody>
+  </table></div>
+  </form>
+</section>
+<% } %>
+<% if (x.selected) { const c = x.selected; %>
+<section class="panel">
+  <h3><%= c.name %></h3>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="update-company"><input type="hidden" name="company" value="<%= c.id %>"><input type="hidden" name="company_id" value="<%= c.id %>"><input type="hidden" name="revision" value="<%= c.revision %>">
+<% const te = failed && failed.action === 'update-company' && String(failed.company_id) === String(c.id) ? failed : c; %>
+    <label><%= tr('Name') %><input name="name" value="<%= te.name %>" required maxlength="160"></label>
+    <label><%= tr('Website') %><input name="domain" value="<%= te.domain %>" maxlength="190"></label>
+    <label><%= tr('Phone') %><input name="phone" value="<%= te.phone %>" maxlength="40"></label>
+    <label><%= tr('Address') %><input name="address" value="<%= te.address %>" maxlength="300"></label>
+    <label><input type="checkbox" name="archived" value="1"> <%= tr('Archive') %></label>
+    <button class="btn" type="submit"><%= tr('Save') %></button>
+  </form>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="save-company-meta"><input type="hidden" name="company" value="<%= c.id %>"><input type="hidden" name="company_id" value="<%= c.id %>">
+    <label><%= tr('Owner') %><select name="owner_id"><option value="">Nobody</option><% (x.owners || []).forEach(m => { %><option value="<%= m.id %>" <%= Number(c.owner_id) === Number(m.id) ? 'selected' : '' %>><%= m.name || m.email %></option><% }) %></select></label>
+    <label><%= tr('Tags (comma separated)') %><input name="tags" maxlength="1200" value="<%= (c.tags || []).join(', ') %>" list="co-tag-list"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Save owner and tags') %></button>
+  </form>
+  <% if (x.fields.length) { %>
+  <form method="post" action="<%= base %>" class="inputs">
+    <%- hidden %><input type="hidden" name="action" value="save-fields"><input type="hidden" name="company" value="<%= c.id %>"><input type="hidden" name="company_id" value="<%= c.id %>">
+    <%- include('../partials/crm-field-inputs.ejs', { fields: x.fields, values: x.values, recordId: c.id }) %>
+    <button class="btn-ghost" type="submit"><%= tr('Save fields') %></button>
+  </form>
+  <% } %>
+  <h4><%= x.labels ? x.labels.contacts.plural : 'Contacts' %> <%= tr('at') %> <%= c.name %></h4>
+  <% if (!x.members.length) { %><p><%= tr('No contacts linked yet. Open a contact and choose this company under "Company record".') %></p><% } %>
+  <ul class="inline-list"><% x.members.forEach(m => { %><li><a href="/crm/contacts?project=<%= pid %>&contact=<%= m.id %>"><%= m.name %></a> <span class="mono"><%= m.email || '' %></span></li><% }) %></ul>
+  <% if (x.canManage) { %><form method="post" action="<%= base %>" onsubmit="return window.confirm('Delete this company? Its contacts are detached first and kept. This cannot be undone.')"><%- hidden %><input type="hidden" name="action" value="delete-company"><input type="hidden" name="company_id" value="<%= c.id %>"><input type="hidden" name="confirm" value="1"><button class="link danger" type="submit"><%= tr('Delete company') %></button></form><% } %><%# r12-crm BUG-057 %>
+</section>
+<% if (x.panel) { const cf = Object.fromEntries((x.fieldChoices || []).map(f => [f.key.slice(3), f.label])); const det = [['Name', c.name], ['Website', c.domain], ['Phone', c.phone], ['Address', c.address], ['Owner', c.owner_name || ''], ['Tags', (c.tags || []).join(', ')], ['Added', c.created_at ? fmt(c.created_at, 'date') : '']].concat(Object.entries(cf).map(([k, l]) => [l, (x.values || {})[k] || ''])); %>
+<%- include('../partials/record-panel-w14.ejs', { p: x.panel, kind: 'company', base, pid, hidden, idField: 'company_id', details: det, tab: query.ptab || 'details', hideEmpty: x.hideEmpty, calendars: x.calendars, canManage: x.canManage, notesSearch: query.notes_search || '', keepQuery: { company: c.id }, qs: (o) => base + '?' + listQs(Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v != null))) }) %>
+<% } %>
+<% } %>
+<% } %>
+<script src="<%= asset('/static/crm-w13.js') %>" defer></script>
+<%- include('../partials/tool-foot.ejs') %>

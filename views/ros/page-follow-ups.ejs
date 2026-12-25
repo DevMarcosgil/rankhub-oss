@@ -1,0 +1,94 @@
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s); %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Bid Follow-Ups') }) %>
+<div class="ros-page" data-ros-page="follow-ups">
+  <header class="ros-page-head">
+    <div>
+      <h1><%= ct('Bid Follow-Ups') %></h1>
+      <p class="ros-sub"><%= ct('Submitted bids waiting more than {days} days for a customer decision.').replace('{days}', () => String(view.stale_days)) %></p>
+    </div>
+    <div class="ros-head-actions">
+      <a class="ros-btn ros-btn-secondary" href="/ros/jobs?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('All Jobs') %></a>
+    </div>
+  </header>
+
+  <form class="ros-filter-bar" method="get" action="/ros/follow-ups">
+    <input type="hidden" name="project" value="<%= projectId || '' %>">
+    <label class="ros-field">
+      <span><%= ct('Waiting at least (days)') %></span>
+      <input type="number" name="days" min="1" max="90" value="<%= view.stale_days %>">
+    </label>
+    <button type="submit" class="ros-btn ros-btn-secondary"><%= ct('Update') %></button>
+  </form>
+
+  <section class="ros-kpi-strip" aria-label="<%= ct('Follow-up summary') %>">
+    <div class="ros-kpi">
+      <span class="ros-kpi-label"><%= ct('Needs Follow-Up') %></span>
+      <strong class="ros-kpi-value"><%= view.count %></strong>
+    </div>
+  </section>
+
+  <section class="ros-section" aria-label="<%= ct('Follow-up queue') %>">
+    <% if (!view.items || view.items.length === 0) { %>
+      <div class="ros-empty">
+        <p><%= ct('No stale bids waiting over {days} days.').replace('{days}', () => String(view.stale_days)) %></p>
+        <div class="ros-action-row">
+          <a class="ros-btn ros-btn-primary" href="/ros/estimates?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('View Open Estimates') %></a>
+          <a class="ros-btn ros-btn-secondary" href="/ros/leads/new?project=<%= encodeURIComponent(String(projectId || '')) %>"><%= ct('+ Start New Job / Lead') %></a>
+        </div>
+      </div>
+    <% } else { %>
+      <div class="ros-list">
+        <% view.items.forEach((item) => {
+             const _digits = String(item.phone || '').replace(/[^\d+]/g, '');
+             const _smsHref = _digits ? `sms:${_digits}${item.sms_text ? '?body=' + encodeURIComponent(String(item.sms_text)) : ''}` : '';
+             const _pidEnc = encodeURIComponent(String(projectId || '')); %>
+          <article class="ros-card" data-job-id="<%= item.job_id %>">
+            <div class="ros-card-head">
+              <div>
+                <h2><a href="<%= item.href %>"><%= item.title %></a></h2>
+                <p class="ros-meta">
+                  <span><%= item.customer_name || ct('Customer') %></span>
+                  <% if (item.phone) { %><span>&middot;</span><span><%= item.phone %></span><% } %>
+                  <span>&middot;</span>
+                  <span><%= ct('Waiting {days} days').replace('{days}', () => String(item.days_waiting)) %></span>
+                </p>
+              </div>
+              <div class="ros-card-right">
+                <span class="ros-amount"><%= item.amount_display %></span>
+              </div>
+            </div>
+            <% if (item.sms_text) { %>
+              <pre class="ros-pre" id="followup-sms-<%= item.job_id %>"><%= item.sms_text %></pre>
+            <% } %>
+            <div class="ros-action-row">
+              <% if (_digits) { %>
+                <a class="ros-btn ros-btn-primary" href="tel:<%= _digits %>"><%= ct('Call Customer') %></a>
+              <% } %>
+              <% if (_smsHref) { %>
+                <a class="ros-btn ros-btn-secondary" href="<%= _smsHref %>"><%= ct('Send Text') %></a>
+              <% } %>
+              <% if (item.sms_text) { %>
+                <button type="button" class="ros-btn ros-btn-secondary" data-ros-copy="#followup-sms-<%= item.job_id %>"><%= ct('Copy Text') %></button>
+              <% } %>
+              <a class="ros-btn ros-btn-secondary" href="<%= item.href %>"><%= ct('Open Job') %></a>
+            </div>
+            <details class="ros-inline-drawer">
+              <summary><%= ct('Log a Follow-Up Note') %></summary>
+              <form class="ros-form-grid" method="post" action="/ros/jobs/<%= encodeURIComponent(String(item.job_id)) %>/notes?project=<%= _pidEnc %>">
+                <input type="hidden" name="project" value="<%= projectId || '' %>">
+                <label class="ros-field">
+                  <span><%= ct('What happened on this follow-up?') %></span>
+                  <input class="ros-input" type="text" name="note" maxlength="500" required placeholder="<%= ct('e.g., Left voicemail — following up Friday morning') %>">
+                </label>
+                <div class="ros-form-actions">
+                  <button type="submit" class="ros-btn ros-btn-primary"><%= ct('Save Note to Job') %></button>
+                </div>
+              </form>
+            </details>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</div>
+<script defer src="<%= asset('/static/ros-wave5-client.js') %>"></script>
+<%- include('../partials/ros-native-foot.ejs') %>

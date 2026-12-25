@@ -1,0 +1,154 @@
+<link rel="stylesheet" href="<%= asset('/static/setup-wizard.css') %>">
+<% const info = steps?.[stepKey]; const prior = info?.data || {}; %>
+<div class="setup-wizard">
+  <nav class="sw-crumbs" aria-label="<%= tr('Setup navigation') %>">
+    <a href="<%= base %><%= qs %>">← <%= tr('All setup steps') %></a>
+    <a href="<%= ros ? '/setup' : '/ros/setup' %>/<%= stepKey %><%= qs %>"><%= ros ? tr('Classic view') : tr('ROS view') %></a>
+  </nav>
+  <header class="sw-lead"><div>
+    <p class="sw-tag"><%= project?.name || tr('New account') %><% if (progress) { %> · <%= tr('{handled} of {total} handled', progress) %><% } %></p>
+    <h1><%= tr(step.label) %></h1>
+    <p><%= tr(step.unlocks) %></p>
+  </div></header>
+  <% if (flash) { %><p class="sw-flash" role="status"><%= tr(flash) %></p><% } %>
+  <% if (error) { %><p class="sw-error" role="alert"><%= error %> <a href="<%= base %>/<%= stepKey %><%= qs %>"><%= tr('Reopen step') %></a></p><% } %>
+  <% if (verifyFirst) { %>
+    <p class="sw-error" role="alert"><%= tr('Verify your email before saving setup details.') %> <a href="/account"><%= tr('Check verification status') %></a></p>
+    <a class="sw-link" href="<%= exitHref %>"><%= tr('Start using RankHub') %></a>
+  <% } else { %>
+  <form method="post" action="<%= base %>/<%= stepKey %><%= qs %>" class="sw-block">
+    <% if (projectId) { %><input type="hidden" name="project" value="<%= projectId %>"><% } %>
+    <input type="hidden" name="revision" value="<%= info?.at || 'pending' %>">
+    <% if (stepKey === 'business') { %>
+      <label><%= tr('Business name') %><input required name="name" maxlength="160" autocomplete="organization" value="<%= restore('name', project?.name || '') %>"></label>
+      <label><%= tr('Business phone (optional)') %><input name="phone" type="tel" maxlength="40" autocomplete="tel" value="<%= restore('phone') %>"></label>
+      <label><%= tr('Business email (optional)') %><input name="email" type="email" maxlength="254" autocomplete="email" value="<%= restore('email') %>"></label>
+      <label><%= tr('Website (optional)') %><input name="domain" maxlength="191" inputmode="url" placeholder="example.com" value="<%= project?.domain || restore('domain') %>" <%= project?.domain ? 'readonly' : '' %>></label>
+      <p class="sw-note"><%= tr('A website is optional. Once saved, this address identifies the business in SEO tools. Setup never runs a scheduled check.') %></p>
+      <label><%= tr('Service areas') %><input name="areas" maxlength="500" placeholder="<%= tr('Towns, counties or ZIP codes') %>" value="<%= restore('areas', contractor?.service_areas || '') %>"></label>
+      <fieldset><legend><%= tr('What work do you do?') %></legend>
+        <div class="sw-pair"><% for (const kit of Object.values(kits)) { %>
+          <label class="sw-kit"><input type="radio" name="trade" value="<%= kit.slug %>" <%= restore('trade', contractor?.trade) === kit.slug ? 'checked' : '' %>> <strong><%= kit.label %></strong></label>
+        <% } %>
+        <label class="sw-kit"><input type="radio" name="trade" value="" <%= !restore('trade', contractor?.trade) ? 'checked' : '' %>> <%= tr('Other or undecided') %></label></div>
+      </fieldset>
+      <% if (contractorAvailable && projectId) { %><a class="sw-link" href="/onboarding/contractor<%= qs %>"><%= tr('Review and apply a trade starter kit separately') %></a><% } %>
+    <% } %>
+    <% if (stepKey === 'account') { %>
+      <p><%= tr('Signed in as') %> <strong><%= auth.user.email %></strong> · <%= auth.user.role %></p>
+      <fieldset><legend><%= tr('How big is the team today?') %></legend>
+        <% for (const t of tiers) { %>
+          <label class="sw-kit"><input type="radio" name="plan_tier" value="<%= t.tier %>" <%= restore('plan_tier', wiz?.plan_tier || 'solo') === t.tier ? 'checked' : '' %>>
+            <strong><%= t.label %></strong> <span><%= tr('Up to') %> <%= t.max_seats %> <%= tr(t.max_seats === 1 ? 'seat' : 'seats') %> · <%= t.max_branches %> <%= tr(t.max_branches === 1 ? 'location' : 'locations') %></span></label>
+        <% } %>
+      </fieldset>
+      <p class="sw-note"><%= tr('This saves a size guide. Your billing and actual plan limits stay the same.') %></p>
+      <p><%= tr('{used} active seats, {pending} pending invitations', seats) %></p>
+    <% } %>
+    <% if (stepKey === 'team') {
+      const remaining = (prior.invites || []).filter(inv => !prior.invite_results?.some(r => r.ok && r.email === inv.email));
+      const lastRole = remaining[0]?.role || 'member';
+    %>
+      <% if (prior.invite_results?.length) { %>
+        <div id="delivery" role="status" tabindex="-1"><strong><%= tr('Invitation results') %></strong>
+          <ul><% for (const r of prior.invite_results) { %><li><%= r.email %> — <%= r.note %></li><% } %></ul>
+        </div>
+      <% } %>
+      <label><%= tr('People to invite') %> <span><%= tr('(one email per line, up to 25)') %></span>
+        <textarea name="emails" rows="4" maxlength="4000" placeholder="office@example.com"><%= restore('emails', remaining.map(r => r.email).join('\n')) %></textarea></label>
+      <fieldset><legend><%= tr('What can they do?') %></legend>
+        <% for (const r of seatRoles) { %>
+          <label class="sw-kit"><input type="radio" name="role" value="<%= r.value %>" <%= restore('role', lastRole) === r.value ? 'checked' : '' %> required> <strong><%= tr(r.label) %></strong> <span><%= tr(r.detail) %></span></label>
+        <% } %>
+      </fieldset>
+      <p class="sw-note"><%= tr('Save keeps a draft for this business. Invitations grant access across the workspace. Check the addresses and role before sending.') %></p>
+      <% if (seats.hard && seats.full) { %>
+        <p class="sw-error" role="alert"><%= tr('This account has no open seats. Save your draft and check your plan before inviting more people.') %></p>
+      <% } else { %>
+        <label class="sw-check"><input type="checkbox" name="send_invites" value="yes"> <%= tr('Also send these invitations by email when I save') %></label>
+      <% } %>
+      <a class="sw-link" href="/settings/members"><%= tr('Review members and pending invitations') %></a>
+    <% } %>
+    <% if (stepKey === 'services') { %>
+      <label><%= tr('Services') %> <span><%= tr('(one per line, up to 40)') %></span><textarea name="services" rows="5" maxlength="5000"><%= restore('services') %></textarea></label>
+      <label><%= tr('Phone greeting draft') %><textarea name="greeting" rows="3" maxlength="600"><%= restore('greeting') %></textarea></label>
+      <p class="sw-note"><%= tr('Save these details for reference. Live call settings and hours are managed separately.') %></p>
+      <% if (contractorAvailable) { %><a href="/onboarding/contractor<%= qs %>#receptionist"><%= tr('Set up the receptionist') %></a><% } %>
+    <% } %>
+    <% if (stepKey === 'brand') { %>
+      <% if (!brandKitOn) { %>
+        <p><%= tr('The Brand Kit is not turned on for this server yet. Skip this step — your existing branding stays exactly as it is.') %></p>
+      <% } else { %>
+        <p><%= tr('Three ways in. Everything lands as a draft — nothing changes on your documents until you review and approve it in the Brand section.') %></p>
+        <label><%= tr('Import from my website') %><input name="website_url" maxlength="300" inputmode="url" placeholder="https://example.com" value="<%= project?.domain ? 'https://' + project.domain : '' %>"></label>
+        <button class="btn btn-ghost" type="submit" name="brand_action" value="import" formnovalidate><%= tr('Import as draft') %></button>
+        <fieldset><legend><%= tr('Or start from a palette') %></legend>
+          <% for (const p of brandPresets) { %>
+            <label class="sw-kit"><input type="radio" name="preset" value="<%= p.key %>"> <strong><%= p.label %></strong> <span style="background:<%= p.primary %>;color:#fff;padding:0 6px"><%= p.primary %></span> <span style="background:<%= p.accent %>;color:#fff;padding:0 6px"><%= p.accent %></span></label>
+          <% } %>
+          <label class="sw-kit"><input type="radio" name="preset" value="" checked> <%= tr('My own colours below') %></label>
+        </fieldset>
+        <% for (const f of ['primary','accent','background','surface','text']) { %>
+          <label><%= tr(f[0].toUpperCase() + f.slice(1)) %><input name="<%= f %>" maxlength="7" placeholder="#0f2942" value="<%= brandState?.kits?.draft?.[f] || brandState?.kits?.approved?.[f] || '' %>"></label>
+        <% } %>
+        <label><%= tr('Upload my logo (https:// address, or a PNG/JPEG data URL up to 200 KB)') %><input name="logo_light_bg" maxlength="400000" value="<%= brandState?.kits?.draft?.logo_light_bg && !String(brandState.kits.draft.logo_light_bg).startsWith('data:') ? brandState.kits.draft.logo_light_bg : '' %>"></label>
+        <label><%= tr('Heading font') %><input name="font_heading" maxlength="80" value="<%= brandState?.kits?.draft?.font_heading || '' %>"></label>
+        <label><%= tr('Body font') %><input name="font_body" maxlength="80" value="<%= brandState?.kits?.draft?.font_body || '' %>"></label>
+        <label><%= tr('Brand voice') %><textarea name="voice" rows="2" maxlength="600"><%= brandState?.kits?.draft?.voice || '' %></textarea></label>
+        <% if (brandState?.kits?.draft) { %><p class="sw-note"><%= tr('A draft kit exists for this business. Review and approve it in the Brand section:') %> <a href="<%= ros ? '/ros/settings/brand' : '/settings/brand' %><%= qs %>"><%= tr('Open Brand') %></a></p><% } %>
+        <p class="sw-note"><%= tr('Saving here keeps a draft. Skipping leaves your current branding untouched.') %></p>
+      <% } %>
+    <% } %>
+    <% if (stepKey === 'money') { %>
+      <fieldset><legend><%= tr('How do customers pay you?') %></legend>
+        <% for (const [v, l] of [['card','Card'],['check','Check'],['cash','Cash'],['bank','Bank transfer']]) { %>
+          <label class="sw-check"><input type="checkbox" name="pay_<%= v %>" value="1" <%= checked(v) ? 'checked' : '' %>> <%= tr(l) %></label>
+        <% } %>
+      </fieldset>
+      <label><%= tr('Invoice note draft (optional)') %><input name="invoice_note" maxlength="300" value="<%= restore('invoice_note') %>"></label>
+      <p class="sw-note"><%= tr('This records preferences only. Existing invoices, payment processing and Books settings stay unchanged.') %></p>
+    <% } %>
+    <% if (stepKey === 'connect') { %>
+      <p><%= tr('Open the tools you need. Save here when you finish reviewing your options. Each connection requires its own authorization.') %></p>
+      <ul class="sw-links-list">
+        <% if (harness) { %><li><a href="<%= harness %>"><%= tr('Set up AI models in Harness') %></a></li><% } %>
+        <% if (contractorAvailable) { %><li><a href="/onboarding/contractor<%= qs %>#google"><%= tr('Google Calendar and Business Profile') %></a></li><% } %>
+        <% if (canCrm) { %>
+          <li><a href="/crm/phone<%= qs %>"><%= tr('Business phone') %></a></li>
+          <li><a href="/crm/email-delivery<%= qs %>"><%= tr('Email delivery') %></a></li>
+        <% } %>
+        <li><a href="/settings/connections<%= qs %>"><%= tr('Business connections') %></a></li>
+        <% if (canSeo) { %><li><a href="<%= project.domain ? '/onboarding' + qs + '&mode=website' : base + '/business' + qs %>"><%= project.domain ? tr('Review website and SEO setup') : tr('Add a website for SEO') %></a></li><% } %>
+      </ul>
+    <% } %>
+    <% if (stepKey === 'first_job') { %>
+      <% if (hasJob) { %>
+        <p><%= tr('A job is on the board. Save to confirm this step.') %></p>
+        <a class="sw-link" href="/field/board<%= qs %>"><%= tr('Open the jobs board') %></a>
+      <% } else { %>
+        <p><%= tr('Add your first real job right here -- a customer name is all it takes. Job tracking turns on for your workspace automatically if it is not on yet.') %></p>
+        <label><%= tr('Customer name') %><input required name="customer_name" maxlength="160" autocomplete="name" value="<%= restore('customer_name') %>"></label>
+        <label><%= tr('What is the job? (optional)') %><input name="job_title" maxlength="191" placeholder="<%= tr('Roof repair, remodel, service call...') %>" value="<%= restore('job_title') %>"></label>
+        <label><%= tr('Job address (optional)') %><input name="address" maxlength="500" autocomplete="street-address" value="<%= restore('address') %>"></label>
+      <% } %>
+    <% } %>
+    <% if (stepKey === 'first_job' && typeof starterReport !== 'undefined' && starterReport) { %>
+      <div class="sw-block">
+        <h2><%= tr('Your brain is built — get your report') %></h2>
+        <p><%= tr('Your Starter Brain Report: what the brain built from your files, what it can already answer, and the gaps it found.') %></p>
+        <% if (starterReport.empty) { %>
+          <button class="btn" type="button" disabled><%= tr('Add files to build your brain first') %></button>
+        <% } else { %>
+          <a class="btn" href="<%= starterReport.href %>"><%= tr('Your Starter Brain Report') %></a>
+        <% } %>
+      </div>
+    <% } %>
+    <div class="sw-actions">
+      <button class="btn" type="submit" name="action" value="save"><%= tr('Save & continue') %></button>
+      <button class="btn btn-ghost" type="submit" name="action" value="skip" formnovalidate><%= tr(info?.status === 'done' ? 'Continue without changes' : 'Skip for now') %></button>
+      <button class="btn btn-ghost" type="submit" name="action" value="finish" formnovalidate><%= tr('Start using RankHub') %></button>
+    </div>
+    <p class="sw-note"><%= tr('Only Save keeps your edits. You can return to this step later.') %></p>
+  </form>
+  <% } %>
+</div>

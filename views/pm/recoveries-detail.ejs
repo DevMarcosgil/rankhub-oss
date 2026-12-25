@@ -1,0 +1,104 @@
+<% const sn=detail.snapshot,pool=sn.pool,[kind,basis]=sn.method.split('-');
+   const due=pool.lines.filter(l=>l.balance>0).length;
+   const approved=detail.state==='approved';
+   const key=String(detail.id);
+%>
+<p><%= detail.name %> <%= tr('· Allocation #') %><%= key %> · <%= statuses[detail.state] %></p>
+<section class="pmo-panel">
+  <h2><%= sn.category %> · <%= sn.ref %></h2>
+  <p><%= methods[sn.method] %> · <%= sn.start %> <%= tr('to') %> <%= sn.end %> <%= tr('· Due') %> <%= sn.due %></p>
+  <dl class="pmo-totals">
+    <div><dt><%= kind==='sales'?'Percentage rent before caps':'Pool total' %></dt><dd><%= money(pool.total) %></dd></div>
+    <% if(pool.exclude){ %><div><dt><%= tr('Excluded costs') %></dt><dd><%= money(pool.exclude) %></dd></div><% } %>
+    <div><dt><%= kind==='sales'?'Above contract caps':'Owner share including exclusions, vacancy and caps' %></dt><dd><%= money(pool.owner) %></dd></div>
+    <div><dt><%= tr('Tenant share after caps') %></dt><dd><%= money(pool.total-pool.owner) %></dd></div>
+    <% if(kind==='cam'){ %>
+      <div><dt><%= tr('Estimates already billed') %></dt><dd><%= money(pool.applied) %></dd></div>
+      <div><dt><%= tr('Credits identified') %></dt><dd data-credit><%= money(pool.credit) %></dd></div>
+    <% } %>
+    <div><dt><%= tr('New charges ·') %> <%= due %></dt><dd><%= money(pool.owed) %></dd></div>
+  </dl>
+  <% if(sn.skipped.length){ %><p class="pmo-alert"><%= tr('Excluded lease numbers ·') %> <%= sn.skipped.join(', ') %></p><% } %>
+  <% if(kind!=='sales'){ %>
+    <p><%= tr('Shares use the pool after exclusions. Spare cents go to the largest fractional shares, then the lower lease number on ties. Caps apply afterwards.') %></p>
+  <% } %>
+  <p><%= tr('Prepared') %> <%= detail.created %> <%= tr('by staff #') %><%= detail.createdBy %><% if(detail.decidedBy){ %> · <%= statuses[detail.state] %> <%= detail.decided %> <%= tr('by staff #') %><%= detail.decidedBy %><% } %></p>
+</section>
+<h2><%= tr('Lease breakdown') %></h2>
+<% for(const line of pool.lines){ const link=detail.byLease[line.id]; %>
+  <section class="pmo-panel">
+    <h2><%= tr('Unit') %> <%= line.unit %> · <%= line.tenant %></h2>
+    <p><%= tr('Lease #') %><%= line.id %> · <%= line.first %> <%= tr('to') %> <%= line.last %> · <%= line.days %> <%= tr('days') %></p>
+    <% if(kind==='sales'){ %>
+      <p><%= line.rate/100 %><%= tr('% of sales above') %> <%= money(line.threshold) %><%= tr('. Reported sales were') %> <%= money(line.sales) %>.</p>
+    <% }else if(basis==='share'){ %>
+      <p><%= tr('Agreed share ·') %> <%= line.value/100 %>%</p>
+    <% }else if(basis==='meter'){ %>
+      <p><%= tr('Meter usage ·') %> <%= line.value/1000 %> <%= tr('of') %> <%= pool.denominator/1000 %> <%= tr('units') %></p>
+    <% }else if(basis==='even'){ %>
+      <p><%= line.days %> <%= tr('of') %> <%= pool.denominator %> <%= tr('leased days') %></p>
+    <% }else{ %>
+      <p><%= line.value %> <%= basis==='area'?'sq ft':'residents' %> × <%= line.days %> <%= tr('days ·') %> <%= line.weight %> <%= tr('of') %> <%= pool.denominator %> <%= basis==='area'?'square foot days':'resident days' %></p>
+    <% } %>
+    <dl class="pmo-totals">
+      <div><dt><%= tr('Before cap') %></dt><dd><%= money(line.gross) %></dd></div>
+      <% if(line.cap!=null){ %><div><dt><%= tr('Period cap') %></dt><dd><%= money(line.cap) %></dd></div><% } %>
+      <% if(kind==='cam'){ %>
+        <% for(const h of line.sources){ %>
+          <div><dt><a href="<%= base+'&batch='+h.id %>"><%= tr('Billed estimate #') %><%= h.id %></a></dt><dd><%= money(h.amount) %></dd></div>
+        <% } %>
+        <div><dt><%= tr('Other estimates already billed') %></dt><dd><%= money(line.prior) %></dd></div>
+      <% } %>
+      <div><dt><b><%= line.balance<0?'Credit due':line.balance>0?'Charge':'Settled' %></b></dt><dd><%= money(Math.abs(line.balance)) %></dd></div>
+    </dl>
+    <% if(approved&&line.balance>0){ %>
+      <% if(link?.status==='void'){ %><p class="pmo-alert"><%= tr('Voided · Check the lease before making corrections.') %></p>
+      <% }else if(!link?.status||link.changed){ %><p class="pmo-alert"><%= tr('Review required. The current charge or invoice differs from this approval.') %></p>
+      <% }else{ %><p class="pmo-good"><%= link.status==='draft'?'Draft charge #'+link.charge_id:'Posted to invoice '+link.number %></p><% } %>
+    <% } %>
+    <div class="pmo-actions"><a href="/pm/lease?project=<%= projectId %>&amp;id=<%= line.id %>"><%= tr('Open lease and charges') %></a></div>
+    <% if(approved&&line.balance<0){ %>
+      <% if(link?.credit_reference){ %>
+        <p class="pmo-good"><%= tr('Credit recorded ·') %> <%= link.credit_reference %> · <%= fmtDate(link.resolved_at) %> <%= tr('by staff #') %><%= link.resolved_by %></p>
+      <% }else{ %>
+        <form method="post" action="<%= base %>">
+          <input type="hidden" name="project" value="<%= projectId %>">
+          <input type="hidden" name="batch" value="<%= key %>">
+          <input type="hidden" name="lease" value="<%= line.id %>">
+          <p class="pmo-alert"><%= tr('Issue the credit through your accounting system first. Recording the reference here only closes this task.') %></p>
+          <label><%= tr('Credit memo or refund reference') %><input name="reference" required maxlength="120"></label>
+          <label class="pmr-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('I verified this credit was issued.') %></label>
+          <button class="pmo-button" name="action" value="resolve"><%= tr('Record issued credit') %></button>
+        </form>
+      <% } %>
+    <% } %>
+  </section>
+<% } %>
+<% if(detail.state==='review'){ %>
+  <section class="pmo-panel">
+    <h2><%= tr('Confirm this allocation') %></h2>
+    <p><%= tr('Approval creates') %> <%= due %> <%= tr('draft charges. Check and post them on each lease. Nothing is sent. Issue any credits separately and record the references here.') %></p>
+    <form method="post" action="<%= base %>">
+      <input type="hidden" name="project" value="<%= projectId %>">
+      <input type="hidden" name="batch" value="<%= key %>">
+      <input type="hidden" name="stamp" value="<%= detail.stamp %>">
+      <label class="pmr-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('I checked the lease terms, estimates and split for duplicate or unauthorized charges.') %></label>
+      <button class="pmo-button pmo-primary" name="action" value="approve"><%= due?'Approve and create draft charges':'Approve allocation' %></button>
+    </form>
+    <details>
+      <summary><%= tr('Discard this review') %></summary>
+      <form method="post" action="<%= base %>">
+        <input type="hidden" name="project" value="<%= projectId %>">
+        <input type="hidden" name="batch" value="<%= key %>">
+        <input type="hidden" name="stamp" value="<%= detail.stamp %>">
+        <label class="pmr-check"><input type="checkbox" name="confirm" value="1" required> <%= tr('Keep the history and release the reference so I can start again.') %></label>
+        <button class="pmo-button" name="action" value="discard"><%= tr('Discard review') %></button>
+      </form>
+    </details>
+  </section>
+<% }else if(approved){ %>
+  <p class="pmo-good"><%= tr('This is the original approved split. Use the lease links to check live charges, review drafts and post invoices.') %></p>
+<% }else{ %>
+  <p><%= tr('This review was discarded. No charges were created.') %></p>
+<% } %>
+<div class="pmo-actions"><a class="pmo-button" href="<%= base %>"><%= tr('All allocations') %></a></div>

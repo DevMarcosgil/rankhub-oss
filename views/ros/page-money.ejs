@@ -1,0 +1,113 @@
+<%#
+  ROS native Money page — figures ON the page: KPI strip from
+  buildMoneyHubViewModel (same model as /api/ros/v2/money), the suite
+  ros-money-hub tab bar + Start My Books card, then the active tab's rows.
+%>
+<% const ct = typeof crewTr === 'function' ? crewTr : (s => s); %><%- include('../partials/ros-native-head.ejs', { pageTitle: ct('Money') }) %>
+<section class="ros-screen">
+  <header class="ros-screen-header">
+    <div>
+      <h1 class="ros-h1"><%= ct('Money') %></h1>
+      <p class="ros-muted"><%= ct('What you are owed, what came in, and what jobs cost.') %></p>
+    </div>
+    <a class="ros-btn ros-btn-primary" href="/ros/money/invoices?project=<%= projectId || '' %>"><%= ct('Invoices & Money Owed') %></a>
+  </header>
+
+  <% if (typeof canOpenRelated === 'function') { %>
+    <nav class="ros-action-row" aria-label="<%= ct('Reports') %>">
+      <% for (const [path, label] of [['eod','Daily receipts'], ['tax-pack','Year-end summary'], ['1099','1099 vendors'], ['subcontractors','Subcontractor payouts'], ['mileage','Mileage log'], ['books','Books setup']]) {
+        if (canOpenRelated('/ros/money/' + path)) { %>
+          <a class="ros-btn ros-btn-secondary" href="/ros/money/<%= path %>?project=<%= projectId %>"><%= ct(label) %></a>
+      <% } } %>
+    </nav>
+  <% } %>
+
+  <div class="ros-kpi-grid">
+    <% vm.kpis.forEach(function (k) { %>
+      <div class="ros-kpi-card">
+        <span class="ros-kpi-label"><%= ct(k.label) %></span>
+        <strong class="ros-kpi-value"><%= k.value %></strong>
+      </div>
+    <% }); %>
+  </div>
+
+  <%- include('../partials/ros-money-hub.ejs', { moneyTabs: moneyTabs, activeTab: activeTab, booksCard: booksCard }) %>
+
+  <% if (activeTab === 'invoices') { %>
+    <% if (!vm.unpaid_invoices.length) { %>
+      <div class="ros-empty-card">
+        <p class="ros-card-title"><%= ct('Nothing unpaid.') %></p>
+        <p class="ros-muted"><%= ct('Every sent invoice on this business is paid up.') %></p>
+      </div>
+    <% } else { %>
+      <div class="ros-card-stack">
+        <% vm.unpaid_invoices.forEach(function (i) { %>
+          <article class="ros-card">
+            <div class="ros-row-between">
+              <div>
+                <h2 class="ros-card-title"><%= i.number %></h2>
+                <p class="ros-muted"><%= i.customer_name %><% if (i.due_date) { %> · <%= ct('Due') %> <%= i.due_date %><% } %></p>
+              </div>
+              <strong><%= i.balance_display %></strong>
+            </div>
+            <% if (canRecordPayment && i.can_record_crm_payment !== false && i.source !== 'field_ar') { %>
+            <details>
+              <summary class="ros-btn ros-btn-primary"><%= ct('Record Payment') %></summary>
+              <%- include('../partials/ros-record-payment-form.ejs', { invoiceId: i.id, projectId: projectId }) %>
+            </details>
+            <% } %>
+            <div class="ros-action-row">
+              <a class="ros-btn ros-btn-secondary" href="/ros/money/invoices?project=<%= projectId || '' %>"><%= ct('All Invoices') %></a>
+            </div>
+          </article>
+        <% }); %>
+      </div>
+    <% } %>
+  <% } else if (activeTab === 'payments') { %>
+    <% if (!payments.length) { %>
+      <div class="ros-empty-card"><p class="ros-card-title"><%= ct('No payments recorded yet.') %></p></div>
+    <% } else { %>
+      <div class="ros-card-stack">
+        <% payments.forEach(function (p) { %>
+          <article class="ros-card">
+            <div class="ros-row-between">
+              <div>
+                <h2 class="ros-card-title"><%= p.amount_display %></h2>
+                <p class="ros-muted"><%= ['cash','card','check','bank_transfer','ach','other'].includes(p.method) ? ct(p.method) : p.method %><% if (p.reference) { %> · <%= p.reference %><% } %></p>
+              </div>
+              <span class="ros-muted"><%= p.date || '' %></span>
+            </div>
+          </article>
+        <% }); %>
+      </div>
+    <% } %>
+  <% } else if (activeTab === 'costs') { %>
+    <% if (!expenses.length) { %>
+      <div class="ros-empty-card"><p class="ros-card-title"><%= ct('No job costs recorded yet.') %></p></div>
+    <% } else { %>
+      <div class="ros-card-stack">
+        <% expenses.forEach(function (e) { %>
+          <article class="ros-card">
+            <div class="ros-row-between">
+              <div>
+                <h2 class="ros-card-title"><%= e.amount_display %></h2>
+                <p class="ros-muted"><%= e.note || ct('Job cost') %></p>
+              </div>
+              <span class="ros-muted"><%= e.date || '' %></span>
+            </div>
+          </article>
+        <% }); %>
+      </div>
+    <% } %>
+  <% } else { %>
+    <section class="ros-card" aria-label="<%= ct('Books and profit') %>">
+      <h2 class="ros-card-title"><%= ct('Books & Profit') %></h2>
+      <p class="ros-muted"><%= ct('Collected minus job costs is your job profit — see the figures above. Full ledgers and reports stay one tap away in Books.') %></p>
+      <div class="ros-action-row">
+        <a class="ros-btn ros-btn-secondary" href="/ros/money/books?project=<%= projectId || '' %>"><%= ct('Books & reports') %></a>
+        <a class="ros-btn ros-btn-secondary" href="/ros/money/invoices?project=<%= projectId || '' %>"><%= ct('Invoices & Money Owed') %></a>
+      </div>
+    </section>
+  <% } %>
+</section>
+<%- include('../partials/ros-native-foot.ejs') %>

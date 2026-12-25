@@ -1,0 +1,77 @@
+<%# Classic job redesign (owner order Dec 14-16, 2026): workflow-first header for the Classic job page.
+    One clickable 8-stage stepper (the visible status control; it drives the existing #job-status move form,
+    no new POST), ONE Next Step hero whose label/href follows the stage, and a compact quick-action row.
+    Everything else on the page is unchanged: no feature, form or tab is removed by this partial. %>
+<% const cjT = typeof tr === 'function' ? tr : (s => s);
+   const cjStages = ['Needs Bid', 'Bid Submitted', 'Sold', 'Scheduled', 'In Progress', 'Completed', 'Invoiced', 'Paid'];
+   const cjStatus = (typeof j !== 'undefined' && j && j.status) || '';
+   const cjIdx = cjStages.indexOf(cjStatus);
+   const cjCanEdit = typeof canEdit === 'undefined' ? true : !!canEdit;
+   const cjPid = typeof pid !== 'undefined' ? pid : '';
+   const cjJid = (typeof j !== 'undefined' && j && j.id) || '';
+   const cjTab = (key) => `/field/job?project=${cjPid}&job=${cjJid}&tab=${key}`;
+   const cjDoc = (tab) => '/field/payments?' + new URLSearchParams({ project: String(cjPid), tab, add: '1', job: String(cjJid), from_job: '1' }) + '#document-draft-form';
+   // F1/B10: the hero follows what the job already has, not the stage alone — a Needs Bid job
+   // with an estimate draft no longer says "Create Estimate", and a Completed job with a draft
+   // invoice no longer says "Create Invoice".
+   const cjDocList = (typeof cjDocs !== 'undefined' && Array.isArray(cjDocs)) ? cjDocs : [];
+   const cjLive = cjDocList.filter(d => d && d.status !== 'void');
+   const cjHasEstimate = cjLive.some(d => d.kind === 'estimate');
+   const cjHasProposal = cjLive.some(d => d.kind === 'proposal');
+   const cjDraftInvoice = cjLive.find(d => d.kind === 'invoice' && d.status === 'draft');
+   const cjHasInvoice = cjLive.some(d => d.kind === 'invoice' && d.status !== 'draft');
+   const cjNext = {
+     'Needs Bid':     { label: cjT('Create Estimate'), href: (typeof j !== 'undefined' && j && j.contact_id) ? cjDoc('estimates') : cjTab('overview') },
+     'Bid Submitted': { label: cjT('Preview & Send Proposal'), href: `/field/proposals?project=${cjPid}&job=${cjJid}` },
+     'Sold':          { label: cjT('Schedule Job'), href: cjTab('schedule') },
+     'Scheduled':     { label: cjT('Add Photos'), href: cjTab('photos') },
+     'In Progress':   { label: cjT('Complete Job'), move: 'Completed', href: cjTab('checklists') },
+     'Completed':     { label: cjT('Create Invoice'), href: (typeof j !== 'undefined' && j && j.contact_id) ? cjDoc('invoices') : cjTab('ar') },
+     'Invoiced':      { label: cjT('Record Payment'), href: cjTab('ar') },
+     'Paid':          { label: cjT('Ask for Review'), href: cjTab('thread') },
+   }[cjStatus] || { label: cjT('Open Overview'), href: cjTab('overview') };
+   if (cjStatus === 'Needs Bid' && cjHasProposal) { cjNext.label = cjT('Preview & Send Proposal'); cjNext.href = `/field/proposals?project=${cjPid}&job=${cjJid}`; delete cjNext.move; }
+   else if (cjStatus === 'Needs Bid' && cjHasEstimate) { cjNext.label = cjT('Review Estimate'); cjNext.href = cjTab('estimates'); delete cjNext.move; }
+   else if (cjStatus === 'Completed' && cjDraftInvoice) { cjNext.label = cjT('Review Invoice'); cjNext.href = `/field/payments?project=${cjPid}&tab=invoices&doc=${cjDraftInvoice.id}`; delete cjNext.move; }
+   else if (cjStatus === 'Completed' && cjHasInvoice) { cjNext.label = cjT('Record Payment'); cjNext.href = cjTab('ar'); delete cjNext.move; }
+   else if (cjStatus === 'Bid Submitted' && !cjHasProposal && !cjHasEstimate) { cjNext.label = cjT('Create Estimate'); cjNext.href = (typeof j !== 'undefined' && j && j.contact_id) ? cjDoc('estimates') : cjTab('overview'); delete cjNext.move; } %>
+<div class="cj-workflow" data-cj-workflow>
+  <nav class="cj-stepper" aria-label="<%= cjT('Job workflow') %>">
+    <ol>
+      <% cjStages.forEach((st, i) => { const state = cjIdx < 0 ? '' : i < cjIdx ? 'done' : i === cjIdx ? 'current' : 'todo'; %>
+      <li class="cj-step is-<%= state %>">
+        <% if (cjCanEdit && state !== 'current') { %><button type="button" class="cj-step-btn" data-cj-move="<%= st %>" <%- state === 'current' ? 'aria-current="step"' : '' %>><%= cjT(st) %></button><% } else { %><span class="cj-step-btn" <%- state === 'current' ? 'aria-current="step"' : '' %>><%= cjT(st) %></span><% } %>
+      </li>
+      <% }) %>
+    </ol>
+    <% if (cjIdx >= 0) { %><p class="cj-stepper-compact"><%= cjT('Step') %> <%= cjIdx + 1 %> <%= cjT('of') %> <%= cjStages.length %>: <%= cjT(cjStatus) %><% if (typeof j !== 'undefined' && j && j.days_in_status != null) { %> · <%= j.days_in_status %>d<% } %></p><% } %>
+  </nav>
+  <div class="cj-next">
+    <span class="cj-next-label"><%= cjT('Next step') %></span>
+    <% if (cjNext.move && cjCanEdit) { %><button type="button" class="cj-next-btn" data-cj-move="<%= cjNext.move %>"><%= cjNext.label %></button>
+    <% } else { %><a class="cj-next-btn" href="<%= cjNext.href %>"><%= cjNext.label %></a><% } %>
+  </div>
+  <div class="cj-quick" role="group" aria-label="<%= cjT('Quick actions') %>">
+    <a class="cj-quick-btn" href="<%= cjTab('schedule') %>"><%= cjT('Schedule') %></a>
+    <a class="cj-quick-btn" href="<%= cjTab('photos') %>"><%= cjT('Photos') %></a>
+    <a class="cj-quick-btn" href="<%= cjTab('estimates') %>"><%= cjT('Estimates & invoices') %></a>
+    <a class="cj-quick-btn" href="<%= cjTab('inbox') %>"><%= cjT('Message') %></a>
+    <% if (typeof directions !== 'undefined' && directions) { %><a class="cj-quick-btn" href="<%= directions.google %>" target="_blank" rel="noopener"><%= cjT('Directions') %></a><% } %>
+  </div>
+</div>
+<script>
+(function () {
+  // The stepper and a move-type Next Step drive the page's existing status form (#job-status, action=move):
+  // set its select, then submit it. No new endpoint, no duplicated status logic.
+  document.querySelectorAll('[data-cj-move]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var form = document.querySelector('#job-status');
+      var sel = form && form.querySelector('select[name="status"]');
+      if (!sel) { var admin = document.querySelector('.field-job-admin'); if (admin) { admin.open = true; admin.scrollIntoView({ block: 'start' }); } return; }
+      sel.value = btn.getAttribute('data-cj-move');
+      if (sel.value !== btn.getAttribute('data-cj-move')) { var admin2 = document.querySelector('.field-job-admin'); if (admin2) admin2.open = true; return; }
+      form.requestSubmit ? form.requestSubmit() : form.submit();
+    });
+  });
+})();
+</script>

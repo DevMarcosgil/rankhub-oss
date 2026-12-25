@@ -1,0 +1,107 @@
+<%
+const {month,trials,entered,focus,rows,recommended,tied,rationale,method,settlementMonth,withinCampaign}=opportunities;
+const realty=opportunities.vertical==='realty';
+const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+const dollars=n=>usd.format(n);
+const range=(r,format=String)=>r.low===r.high?format(r.low):format(r.low)+' to '+format(r.high);
+const areaName=i=>state.areas[i].name;
+const focusName={coverage:'Cover all areas',quality:'Quality & referrals',local:'Concentrate locally'};
+const hasPick=Number.isInteger(recommended);
+const single=rows.length===1;
+const everywhere=focus==='coverage'&&!single;
+const topTied=tied.length>1;
+const unit=realty?'closing':'job';
+const countLabel=(n,label)=>n+' '+label+(n===1?'':'s');
+const headline=single?areaName(entered):
+  hasPick?(recommended===entered?'Keep ':'Test ')+areaName(recommended):
+  tied.length===rows.length?'All areas tie':tied.length+' areas tie for first';
+%>
+<section class="mo" id="market-opportunities" tabindex="-1" aria-labelledby="mo-title">
+  <div class="mo-head">
+    <div>
+      <span class="pl-tag"><%= tr('Month') %> <%= month %> <%= tr('· Territory simulation') %></span>
+      <h2 id="mo-title"><%= single?'Your target area':'Where should you focus?' %></h2>
+    </div>
+    <a href="#market-board"><%= tr('View territory map ↑') %></a>
+  </div>
+  <p class="mo-stale" data-opportunities-stale role="status" hidden><%= tr('These results use your earlier draft. Compare areas again after changing the plan.') %></p>
+  <div class="mo-callout">
+    <div class="mo-compass" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.8">
+        <circle cx="24" cy="24" r="19"/><path d="M24 1V9M24 39V47M1 24H9M39 24H47"/>
+        <path d="M33 11L28 28L15 37L20 20Z" stroke-linejoin="round"/><path d="M33 11L28 28L20 20Z" fill="currentColor"/>
+      </svg>
+    </div>
+    <div>
+      <strong><%= headline %></strong>
+      <p><%= rationale %></p>
+    </div>
+  </div>
+  <p class="mo-method"><strong><%= focusName[focus] %></strong> · <%= trials %> <%= tr('simulations per area. Each lit mark means you ended the month leading that area in total') %> <%= realty?'closings':'completed jobs' %><%= tr('. Ties do not count.') %></p>
+  <% if(realty){ %>
+    <p class="mo-method"><%= tr('New files close in month') %> <%= settlementMonth %><%= withinCampaign?'':', after the campaign ends' %><%= tr('. Only closings count toward the lead. New fees stay out of this month’s cash and profit.') %></p>
+  <% } %>
+  <ul class="mo-list" aria-label="<%= tr('Simulated territory comparisons') %>">
+    <% for(const row of rows){
+      const {area,ourSales,rivalSales,rival,outright,needed,profit,cash,deficits}=row;
+      const selected=entered===area;
+      const preferred=hasPick && recommended===area && !everywhere && !single;
+      const shared=topTied && tied.includes(area) && !everywhere;
+      const lead=ourSales-rivalSales;
+      const current=!ourSales&&!rivalSales?'No '+unit+'s yet':lead===0?'Tied at '+ourSales:countLabel(Math.abs(lead),unit)+(lead>0?' ahead':' behind');
+    %>
+      <li class="mo-item<%= preferred?' mo-pick':shared?' mo-tied':'' %>">
+        <div class="mo-row">
+          <div class="mo-location">
+            <strong><%= areaName(area) %></strong>
+            <div class="mo-tags">
+              <% if(preferred){ %><span><%= tr('Suggested') %></span><% }else if(shared){ %><span><%= tr('Joint first') %></span><% } %>
+              <% if(selected){ %><span class="mo-entered"><%= tr('Original target') %></span><% } %>
+            </div>
+            <small><%= tr('Now ·') %> <%= current %></small>
+          </div>
+          <div class="mo-track">
+            <span><%= tr('Outright lead') %></span> <strong><%= outright %> <%= tr('of') %> <%= trials %></strong>
+            <div class="mo-chart" aria-hidden="true"><% for(let i=0;i<trials;i++){ %><i<%- i<outright?' class="mo-on"':'' %>></i><% } %></div>
+          </div>
+          <dl class="mo-metrics">
+            <div><dt><%= realty?'New files':'Jobs' %> <%= tr('here') %></dt><dd><%= row.bookings.median %></dd></div>
+            <div><dt><%= tr('Firm profit') %></dt><dd class="<%= profit.median<0?'mo-risk':'' %>"><%= dollars(profit.median) %></dd></div>
+            <div><dt><%= tr('Cash deficits') %></dt><dd class="<%= deficits?'mo-risk':'' %>"><%= deficits %> <%= tr('of') %> <%= trials %></dd></div>
+          </dl>
+        </div>
+        <div class="mo-tools">
+          <% if(!single){ %>
+            <button class="pl-btn <%= preferred?'':'alt' %>" type="button" hidden data-target-area="<%= area %>"><%= selected?'Use original target':'Use this target' %><span class="mo-sr"> · <%= areaName(area) %> <%= tr('in your draft') %></span></button>
+          <% } %>
+          <details>
+            <summary><%= tr('View ranges') %><span class="mo-sr"> <%= tr('for') %> <%= areaName(area) %></span></summary>
+            <div class="mo-breakdown">
+              <p><strong><%= tr('Current') %> <%= unit %>s</strong> <%= tr('· You have') %> <%= ourSales %>. <%= Number.isInteger(rival)?state.players[rival].name+' has '+rivalSales:rivalSales?'The leading rivals each have '+rivalSales:'Rivals have none' %>.<% if(needed>0){ %> <%= tr('You need') %> <%= countLabel(needed,'more '+unit) %> <%= tr('to lead if rivals stand still.') %><% } %></p>
+              <dl>
+                <% for(const [name,metric,format] of [
+                  ['Local inquiries',row.leads],
+                  [realty?'Local files signed':'Local jobs booked',row.bookings],
+                  ...(realty?[['Local closings',row.sales]]:[]),
+                  [realty?'Closings needed to lead':'Jobs needed to lead',row.gap],
+                  ['Work turned away across firm',row.missed],
+                  ['Firm profit',profit,dollars],
+                  ['Ending cash',cash,dollars],
+                  ...(row.newFees?[['New fees across firm',row.newFees,dollars]]:[]),
+                ]) { %><div><dt><%= name %></dt><dd><%= range(metric,format) %></dd></div><% } %>
+              </dl>
+              <% if(!selected&&!everywhere){ %><p><%= tr('This target beat the original on') %> <%= realty&&withinCampaign?'profit plus new fees due before the campaign ends':'monthly profit' %> <%= tr('in') %> <strong><%= row.ahead %> <%= tr('of') %> <%= trials %></strong> <%= tr('cases.') %></p><% } %>
+            </div>
+          </details>
+        </div>
+      </li>
+    <% } %>
+  </ul>
+  <p class="mo-method"><%= realty?'New files':'Booked jobs' %> <%= tr('and firm profit show medians. Cash deficits count cases ending with negative cash. These simulations do not measure actual market share.') %></p>
+  <details class="mg-more">
+    <summary><%= tr('How the comparison works') %></summary>
+    <p><%= method %></p>
+    <% if(!single&&!everywhere){ %><p><%= tr('The median shows the middle result. The average uses all') %> <%= trials %> <%= tr('results, so areas with the same median profit can rank differently.') %></p><% } %>
+  </details>
+  <p class="mo-next"><a href="#orders"><%= tr('Return to your draft ↑') %></a> <span><%= tr('Only') %> <strong><%= tr('Play month') %> <%= month %></strong> <%= tr('saves a turn.') %></span></p>
+</section>

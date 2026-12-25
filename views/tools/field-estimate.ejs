@@ -1,0 +1,154 @@
+<% const ros = typeof libView !== 'undefined' && libView === 'app' && vm.extra?.estimate && !vm.extra.shared_view; %>
+<% if (ros) { %><link rel="stylesheet" href="<%= asset('/static/ros-measure.css') %>"><section class="rm-flow rm-estimate"><% } else { %><%- include('../partials/page-head.ejs') %><% } %>
+<%# The insurance-class estimate page (Cotality parity lane 2). Every control is a plain POST to this same tool page; the
+    action name is the button (rename, lock, unlock, delete, area-save, area-delete, item-save, item-delete, layout), the
+    same actions MCP and REST call. Money is hidden for a role without money.view (x.money_hidden): no amount is rendered. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const est = x.estimate;
+   const isPrint = typeof printMode !== 'undefined' && printMode; %>
+<% if (!isPrint && vm.state === 'ok' && est) { %><link rel="stylesheet" href="<%= asset('/static/field-claim-workbench.css') %>"><% } %>
+<% if (x.shared_view) { const sv = x.shared_view; %>
+<div class="panel" id="shared-estimate">
+  <h2><%= sv.estimate.name %></h2>
+  <p class="muted"><%= tr('Shared with this company as') %> <%= sv.access === 'revise' ? 'create revisions' : 'read only' %>.<% if (!sv.estimate.show_totals) { %> <%= tr('Totals are hidden.') %><% } %></p>
+  <ul><% (sv.items || []).forEach((l) => { %><li><%= l.description || l.kind %> <% if (l.quantity != null && l.quantity !== '') { %><span class="mono"><%= l.quantity %> <%= l.unit %></span><% } %></li><% }) %></ul>
+  <% if (sv.estimate.show_totals && sv.estimate.totals) { %><p><%= tr('Totals are included on this share.') %></p><% } %>
+  <% if (sv.access === 'revise' && (x.jobs || []).length) { %>
+  <form method="post" action="/field/estimate" class="inputs">
+    <input type="hidden" name="project" value="<%= Number(pid) %>"><input type="hidden" name="action" value="share-copy"><input type="hidden" name="id" value="<%= sv.estimate.id %>"><input type="hidden" name="shared" value="1">
+    <label><%= tr('Copy onto your job') %><select name="job_id" aria-label="<%= tr('Job') %>"><% x.jobs.forEach((j) => { %><option value="<%= j.id %>"><%= j.job_code %></option><% }) %></select></label>
+    <button class="btn" type="submit"><%= tr('Create revision') %></button>
+  </form>
+  <% } else if (sv.access === 'revise') { %><p class="muted"><%= tr('Create a job in this company before you make a revision.') %></p><% } %>
+</div>
+<% } %>
+<% if (vm.flash) { %><p class="flash<%= vm.statusCode >= 400 ? ' flash-bad' : '' %>" role="status"><%= vm.flash %><% if (vm.statusCode === 409 && est) { %> <a href="/field/estimate?project=<%= pid %>&id=<%= est.id %>&tab=<%= query.tab || 'estimate' %>"><%= tr('Reload the estimate') %></a><% } %></p><% } else if (query && query.saved === 'roof-waste') { %><p class="flash" role="status"><%= tr('Waste % filled from the percent you typed. Nothing was calculated.') %></p><% } else if (query && query.saved === 'roof-waste-empty') { %><p class="flash" role="status"><%= tr('No waste percent was typed, so the Waste % box was left as it is.') %></p><% } else if (query && query.saved === 'facet-drop') { %><p class="flash" role="status"><%= tr('Roof face dropped on the line. A typed quantity was left as it is. Waste uses the percent already on the line.') %></p><% } else if (query && query.saved) { %><p class="flash" role="status"><%= tr('Saved.') %></p><% } %>
+<% if (vm.state !== 'ok' || !est) { %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<% } else {
+  const TABS = ['estimate', 'sketch', 'recap', 'summary', 'totals', 'audit'];
+  const hm = !!x.money_hidden;
+  const tab = TABS.includes(query.tab) && !(hm && ['recap', 'summary', 'totals'].includes(query.tab)) ? query.tab : 'estimate';
+  const usd = (c) => (c == null || c === '' ? '' : (Number(c) < 0 ? '-$' : '$') + (Math.abs(Number(c)) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const locked = est.status === 'locked';
+  const canEdit = !!x.can_edit && !locked;
+  const base = `/field/estimate?project=${pid}&id=${est.id}`;
+  // The hidden inputs every form on this page carries: the project, the action, the estimate and its revision (the optimistic lock), and the tab to come back to.
+  const hid = (action, extra = '') => `<input type="hidden" name="project" value="${Number(pid)}"><input type="hidden" name="action" value="${action}"><input type="hidden" name="id" value="${Number(est.id)}"><input type="hidden" name="revision" value="${Number(est.revision)}"><input type="hidden" name="tab" value="${tab}">${extra}`;
+  const E = { est, x, pid, tab, base, locked, canEdit, hm, usd, hid, query };
+  const viewGroups = [{ label: 'Build', keys: ['estimate', 'sketch'] }, { label: 'Review', keys: ['recap', 'summary', 'totals', 'audit'] }];
+  const tabs = vm.tabs || [];
+  const mayShare = !!x.can_edit && !hm;
+  const shownShares = hm ? [] : (x.shares || []);
+  const glaReady = x.gla?.floors?.some(f => f.rooms.length);
+%>
+<% if (ros) { %><a class="rm-back" href="/field/measure?project=<%= pid %>&job=<%= est.job_id %>&step=scope"><%= tr('‹ Job measurements') %></a>
+  <p class="rm-context"><%= est.name %> <%= tr('· Estimate #') %><%= est.id %> · <%= est.status %></p>
+  <h1><%= tab === 'sketch' ? ({roof:'Roof sketch', exterior:'Exterior sketch', floor:'Room sketch'}[query.kind] || 'Room sketch') : tab === 'estimate' ? 'Insurance estimate' : (vm.tabs || []).find(t => t.key === tab)?.label || 'Review estimate' %></h1>
+  <% if (query.from_measure && tab === 'estimate' && query.add_area === 'roof') { %><a class="rm-primary" href="#area-form"><%= tr('Review and add roof area') %></a><% } %>
+  <% if (tab === 'sketch') { %><p class="rm-lede"><%= query.kind === 'exterior' ? 'Draw a wall, then add doors and windows.' : query.kind === 'roof' ? 'Draw each roof face, then check pitch and edges.' : 'Scan a room on a supported phone, import a saved scan or draw the room below.' %></p><% } %>
+  <details class="rm-disclosure"><summary><%= tr('Estimate details') %> &amp; <%= tr('settings') %></summary><% } %>
+<%- include('../partials/est-header.ejs', { E }) %>
+<%- include('../partials/kpis.ejs') %>
+<% if (ros) { %></details><div class="rm-est-links"><a href="<%= base %>&tab=sketch&kind=floor"><%= tr('Sketch') %></a><a href="<%= base %>&tab=estimate"><%= tr('Price work') %></a><a href="<%= base %>&tab=audit"><%= tr('Review') %> &amp; <%= tr('export') %></a></div>
+<nav class="tabs est-tabs" aria-label="<%= tr('Estimate views') %>"><% (vm.tabs || []).forEach(({ key, label, count }) => { %><a class="tab<%= key === tab ? ' active' : '' %>" href="<%= base %>&tab=<%= key %>"<%- key === tab ? ' aria-current="page"' : '' %>><%= label %><% if (count != null) { %> <span class="chip"><%= count %></span><% } %></a><% }) %></nav>
+<% } else { %>
+<section class="est-workbench" aria-label="<%= tr('Claim estimate workbench') %>">
+  <% if (!isPrint) { %>
+  <div class="est-wb-context">
+    <nav class="est-wb-crumbs" aria-label="<%= tr('Claim navigation') %>">
+      <% if (x.job) { %><a href="/field/job?project=<%= pid %>&job=<%= x.job.id %>"><%= tr('Job') %> <%= x.job.job_code %></a><span aria-hidden="true">/</span><% } %>
+      <a href="/field/estimates?project=<%= pid %>&job=<%= est.job_id %>"><%= tr('Estimates') %></a><span aria-hidden="true">/</span>
+      <span aria-current="location"><%= est.name %></span>
+    </nav>
+    <p class="est-wb-state"><span class="chip <%= locked ? 'chip-warn' : 'chip-muted' %>"><%= locked ? 'Locked' : canEdit ? 'Draft' : 'Read only' %></span>
+      <% if (locked || !canEdit) { %><span class="muted"><%= tr('View and review only.') %></span><% } %>
+    </p>
+  </div>
+  <% } %>
+  <nav class="est-tabs est-wb-tabs" aria-label="<%= tr('Estimate views') %>">
+    <% viewGroups.forEach(group => { const groupTabs = tabs.filter(t => group.keys.includes(t.key)); if (!groupTabs.length) return; %>
+    <div class="est-wb-tabgroup" role="group" aria-label="<%= group.label %>">
+      <span class="est-wb-tablabel" aria-hidden="true"><%= group.label %></span>
+      <div class="est-wb-tablinks">
+        <% groupTabs.forEach(({ key, label, count }) => { %><a class="tab<%= key === tab ? ' active' : '' %>" href="<%= base %>&tab=<%= key %>"<%- key === tab ? ' aria-current="page"' : '' %>><%= label %><% if (count != null) { %> <span class="chip"><%= count %></span><% } %></a><% }) %>
+      </div>
+    </div>
+    <% }) %>
+  </nav>
+<% } %>
+<% const only = (...titles) => ({ vm: Object.assign({}, vm, { tables: (vm.tables || []).filter((t) => titles.some((n) => t.title === n || (n.endsWith('*') && String(t.title).startsWith(n.slice(0, -1))))) }) }); %>
+<% if (tab === 'estimate') { %>
+<% if (ros) { %>
+<%- include('../partials/est-areas.ejs', { E }) %>
+<% if (!x.gla?.floors?.some(f => f.rooms.length)) { %><section id="gla" class="panel"><h2><%= tr('Living area report') %></h2><p><%= tr('Save a room in the floor sketch to review its square footage.') %></p><a class="rm-link" href="<%= base %>&tab=sketch&kind=floor"><%= tr('Open floor sketch') %></a></section><% } else { %><%- include('../partials/est-gla.ejs', { E }) %><% } %>
+<%- include('../partials/est-sheet.ejs', { E }) %>
+<%- include('../partials/est-lines.ejs', { E }) %>
+<% } else { %>
+  <% if (!isPrint) { %>
+  <nav class="est-wb-jumps" aria-label="<%= tr('On this estimate') %>">
+    <a href="#areas"><%= tr('Areas') %></a>
+    <a href="#lines"><%= tr('Line items') %></a>
+    <a href="#estimate-quantity-tools"><%= tr('Quantity tools') %></a>
+  </nav>
+  <% } %>
+  <%- include('../partials/est-areas.ejs', { E }) %>
+  <%- include('../partials/est-lines.ejs', { E }) %>
+  <details class="est-wb-disclosure" id="estimate-quantity-tools"<%= isPrint || query.saved === 'gla-save' ? ' open' : '' %>>
+    <summary><%= tr('Quantity tools') %> <span class="muted"><%= glaReady ? 'Square footage, sheets and rolls' : 'Sheets and rolls' %></span></summary>
+    <div class="est-wb-disclosure-body">
+      <%- include('../partials/est-gla.ejs', { E }) %>
+      <%- include('../partials/est-sheet.ejs', { E }) %>
+    </div>
+  </details>
+<% } %>
+<% } else if (tab === 'sketch') { %>
+<%# Unified sketch workspace: ONE canvas, ONE save. The Sketch Pro shell used to stack a second
+    canvas + its own kind='sketch-pro' document here; its fixture catalog and scope assemblies were
+    ported into the original sketch (Fixtures / Assemblies cards in est-sketch.ejs, backed by
+    public/field-sketch-fixtures.js) so everything saves through the one sketch-save path. %>
+<%- include('../partials/est-sketch.ejs', { E }) %>
+<%- include('../partials/pack-a-bluebeam-takeoff.ejs') %>
+<% } else if (tab === 'recap') { %>
+<%- include('../partials/est-recap.ejs', { E }) %>
+<% } else if (tab === 'summary') { %>
+<%- include('../partials/est-summary.ejs', { E }) %>
+<% } else if (tab === 'totals') { %>
+<%- include('../partials/est-totals.ejs', { E }) %>
+<% } else if (tab === 'audit') { %>
+<% if (ros) { %><section class="rm-exports"><h2><%= tr('Estimate documents') %></h2>
+<% [[x.pdf_url,'Estimate PDF'],[x.xlsx_url,'Estimate spreadsheet'],[x.packet_url,'Photo packet'],[x.xml_url,'Estimate XML']].forEach(([url,label]) => { if (url) { %><a class="rm-link" href="<%= url %>"><%= label %></a><% } }) %><% if (x.xml_url) { %><p><%= tr('Native Cotality and Xactimate import compatibility is unverified.') %></p><% } %></section><% } %>
+<%- include('../partials/est-audit.ejs', { E }) %>
+<% } %>
+  <% if (x.revisions || (!hm && x.compare)) { %>
+  <details class="est-wb-disclosure" id="estimate-revisions"<%= isPrint || query.rev === 'separate' || query.rev === 'merged' || query.saved === 'revision-create' || query.compare ? ' open' : '' %>>
+    <summary><%= tr('Revision history & supplements') %> <span class="muted"><%= tr('Review saved versions and compare deltas') %></span></summary>
+    <div class="est-wb-disclosure-body"><%- include('../partials/est-revisions.ejs', { E }) %></div>
+  </details>
+  <% } %>
+  <% if (mayShare || shownShares.length) { %>
+  <details class="est-wb-disclosure" id="estimate-share"<%= isPrint || query.saved === 'share-grant' || query.saved === 'share-revoke' || (vm.statusCode >= 400 && ['share-grant', 'share-revoke'].includes(query.action)) ? ' open' : '' %>>
+    <summary><%= tr('Share with another company') %><% if (shownShares.length) { %> <span class="chip"><%= shownShares.length %></span><% } %></summary>
+    <div class="est-wb-disclosure-body">
+      <% if (mayShare && (x.share_companies || []).length) { %>
+      <form method="post" action="/field/estimate" class="inputs">
+        <%- hid('share-grant') %>
+        <label><%= tr('Company') %><select name="grantee" aria-label="<%= tr('Company') %>"><% x.share_companies.forEach((c) => { %><option value="<%= c.workspace_id %>:<%= c.project_id %>"><%= c.workspace_name %> / <%= c.project_name %></option><% }) %></select></label>
+        <label><%= tr('Access') %><select name="access" aria-label="<%= tr('Access') %>"><option value="read">Read only</option><option value="revise">Create revisions</option></select></label>
+        <label><input type="checkbox" name="show_totals" value="1"> <%= tr('Show totals') %></label>
+        <button class="btn" type="submit"><%= tr('Share') %></button>
+      </form>
+      <p class="muted"><%= tr('Choose a workspace you belong to. Totals stay hidden unless Show totals is on.') %></p>
+      <% } else if (mayShare) { %><p class="muted"><%= tr('You are not a member of another company in RankHub.') %></p><% } %>
+      <% if (shownShares.length) { %><ul><% shownShares.forEach((s) => { %><li><%= s.workspace_name %> / <%= s.project_name %>: <%= s.access === 'revise' ? 'create revisions' : 'read only' %><%= s.show_totals ? ', totals shown' : ', totals hidden' %>
+        <% if (mayShare) { %><form method="post" action="/field/estimate" class="est-inline"><%- hid('share-revoke', '<input type="hidden" name="share_id" value="' + Number(s.id) + '">') %><button class="btn-ghost" type="submit"><%= tr('Remove share') %></button></form><% } %>
+      </li><% }) %></ul><% } %>
+    </div>
+  </details>
+  <% } %>
+<% if (!ros) { %></section><% } %>
+<% } %>
+<script src="<%= asset('/static/field-estimate.js') %>" defer></script>
+<script type="module" src="<%= asset('/static/field-sheet-rollout.js') %>"></script>
+<script type="module" src="<%= asset('/static/field-roof-waste.js') %>"></script>
+<% if (ros) { %><script type="module" src="<%= asset('/static/ros-measure-controls.js') %>"></script></section><% } else { %><%- include('../partials/tool-foot.ejs') %><% } %>

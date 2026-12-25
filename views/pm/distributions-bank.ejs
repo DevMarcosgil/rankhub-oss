@@ -1,0 +1,95 @@
+<% const {bank}=review;
+   const labels={'bank-match':'Matched','bank-unmatch':'Removed match','bank-close':'Closed','bank-reopen':'Reopened'}; %>
+<section class="pmo-panel" id="bank-checks" data-bank-matches>
+  <h2><%= tr('Bank review') %></h2>
+  <p><%= tr('Confirm each owner’s payment against a trust allocation, an imported bank transaction and a finished statement in Books. Compare the recipient on the transfer receipt yourself. A match records evidence here and leaves the bank and Books unchanged.') %></p>
+  <dl class="pmo-totals">
+    <div><dt><%= tr('Verified movements') %></dt><dd><%= money(bank.matched) %></dd></div>
+    <div><dt><%= tr('Still to match') %></dt><dd><%= money(bank.unmatched) %></dd></div>
+    <div><dt><%= tr('Review') %></dt><dd><%= bank.closed?(bank.problems.length?'Review required':'Closed'):(bank.problems.length?'Open':'Ready to close') %></dd></div>
+  </dl>
+  <p><%= tr('These totals count payments and contributions separately, in absolute dollars.') %></p>
+  <% if(bank.problems.length){ %>
+    <ul class="pmo-alert"><% for(const problem of bank.problems){ %><li><%= problem %></li><% } %></ul>
+  <% } %>
+  <div class="pmo-actions">
+    <a class="pmo-button" href="/books/bank?project=<%= projectId %>"><%= tr('Review bank activity') %></a>
+    <a class="pmo-button" href="/pm/trust?project=<%= projectId %>"><%= tr('Check trust allocations') %></a>
+    <% if(bank.history.length){ %><a class="pmo-button" href="<%= detail+'&format=bank-csv' %>"><%= tr('Download review history CSV') %></a><% } %>
+  </div>
+  <% for(const t of bank.targets){ %>
+    <div class="pmd-owner">
+      <b><%= t.name %> · <%= t.label %> · <%= money(t.amount) %></b>
+      <p><%= t.from %><%= t.from===t.to?'':' to '+t.to %> · <%= t.invalid?'Review required':t.left?money(t.left)+' to match':'Matched' %></p>
+      <% for(const m of t.matches){ const p=m.proof; %>
+        <p class="<%= m.valid?'pmo-good':'pmo-alert' %>">
+          #<%= m.id %> · <%= m.valid?'Verified':'Evidence changed' %> · <%= p.bankName %> · <%= money(p.amount) %> <%= tr('on') %> <%= p.posted %>
+          <%= tr('· Transaction #') %><%= p.transaction %> <%= tr('· Allocation #') %><%= p.allocation %> <%= tr('· Statement #') %><%= p.reconciliation %> <%= tr('through') %> <%= p.through %>
+          · <a href="/books/journal/<%= p.journal %>?project=<%= projectId %>"><%= tr('Journal #') %><%= p.journal %></a>
+        </p>
+        <% if(p.split){ %><%- include('distributions-split.ejs',{p,name:t.name}) %><% } %>
+        <% if(!bank.closed){ %>
+          <details>
+            <summary><%= tr('Remove match #') %><%= m.id %></summary>
+            <form method="post" action="<%= detail %>">
+              <input type="hidden" name="match" value="<%= m.id %>">
+              <%- confirmForm('bank-unmatch','Remove match','Reason','I reviewed the original evidence. This keeps the recorded transfer and review history.') %>
+            </form>
+          </details>
+        <% } %>
+      <% } %>
+      <% if(!bank.closed && t.left>0 && !t.invalid){ %>
+        <% const regular=t.candidates.filter(p=>!p.split);
+           for(const p of t.candidates.filter(p=>p.split)){ %>
+          <form method="post" action="<%= detail %>">
+            <input type="hidden" name="target" value="<%= t.key %>">
+            <input type="hidden" name="receipt" value="<%= p.allocation %>">
+            <%- include('distributions-split.ejs',{p,name:t.name}) %>
+            <label class="pmd-check"><input type="checkbox" name="confirmSplit" value="1" required>
+              <span><%= tr('I verified the entire split in Trust and the journal, including the lines for') %> <%= t.name %>.</span>
+            </label>
+            <%- confirmForm('bank-match','Match '+money(Math.abs(p.amount))+' for '+t.name,'Receipt reference without account numbers','I checked the payment recipient, date and amount against the transfer receipt.') %>
+          </form>
+        <% } %>
+        <% if(regular.length){ %>
+          <form method="post" action="<%= detail %>">
+            <input type="hidden" name="target" value="<%= t.key %>">
+            <label><%= tr('Reconciled transfer for') %> <%= t.name %>
+              <select name="receipt" required>
+                <option value=""><%= tr('Select bank evidence') %></option>
+                <% for(const p of regular){ %>
+                  <option value="<%= p.allocation %>"><%= p.bankName %> · <%= money(p.amount) %> <%= tr('on') %> <%= p.posted %> <%= tr('· Transaction #') %><%= p.transaction %> <%= tr('· Allocation #') %><%= p.allocation %> <%= tr('· Journal #') %><%= p.journal %></option>
+                <% } %>
+              </select>
+            </label>
+            <%- confirmForm('bank-match','Match payment','Receipt reference without account numbers','I checked the recipient, property, account classification, date and amount against the transfer receipt and journal.') %>
+          </form>
+        <% } else if(!t.candidates.length){ %>
+          <p><%= tr('No unused allocation fits. Check the owner, transfer date, direction and remaining amount in Trust. In Books, match the bank line to an entry against equity or an owner liability and finish the bank statement.') %></p>
+          <details>
+            <summary><%= tr('Why a split payment might be missing') %></summary>
+            <p><%= tr('Allocate the entire bank line in Trust. Every owner’s portion must agree with the journal. Use separate counterpart lines for each owner. Equal amounts can be ambiguous unless Books identifies the owners by contact. Review any reversed or previously used matches before retrying.') %></p>
+          </details>
+        <% } %>
+      <% } %>
+    </div>
+  <% } %>
+  <% if(bank.closed || !bank.problems.length){ %>
+    <form method="post" action="<%= detail %>">
+      <% if(bank.closed){ %>
+        <%- confirmForm('bank-reopen','Reopen review','Reason','I need to correct this distribution. The previous closeout stays in the history.') %>
+      <% } else { %>
+        <%- confirmForm('bank-close','Close review','Review reference','I verified every payment and reserve. Lock changes to this distribution until reopened.') %>
+      <% } %>
+    </form>
+  <% } %>
+  <% if(bank.history.length){ %>
+    <details>
+      <summary><%= tr('Review history (') %><%= bank.history.length %>)</summary>
+      <% for(const h of [...bank.history].reverse()){ %>
+        <p>#<%= h.id %> · <%= h.date %> <%= tr('· User #') %><%= h.user %> · <%= labels[h.action] %>
+          <%= h.reverse?'#'+h.reverse:'' %> <%= h.target %> · <%= h.note %></p>
+      <% } %>
+    </details>
+  <% } %>
+</section>

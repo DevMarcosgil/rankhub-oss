@@ -1,0 +1,176 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: 'Agent Library' }) %>
+<%
+  const pid = (typeof projectId !== 'undefined' && projectId) ? projectId : project_id;
+  const pkgs = Array.isArray(packages) ? packages : [];
+  const hrs = Array.isArray(hires) ? hires : [];
+  const editorBase = '/agents?project=' + pid;
+  const armedCount = pkgs.filter((p) => p.status === 'armed').length;
+  const hiredArmed = hrs.filter((h) => h.status === 'armed').length;
+  const statusLabel = { draft: tr('Draft'), armed: tr('Armed'), paused: tr('Paused'), retired: tr('Retired') };
+%>
+<div class="rs-board agents">
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= (typeof project_name !== 'undefined' && project_name) ? project_name : tr('This business') %> · <%= tr('AI team') %></span>
+    <h1><%= tr('Agent Library') %></h1>
+    <p><%= tr('Saved agents are job descriptions your AI can be hired for — saved once, hired into any project. Nothing an agent does sends or spends without your approval.') %></p>
+    <nav class="rs-totals" aria-label="<%= tr('Agent overview') %>">
+      <a href="#agent-list"><strong><%= pkgs.length %></strong><%= tr('Saved') %></a>
+      <a href="#agent-list"><strong><%= armedCount %></strong><%= tr('Armed') %></a>
+      <a href="#hire-list"><strong><%= hrs.length %></strong><%= tr('Hired here') %></a>
+      <a href="#hire-list"><strong><%= hiredArmed %></strong><%= tr('Working') %></a>
+    </nav>
+  </header>
+
+  <section id="agent-list" aria-label="<%= tr('Saved agents') %>">
+    <% if (!pkgs.length) { %>
+    <p class="rs-empty"><%= tr('No saved agents yet. A saved agent is a job description your AI can be hired for — create the first one in the full editor.') %></p>
+    <% } %>
+    <% pkgs.forEach(function(p) { %>
+    <article class="rs-card">
+      <h2><%= p.name %></h2>
+      <p><%= p.kind === 'team' ? tr('Team') : tr('Agent') %> · v<%= p.version_num %> · <%= statusLabel[p.status] || p.status %></p>
+      <% if (p.role) { %><p><%= p.role %></p><% } %>
+      <p><%= tr('Tools:') %> <%= (p.tool_allowlist || []).length %> · <%= tr('Flows bound:') %> <%= (p.flow_bindings || []).length %></p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="rs-btn" href="/ros/agents/<%= p.id %>?project=<%= pid %>"><%= tr('View details') %></a>
+        <a class="rs-btn" href="<%= editorBase %>"><%= tr('Open in the editor') %></a>
+      </div>
+    </article>
+    <% }); %>
+  </section>
+
+  <section id="hire-list" aria-label="<%= tr('Hired into this project') %>">
+    <h2><%= tr('Hired into this project') %></h2>
+    <% if (!hrs.length) { %><p class="rs-empty"><%= tr('No agents hired into this project yet.') %></p><% } %>
+    <% hrs.forEach(function(h) { %>
+    <article class="rs-card">
+      <h3><%= h.package_name %></h3>
+      <p><%= statusLabel[h.status] || h.status %> · <%= tr('Package') %> v<%= h.package_version %> · <%= tr('Kill criteria:') %> <%= (h.kill_criteria || []).length %></p>
+      <% (h.flows || []).forEach(function(f) { %>
+      <p><%= tr('Flow') %> <%= f.label || f.source_flow_id %>: <%= f.state %><% if (f.state === 'missing') { %> — <%= f.note %><% } %></p>
+      <% }); %>
+    </article>
+    <% }); %>
+  </section>
+
+  <% if (typeof org !== 'undefined' && org) { %>
+  <section id="org-view" aria-label="<%= tr('Organization') %>">
+    <h2><%= tr('Organization') %></h2>
+    <% if (!org.totals.packages) { %>
+    <p class="rs-empty"><%= tr('No agents yet — create one in the Library') %></p>
+    <% } else { %>
+    <% ['armed', 'draft', 'paused', 'retired'].forEach(function(state) { const cards = org.byLifecycle[state] || []; if (!cards.length) return; %>
+    <h3><%= statusLabel[state] || state %> (<%= cards.length %>)</h3>
+    <% cards.forEach(function(c) { %>
+    <article class="rs-card">
+      <h3><%= c.name %></h3>
+      <p><%= c.kind === 'team' ? tr('Team') : tr('Agent') %> · v<%= c.version_num %> · <%= statusLabel[c.status] || c.status %></p>
+      <% if (c.role) { %><p><%= c.role %></p><% } %>
+      <p><%= tr('Hired into') %> <%= c.hire_count %> <%= tr('project(s)') %><% if (c.hire_projects.length) { %> — #<%= c.hire_projects.join(', #') %><% } %></p>
+    </article>
+    <% }); %>
+    <% }); %>
+
+    <% org.teams.forEach(function(t) { %>
+    <article class="rs-card">
+      <h3><%= tr('Team') %>: <%= t.name %></h3>
+      <% if (t.boss) { %><p><%= tr('Boss:') %> <%= t.boss.missing ? (tr('Package') + ' #' + t.boss.package_id + ' (' + tr('deleted') + ')') : t.boss.name %></p><% } %>
+      <% t.stages.forEach(function(s) { %>
+      <p><strong><%= tr('Stage') %> <%= s.stage %></strong></p>
+      <% s.members.forEach(function(m) { %>
+      <p><%= m.missing ? (tr('Package') + ' #' + m.package_id + ' (' + tr('deleted') + ')') : m.name %><% if (m.is_boss) { %> · <%= tr('Boss') %><% } %><% if (m.role) { %> — <%= m.role %><% } %></p>
+      <% if (m.sends_to && m.sends_to.length) { %><p><%= tr('Sends to:') %> <%= m.sends_to.map(function(x) { return x.missing ? ('#' + x.package_id) : x.name; }).join(', ') %></p><% } %>
+      <% if (m.receives_from && m.receives_from.length) { %><p><%= tr('Receives from:') %> <%= m.receives_from.map(function(x) { return x.missing ? ('#' + x.package_id) : x.name; }).join(', ') %></p><% } %>
+      <% }); %>
+      <% }); %>
+      <% if (t.edges.length) { %><p><%= tr('Hand-offs:') %> <%= t.edges.map(function(e) { return (e.from_name || ('#' + e.from_id)) + ' → ' + (e.to_name || ('#' + e.to_id)); }).join(' · ') %></p><% } %>
+    </article>
+    <% }); %>
+
+    <% if (org.byProject.length) { %>
+    <h3><%= tr('Hires by project') %></h3>
+    <% org.byProject.forEach(function(pr) { %>
+    <article class="rs-card">
+      <h3><%= pr.project_name || (tr('Project') + ' #' + pr.project_id) %></h3>
+      <% pr.hires.forEach(function(h) { %>
+      <p><%= h.package_name || (tr('Package') + ' #' + h.package_id) %> · <%= statusLabel[h.status] || h.status %> · <%= tr('Package') %> v<%= h.package_version %></p>
+      <% }); %>
+    </article>
+    <% }); %>
+    <% } %>
+
+    <% if (org.budgets) { %>
+    <h3><%= tr('Role budgets — this month') %></h3>
+    <% if (!org.budgets.length) { %><p class="rs-empty"><%= tr('No role activity or caps yet') %></p><% } %>
+    <% org.budgets.forEach(function(b) { %>
+    <article class="rs-card">
+      <h3><%= (b.package && b.package.name) || b.role_id %></h3>
+      <p>$<%= Number(b.month_cost_usd || 0).toFixed(2) %><% if (b.cap_usd_month != null) { %> / $<%= Number(b.cap_usd_month).toFixed(2) %> (<%= Math.floor(b.pct || 0) %>%)<% } else { %> · <%= tr('no cap') %><% } %> · <%= b.entries %> <%= tr('entries') %><% if (b.last_activity) { %> · <%= tr('last activity') %> <%= b.last_activity %><% } %></p>
+      <% if (b.cap_usd_month != null) { %><div class="rs-bar" role="img" aria-label="<%= Math.floor(b.pct || 0) %>%"><span style="display:block;height:8px;background:<%= b.state === 'exhausted' ? '#c0392b' : (b.state === 'warn' ? '#e67e22' : '#2e7d32') %>;width:<%= Math.min(100, Math.max(0, b.pct || 0)) %>%"></span></div><% } %>
+      <% if (b.state === 'exhausted') { %><p><%= tr('Budget reached — this role is paused until the owner raises the cap or the month rolls.') %></p><% } else if (b.state === 'warn') { %><p><%= tr('Over 80% of the monthly cap.') %></p><% } %>
+      <p><%= tr('Verified') %>: <%= (b.posture && b.posture.verified_entries) || 0 %> · <%= tr('Not checked recorded') %>: <%= (b.posture && b.posture.not_checked_entries) || 0 %></p>
+    </article>
+    <% }); %>
+    <% if (org.unroled) { %><p><%= tr('No role') %>: $<%= Number(org.unroled.month_cost_usd || 0).toFixed(2) %> · <%= org.unroled.entries %> <%= tr('entries') %></p><% } %>
+    <% } %>
+
+    <% if (org.heartbeat && org.heartbeat.lines) { %>
+    <h3><%= tr('Heartbeat') %></h3>
+    <% org.heartbeat.lines.forEach(function(l) { %>
+    <p><%= l.label %> — <%= l.status %><% if (l.detail) { %> · <%= l.detail %><% } %></p>
+    <% }); %>
+    <% } %>
+    <% } %>
+  </section>
+  <% } %>
+
+  <% if (typeof templates !== 'undefined' && templates) { %>
+  <section id="company-templates" aria-label="<%= tr('Company templates') %>">
+    <h2><%= tr('Company templates') %></h2>
+    <p><%= tr('A company template is a proven company\'s structure — its agent roles, SOPs and routines — that any workspace can install. Structure only: a template never carries the source business\'s records, data or keys. Installing lands everything as drafts; nothing is hired, armed or sent.') %></p>
+    <% templates.forEach(function(t) { %>
+    <article class="rs-card">
+      <h3><%= t.name %></h3>
+      <p><%= t.origin === 'builtin' ? tr('Built-in') : tr('Saved by you') %></p>
+      <% if (t.description) { %><p><%= t.description %></p><% } %>
+      <p><%= t.counts.packages %> <%= tr('agent packages') %> · <%= t.counts.flows %> <%= tr('flows') %> · <%= t.counts.sops %> <%= tr('SOPs') %></p>
+      <a class="rs-btn" href="<%= editorBase %>#al-templates"><%= tr('Install or export in the editor') %></a>
+    </article>
+    <% }); %>
+  </section>
+  <% } %>
+
+  <% if (typeof market !== 'undefined' && market) { %>
+  <section id="agent-market" aria-label="<%= tr('Agent market') %>">
+    <h2><%= tr('Agent market') %></h2>
+    <p><%= tr('Buy proven agent packages and company templates from other workspaces, or sell your own. Every listing is scanned before it can go live and again before it installs — structure only, never the seller\'s records, data or keys. Sellers set their own price; the platform keeps 5% of each sale.') %></p>
+    <% market.live.forEach(function(l) { %>
+    <article class="rs-card">
+      <h3><%= l.title %></h3>
+      <p><%= l.kind === 'package' ? tr('Agent package') : tr('Company template') %> · <%= tr('Workspace') %> #<%= l.seller_workspace_id %></p>
+      <% if (l.description) { %><p><%= l.description %></p><% } %>
+      <p><%= l.counts.packages %> <%= tr('agent packages') %> · <%= l.counts.flows %> <%= tr('flows') %> · <%= l.counts.sops %> <%= tr('SOPs') %></p>
+      <p><strong><%= l.price_cents === 0 ? tr('Free') : '$' + (l.price_cents / 100).toFixed(2) %></strong></p>
+    </article>
+    <% }); %>
+    <% if (market.mine.length) { %>
+    <h3><%= tr('Your listings') %></h3>
+    <% market.mine.forEach(function(l) { %>
+    <article class="rs-card">
+      <h3><%= l.title %></h3>
+      <p><%= l.status %> · <strong><%= l.price_cents === 0 ? tr('Free') : '$' + (l.price_cents / 100).toFixed(2) %></strong></p>
+    </article>
+    <% }); %>
+    <% } %>
+    <% if (market.isCurator && market.queue) { %><p><%= market.queue.length %> <%= tr('listings waiting for curation') %></p><% } %>
+    <% if (market.txn) { %>
+    <p><%= tr('Payout account') %>: <%= market.txn.connect.status %><% if (!market.txn.stripe_configured) { %> · <%= tr('payments not configured yet — sales stay pending collection') %><% } %></p>
+    <% if (market.txn.exclusivity && market.txn.exclusivity.pair) { %><p><%= tr('Exclusivity') %>: <%= market.txn.exclusivity.pair.trade %> · <%= market.txn.exclusivity.pair.area %> — <%= market.txn.exclusivity.taken %> / <%= market.txn.exclusivity.cap %> <%= tr('seats taken') %><% if (market.txn.exclusivity.mine) { %> · <%= tr('you hold a seat') %><% } %></p><% } %>
+    <% } %>
+    <a class="rs-btn" href="<%= editorBase %>#al-market"><%= tr('Buy, sell and curate in the editor') %></a>
+  </section>
+  <% } %>
+
+  <p><a class="rs-btn" href="<%= editorBase %>"><%= tr('Create or hire an agent') %></a></p>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

@@ -1,0 +1,91 @@
+<section class="pm-site-checks" aria-labelledby="checks-title-<%= p.id %>">
+  <h3 id="checks-title-<%= p.id %>"><%= tr('Publication checks') %></h3>
+  <% if(p.inventory.some(i=>i.current)){ %>
+    <p><%= tr('Compare the partner’s page with each approved listing. Record what you verified yourself. A fetch alone cannot confirm publication.') %></p>
+    <small><%= tr('Follow up on accepted listings within 24 hours. Recheck published or corrected listings every 3 days. Resolve discrepancies immediately. All times are Eastern.') %></small>
+  <% } %>
+  <% for(const item of p.inventory){
+    const m=item.monitor;
+    const current=m.current;
+  %>
+    <div class="pm-site-item" id="publication-<%= item.id %>">
+      <h4><%= item.headline||'Listing' %></h4>
+      <div data-publication-status class="<%= m.due||m.stale||m.expiring?'pmo-alert':current?.public_url?'pmo-good':'' %>">
+        <strong><%= m.status %></strong>
+        <% if(m.issue){ %>
+          <% if(!m.fetched){ %> · <%= m.issue.label %><% } %>
+          <div><%= tr('Open issue from revision') %> <%= m.issue.revision %> <%= tr('· Fetch #') %><%= m.issue.fetch_id %> · <%= m.issue.evidence %></div>
+          <% if(!item.current){ %><%= tr('Confirm that the partner removed the listing and record the removal above.') %>
+          <% }else if(!m.fetched){ %><%= tr('Ask the partner to import revision') %> <%= p.revision %><%= tr(', then verify the correction.') %>
+          <% }else{ %><%= tr('Resolve with the partner and verify the correction on the public page.') %><% } %>
+        <% }else if(current){ %> · <%= m.due?'Review due':'Recheck by' %> <%= businessTime(current.review_at) %>
+        <% }else if(item.current&&!m.fetched){ %> <%= tr('· Ask the partner to import revision') %> <%= p.revision %>.<% } %>
+        <% if(m.stale){ %><div><%= tr('Last fetch over 24 hours ago. Ask the partner to refresh.') %></div><% } %>
+        <% if(m.expiring){ %><div><%= tr('Expires soon ·') %> <%= businessTime(m.until) %></div><% } %>
+      </div>
+      <small><%= tr('Partner listing ID ·') %> <code><%= item.external_id %></code></small>
+      <small><%= item.last_fetch_id?'Last included in fetch #'+item.last_fetch_id+' · Revision '+item.fetch_revision+' · '+item.payload_format.toUpperCase()+' · '+businessTime(item.fetched_at):'Never served' %></small>
+      <% if(current){ %>
+        <small><%= tr('Staff #') %><%= current.checked_by %> <%= tr('checked fetch #') %><%= current.fetch_id %> <%= tr('on') %> <%= businessTime(current.checked_at) %> · <%= current.evidence %></small>
+        <% if(current.public_url){ %><p><code><%= current.public_url %></code></p><% } %>
+      <% } %>
+      <% if(m.fetched){ %>
+        <details>
+          <summary><%= m.issue?'Verify a correction or report a problem':'Check this listing' %></summary>
+          <p><%= tr('Compare the headline,') %> <b><%= money(m.offer.approved_rent) %> <%= tr('monthly base rent') %></b><%= tr(', additional costs,') %> <%= m.offer.beds==null?'no bedroom count':m.offer.beds+' bedrooms' %> <%= tr('and description. Use the earlier of the feed and listing deadlines,') %> <%= businessTime(m.until) %>.</p>
+          <%- include('listings-staff-costs.ejs',{home:m.offer}) %>
+          <p class="pm-offer-description"><%= m.offer.description %></p>
+          <p><%= p.include_area&&m.offer.approved_city?'Approved area · '+m.offer.approved_city+', '+m.offer.approved_state:'Location fields withheld' %> · <%= p.include_inquiries&&m.offer.allow_inquiry?'Check that the inquiry link opens this home':'No inquiry link' %></p>
+          <form class="pmo-stack" method="post" action="<%= base %>" data-publication-check autocomplete="off">
+            <%- fields() %>
+            <input type="hidden" name="item" value="<%= item.id %>">
+            <input type="hidden" name="listing" value="<%= item.listing_id %>">
+            <input type="hidden" name="external" value="<%= item.external_id %>">
+            <input type="hidden" name="fetchId" value="<%= item.last_fetch_id %>">
+            <input type="hidden" name="previous" value="<%= m.last?.id||0 %>">
+            <label><%= tr('What did you verify?') %>
+              <select required name="result">
+                <option value=""><%= tr('Choose a result') %></option>
+                <% if(!m.issue){ %>
+                  <option value="accepted"><%= tr('Accepted by partner, awaiting publication') %></option>
+                  <option value="published"><%= tr('Published with matching terms') %></option>
+                <% }else{ %>
+                  <option value="corrected"><%= tr('Corrected and published with matching terms') %></option>
+                <% } %>
+                <optgroup label="Problem to resolve">
+                  <% for(const [value,name] of Object.entries(m.issues)){ %><option value="<%= value %>"><%= name %></option><% } %>
+                </optgroup>
+              </select>
+            </label>
+            <label><%= tr('Public listing address') %>
+              <input type="url" name="url" maxlength="400" placeholder="<%= tr('https://rentals.example.org/homes/apt-14') %>">
+              <small><%= tr('Required for published or corrected listings. Use the public HTTPS page without tracking, query strings, fragments or private codes.') %></small>
+            </label>
+            <label><%= tr('Verification reference') %>
+              <input name="evidence" minlength="3" maxlength="100" required placeholder="<%= tr('Case #145') %>">
+              <small><%= tr('Enter a check or case number. Leave out personal details, links and private codes.') %></small>
+            </label>
+            <label class="pmo-check"><input type="checkbox" name="confirm" value="yes" required>
+              <span><%= tr('I checked the partner’s response or public page against this listing in fetch #') %><%= item.last_fetch_id %>.</span>
+            </label>
+            <button class="pmo-button pmo-primary" name="action" value="check-publication"><%= tr('Record check') %></button>
+          </form>
+        </details>
+      <% } %>
+      <% if(m.history.length){ %>
+        <details data-publication-history>
+          <summary><%= tr('Recent checks for this partner ID') %></summary>
+          <% for(const h of m.history){ %>
+            <p><b><%= h.label %></b> <%= tr('· Revision') %> <%= h.revision %> <%= tr('· Fetch #') %><%= h.fetch_id %> · <%= h.evidence %>
+              <small><%= businessTime(h.checked_at) %> <%= tr('Eastern · Staff #') %><%= h.checked_by %> · <%= h.id===m.issue?.id?'Open issue':h.id===current?.id?'Latest for this version':'Historical' %></small>
+              <% if(h.public_url){ %><small><code><%= h.public_url %></code></small><% } %>
+            </p>
+          <% } %>
+        </details>
+      <% } %>
+    </div>
+  <% } %>
+  <% if(p.inventory.some(i=>i.monitor.last)){ %>
+    <a class="pmo-button" href="<%= base+'&download=checks&partnerId='+p.id %>" download><%= tr('Download full check history (CSV)') %></a>
+  <% } %>
+</section>

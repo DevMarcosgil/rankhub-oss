@@ -1,0 +1,112 @@
+<% if(!classic){ %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<link rel="stylesheet" href="<%= asset('/static/pm-packets.css') %>">
+<div class="pmo" data-packets>
+  <nav class="pmo-top" aria-label="<%= tr('Owner reports') %>">
+    <a href="/pm/home?project=<%= projectId %>"><%= tr('Property management') %></a>
+    <% if(model){ %><a href="<%= base %>"><%= tr('All reports') %></a><% } %>
+  </nav>
+  <p class="pmo-kicker"><%= project.name %> <%= tr('· Staff only') %></p>
+  <h1><%= tr('Owner reports') %></h1>
+  <p><%= tr('Schedule a private statement in an existing owner portal. Each owner sees only their allocation. This does not send email, transfer money or create a new portal link.') %></p>
+  <% if(!model){ %>
+    <section class="pmo-panel">
+      <h2><%= tr('Choose an approved distribution') %></h2>
+      <% if(!queue.length){ %><p class="pmo-good"><%= tr('Approve a distribution first, then return here to choose who receives it.') %></p><% } %>
+      <a class="pmo-button" href="/pm/distributions?project=<%= projectId %>"><%= tr('Review owner distributions') %></a>
+      <% for(const row of queue){ %>
+        <a class="pmo-row" href="<%= base+'&statement='+row.id %>">
+          <span><b><%= row.name %></b><small><%= row.first_day %> <%= tr('to') %> <%= row.last_day %></small></span>
+          <span aria-hidden="true">→</span>
+        </a>
+      <% } %>
+    </section>
+  <% } else {
+    const {data,recipients,filesForStaff,records,stamp,today,expiry}=model;
+  %>
+    <section class="pmo-panel">
+      <h2><%= data.property.name %></h2>
+      <p><%= data.start %> <%= tr('to') %> <%= data.end %> · <a href="/pm/distributions?project=<%= projectId %>&amp;statement=<%= data.id %>"><%= tr('Review allocation') %></a></p>
+      <p><%= tr('Choose a current owner with an active portal issued by a finance administrator. Company shares without an owner contact cannot receive reports. Anyone holding that owner’s portal link can view the released figures.') %></p>
+      <a class="pmo-button" data-allow-classic="true" href="/pm/property?project=<%= projectId %>&amp;id=<%= data.property.id %>"><%= tr('Manage owners and links') %></a>
+    </section>
+    <section class="pmo-panel">
+      <h2><%= tr('Preview and schedule') %></h2>
+      <p><%= tr('Only approved amounts appear here. The optional breakdown adds prior payments, later payments and contributions. Supporting documents must already be shared in the portal.') %></p>
+      <% if(!recipients.length){ %><p class="pmo-alert"><%= tr('No current owner contact matches the approved allocation.') %></p><% } %>
+      <% for(const owner of recipients){ const options=owner.pattern||{}; %>
+        <details <%= owner.pattern?'open':'' %>>
+          <summary><%= owner.name %> · <%= owner.link?'Preview report':'Portal required' %></summary>
+          <% if(!owner.link){ %><p><%= tr('Check the owner’s portal and the permissions of the employee who created it.') %></p><% } else { %>
+            <% if(owner.pattern){ %>
+              <p class="pmo-good"><%= tr('Previous report settings copied. These are the new statement’s figures. Check the proposed dates and select documents again before scheduling.') %></p>
+            <% } %>
+            <dl class="pmo-totals">
+              <% for(const [label,value] of owner.preview.amounts){ %><div><dt><%= label %></dt><dd><%= money(value) %></dd></div><% } %>
+            </dl>
+            <form method="post" action="<%= detail %>">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="statement" value="<%= data.id %>">
+              <input type="hidden" name="owner" value="<%= owner.id %>">
+              <input type="hidden" name="stamp" value="<%= stamp %>">
+              <label><%= tr('Report folder') %><select name="section">
+                <% for(const [key,label] of Object.entries(sections)){ %><option value="<%= key %>" <%= key===options.section?'selected':'' %>><%= label %></option><% } %>
+              </select></label>
+              <label><%= tr('Subfolders (optional)') %>
+                <input name="folder" maxlength="80" value="<%= options.folder||'' %>" placeholder="<%= tr('Operations / Spring') %>">
+              </label>
+              <small><%= tr('Use a slash between up to two names. Owners see these folder names. Leave out personal details.') %></small>
+              <fieldset>
+                <legend><%= tr('Report sections') %></legend>
+                <small><%= tr('Allocation, total payments and remaining balance are always included.') %></small>
+                <label class="packet-check"><input type="checkbox" name="payments" value="1" <%= options.payments?'checked':'' %>><span><%= tr('Separate payments on the statement from later payments') %></span></label>
+                <label class="packet-check"><input type="checkbox" name="contributions" value="1" <%= options.contributions?'checked':'' %>><span><%= tr('Include owner contributions') %></span></label>
+              </fieldset>
+              <% if(owner.showDocs && filesForStaff.length){ %>
+                <fieldset><legend><%= tr('Related portal documents') %></legend>
+                  <% for(const file of filesForStaff){ %>
+                    <label class="packet-check"><input type="checkbox" name="doc_<%= file.id %>" value="1"><span><%= file.name %></span></label>
+                  <% } %>
+                </fieldset>
+                <small><%= tr('Choose up to 20. These links use the existing portal permissions. Revoking a report leaves separately shared documents available.') %></small>
+              <% } %>
+              <div class="pmo-grid">
+                <label><%= tr('Release on') %><input name="release" type="date" value="<%= options.release||today %>" min="<%= today %>" required></label>
+                <label><%= tr('Expire on') %><input name="expiry" type="date" value="<%= options.expiry||expiry %>" required></label>
+              </div>
+              <small><%= tr('Dates start at midnight Eastern time. Set expiration within a year. Choosing today releases the report as soon as you save.') %></small>
+              <label class="packet-check"><input name="confirm" value="1" type="checkbox" required><span><%= tr('I verified the recipient, portal link, amounts and dates.') %></span></label>
+              <button class="pmo-button pmo-primary" name="action" value="schedule"><%= tr('Schedule for') %> <%= owner.name %></button>
+            </form>
+          <% } %>
+        </details>
+      <% } %>
+    </section>
+    <section id="releases" class="pmo-panel">
+      <h2><%= tr('Scheduled and past releases') %></h2>
+      <p><%= tr('Ownership, portal changes, permissions or corrected figures can pause a report. Revoke it and review the new figures before scheduling a replacement.') %></p>
+      <% if(!records.length){ %><p><%= tr('No reports scheduled yet.') %></p><% } %>
+      <% for(const row of records){ %>
+        <div class="packet-record">
+          <b><%= row.name %> · <%= row.state %></b>
+          <p><%= [sections[row.section_name],...row.folders].join(' / ') %> · <%= row.release %> <%= tr('until') %> <%= row.expiry %></p>
+          <small><%= tr('Issued by user #') %><%= row.created_by %> · <%= row.opened?'First opened '+row.opened+' UTC':'No recorded open' %></small>
+          <% if(model.next && !row.revoked_at && row.state!=='Paused' && recipients.some(o=>o.id===row.ownership_id && o.link===row.portal_link_id)){ %>
+            <a data-next-packet class="pmo-button" href="<%= base+'&statement='+model.next+'&from='+row.id %>"><%= tr('Use settings for next approved month') %></a>
+          <% } %>
+          <% if(!row.revoked_at && row.state!=='Expired'){ %>
+            <form method="post" action="<%= detail %>">
+              <input type="hidden" name="project" value="<%= projectId %>">
+              <input type="hidden" name="statement" value="<%= data.id %>">
+              <input type="hidden" name="packet" value="<%= row.id %>">
+              <input type="hidden" name="stamp" value="<%= stamp %>">
+              <label class="packet-check"><input type="checkbox" required name="confirm" value="1"><span><%= tr('Remove this report from the portal. Previously downloaded copies remain.') %></span></label>
+              <button class="pmo-button" name="action" value="revoke"><%= tr('Revoke report #') %><%= row.id %></button>
+            </form>
+          <% } %>
+        </div>
+      <% } %>
+    </section>
+  <% } %>
+</div>
+<% if(!classic){ %><%- include('../partials/ros-native-foot.ejs') %><% } %>

@@ -1,0 +1,54 @@
+<h1 class="lib-h1"><%= tr('Roles') %> &amp; <%= tr('access') %></h1>
+<% if (typeof saved !== 'undefined' && saved) { %><p class="lib-notice" role="status"><%= saved %></p><% } %>
+<p class="lib-sub"><%= tr('Choose which ROS apps each role can open or edit. Full allows changes within the person’s workspace permissions. View gives read-only access. Hidden removes access to the app in ROS.') %></p>
+
+<form method="post" action="/library/roles">
+  <% matrix.forEach(role => { %>
+  <details class="lib-box ros-role">
+    <summary class="lib-box-head">
+      <span class="t"><%= role.name %></span>
+      <% if (role.key === 'owner') { %><span class="tag"><%= tr('Locked') %></span><% } %>
+    </summary>
+    <div class="lib-role-grid">
+      <% destinations.forEach(d => { %>
+      <label class="lib-role-cell">
+        <span><%= d === 'all-tools' ? 'All Tools' : d[0].toUpperCase() + d.slice(1) %></span>
+        <% if (role.key === 'owner') { %>
+        <select disabled><option>Full</option></select>
+        <% } else { %>
+        <select name="access.<%= role.key %>.<%= d %>">
+          <% [['full','Full'],['view','View'],['hidden','Hidden']].forEach(([v, label]) => { %>
+          <option value="<%= v %>" <%= role.access[d] === v ? 'selected' : '' %>><%= label %></option>
+          <% }) %>
+        </select>
+        <% } %>
+      </label>
+      <% }) %>
+    </div>
+  </details>
+  <% }) %>
+  <p><button class="lib-btn" type="submit"><%= tr('Save access settings') %></button></p>
+</form>
+
+<h2 class="lib-h2"><%= tr('Team roles') %></h2>
+<p class="lib-sub"><%= tr('Assign a role to limit someone’s access in ROS. When ROS is available to the whole workspace, people without an assigned role use their existing workspace permissions.') %></p>
+<form class="ros-assignments" method="post" action="/library/roles/assign">
+  <div class="lib-idx">
+    <% members.forEach(m => { %>
+    <div class="lib-idxrow">
+      <span class="tx"><span class="nm"><%= m.name || m.email %></span><span class="home"><%= m.email %></span></span>
+      <% if (m.role === 'owner') { %>
+      <span class="lib-badge"><%= tr('Owner') %></span>
+      <% } else { %>
+      <select name="role.<%= m.id %>" aria-label="Role for <%= m.email %>">
+        <option value="">Use workspace permissions</option>
+        <% matrix.filter(r => r.key !== 'owner').forEach(r => { %>
+        <option value="<%= r.key %>" <%= assigned(m) === r.key ? 'selected' : '' %>><%= r.name %></option>
+        <% }) %>
+      </select>
+      <% } %>
+    </div>
+    <% }) %>
+  </div>
+  <p style="margin-top:14px"><button class="lib-btn" type="submit"><%= tr('Save roles') %></button></p>
+</form>

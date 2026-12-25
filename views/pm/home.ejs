@@ -1,0 +1,106 @@
+<% if (!classic) { %><%- include('../partials/ros-native-head.ejs',{pageTitle:title}) %><% } %>
+<link rel="stylesheet" href="<%= asset('/static/pm-operations.css') %>">
+<%
+const s=stats;
+const metrics=[
+  ['properties','Properties','properties'],['units','Units','units'],
+  ['vacant','Vacant units','units','&status=vacant'],['repairs','Open requests','maintenance'],
+];
+const queues=[
+  ['emergency','Emergency repairs','Confirm immediate safety and assign help first.','maintenance','&priority=emergency'],
+  ['unplaced','Requests without a property','Identify the property and unit before dispatch.','maintenance'],
+  ['expired','Past the lease end date','Verify the current agreement before closing or renewing.','leases','&queue=expired'],
+  ['pending','Waiting for owner approval','Review the proposed cost before scheduling work.','approvals','&status=pending'],
+  ['notice','Move-outs on notice','Check the final inspection, keys and deposit.','leases','&queue=notice'],
+  ['renewals','Leases ending within 60 days','Review terms and prepare an offer or record notice.','leases','&queue=renewals'],
+  ['move_in','Unfinished move-ins','Check utility dates, insurance, inspection and keys.','leases','&queue=move_in'],
+  ['turns','Units between tenants','Track cleaning, repairs and readiness for the next resident.','turns'],
+  ['repairs','All open requests','Includes emergencies and requests awaiting approval.','maintenance'],
+].filter(([key])=>s[key]>0 && (key!=='repairs'|| s.repairs>s.emergency));
+
+%>
+<div class="pmo" data-pm-home>
+  <header class="pmo-top">
+    <div><p class="pmo-kicker"><%= project.name %> · <%= s.date %></p>
+      <h1><%= tr('Property management') %></h1></div>
+    <div class="pmo-actions">
+      <% if (rights.edit && s.properties) { %><a class="pmo-button" href="<%= pmUrl('maintenance','#new-request') %>"><%= tr('Add repair request') %></a><% } %>
+      <% if (rights.edit) { %><a class="pmo-button pmo-primary" data-allow-classic="true" href="<%= pmUrl('properties','#add-property') %>"><%= s.properties?'Add property':'Add your first property' %></a><% } %>
+    </div>
+  </header>
+  <nav class="pmo-metrics" aria-label="<%= tr('Portfolio at a glance') %>">
+    <% for(const [key,label,slug,extra] of metrics) { %>
+      <a data-allow-classic="true" href="<%= pmUrl(slug,extra) %>"><span><%= label %></span><strong data-pm-stat="<%= key %>"><%= s[key] %></strong></a>
+    <% } %>
+  </nav>
+  <% if(shortcuts){ %><%- include('shortcuts.ejs') %><% } %>
+  <% if (!s.properties) { %>
+    <section class="pmo-panel">
+      <h2><%= rights.edit?'Set up your first rental':'No properties in this view' %></h2>
+      <% if (rights.edit) { %>
+        <p><%= tr('Start with one building. Enter one unit label per line, then open the property to add an owner. For a single home, use its address as the property name.') %></p>
+        <% if(rights.admin) { %><p><a data-allow-classic="true" href="<%= pmUrl('properties','#pm-setup') %>"><%= tr('Set up boards and checklists') %></a> <%= tr('once for this business. Existing records stay in place.') %></p><% } %>
+      <% } else { %><p><%= tr('Check the business above or ask a manager to assign a property to you.') %></p><% } %>
+    </section>
+  <% } %>
+  <% if (s.properties || queues.length) { %>
+    <section aria-labelledby="pm-attention">
+      <h2 id="pm-attention"><%= tr('Needs attention') %></h2>
+      <div class="pmo-panel pmo-list">
+        <% for (const [key,label,hint,slug,extra] of queues) { %>
+          <a data-allow-classic="true" href="<%= pmUrl(slug,extra) %>" class="pmo-row<%= key==='emergency'?' pmo-urgent':'' %>">
+            <strong class="pmo-count"><%= s[key] %></strong>
+            <span><b><%= label %></b><small><%= hint %></small></span><span aria-hidden="true">›</span>
+          </a>
+        <% } %>
+        <% if(!queues.length) { %><p><%= tr('No open repair, approval or turnover tasks') %><%= rights.leases?' or lease deadlines':'' %> <%= tr('in this view.') %></p><% } %>
+        <% if (financial) { %>
+          <a class="pmo-row" href="<%= pmUrl('rent-review','&view=late') %>"><span><b><%= tr('Review past-due rent') %></b>
+            <small><%= tr('Check overdue invoices and payment history before following up.') %></small></span><span aria-hidden="true">›</span></a>
+        <% } %>
+        <% if (s.missingOwner && rights.edit) { %>
+          <a class="pmo-row" href="<%= pmUrl('property','&id='+s.missingOwner+'#owners') %>"><span><b><%= tr('Add a missing owner') %></b><small><%= tr('Open the next rental without a current ownership record.') %></small></span><span aria-hidden="true">›</span></a>
+        <% } %>
+      </div>
+    </section>
+  <% } %>
+  <% if(s.properties&&reviews.length){ %>
+    <nav class="pmo-panel" data-plan-reviews aria-labelledby="pm-plan-reviews">
+      <h2 id="pm-plan-reviews"><%= tr('Plan reviews') %></h2>
+      <p><%= tr('Check a record and add a reminder to your team’s calendar.') %></p>
+      <div class="pmo-actions">
+        <% for(const [queue,label] of reviews){ %>
+          <a class="pmo-button" data-queue="<%= queue %>" href="<%= pmUrl('integrations','&queue='+queue+'#work-export') %>"><%= label %></a>
+        <% } %>
+      </div>
+    </nav>
+  <% } %>
+  <section aria-labelledby="pm-tools" class="pmo-directory">
+  <h2 id="pm-tools"><%= tr('Manage your properties') %></h2>
+  <div class="pmo-controls" data-pm-filter hidden>
+    <label><%= tr('Find a tool') %><input type="search" placeholder="<%= tr('Try rent, repairs or owner') %>" autocomplete="off" aria-controls="pm-directory"></label>
+    <label data-pm-guide-picker hidden><%= tr('Show steps to') %>
+      <select aria-controls="pm-guide pm-directory"><option value=""><%= tr('Browse all tools') %></option></select>
+    </label>
+    <button type="button" class="pmo-button"><%= tr('Show all') %></button>
+    <span aria-live="polite" role="status"></span>
+  </div>
+  <section class="pmo-panel pmo-list" id="pm-guide" data-pm-guide hidden>
+    <h3></h3><p><%= tr('Use the steps available to your role. Check each record before moving on.') %></p>
+    <ol></ol>
+  </section>
+  <div class="pmo-grid" id="pm-directory">
+    <% for (const [heading,items] of groups) { %>
+      <section class="pmo-panel pmo-list">
+        <h3><%= heading %></h3>
+        <% for (const [slug,label,hint,extra] of items.filter(Boolean)) { %>
+          <a class="pmo-row" data-allow-classic="true" href="<%= slug?pmUrl(slug,extra):'/ros/properties?project='+projectId %>"><span><b><%= label %></b><small><%= hint %></small></span><span aria-hidden="true">›</span></a>
+        <% } %>
+      </section>
+    <% } %>
+  </div>
+  </section>
+  <script defer src="<%= asset('/static/pm-directory.js') %>"></script>
+  <% if (rights.admin && s.properties) { %><p><a data-allow-classic="true" href="<%= pmUrl('properties','#pm-setup') %>"><%= tr('Set up boards, checklists and property access') %></a></p><% } %>
+</div>
+<% if (!classic) { %><%- include('../partials/ros-native-foot.ejs') %><% } %>

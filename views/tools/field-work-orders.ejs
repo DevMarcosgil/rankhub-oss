@@ -1,0 +1,282 @@
+<%- include('../partials/page-head.ejs') %>
+<%# r11 money track (2026-10-05), BUG-043 + BQ-03: work orders, crews and the crew / subcontractor home. Logic in
+    src/field/work-orders.js, tool in src/tools/field-dispatch.js. Phone first: lists are stacked cards, no wide tables. %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const w = x.wo;
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">${x.home ? '<input type="hidden" name="mine" value="1">' : ''}`;
+   const when = (a, b) => a ? `${a.replace('T', ' ')}${b ? ' – ' + (b.slice(0, 10) === a.slice(0, 10) ? b.slice(11) : b.replace('T', ' ')) : ''} ET` : 'not scheduled';
+   const onCrew = w && w.crew_id != null && (x.my_crews || []).includes(w.crew_id);
+   const crewMoves = w ? Object.keys(x.crew_moves || {}).filter(k => x.crew_moves[k].includes(w.status)) : [];
+   const money = c => c == null ? '' : '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const items = x.items || []; const totals = x.item_totals || { total_cents: 0 }; const leads = x.crew_leads || []; const itpls = x.instruction_templates || []; const att = x.attachable || { photos: [], measures: [] };
+   const toggle = (name, on, label) => `<input type="hidden" name="${name}" value="0"><label><input type="checkbox" name="${name}" value="1" ${on ? 'checked' : ''}> ${label}</label>`; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<nav class="subtabs" aria-label="<%= tr('Work order pages') %>">
+  <% if (!x.sub) { %><a <%- !x.home ? 'class="active"' : '' %> href="/field/work-orders?project=<%= pid %>&mine=0"><%= tr('All work orders') %></a><% } %>
+  <a <%- x.home ? 'class="active"' : '' %> href="/field/work-orders?project=<%= pid %>&mine=1"><%= tr('My work orders') %></a>
+  <a href="/field/dispatch?project=<%= pid %>"><%= tr('Dispatch Calendar') %></a>
+</nav>
+<% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<% if (x.home) { %><p class="note"><%= x.sub ? 'Your work orders as a subcontractor: only the ones for your own crew show here.' : 'The work orders of the crews you are on.' %> <%= tr('Accept or decline a new one, then mark it started and done.') %></p><% } %>
+
+<% if (w) { %>
+<section class="panel r11-wo" aria-label="Work order <%= w.id %>">
+  <% const es = x.lang === 'es'; const translatedFields = es && x.translation ? x.translation.fields : {}; const shown = k => (translatedFields[k] || w[k]); const base = `/field/work-orders?project=${pid}&wo=${w.id}${x.home ? '&mine=1' : ''}`; %>
+  <p class="r5a-lang" role="group" aria-label="<%= tr('Language of this work order') %>"><%= tr('Language:') %> <% if (es) { %><a href="<%= base %>&lang=en"><%= tr('English') %></a> · <strong aria-current="true"><%= tr('Español') %></strong><% } else { %><strong aria-current="true"><%= tr('English') %></strong> · <a href="<%= base %>&lang=es"><%= tr('Español') %></a><% } %></p>
+  <% if (es) { %>
+    <p class="note" role="note"><%= x.machine_note.es %> <span class="muted">(<%= x.machine_note.en %>)</span></p>
+    <% if (!(x.translation && x.translation.complete)) { %>
+      <p class="muted"><%= tr('No hay copia completa en español todavía. Se muestra el original en inglés donde falta. / No full Spanish copy yet. The English original shows where it is missing.') %></p>
+      <form method="post" action="/field/work-orders" class="inputs"><%- hidden('translate-wo') %><input type="hidden" name="work_order_id" value="<%= w.id %>"><input type="hidden" name="lang" value="es"><button class="btn" type="submit"><%= tr('Translate to Spanish') %></button></form>
+    <% } %>
+  <% } %>
+  <h3 <%- es && translatedFields.title ? 'lang="es"' : '' %>>#<%= w.id %> <%= shown('title') %> <span class="chip"><%= w.status_label %></span></h3>
+  <p><a class="mono" href="/field/job?project=<%= pid %>&job=<%= w.job_id %>"><%= w.job_code %></a><% if (w.address) { %> · <%= w.address %><% } %></p>
+  <dl class="kv">
+    <dt><%= tr('Crew lead') %></dt><dd><%= w.crew_lead ? w.crew_lead.name + (w.crew_lead.phone ? ' · ' + w.crew_lead.phone : '') + (w.crew_lead.email ? ' · ' + w.crew_lead.email : '') : 'No crew lead yet' %></dd>
+    <dt><%= tr('Crew') %></dt><dd><%= w.crew_name || 'No crew yet' %></dd>
+    <dt><%= tr('When') %></dt><dd><%= when(w.start_local, w.end_local) %></dd>
+    <% if (w.sent_at) { %><dt><%= tr('Sent') %></dt><dd><%= new Date(w.sent_at).toISOString().slice(0, 16).replace('T', ' ') %> <%= tr('UTC') %><% if (w.share) { %> <%= tr('· link …') %><%= w.share.hint %><% } %></dd><% } %>
+    <% if (w.approval_response) { %><dt><%= tr('Crew lead\'s answer') %></dt><dd><%= w.approval_response === 'accepted' ? 'Accepted' : 'Declined' %><% if (w.approval_note) { %> · <%= w.approval_note %><% } %></dd><% } %>
+    <% if (w.status_note) { %><dt><%= tr('Note') %></dt><dd><%= w.status_note %></dd><% } %>
+    <% if (x.can_edit) { %><dt><%= tr('Crew copy') %></dt><dd><%= w.show_customer ? 'customer shown' : 'customer hidden' %> · <%= w.show_costs ? 'costs shown' : 'costs hidden' %> · <%= w.create_event ? 'calendar event' : 'no calendar event' %> · <%= w.request_approval ? 'asks for accept/decline' : 'no answer asked' %> · <%= w.translate_to === 'es' ? 'Spanish copy on send' : 'English only' %></dd><% } %>
+  </dl>
+  <% if (w.approval === 'pending' && (w.owner_approvals || []).length) { %><div class="panel"><h4><%= tr('Waiting on the owner\'s approval of the price') %></h4>
+    <p class="muted"><%= tr('Record the owner\'s answer here when the Property Management app is locked. The first answer wins; the work order can be dispatched once the owner approves.') %></p>
+    <% w.owner_approvals.forEach(a => { %><div class="row"><span><%= a.owner_name || 'Owner' %> · <%= money(a.amount_cents) %></span>
+      <form method="post" action="/field/work-orders" class="row"><%- hidden('approve-wo-price') %><input type="hidden" name="approval_id" value="<%= a.id %>"><label><%= tr('Note') %><input name="note" maxlength="500"></label><button class="btn" type="submit"><%= tr('Owner approved') %></button></form>
+      <form method="post" action="/field/work-orders" class="row"><%- hidden('decline-wo-price') %><input type="hidden" name="approval_id" value="<%= a.id %>"><label><%= tr('Note') %><input name="note" maxlength="500"></label><button class="btn-ghost" type="submit"><%= tr('Owner declined') %></button></form>
+    </div><% }) %></div><% } %>
+  <% if (x.new_link) { %><div class="panel r-c-link"><p><strong><%= tr('Crew link (shown once; copy it now and send it to the crew lead):') %></strong></p>
+    <div class="row"><input type="text" readonly value="<%= x.new_link.url %>" id="wolink" class="mono" style="max-width:520px"><button type="button" class="btn" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('wolink').value).then(() => { this.textContent = 'Copied'; })">Copy link</button></div>
+    <% if (x.new_link.translation && x.new_link.translation.available === false) { %><p class="muted"><%= tr('Spanish copy not made:') %> <%= x.new_link.translation.reason %><%= tr('. The crew link shows English.') %></p><% } %>
+    <% if (x.new_link.calendar) { %><p class="muted"><%= tr('Calendar:') %> <%= x.new_link.calendar.queued ? `${x.new_link.calendar.queued} connected calendar${x.new_link.calendar.queued === 1 ? '' : 's'} will get the event within a minute.` : (x.new_link.calendar.reason || 'no connected Google Calendar in this project; connect one on the Calendar page.') %></p><% } %>
+  </div><% } %>
+  <% if (items.length) { %><h4><%= tr('Items') %></h4><div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Type') %></th><th><%= tr('Item') %></th><th class="num"><%= tr('Qty') %></th><th><%= tr('Unit') %></th><% if (x.can_money) { %><th class="num"><%= tr('Unit cost') %></th><th class="num"><%= tr('Total') %></th><% } %></tr></thead><tbody>
+    <% items.forEach(i => { %><tr><td><%= i.type_label %></td><td><%= i.name %><% if (i.details) { %><br><small class="muted"><%= i.details %></small><% } %></td><td class="num"><%= i.qty %></td><td><%= i.unit %></td><% if (x.can_money) { %><td class="num"><%= i.unit_cost_cents == null ? '' : money(i.unit_cost_cents) %></td><td class="num"><%= money(i.total_cents) %></td><% } %></tr><% }) %>
+    </tbody><% if (x.can_money) { %><tfoot><tr><th colspan="5" class="num"><%= tr('Total') %></th><th class="num"><%= money(totals.total_cents) %></th></tr></tfoot><% } %></table></div><% } %>
+  <% if (w.photo_ids.length || w.report_ids.length) { %><p class="muted"><%= tr('Attached:') %> <%= w.photo_ids.length %> <%= tr('photo') %><%= w.photo_ids.length === 1 ? '' : 's' %>, <%= w.report_ids.length %> <%= tr('measurement report') %><%= w.report_ids.length === 1 ? '' : 's' %>.</p><% } %>
+  <p><a class="btn-ghost" href="/field/work-order/<%= w.id %>/work-order.pdf?project=<%= pid %>"><%= tr('Download PDF (crew copy)') %></a><% if (w.translate_to === 'es') { %> <a class="btn-ghost" href="/field/work-order/<%= w.id %>/work-order.pdf?project=<%= pid %>&lang=es"><%= tr('PDF en español') %></a><% } %></p>
+  <% if ((x.activity || []).length) { %><details><summary class="link"><%= tr('Activity (') %><%= x.activity.length %>)</summary><ul class="inline-list"><% x.activity.forEach(a => { %><li><span class="mono"><%= new Date(a.at).toISOString().replace('T', ' ').slice(0, 16) %> <%= tr('UTC') %></span> <%= a.said.replace(/^Work order #\d+ /, '') %></li><% }) %></ul></details><% } %>
+  <% if (w.instructions) { %><h4><%= es ? 'Instrucciones' : 'Instructions' %></h4><p class="r11-wo-text" <%- es && translatedFields.instructions ? 'lang="es"' : '' %>><%= shown('instructions') %></p><% } %>
+  <% if (w.materials_note) { %><h4><%= es ? 'Materiales' : 'Materials' %></h4><p class="r11-wo-text" <%- es && translatedFields.materials_note ? 'lang="es"' : '' %>><%= shown('materials_note') %></p><% } %>
+  <% if (x.can_edit) { %>
+  <form method="post" action="/field/work-orders" class="inputs"><%- hidden('set-wo-status') %><input type="hidden" name="work_order_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+    <label><%= tr('Status') %><select name="status"><% x.statuses.forEach(st => { %><option value="<%= st %>" <%= st === w.status ? 'selected' : '' %>><%= x.status_labels[st] %></option><% }) %></select></label>
+    <label><%= tr('Note') %><input name="note" maxlength="255" value="<%= w.status_note %>"></label>
+    <button class="btn" type="submit"><%= tr('Save status') %></button></form>
+  <%# lane C: send to the crew lead %>
+  <% const cks = x.checklist || []; const blocked = cks.find(c => c.blocks); if (!['in_progress', 'done', 'canceled'].includes(w.status)) { %>
+  <form method="post" action="/field/work-orders" class="inputs r-c-send"><%- hidden('send-wo') %><input type="hidden" name="work_order_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+    <% if (cks.length) { %><p class="muted"><%= blocked ? 'Before sending: ' : 'Still missing (you can send anyway): ' %><%= cks.map(c => c.text).join('; ') %>.</p><% } %>
+    <button class="btn" type="submit" <%- blocked ? 'disabled' : '' %>><%= w.sent_at ? 'Send again (new link)' : 'Send to the crew lead' %></button>
+    <span class="muted"><%= tr('Makes the private link') %><%= w.translate_to === 'es' ? ', the Spanish copy' : '' %><%= w.create_event && w.start_local ? ', the calendar event' : '' %><%= tr('; a new send replaces the old link.') %></span></form>
+  <% } %>
+  <%# L4 (RX-w4-41): email the crew lead. To is locked to the crew lead; sending makes a new private link and the email carries it. %>
+  <% if (!['in_progress', 'done', 'canceled'].includes(w.status)) { %><details <%= x.email_preview ? 'open' : '' %>><summary class="link"><%= tr('Email the crew lead') %></summary>
+  <% if (!w.crew_lead || !w.crew_lead.email) { %><p class="muted"><%= tr('Pick a crew lead with an email address first (Edit work order).') %></p><% } else { %>
+  <form method="post" action="/field/work-orders" class="inputs" enctype="multipart/form-data"><%- hidden('email-wo') %><input type="hidden" name="work_order_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+    <label><%= tr('To (the crew lead, locked)') %><input value="<%= w.crew_lead.name %> &lt;<%= w.crew_lead.email %>&gt;" readonly aria-readonly="true"></label>
+    <%# Roofr L5 RX-w4-41: real Cc and Bcc, saved templates and snippets, fields, files from the job and Preview. %>
+    <label><%= tr('Cc (up to 10 addresses, separated by commas)') %><input name="cc" maxlength="600" autocomplete="off"></label>
+    <label><%= tr('Bcc (up to 10 addresses)') %><input name="bcc" maxlength="600" autocomplete="off"></label>
+    <% const dlg = x.email_dialog || { templates: [], files: [] }; if (dlg.templates.length) { %><label><%= tr('Template') %><select name="template"><option value="">None, use the text below</option><% let grp = ''; dlg.templates.forEach(function (t) { if (t.group !== grp) { if (grp) { %></optgroup><% } grp = t.group; %><optgroup label="<%= grp %>"><% } %><option value="<%= t.value %>"><%= t.label %></option><% }) %><% if (grp) { %></optgroup><% } %></select></label><% } %>
+    <label><%= tr('Subject') %><input name="subject" maxlength="200" value="Work order @number"></label>
+    <label class="wide"><%= tr('Message') %><textarea name="body" rows="4" maxlength="8000">Hello @crew_lead_name,
+
+Work order @number for @job_address is ready.</textarea></label>
+    <label><%= tr('Button label') %><input name="button_label" maxlength="60" value="Open the work order"></label>
+    <% if (dlg.files.length) { %><fieldset><legend><%= tr('Files from this job (up to 10, 20 MB together)') %></legend><% dlg.files.forEach(function (f) { %><label class="row"><input type="checkbox" name="attach" value="<%= f.id %>"> <%= f.name %> <span class="muted">(<%= Math.max(1, Math.round(f.size_bytes / 1024)) %> <%= tr('KB)') %></span></label><% }) %></fieldset><% } %>
+    <label><%= tr('Upload files') %><input type="file" name="upload" multiple></label>
+    <p class="note">Fields: @crew_lead_name, @customer_name, @business, @number, @job_address, @link. This sends the work order (a new private link replaces the old one). While Outbound email is off in Settings the email is a draft and nothing is sent. A saved template or snippet replaces the subject and message. Plain text with a button. "Translate to Spanish" is not part of this email.</p>
+    <button class="btn" type="submit"><%= tr('Write the email') %></button> <button class="btn-ghost" type="submit" name="preview" value="1"><%= tr('Preview') %></button></form>
+  <% if (x.email_preview) { const pv = x.email_preview; %><div class="panel"><h4><%= tr('Preview (nothing was sent)') %></h4>
+    <p><strong><%= tr('To:') %></strong> <%= pv.to %><br><% if (pv.cc.length) { %><strong><%= tr('Cc:') %></strong> <%= pv.cc.join(', ') %><br><% } %><% if (pv.bcc.length) { %><strong><%= tr('Bcc:') %></strong> <%= pv.bcc.join(', ') %><br><% } %><strong><%= tr('Subject:') %></strong> <%= pv.subject %></p>
+    <pre class="mono" style="white-space:pre-wrap"><%= pv.text %></pre><% if (pv.attachments.length) { %><p><strong><%= tr('Attached:') %></strong> <%= pv.attachments.map(function (a) { return a.name; }).join(', ') %></p><% } %></div><% } %><% } %>
+  </details><% } %>
+  <details><summary class="link"><%= tr('Items (') %><%= items.length %>)</summary>
+  <%# unit costs: only a role with money.edit and money.view sees or saves them %><% if (x.can_money_edit) { %>
+    <% if ((x.job_proposals || []).length || (x.job_orders || []).length) { %>
+    <form method="post" action="/field/work-orders" class="inputs"><%- hidden('import-wo-items') %><input type="hidden" name="work_order_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+      <label><%= tr('Pull items from') %><select name="source" onchange="const [f, id, op] = this.value.split(':'); this.form.from.value = f; this.form.source_id.value = id; this.form.option.value = op || '';">
+        <% (x.job_proposals || []).forEach(p => { (p.options.length ? p.options : [{ key: '', label: 'option' }]).forEach(op => { %><option value="proposal:<%= p.id %>:<%= op.key %>">Proposal <%= p.number %> — <%= op.label %> (<%= p.status %>)</option><% }) }) %>
+        <% (x.job_orders || []).forEach(or => { %><option value="order:<%= or.id %>:">Material order MO-<%= or.id %><%= or.po_number ? ' · PO ' + or.po_number : '' %> (<%= or.status_label %>)</option><% }) %>
+      </select></label>
+      <% const first = (x.job_proposals || [])[0]; const fo = first && first.options[0]; %>
+      <input type="hidden" name="from" value="<%= first ? 'proposal' : 'order' %>"><input type="hidden" name="source_id" value="<%= first ? first.id : ((x.job_orders || [])[0] || {}).id %>"><input type="hidden" name="option" value="<%= fo ? fo.key : '' %>">
+      <button class="btn-ghost" type="submit"><%= tr('Add these items') %></button></form>
+    <% } %>
+    <form method="post" action="/field/work-orders" class="inputs r-c-items"><%- hidden('save-wo-items') %><input type="hidden" name="work_order_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+      <div class="m-scroll"><table class="data"><thead><tr><th><%= tr('Type') %></th><th><%= tr('Item') %></th><th><%= tr('Details') %></th><th><%= tr('Unit') %></th><th class="num"><%= tr('Unit cost $') %></th><th class="num"><%= tr('Qty') %></th></tr></thead><tbody id="r-c-item-rows">
+      <% items.concat([{ type: 'labor', name: '', details: '', unit: '', unit_cost_cents: null, qty: 1 }, { type: 'material', name: '', details: '', unit: '', unit_cost_cents: null, qty: 1 }]).forEach(i => { %><tr>
+        <td><select name="item_type"><% (x.item_types || []).forEach(t => { %><option value="<%= t %>" <%= t === i.type ? 'selected' : '' %>><%= x.item_type_labels[t] %></option><% }) %></select></td>
+        <td><input type="hidden" name="item_id" value="<%= i.id || '' %>"><input name="item_name" value="<%= i.name %>" maxlength="255" placeholder="<%= tr('blank = remove') %>"></td><td><input name="item_details" value="<%= i.details %>" maxlength="500"></td>
+        <td><input name="item_unit" value="<%= i.unit %>" maxlength="20" size="6"></td><td class="num"><input name="item_unit_cost" value="<%= i.unit_cost_cents == null ? '' : (i.unit_cost_cents / 100).toFixed(2) %>" inputmode="decimal" size="8"></td><td class="num"><input name="item_qty" value="<%= i.qty %>" inputmode="decimal" size="6"></td></tr><% }) %>
+      </tbody></table></div>
+      <button class="btn-ghost" type="submit"><%= tr('Save items') %></button> <span class="muted"><%= tr('Total = quantity × unit cost, in cents. Two blank rows are ready for new items.') %></span></form>
+  <% } %>
+  </details>
+  <details><summary class="link"><%= tr('Instruction templates') %></summary>
+    <% if (itpls.length) { %><form method="post" action="/field/work-orders" class="inputs"><%- hidden('apply-instruction-template') %><input type="hidden" name="work_order_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+      <label><%= tr('Insert into the instructions') %><select name="template_id"><% itpls.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></label>
+      <button class="btn-ghost" type="submit"><%= tr('Insert') %></button></form>
+    <ul class="r11-wo-list"><% itpls.forEach(t => { %><li class="r11-wo-card"><strong><%= t.name %></strong><br><span class="muted r11-wo-text"><%= t.body.slice(0, 200) %><%= t.body.length > 200 ? '…' : '' %></span>
+      <form method="post" action="/field/work-orders" class="row"><%- hidden('archive-instruction-template') %><input type="hidden" name="template_id" value="<%= t.id %>"><button class="btn-ghost" type="submit"><%= tr('Archive') %></button></form></li><% }) %></ul>
+    <% } else { %><p class="muted"><%= tr('No instruction templates yet.') %></p><% } %>
+    <form method="post" action="/field/work-orders" class="inputs"><%- hidden('save-instruction-template') %>
+      <label><%= tr('Template name') %><input name="name" maxlength="120" required placeholder="<%= tr('Tear-off day checklist') %>"></label>
+      <label><%= tr('Instructions') %><textarea name="body" rows="3" maxlength="5000" required><%= w.instructions %></textarea></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save as template') %></button></form>
+  </details>
+  <details><summary class="link"><%= tr('Photos and reports for the crew') %></summary>
+    <form method="post" action="/field/work-orders" class="inputs"><%- hidden('attach-wo-photos') %><input type="hidden" name="work_order_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>"><input type="hidden" name="photo_ids" value="">
+      <% if (!att.photos.length) { %><p class="muted"><%= tr('No photos on this job yet.') %></p><% } else { %><div class="row" style="flex-wrap:wrap;gap:6px"><% att.photos.forEach(p => { %><label class="r11-wo-card"><input type="checkbox" name="photo_ids" value="<%= p.id %>" <%= p.attached ? 'checked' : '' %>> <%= p.name %> <span class="muted"><%= p.stage %></span></label><% }) %></div><% } %>
+      <button class="btn-ghost" type="submit"><%= tr('Save photos') %></button></form>
+    <form method="post" action="/field/work-orders" class="inputs"><%- hidden('attach-wo-reports') %><input type="hidden" name="work_order_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>"><input type="hidden" name="report_ids" value="">
+      <% if (!att.measures.length) { %><p class="muted"><%= tr('No measurement reports on this job yet.') %></p><% } else { %><div class="row" style="flex-wrap:wrap;gap:6px"><% att.measures.forEach(m => { %><label class="r11-wo-card"><input type="checkbox" name="report_ids" value="<%= m.id %>" <%= m.attached ? 'checked' : '' %>> <%= tr('Measure') %> <%= m.id %> <span class="muted"><%= m.status %> · <%= m.source %></span></label><% }) %></div><% } %>
+      <button class="btn-ghost" type="submit"><%= tr('Save reports') %></button></form>
+  </details>
+  <details><summary class="link"><%= tr('Edit work order') %></summary>
+    <form method="post" action="/field/work-orders" class="inputs"><%- hidden('update-wo') %><input type="hidden" name="work_order_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+      <label><%= tr('Title') %><input name="title" value="<%= w.title %>" maxlength="160" required></label>
+      <label><%= tr('Crew lead') %><select name="crew_lead_contact_id"><option value="">No crew lead yet</option><% leads.forEach(c => { %><option value="<%= c.id %>" <%= c.id === w.crew_lead_contact_id ? 'selected' : '' %>><%= c.name %><%= c.company ? ' · ' + c.company : '' %></option><% }) %></select></label>
+      <label><%= tr('Crew') %><select name="crew_id"><option value="">No crew yet</option><% (x.crews || []).filter(c => c.active || c.id === w.crew_id).forEach(c => { %><option value="<%= c.id %>" <%= c.id === w.crew_id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></label>
+      <label><%= tr('Starts (ET)') %><input type="datetime-local" name="scheduled_start" value="<%= w.start_local %>"></label>
+      <label><%= tr('Ends (ET)') %><input type="datetime-local" name="scheduled_end" value="<%= w.end_local %>"></label>
+      <label><%= tr('Instructions') %><textarea name="instructions" rows="3" maxlength="5000"><%= w.instructions %></textarea></label>
+      <label><%= tr('Materials note') %><textarea name="materials_note" rows="2" maxlength="2000"><%= w.materials_note %></textarea></label>
+      <%- toggle('show_customer', w.show_customer, 'Show the customer (name and phone) on the crew copy') %>
+      <%- toggle('show_costs', w.show_costs, 'Show costs on the crew copy') %>
+      <%- toggle('create_event', w.create_event, 'Put the dates on the connected Google Calendar when sent') %>
+      <%- toggle('request_approval', w.request_approval, 'Ask the crew lead to accept or decline from the link') %>
+      <input type="hidden" name="translate_to" value=""><label><input type="checkbox" name="translate_to" value="es" <%= w.translate_to === 'es' ? 'checked' : '' %>> <%= tr('Make a Spanish copy when sent (machine-translated)') %></label>
+      <button class="btn-ghost" type="submit"><%= tr('Save work order') %></button></form>
+    <% if (!['in_progress', 'done'].includes(w.status)) { %><form method="post" action="/field/work-orders"><%- hidden('remove-wo') %><input type="hidden" name="work_order_id" value="<%= w.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove work order') %></button></form><% } %>
+  </details>
+  <% } else if (onCrew && crewMoves.length) { %>
+  <form method="post" action="/field/work-orders" class="inputs"><%- hidden('set-wo-status') %><input type="hidden" name="work_order_id" value="<%= w.id %>"><input type="hidden" name="revision" value="<%= w.revision %>">
+    <label><%= tr('Note (needed to decline)') %><input name="note" maxlength="255"></label>
+    <div class="row"><% crewMoves.forEach(st => { %><button class="<%= st === 'declined' ? 'btn-ghost' : 'btn' %>" type="submit" name="status" value="<%= st %>"><%= st === 'accepted' ? 'Accept' : st === 'declined' ? 'Decline' : st === 'in_progress' ? 'Mark started' : 'Mark done' %></button><% }) %></div></form>
+  <% } %>
+</section>
+<% } %>
+
+<section class="panel">
+  <h3><%= x.home ? 'My work orders' : 'Work orders' %>
+    <% if (!x.home) { %><% ['', 'open', ...x.statuses].forEach(st => { %><a class="btn-ghost" href="/field/work-orders?project=<%= pid %>&mine=0<%= st ? '&status=' + st : '' %>" <%- x.filter.status === st ? 'aria-current="page"' : '' %>><%= st ? (x.status_labels[st] || 'Open') : 'All' %></a><% }) %><% } %>
+    <a class="btn-ghost" href="/field/work-orders?project=<%= pid %><%= x.home ? '&mine=1' : '&mine=0' %>&format=csv&table=0"><%= tr('Export CSV') %></a></h3>
+  <% if (!x.rows.length) { %><p class="muted"><%= x.home ? 'No work orders for your crew yet.' : 'No work orders yet.' %></p><% } else { %>
+  <%# L4 (RX-w4-34, 35, 36): the team-wide table. Search, sortable columns, a status picker per row for the office, PDF and delete in the row menu. %>
+  <% if (!x.sub) { const ts = x.sort; const wl = (o) => { const p = new URLSearchParams({ project: String(pid), mine: x.home ? '1' : '0' }); const m = Object.assign({ wq: x.wq, wsort: ts.key + ':' + ts.dir, status: x.filter.status }, o); Object.keys(m).forEach(k => { if (m[k]) p.set(k, String(m[k])); }); return '/field/work-orders?' + p.toString(); };
+     const sh = (col, label) => '<div role="columnheader"><a href="' + wl({ wsort: col + ':' + (ts.key === col && ts.dir === 'asc' ? 'desc' : 'asc') }) + '">' + label + (ts.key === col ? (ts.dir === 'asc' ? ' ▲' : ' ▼') : '') + '</a></div>'; %>
+  <form method="get" action="/field/work-orders" class="inputs"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="mine" value="<%= x.home ? '1' : '0' %>"><input type="hidden" name="status" value="<%= x.filter.status %>"><input type="hidden" name="wsort" value="<%= ts.key + ':' + ts.dir %>">
+    <label><%= tr('Find a work order') %><input type="search" name="wq" value="<%= x.wq %>" maxlength="80" placeholder="<%= tr('number, address, customer, crew lead') %>"></label><button class="btn-ghost" type="submit"><%= tr('Search') %></button><% if (x.wq) { %> <a class="btn-ghost" href="<%- wl({ wq: '' }) %>"><%= tr('Clear') %></a><% } %></form>
+  <% if (!x.table_rows.length) { %><p class="muted"><%= tr('Nothing matches that search.') %></p><% } else { %>
+  <div class="wo-grid" role="table" aria-label="<%= tr('Work orders') %>">
+    <div role="row" class="wo-row wo-head"><%- sh('status', 'Status') %><%- sh('order', 'Order #') %><%- sh('address', 'Job address') %><%- sh('customer', 'Customer') %><%- sh('lead', 'Crew lead') %><%- sh('created', 'Created') %><%- sh('install', 'Install date') %><div role="columnheader"><%= tr('Actions') %></div></div>
+    <% x.table_rows.forEach(r => { const dayOf = v => v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : ''; %>
+      <div role="row" class="wo-row"><div role="cell"><% if (x.can_edit) { %><form method="post" action="/field/work-orders" class="row"><%- hidden('set-wo-status') %><input type="hidden" name="work_order_id" value="<%= r.id %>"><input type="hidden" name="revision" value="<%= r.revision %>">
+          <select name="status" aria-label="Status of work order <%= r.id %>" style="min-height:28px" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()"><% x.statuses.forEach(st => { %><option value="<%= st %>" <%= st === r.status ? 'selected' : '' %>><%= x.status_labels[st] %></option><% }) %></select><noscript><button class="btn-ghost" type="submit"><%= tr('Set') %></button></noscript></form>
+        <% } else { %><span class="chip"><%= r.status_label %></span><% } %><% if (r.viewed) { %> <span class="chip"><%= r.viewed %></span><% } %></div>
+        <div role="cell" class="mono"><a href="/field/work-orders?project=<%= pid %>&wo=<%= r.id %><%= x.home ? '&mine=1' : '' %>">#<%= r.id %></a></div><div role="cell"><%= r.address || r.job_code %></div><div role="cell"><%= r.customer_name %></div>
+        <div role="cell"><%= r.crew_lead ? r.crew_lead.name : (r.crew_name || '') %></div><div role="cell" class="mono"><%= dayOf(r.created_at) %></div><div role="cell" class="mono"><%= r.start_local ? r.start_local.slice(0, 10) : '' %></div>
+        <div role="cell"><details><summary><%= tr('Actions') %></summary><a class="btn-ghost" href="/field/work-order/<%= r.id %>/work-order.pdf?project=<%= pid %>" style="min-height:28px"><%= tr('Download PDF') %></a>
+          <% if (x.can_edit && !['in_progress', 'done'].includes(r.status)) { %><form method="post" action="/field/work-orders" class="row" onsubmit="return window.confirm('Delete work order #<%= r.id %>? This cannot be undone.')"><%- hidden('remove-wo') %><input type="hidden" name="work_order_id" value="<%= r.id %>"><button class="btn-ghost" type="submit" style="min-height:28px"><%= tr('Delete') %></button></form><% } %></details></div></div>
+    <% }) %></div>
+  <% } %>
+  <% } %>
+  <ul class="r11-wo-list">
+  <% x.rows.forEach(r => { %><li class="r11-wo-card<%= w && w.id === r.id ? ' current' : '' %>">
+    <a href="/field/work-orders?project=<%= pid %>&wo=<%= r.id %><%= x.home ? '&mine=1' : '' %>"><strong>#<%= r.id %> <%= r.title %></strong></a> <span class="chip"><%= r.status_label %></span><% if (r.status === 'dispatched' && r.viewed_at) { %> <span class="chip"><%= tr('Viewed') %></span><% } %><br>
+    <span class="mono"><%= r.job_code %></span><%= r.crew_name ? ' · ' + r.crew_name : '' %> · <span class="muted"><%= when(r.start_local, r.end_local) %></span>
+  </li><% }) %>
+  </ul><% } %>
+</section>
+
+<% if (x.can_edit && !x.sub) { %>
+<section class="panel" id="new-work-order">
+  <h3><%= tr('New work order') %></h3>
+  <form method="post" action="/field/work-orders" class="inputs"><%- hidden('create-wo') %>
+    <label><%= tr('Job') %><select name="job_id" required><option value="">Pick a job</option><% (x.jobs || []).forEach(j => { %><option value="<%= j.id %>" <%= String(j.id) === String(x.filter.job) ? 'selected' : '' %>><%= j.job_code %><%= j.address ? ' · ' + j.address : '' %></option><% }) %></select></label>
+    <label><%= tr('Title') %><input name="title" maxlength="160" required placeholder="<%= tr('Tear-off and dry-in') %>"></label>
+    <label><%= tr('Crew lead') %><select name="crew_lead_contact_id"><option value="">No crew lead yet</option><% leads.forEach(c => { %><option value="<%= c.id %>"><%= c.name %><%= c.company ? ' · ' + c.company : '' %></option><% }) %></select></label>
+    <label><%= tr('Crew') %><select name="crew_id"><option value="">No crew yet</option><% (x.crews || []).filter(c => c.active).forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('Starts (ET)') %><input type="datetime-local" name="scheduled_start"></label>
+    <label><%= tr('Ends (ET)') %><input type="datetime-local" name="scheduled_end"></label>
+    <label><%= tr('Instructions') %><textarea name="instructions" rows="3" maxlength="5000"></textarea></label>
+    <label><%= tr('Materials note') %><textarea name="materials_note" rows="2" maxlength="2000" placeholder="<%= tr('Shingles delivered Tuesday; bring the ridge vent') %>"></textarea></label>
+    <%- toggle('show_customer', true, 'Show the customer (name and phone) on the crew copy') %>
+    <%- toggle('show_costs', true, 'Show costs on the crew copy') %>
+    <%- toggle('create_event', true, 'Put the dates on the connected Google Calendar when sent') %>
+    <%- toggle('request_approval', true, 'Ask the crew lead to accept or decline from the link') %>
+    <input type="hidden" name="translate_to" value=""><label><input type="checkbox" name="translate_to" value="es"> <%= tr('Make a Spanish copy when sent (machine-translated)') %></label>
+    <label><input type="checkbox" name="status" value="dispatched"> <%= tr('Dispatch now (the crew sees it on My work orders; sending the link is a separate step on the work order)') %></label>
+    <button class="btn" type="submit"><%= tr('Create work order') %></button>
+  </form>
+</section>
+
+<section class="panel">
+  <h3><%= tr('Crew leads') %></h3>
+  <p class="muted"><%= tr('A crew lead is a contact tagged "crew": the person a work order is sent to. Tag any contact "crew" on Contacts, or add one here.') %></p>
+  <% if (leads.length) { %><ul class="r11-wo-list"><% leads.forEach(c => { %><li class="r11-wo-card"><strong><%= c.name %></strong><%= c.company ? ' · ' + c.company : '' %><%= c.phone ? ' · ' + c.phone : '' %><%= c.email ? ' · ' + c.email : '' %></li><% }) %></ul><% } %>
+  <form method="post" action="/field/work-orders" class="inputs"><%- hidden('create-crew-lead') %>
+    <label><%= tr('Name') %><input name="name" maxlength="160" required></label>
+    <label><%= tr('Phone') %><input name="phone" maxlength="40" inputmode="tel"></label>
+    <label><%= tr('Email') %><input name="email" maxlength="254" inputmode="email"></label>
+    <label><%= tr('Company') %><input name="company" maxlength="160"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Add crew lead') %></button></form>
+</section>
+
+<section class="panel">
+  <h3><%= tr('Crews') %></h3>
+  <% if (!(x.crews || []).length) { %><p class="muted"><%= tr('No crews yet. A crew is a team you dispatch work orders to; members are logins or outside subcontractors.') %></p><% } %>
+  <% (x.crews || []).forEach(c => { %>
+  <div class="r11-crew<%= c.active ? '' : ' muted' %>">
+    <h4><%= c.name %><%= c.active ? '' : ' (retired)' %></h4>
+    <% if (!c.members.length) { %><p class="muted"><%= tr('No members.') %></p><% } else { %><ul class="r11-wo-list"><% c.members.forEach(m => { %><li class="r11-wo-card"><strong><%= m.name %></strong> <span class="chip"><%= m.kind === 'sub' ? 'Subcontractor' : 'Employee' %></span><%= m.company ? ' · ' + m.company : '' %><%= m.phone ? ' · ' + m.phone : '' %><%= m.user_email ? ' · login ' + m.user_email : ' · no login' %>
+      <form method="post" action="/field/work-orders" class="row"><%- hidden('remove-member') %><input type="hidden" name="member_id" value="<%= m.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form></li><% }) %></ul><% } %>
+    <% const papers = (x.crew_papers || {})[c.id] || []; %>
+    <h5><%= tr('Papers') %></h5>
+    <% if (!papers.length) { %><p class="muted"><%= tr('No papers on file.') %></p><% } else { %><ul class="r11-wo-list"><% papers.forEach(d => { %><li class="r11-wo-card"><strong><%= d.name %></strong><%= d.reference ? ' · ' + d.reference : '' %>
+      <% if (d.expires_on) { %> <span class="chip"><%= d.status === 'expired' ? 'Expired ' : d.status === 'soon' ? 'Expires soon ' : 'Expires ' %><%= d.expires_on %></span><% } %>
+      <form method="post" action="/field/work-orders" class="row"><%- hidden('remove-crew-doc') %><input type="hidden" name="doc_id" value="<%= d.id %>"><button class="btn-ghost" type="submit" style="min-height:28px"><%= tr('Remove') %></button></form></li><% }) %></ul><% } %>
+    <details><summary class="link"><%= tr('Add a paper') %></summary>
+      <form method="post" action="/field/work-orders" class="inputs"><%- hidden('add-crew-doc') %><input type="hidden" name="crew_id" value="<%= c.id %>">
+        <label><%= tr('Name') %><input name="name" maxlength="120" required placeholder="<%= tr('Insurance certificate') %>"></label>
+        <label><%= tr('Where it is kept') %><input name="reference" maxlength="500" placeholder="<%= tr('A link, or where the paper is filed') %>"></label>
+        <label><%= tr('Expires') %><input type="date" name="expires_on"></label>
+        <button class="btn-ghost" type="submit"><%= tr('Add paper') %></button></form></details>
+    <details><summary class="link"><%= tr('Add a member') %></summary>
+      <form method="post" action="/field/work-orders" class="inputs"><%- hidden('add-member') %><input type="hidden" name="crew_id" value="<%= c.id %>">
+        <label><%= tr('Login (optional)') %><select name="user_id"><option value="">No login (outside subcontractor)</option><% (x.members || []).forEach(u => { %><option value="<%= u.id %>"><%= u.name %></option><% }) %></select></label>
+        <label><%= tr('Name') %><input name="name" maxlength="120" placeholder="<%= tr('Taken from the login when blank') %>"></label>
+        <label><%= tr('Company') %><input name="company" maxlength="120"></label>
+        <label><%= tr('Phone') %><input name="phone" maxlength="40" inputmode="tel"></label>
+        <label><%= tr('Kind') %><select name="kind"><option value="employee">Employee</option><option value="sub">Subcontractor</option></select></label>
+        <button class="btn-ghost" type="submit"><%= tr('Add member') %></button></form>
+    </details>
+    <form method="post" action="/field/work-orders" class="row"><%- hidden('update-crew') %><input type="hidden" name="crew_id" value="<%= c.id %>"><input type="hidden" name="active" value="<%= c.active ? '0' : '1' %>"><button class="btn-ghost" type="submit"><%= c.active ? 'Retire crew' : 'Restore crew' %></button></form>
+  </div>
+  <% }) %>
+  <form method="post" action="/field/work-orders" class="inputs"><%- hidden('create-crew') %>
+    <label><%= tr('New crew') %><input name="name" maxlength="80" required placeholder="<%= tr('Crew A') %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Add crew') %></button></form>
+  <p class="muted"><%= tr('A login on a crew as a subcontractor sees only its own crew\'s work orders. Give a subcontractor login the Crew role (assigned jobs only) on Team.') %></p>
+</section>
+<% } %>
+<p class="muted"><%= x.note %></p>
+<style>
+  .wo-row { display: grid; grid-template-columns: 1.4fr .6fr 1.4fr 1fr 1fr .8fr .8fr .8fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .wo-head { font-weight: 600; }
+  @media (max-width: 760px) { .wo-row { grid-template-columns: 1fr; gap: 4px; } .wo-head { display: flex; flex-wrap: wrap; gap: 8px 12px; } }
+  .r11-wo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .r11-wo-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; overflow-wrap: anywhere; }
+  .r11-wo-card.current { border-color: var(--accent); }
+  .r11-wo-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .r11-crew { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+</style>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

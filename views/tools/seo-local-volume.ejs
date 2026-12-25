@@ -1,0 +1,35 @@
+<% const x = vm.extra || {}; const base = toolPath(toolkit.key, tool.slug); const noForm = Object.assign({}, tool, { inputs: [] }); const isPrint = typeof printMode !== 'undefined' && printMode; const markets = x.markets || []; %>
+<%- include('../partials/page-head.ejs', { tool: noForm }) %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<% if (!isPrint && x.tab !== 'markets') { %>
+<form class="kw-form" method="get" action="<%= base %>">
+  <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+  <div class="row">
+    <label style="flex:1"><%= tr('Keywords, one per line (blank = the project\'s tracked keywords)') %><textarea name="keywords" rows="5" placeholder="<%= tr('roof repair richmond ky&#10;roofers near me') %>"><%= x.keywordsText || '' %></textarea></label>
+  </div>
+  <div class="row">
+    <label><%= tr('Market') %><select name="vol"><% markets.forEach(m => { %><option value="<%= m.code %>" <%= String(x.active) === String(m.code) ? 'selected' : '' %>><%= m.label %> (<%= m.code %>)</option><% }) %><option value="all" <%= x.active === 'all' ? 'selected' : '' %>>All markets (one call each)</option></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Show what is cached') %><%= showPrices(auth) ? ' ($0)' : '' %></button>
+    <p class="price-line"><%= tr('One Google Ads call per market covers up to 1,000 keywords') %><%= showPrices(auth) ? ', about ' + fmt(x.price, 'usd') + ' each' : '' %><%= tr('; results are cached') %> <%= x.ttlDays %> <%= tr('days.') %></p>
+  </div>
+</form>
+<% if (x.missing) { %>
+<form method="post" action="<%= x.runAction %>">
+  <input type="hidden" name="run" value="1"><input type="hidden" name="action" value="local-volume">
+  <button class="btn" type="submit"><%= tr('Run') %> <%= (x.runMarkets || []).map(m => m.label).join(' + ') %> (<%= x.missing %> <%= tr('missing)') %><%- include('../partials/price-hint.ejs', { usd: x.estimate }) %></button>
+</form>
+<% } %>
+<% } %>
+<% if (!isPrint && x.tab === 'markets' && project) { %>
+<form class="kw-form" method="post" action="<%= base %>?tab=markets&project=<%= project.id %>">
+  <input type="hidden" name="run" value="1"><input type="hidden" name="action" value="save-markets">
+  <div class="row">
+    <% (x.choices || []).forEach(c => { %><label class="check"><input type="checkbox" name="markets" value="<%= c.code %>" <%= markets.some(m => m.code === c.code) ? 'checked' : '' %>> <%= c.label %> <span class="mono">(<%= c.code %>, <%= c.type %>)</span></label><% }) %>
+  </div>
+  <div class="row"><button class="btn" type="submit"><%= tr('Save markets') %></button><p class="price-line"><%= tr('Up to') %> <%= x.maxMarkets %><%= tr('. Only verified Google Ads location codes are offered. Saving costs nothing.') %></p></div>
+</form>
+<% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

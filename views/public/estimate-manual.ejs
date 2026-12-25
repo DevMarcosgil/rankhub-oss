@@ -1,0 +1,177 @@
+<%# Manual fallback after an automatic measure. Drawing posts roof planes; typing a size and slope is the last fallback.
+    No price is invented here. %>
+<link rel="stylesheet" href="<%= asset('/static/skin-field.css') %>">
+<section class="gp portal">
+  <header class="gp-head">
+    <% if (brand) { %><p class="gp-brand"><%= brand %></p><% } %>
+    <h1><%= manualLabel %></h1>
+  </header>
+  <% if (error) { %><p class="error"><%= error %></p><% } %>
+  <% if (result && result.measured) { %>
+  <p>Measured area: <%= result.measured.sqft %> sq ft (<%= result.measured.squares %> squares). This is not a bid.</p>
+  <% } %>
+  <% if (structures && structures.structures && structures.structures.length) { %>
+  <form method="post" action="<%= structuresPath %>" class="stack" id="est-buildings">
+    <input type="hidden" name="request_key" value="<%= requestKey %>">
+    <h2>Your buildings</h2>
+    <p>We found these buildings at your address. Pick the ones this roof covers — the size shown is the ground outline of each building.</p>
+    <% if (aerial) { %>
+    <div style="position:relative;width:640px;max-width:100%">
+      <img src="<%= aerial %>" alt="Aerial image with the buildings found at this address outlined" width="640" height="640" style="display:block;width:100%;height:auto">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true">
+        <% structures.structures.forEach(s => { %><polygon points="<%= s.points.map(p => `${p.x},${p.y}`).join(' ') %>" fill="rgba(240,168,64,0.25)" stroke="#F0A840" stroke-width="0.6"/><% }) %>
+      </svg>
+    </div>
+    <% } %>
+    <% structures.structures.forEach(s => { %>
+    <label><input type="checkbox" name="labels" value="<%= s.label %>" checked> Building <%= s.label %> — <%= s.sqft.toLocaleString() %> sq ft</label>
+    <% }) %>
+    <label>Slope
+      <select name="pitch_band">
+        <option value="low">Low slope</option>
+        <option value="medium" selected>Medium slope</option>
+        <option value="steep">Steep</option>
+        <option value="flat">Flat</option>
+      </select>
+    </label>
+    <button class="btn" type="submit">Use these buildings</button>
+    <% if (structures.attribution) { %><p class="muted"><small><%= structures.attribution %></small></p><% } %>
+  </form>
+  <% } %>
+  <% if (aerial && drawCenter && mapEditor) { %>
+  <link rel="stylesheet" href="<%= asset('/static/vendor/maplibre-gl.css') %>">
+  <div class="panel" id="est-draw-form">
+    <h2>Measure your roof on the map</h2>
+    <p class="muted">This is the same measure tool we use in RankHub — the live satellite map, not a snapshot. Move the map to your roof, pick Draw facet, and tap each corner of a roof face. Set its pitch, tag the edges, then Save.</p>
+    <div class="roofr-measure">
+      <div class="roofr-measure-tools" role="toolbar" aria-label="Measure tools">
+        <button type="button" class="btn-ghost" data-tool="polygon" aria-pressed="true">Draw facet</button>
+        <button type="button" class="btn-ghost" data-tool="lines" aria-pressed="false">Draw lines</button>
+        <button type="button" class="btn-ghost" data-cmd="close-shape">Close shape</button>
+        <button type="button" class="btn-ghost" data-tool="select" aria-pressed="false">Select / move</button>
+        <button type="button" class="btn-ghost" data-tool="edges" aria-pressed="false">Tag edges</button>
+        <button type="button" class="btn-ghost" data-cmd="undo">Undo</button>
+        <button type="button" class="btn-ghost" data-cmd="redo">Redo</button>
+        <button type="button" class="btn" data-cmd="save">Save</button>
+        <button type="button" class="btn-ghost" data-cmd="pitch">Get pitch from LiDAR</button>
+        <button type="button" class="btn-ghost" data-cmd="grid" aria-pressed="false">Grid snap</button>
+        <label>Grid ft <input id="measure-grid-ft" type="number" min="0.25" max="10" step="0.25" value="1" style="width:4.5rem"></label>
+        <button type="button" class="btn-ghost" data-cmd="rotate-left">Rotate left</button>
+        <button type="button" class="btn-ghost" data-cmd="rotate-right">Rotate right</button>
+        <button type="button" class="btn-ghost" data-cmd="pitch-all">Apply pitch to all</button>
+        <button type="button" class="btn-ghost" data-cmd="facet-left">Turn facet left</button>
+        <button type="button" class="btn-ghost" data-cmd="facet-right">Turn facet right</button>
+        <label>Turn ° <input id="rotate-step" type="number" min="0.5" max="90" step="0.5" value="5" style="width:4.5rem"></label>
+        <button type="button" class="btn-ghost" data-cmd="rotate-left-1">Left 1°</button>
+        <button type="button" class="btn-ghost" data-cmd="rotate-right-1">Right 1°</button>
+        <button type="button" class="btn-ghost" data-cmd="rotate-left-10">Left 10°</button>
+        <button type="button" class="btn-ghost" data-cmd="rotate-right-10">Right 10°</button>
+        <button type="button" class="btn-ghost" data-cmd="reset-view">Reset view</button>
+        <button type="button" class="btn-ghost" data-cmd="zoom-in" aria-label="Zoom in">+</button>
+        <button type="button" class="btn-ghost" data-cmd="zoom-out" aria-label="Zoom out">&minus;</button>
+        <button type="button" class="btn-ghost" data-cmd="units" aria-pressed="true" title="Lengths in feet and inches; press for decimal feet">ft/in</button>
+        <button type="button" class="btn-ghost" data-cmd="crosshair" aria-pressed="false">Crosshair</button>
+        <button type="button" class="btn-ghost" data-cmd="numbers" aria-pressed="true">Show numbers</button>
+        <button type="button" class="btn-ghost" data-cmd="align-line">Align facet to line</button>
+        <button type="button" class="btn-ghost" data-cmd="delete-all-lines">Delete all lines</button>
+        <button type="button" class="btn-ghost" data-cmd="delete-pitches">Delete all pitches</button>
+        <button type="button" class="btn-ghost" data-cmd="delete-facet">Delete facet</button>
+        <button type="button" class="btn-ghost" data-cmd="restore-draft" hidden>Restore draft</button>
+        <button type="button" class="btn-ghost" data-cmd="discard-draft" hidden>Discard draft</button>
+      </div>
+      <p class="muted" id="measure-lines-hint" hidden>Lines mode: click where a line starts, then where it ends. Join the ends to close a shape — closed shapes become facets you can pitch and save.</p>
+      <p class="roofr-measure-msg" id="measure-msg" role="status" aria-live="polite"></p>
+      <p class="roofr-measure-msg muted" id="measure-draft" aria-live="polite"></p>
+      <div id="measure-map" class="roofr-measure-map" role="application" aria-label="Satellite map of your property for drawing the roof"></div>
+      <div class="roofr-measure-side">
+        <label class="roofr-layer" hidden>Layer <select id="measure-layer" aria-label="Layer shown on the map"><option value="*">All layers</option></select></label>
+        <ul id="measure-pitches" class="roofr-pitches" hidden></ul>
+        <h3>Facets</h3>
+        <ol id="measure-facets" class="roofr-facets"></ol>
+        <datalist id="measure-structures"><% ['House', 'Garage', 'Barn', 'Shed', 'Porch', 'Addition'].forEach(n => { %><option value="<%= n %>"><% }) %></datalist>
+        <div id="measure-edge" class="roofr-edge-pick" hidden>
+          <div id="measure-edge-palette" class="row" role="group" aria-label="Paint an edge type"><% mapEditor.data.edge_types.forEach(t => { %><button type="button" class="btn-ghost" data-paint="<%= t %>" aria-pressed="false"><span class="roofr-swatch" style="background: var(--roofr-<%= t %>)"></span> <%= mapEditor.data.edge_labels[t] %></button><% }) %></div>
+          <p class="muted" id="measure-edge-info"></p>
+          <label>Edge type <select id="measure-edge-type"><% mapEditor.data.edge_types.forEach(t => { %><option value="<%= t %>"><%= mapEditor.data.edge_labels[t] %></option><% }) %></select></label>
+          <label>Length ft <input id="measure-edge-ft" inputmode="decimal" size="7"></label>
+          <button type="button" class="btn-ghost" id="measure-line-delete">Delete line</button>
+          <ul class="roofr-legend"><% mapEditor.data.edge_types.forEach(t => { %><li><span class="roofr-swatch" style="background: var(--roofr-<%= t %>)"></span><%= mapEditor.data.edge_labels[t] %></li><% }) %></ul>
+        </div>
+        <h3>Totals <small class="muted">live; the server recomputes on Save</small></h3>
+        <table class="roofr-totals"><tbody id="measure-totals"></tbody></table>
+        <h3>Waste</h3>
+        <table class="roofr-totals"><tbody id="measure-waste"></tbody></table>
+      </div>
+    </div>
+    <style>.r-hide-numbers .maplibregl-marker { display: none !important; } .r-crosshair .maplibregl-canvas { cursor: crosshair !important; }</style>
+    <script type="application/json" id="measure-data"><%- JSON.stringify(mapEditor.data).replace(/</g, '\\u003c') %></script>
+    <script type="importmap">{ "imports": { "maplibre-gl": "<%= asset('/static/vendor/maplibre-gl.mjs') %>", "terra-draw": "<%= asset('/static/vendor/terra-draw.module.js') %>", "terra-draw-maplibre-gl-adapter": "<%= asset('/static/vendor/terra-draw-maplibre-gl-adapter.module.js') %>" } }</script>
+    <script type="module" src="<%= asset('/static/field-measure-estimator.js') %>"></script>
+  </div>
+  <form method="post" class="stack">
+    <input type="hidden" name="request_key" value="<%= requestKey %>">
+    <h2>Or type the size instead</h2>
+    <label>Ground-floor area, square feet
+      <input name="footprint" inputmode="numeric" maxlength="6">
+    </label>
+    <label>Slope
+      <select name="pitch_band">
+        <option value="low">Low slope</option>
+        <option value="medium" selected>Medium slope</option>
+        <option value="steep">Steep</option>
+        <option value="flat">Flat</option>
+      </select>
+    </label>
+    <button class="btn" type="submit">Save this measure</button>
+  </form>
+  <% } else if (aerial && drawCenter && tracerUrl) { %>
+  <div class="panel" id="est-draw-form">
+    <h2>Measure your roof on the map</h2>
+    <p>The full measure tool — the same live satellite map we use in RankHub, with drawing, pitch and edge tagging — opens in a new tab so it has room to work.</p>
+    <p><a class="btn" href="<%= tracerUrl %>" target="_blank" rel="noopener">Open the roof measure map</a></p>
+  </div>
+  <form method="post" class="stack">
+    <input type="hidden" name="request_key" value="<%= requestKey %>">
+    <h2>Or type the size instead</h2>
+    <label>Ground-floor area, square feet
+      <input name="footprint" inputmode="numeric" maxlength="6">
+    </label>
+    <label>Slope
+      <select name="pitch_band">
+        <option value="low">Low slope</option>
+        <option value="medium" selected>Medium slope</option>
+        <option value="steep">Steep</option>
+        <option value="flat">Flat</option>
+      </select>
+    </label>
+    <button class="btn" type="submit">Save this measure</button>
+  </form>
+  <% } else { %>
+  <form method="post" class="stack">
+    <input type="hidden" name="request_key" value="<%= requestKey %>">
+    <p>Draw the roof planes on the Kentucky aerial image, or type the size and slope below.</p>
+    <% if (aerial) { %><img src="<%= aerial %>" alt="Kentucky aerial image at this address" width="640" height="640"><% } %>
+    <label>Ground-floor area, square feet
+      <input name="footprint" inputmode="numeric" maxlength="6">
+    </label>
+    <label>Slope
+      <select name="pitch_band">
+        <option value="low">Low slope</option>
+        <option value="medium">Medium slope</option>
+        <option value="steep">Steep</option>
+        <option value="flat">Flat</option>
+      </select>
+    </label>
+    <label>Roof planes as JSON, if you drew them
+      <textarea name="rings" rows="3" maxlength="4000"></textarea>
+    </label>
+    <button class="btn" type="submit">Save this measure</button>
+  </form>
+  <% } %>
+  <% if (locals.crrWarranty) { %><aside class="est-warranty">
+    <p><strong>Acme Roofing.</strong> GAF Certified.</p>
+    <p><strong>Acme Roofing.</strong> one-year craftsmanship warranty.</p>
+    <p><strong>GAF, the manufacturer.</strong> System Plus Limited Warranty on a Lifetime Roofing System with a 50-year Smart Choice Protection Period.</p>
+    <p class="muted">These are separate. This estimate does not register the manufacturer warranty.</p>
+  </aside><% } %>
+</section>

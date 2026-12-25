@@ -1,0 +1,258 @@
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const pid = project ? project.id : ''; const job = x.job; const tab = x.tab || 'loss'; const pending = x.pending || null; %>
+<style>
+.claim-page .inputs, .claim-page .stack { max-width: 100%; }
+.claim-page input, .claim-page select, .claim-page textarea { max-width: 100%; }
+.claim-page textarea { width: min(100%, 40rem); min-height: 6rem; }
+.claim-page .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; }
+.claim-rows { list-style: none; padding: 0; margin: 0 0 12px; }
+.claim-rows li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.claim-rows form { margin: 0; }
+.claim-rows .btn, .claim-rows .btn-ghost { white-space: normal; height: auto; }
+</style>
+<div class="claim-page">
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<% if (!job) { %>
+<div class="panel">
+  <h3><%= tr('Open a job') %></h3>
+  <% if (!(x.jobs || []).length) { %><p class="muted"><%= tr('No jobs yet.') %></p><% } else { %>
+  <ul>
+  <% x.jobs.forEach(function (j) { %><li><a href="/field/claim?project=<%= pid %>&job=<%= j.id %>"><%= j.job_code %></a> <%= j.customer_name %></li><% }) %>
+  </ul>
+  <% } %>
+</div>
+<% } else { %>
+<p class="muted"><a href="<%= x.links.job %>"><%= tr('Job') %> <%= job.job_code %></a> · <a href="<%= x.links.insurance %>"><%= tr('Claim record') %></a> · <a href="<%= x.links.estimates %>"><%= tr('Estimates') %></a></p>
+<nav class="tabs" aria-label="<%= tr('Claim pages') %>">
+  <% (x.tabs || []).forEach(function (t) { %><a class="tab<%= t[0] === tab ? ' active' : '' %>" href="/field/claim?project=<%= pid %>&job=<%= job.id %>&tab=<%= t[0] %>"<%= t[0] === tab ? ' aria-current="page"' : '' %>><%= t[1] %></a><% }) %>
+</nav>
+<%- include('../partials/kpis.ejs') %>
+
+<% if (tab === 'loss') { const c = x.claim || {}; const m = x.math; %>
+<div class="panel">
+  <h3><%= tr('Loss') %></h3>
+  <% if (!c.revision) { %><p><%= tr('No claim record yet.') %> <a href="<%= x.links.insurance %>"><%= tr('Start one on the claim record') %></a>.</p><% } %>
+  <dl class="kv">
+    <dt><%= tr('Carrier') %></dt><dd><%= c.carrier || '' %></dd>
+    <dt><%= tr('Claim number') %></dt><dd><%= c.claim_number || '' %></dd>
+    <dt><%= tr('Policy number') %></dt><dd><%= c.policy_number || '' %></dd>
+    <dt><%= tr('Date of loss') %></dt><dd><%= c.date_of_loss || '' %></dd>
+    <dt><%= tr('Loss type') %></dt><dd><%= c.loss_type || '' %></dd>
+    <dt><%= tr('Status') %></dt><dd><%= c.claim_status || '' %></dd>
+    <dt><%= tr('Address') %></dt><dd><%= job.address || '' %></dd>
+  </dl>
+  <% if (x.money_hidden) { %><p class="muted"><%= tr('Amounts are hidden for your role (money.view).') %></p>
+  <% } else if (m && c.revision) { %>
+  <dl class="kv">
+    <dt><%= tr('Replacement cost') %></dt><dd><%= m.rcv == null ? '' : (m.rcv / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' }) %></dd>
+    <dt><%= tr('Actual cash value') %></dt><dd><%= (m.acv / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' }) %></dd>
+    <dt><%= tr('Deductible') %></dt><dd><%= (m.deductible / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' }) %></dd>
+    <dt><%= tr('Replacement cost less deductible') %></dt><dd><%= (m.rcv_less_deductible / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' }) %></dd>
+  </dl>
+  <p class="muted"><%= tr('These are the amounts typed on the claim record. A blank depreciation is replacement cost minus actual cash value.') %></p>
+  <% } %>
+  <% if (c.notes) { %><p><%= c.notes %></p><% } %>
+</div>
+<% } %>
+
+<% if (tab === 'policy') { const c = x.claim || {}; %>
+<div class="panel">
+  <h3><%= tr('Policy dates') %></h3>
+  <% if (!c.revision) { %><p><%= tr('No claim record yet.') %> <a href="<%= x.links.insurance %>"><%= tr('Start one on the claim record') %></a> <%= tr('before saving dates.') %></p><% } %>
+  <% if (x.can_edit) { %>
+  <form method="post" action="/field/claim" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="save-policy"><input type="hidden" name="tab" value="policy"><input type="hidden" name="revision" value="<%= x.revision || 0 %>">
+    <label><%= tr('Effective date') %><input type="date" name="policy_effective_on" value="<%= c.policy_effective_on || '' %>"></label>
+    <label><%= tr('End date') %><input type="date" name="policy_expires_on" value="<%= c.policy_expires_on || '' %>"></label>
+    <button class="btn" type="submit"><%= tr('Save dates') %></button>
+  </form>
+  <% } else { %><p><%= tr('Effective') %> <%= c.policy_effective_on || '—' %> <%= tr('· End') %> <%= c.policy_expires_on || '—' %></p><% } %>
+</div>
+<div class="panel">
+  <h3><%= tr('Coverages A–D') %></h3>
+  <p class="muted"><%= tr('Type the name, the limit and the deductible. Nothing is copied onto an estimate until you press Use these coverages. A blank deductible is not copied. Type 0 if there is none.') %></p>
+  <% if (x.coverages && x.coverages.length) { %>
+  <ul class="claim-rows">
+  <% x.coverages.forEach(function (row) { %>
+    <li>
+      <strong><%= row.coverage_key %></strong>
+      <span><%= row.name %></span>
+      <span><%= row.limit_label %></span>
+      <span><%= row.deductible_label %></span>
+      <% if (x.can_money && pending && pending.table === 'coverage' && Number(pending.id) === Number(row.id)) { %>
+      <form method="post" action="/field/claim">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="delete-coverage"><input type="hidden" name="tab" value="policy"><input type="hidden" name="coverage_id" value="<%= row.id %>"><input type="hidden" name="confirm_delete" value="1">
+        <button class="btn" type="submit"><%= tr('Click again to remove this coverage') %></button>
+      </form>
+      <% } else if (x.can_money) { %>
+      <form method="post" action="/field/claim">
+        <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="delete-coverage"><input type="hidden" name="tab" value="policy"><input type="hidden" name="coverage_id" value="<%= row.id %>">
+        <button class="btn-ghost" type="submit"><%= tr('Remove') %></button>
+      </form>
+      <% } %>
+    </li>
+  <% }) %>
+  </ul>
+  <% } else { %><p class="muted"><%= tr('No coverages yet.') %></p><% } %>
+  <% if (x.can_money) { %>
+  <form method="post" action="/field/claim" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="save-coverage"><input type="hidden" name="tab" value="policy">
+    <label><%= tr('Coverage') %><select name="coverage_key"><% (x.vocabulary.coverage_keys || []).forEach(function (k) { %><option value="<%= k %>"><%= k %></option><% }) %></select></label>
+    <label><%= tr('Name') %><input name="name" maxlength="80"></label>
+    <label><%= tr('Limit ($)') %><input name="limit" inputmode="decimal"></label>
+    <label><%= tr('Deductible ($)') %><input name="deductible" inputmode="decimal"></label>
+    <button class="btn" type="submit"><%= tr('Save coverage') %></button>
+  </form>
+  <% if ((x.estimates || []).length && (x.coverages || []).length) { %>
+  <form method="post" action="/field/claim" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="use-coverages"><input type="hidden" name="tab" value="policy">
+    <fieldset>
+      <legend><%= tr('Copy onto an estimate') %></legend>
+      <% x.coverages.forEach(function (row) { %><label><input type="checkbox" name="keys" value="<%= row.coverage_key %>"> <%= row.coverage_key %> <%= row.name %></label><% }) %>
+    </fieldset>
+    <label><%= tr('Estimate') %><select name="estimate"><% x.estimates.forEach(function (e) { %><option value="<%= e.id %>:<%= e.revision %>"><%= e.name %> (<%= e.status %><%= e.coverage_keys && e.coverage_keys.length ? ', has ' + e.coverage_keys.join(', ') : '' %>)</option><% }) %></select></label>
+    <label><input type="checkbox" name="replace" value="1"> <%= tr('Replace the name, limit and deductible already on this estimate') %></label>
+    <button class="btn" type="submit"><%= tr('Use these coverages') %></button>
+  </form>
+  <% } %>
+  <% } %>
+</div>
+<% } %>
+
+<% if (tab === 'assignments') { %>
+<div class="panel">
+  <h3><%= tr('Assignments') %></h3>
+  <% if (!(x.assignments || []).length) { %><p class="muted"><%= tr('No assignments yet.') %></p><% } else { %>
+  <ul class="claim-rows">
+  <% x.assignments.forEach(function (row) { %>
+    <li>
+      <span><%= row.originator %></span><span><%= row.firm %></span><span><%= row.sent_on || '' %></span><span><%= row.received_on || '' %></span><span><%= row.status %></span>
+      <% if (x.can_edit && pending && pending.table === 'assignment' && Number(pending.id) === Number(row.id)) { %>
+      <form method="post" action="/field/claim"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="delete-assignment"><input type="hidden" name="tab" value="assignments"><input type="hidden" name="assignment_id" value="<%= row.id %>"><input type="hidden" name="confirm_delete" value="1"><button class="btn" type="submit"><%= tr('Click again to remove this assignment') %></button></form>
+      <% } else if (x.can_edit) { %>
+      <form method="post" action="/field/claim"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="delete-assignment"><input type="hidden" name="tab" value="assignments"><input type="hidden" name="assignment_id" value="<%= row.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form>
+      <% } %>
+    </li>
+  <% }) %>
+  </ul>
+  <% } %>
+  <% if (x.can_edit) { %>
+  <form method="post" action="/field/claim" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="save-assignment"><input type="hidden" name="tab" value="assignments">
+    <label><%= tr('Originator') %><input name="originator" maxlength="120"></label>
+    <label><%= tr('Firm') %><input name="firm" maxlength="120"></label>
+    <label><%= tr('Sent') %><input type="date" name="sent_on"></label>
+    <label><%= tr('Received') %><input type="date" name="received_on"></label>
+    <label><%= tr('Status') %><input name="status" maxlength="40" placeholder="<%= tr('Type the status') %>"></label>
+    <button class="btn" type="submit"><%= tr('Add assignment') %></button>
+  </form>
+  <% } %>
+</div>
+<% } %>
+
+<% if (tab === 'milestones') { %>
+<div class="panel">
+  <h3><%= tr('Milestones') %></h3>
+  <p class="muted"><%= tr('Type the milestone. There is no fixed list.') %></p>
+  <% if (!(x.milestones || []).length) { %><p class="muted"><%= tr('No milestones yet.') %></p><% } else { %>
+  <ul class="claim-rows">
+  <% x.milestones.forEach(function (row) { %>
+    <li>
+      <strong><%= row.name %></strong><span><%= row.happened_on || '' %></span><span><%= row.note %></span>
+      <% if (x.can_edit && pending && pending.table === 'milestone' && Number(pending.id) === Number(row.id)) { %>
+      <form method="post" action="/field/claim"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="delete-milestone"><input type="hidden" name="tab" value="milestones"><input type="hidden" name="milestone_id" value="<%= row.id %>"><input type="hidden" name="confirm_delete" value="1"><button class="btn" type="submit"><%= tr('Click again to remove this milestone') %></button></form>
+      <% } else if (x.can_edit) { %>
+      <form method="post" action="/field/claim"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="delete-milestone"><input type="hidden" name="tab" value="milestones"><input type="hidden" name="milestone_id" value="<%= row.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form>
+      <% } %>
+    </li>
+  <% }) %>
+  </ul>
+  <% } %>
+  <% if (x.can_edit) { %>
+  <form method="post" action="/field/claim" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="save-milestone"><input type="hidden" name="tab" value="milestones">
+    <label><%= tr('Name') %><input name="name" maxlength="120" required></label>
+    <label><%= tr('Date') %><input type="date" name="happened_on"></label>
+    <label><%= tr('Note') %><input name="note" maxlength="500"></label>
+    <button class="btn" type="submit"><%= tr('Add milestone') %></button>
+  </form>
+  <% } %>
+</div>
+<% } %>
+
+<% if (tab === 'timeline') { %>
+<div class="panel">
+  <h3><%= tr('Timeline') %></h3>
+  <form method="get" action="/field/claim" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job" value="<%= job.id %>"><input type="hidden" name="tab" value="timeline">
+    <label><%= tr('Search') %><input name="q" value="<%= query.q || '' %>"></label>
+    <label><%= tr('Kind') %><input name="kind" value="<%= query.kind || '' %>" maxlength="16" placeholder="<%= tr('claim, note, photo') %>"></label>
+    <button class="btn" type="submit"><%= tr('Show') %></button>
+  </form>
+  <% if (x.can_edit) { %>
+  <form method="post" action="/field/claim" class="stack">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="add-note"><input type="hidden" name="tab" value="timeline">
+    <label><%= tr('Note') %><textarea name="said" maxlength="2000" required></textarea></label>
+    <button class="btn" type="submit"><%= tr('Add note') %></button>
+  </form>
+  <% } %>
+  <% if (!(x.timeline || []).length) { %><p class="muted"><%= tr('Nothing in the log for this filter.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('When') %></th><th><%= tr('Kind') %></th><th><%= tr('What happened') %></th></tr></thead><tbody>
+  <% x.timeline.forEach(function (row) { %><tr><td><%= row.created_at ? String(row.created_at).slice(0, 19).replace('T', ' ') : '' %></td><td><%= row.kind %></td><td><%= row.said %></td></tr><% }) %>
+  </tbody></table>
+  <% } %>
+</div>
+<% } %>
+
+<% if (tab === 'forms') { %>
+<div class="panel">
+  <h3><%= tr('Forms') %></h3>
+  <p class="muted"><%= tr('Authorization and certificate of completion start blank. Type the words. Nothing is filled in for you.') %></p>
+  <% (x.forms || []).forEach(function (row) { %>
+  <article>
+    <h4><%= row.title %> <span class="chip"><%= row.kind %></span></h4>
+    <p style="white-space:pre-wrap"><%= row.body %></p>
+    <% if (row.signed_name || row.signed_on) { %><p class="muted"><%= tr('Signed') %> <%= row.signed_name %> <%= row.signed_on || '' %></p><% } %>
+    <% if (x.can_edit && pending && pending.table === 'form' && Number(pending.id) === Number(row.id)) { %>
+    <form method="post" action="/field/claim"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="delete-form"><input type="hidden" name="tab" value="forms"><input type="hidden" name="form_id" value="<%= row.id %>"><input type="hidden" name="confirm_delete" value="1"><button class="btn" type="submit"><%= tr('Click again to remove this form') %></button></form>
+    <% } else if (x.can_edit) { %>
+    <form method="post" action="/field/claim"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="delete-form"><input type="hidden" name="tab" value="forms"><input type="hidden" name="form_id" value="<%= row.id %>"><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form>
+    <% } %>
+  </article>
+  <% }) %>
+  <% if (!(x.forms || []).length) { %><p class="muted"><%= tr('No forms yet.') %></p><% } %>
+  <% if (x.can_edit) { %>
+  <form method="post" action="/field/claim" class="stack">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= job.id %>"><input type="hidden" name="action" value="save-form"><input type="hidden" name="tab" value="forms">
+    <label><%= tr('Kind') %><select name="kind"><option value="authorization">Authorization</option><option value="completion">Certificate of completion</option><option value="other">Other</option></select></label>
+    <label><%= tr('Name') %><input name="title" maxlength="120" placeholder="<%= tr('Leave blank for Authorization or Certificate of completion') %>"></label>
+    <label><%= tr('Text') %><textarea name="body" maxlength="8000"></textarea></label>
+    <label><%= tr('Signed by') %><input name="signed_name" maxlength="120"></label>
+    <label><%= tr('Signed on') %><input type="date" name="signed_on"></label>
+    <button class="btn" type="submit"><%= tr('Save form') %></button>
+  </form>
+  <% } %>
+</div>
+<% } %>
+
+<% if (tab === 'documents') { %>
+<div class="panel">
+  <h3><%= tr('All documentation') %></h3>
+  <p class="muted"><%= tr('Photos, files, forms and notes on this job. Newest first.') %></p>
+  <form method="get" action="/field/claim" class="inputs">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job" value="<%= job.id %>"><input type="hidden" name="tab" value="documents">
+    <label><%= tr('Search') %><input name="doc_q" value="<%= query.doc_q || '' %>"></label>
+    <button class="btn" type="submit"><%= tr('Show') %></button>
+  </form>
+  <% if (!(x.documents || []).length) { %><p class="muted"><%= tr('Nothing filed yet.') %></p><% } else { %>
+  <table><thead><tr><th><%= tr('Kind') %></th><th><%= tr('Title') %></th><th><%= tr('When') %></th></tr></thead><tbody>
+  <% x.documents.forEach(function (row) { %>
+    <tr><td><%= row.kind %></td><td><% if (row.href) { %><a href="<%= row.href %>"><%= row.title %></a><% } else { %><%= row.title %><% } %></td><td><%= row.at ? String(row.at).slice(0, 19).replace('T', ' ') : '' %></td></tr>
+  <% }) %>
+  </tbody></table>
+  <% } %>
+</div>
+<% } %>
+<% } %>
+</div>
+<%- include('../partials/tool-foot.ejs') %>

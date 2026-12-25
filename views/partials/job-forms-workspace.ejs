@@ -1,0 +1,127 @@
+<%
+const x = vm.extra;
+const panel = x.panel;
+const params = query || {};
+const fromRos = params.from === 'ros';
+const href = (page, options = {}) => {
+  const qs = new URLSearchParams({ project: String(project.id), panel: page });
+  if (x.job_id) qs.set('job', String(x.job_id));
+  if (fromRos) qs.set('from', 'ros');
+  for (const [key, value] of Object.entries(options)) {
+    if (value == null || value === '') qs.delete(key); else qs.set(key, String(value));
+  }
+  return '/field/job-forms?' + qs;
+};
+const kindLabels = { text: 'Short answer', note: 'Long answer', date: 'Date', yesno: 'Yes or no', whole: 'Whole number', decimal: 'Decimal number' };
+const topics = [...new Set(x.starters.map(f => f.category))];
+const icons = { 'Start a job': 'jobs', 'Manage the work': 'tasks', 'Roofing': 'home', 'Insurance claims': 'doc', 'Water & mold': 'audit', 'Home services': 'wrench', 'Real estate': 'deals', 'Finish a job': 'board' };
+const selected = params.starter ? x.starters.find(f => f.key === params.starter) : x.templates.find(f => f.id === Number(params.template || params.template_id));
+const pointer = selected ? (selected.key ? { starter: selected.key } : { template: selected.id }) : {};
+const jobLabel = j => [j.job_code || 'Job ' + j.id, j.job_name, j.customer_name, j.address].filter(Boolean).join(' · ');
+const jobName = x.job && jobLabel(x.job);
+const search = String(params.search || '').trim().slice(0, 120);
+const category = topics.includes(params.category) ? params.category : '';
+const browsing = category || search || params.category === 'all';
+const matches = x.starters.filter(f => (!category || category === f.category) && [f.name, f.category, f.description, ...f.fields.map(q => q.label)].join(' ').toLowerCase().includes(search.toLowerCase()));
+const projectMatches = search ? x.templates.filter(t => [t.name, ...t.fields.map(f => f.label)].join(' ').toLowerCase().includes(search.toLowerCase())) : [];
+const featured = ['job-start', 'work-order', 'job-close', 'warranty-card'].map(key => x.starters.find(f => f.key === key));
+const savedRecord = panel === 'records' && x.job ? x.fills.find(f => f.id === Number(params.record)) : null;
+const jobHref = !x.job ? null : fromRos ? `/ros/jobs/${Number(x.job.id)}?project=${Number(project.id)}`
+  : '/field/job?' + new URLSearchParams({ project: String(project.id), job: String(x.job.id) });
+const flash = { 'form-save': 'Template saved to this project.', 'form-duplicate': 'Copy saved to this project.' };
+%>
+<link rel="stylesheet" href="<%= asset('/static/job-forms.css') %>">
+<div id="job-forms" class="jf">
+  <% if (jobHref) { %><a class="lib-back" href="<%= jobHref %>"><%= tr('‹ Back to this job') %></a><% } %>
+  <header class="jf-header">
+    <div><p class="jf-context"><%- icon('jobs', 16) %> <%= project.name %></p><h1><%= tr('Job forms') %></h1>
+      <p><%= tr('Pick a form, fill it out, and keep it with the job.') %></p></div>
+    <% if (x.can_edit && panel !== 'build') { %><a class="jf-btn jf-primary" href="<%= href('build') %>"><%= tr('＋ Create a form') %></a><% } %>
+  </header>
+  <nav class="jf-tabs" aria-label="<%= tr('Job forms') %>">
+    <% for (const [key, label] of [['library','Form library'],['project','Project templates'],['records','Saved on a job']]) { %>
+      <a href="<%= href(key) %>" <%= key === panel ? 'aria-current=page' : '' %>><%= label %></a>
+    <% } %>
+  </nav>
+  <% if (vm.error) { %><p class="jf-feedback" role="alert"><%= vm.error %></p>
+  <% } else if (params.saved === 'form-fill' && savedRecord) { %><p class="jf-feedback" role="status"><%= tr('Form saved to this job. The record is below.') %></p>
+  <% } else if (Object.hasOwn(flash, params.saved)) { %><p class="jf-feedback" role="status"><%= flash[params.saved] %></p><% } %>
+  <% if (panel === 'library') { %>
+    <form class="jf-search" action="/field/job-forms" method="get" role="search">
+      <input type="hidden" name="project" value="<%= project.id %>">
+      <input type="hidden" name="panel" value="library">
+      <% if (fromRos) { %><input type="hidden" name="from" value="ros"><% } %>
+      <% if (x.job_id) { %><input type="hidden" name="job" value="<%= x.job_id %>"><% } %>
+      <label for="jf-search"><%= tr('Find a form') %></label>
+      <div class="jf-search-row"><input id="jf-search" type="search" name="search" value="<%= search %>" placeholder="<%= tr('Try warranty, leak or mold') %>"><button class="jf-btn" type="submit"><%= tr('Search') %></button></div>
+    </form>
+    <% if (browsing) { %><div class="jf-heading"><h2><%= category || (search ? 'Search results' : 'All forms') %> <small>(<%= matches.length + projectMatches.length %>)</small></h2><a href="<%= href('library') %>"><%= tr('Clear filters') %></a></div>
+      <% if (matches.length) { %><%- include('job-forms-cards.ejs', { cards: matches, href, icons }) %>
+      <% } else if (!projectMatches.length) { %><p class="jf-empty"><%= tr('No forms match “') %><%= search %><%= tr('”. Try a trade, a job step, or a shorter word.') %></p><% } %>
+      <% if (projectMatches.length) { %><h3><%= tr('Matching project templates') %></h3><div class="jf-list"><% for (const t of projectMatches) { %>
+        <a href="<%= href('fill', { template: t.id }) %>"><strong><%= t.name %></strong><span><%= t.fields.length %> <%= tr('questions ›') %></span></a>
+      <% } %></div><% } %>
+    <% } else { %>
+      <div class="jf-heading"><h2><%= tr('Common forms') %></h2><a href="<%= href('library', { category: 'all' }) %>"><%= tr('See all') %> <%= x.starters.length %></a></div>
+      <%- include('job-forms-cards.ejs', { cards: featured, href, icons }) %>
+      <div class="jf-heading"><h2><%= tr('Browse by task or trade') %></h2></div>
+      <div class="jf-topics"><% for (const topic of topics) { %>
+        <a href="<%= href('library', { category: topic }) %>"><span class="jf-icon"><%- icon(icons[topic], 20) %></span><strong><%= topic %></strong><span><%= x.starters.filter(f => f.category === topic).length %> <%= tr('forms') %></span></a>
+      <% } %></div>
+    <% } %>
+  <% } else if (panel === 'project') { %>
+    <div class="jf-heading"><h2><%= tr('Project templates') %></h2></div><p><%= tr('Forms your team has created or used on a job.') %></p>
+    <% if (x.templates.length) { %><div class="jf-list"><% for (const t of x.templates) { %>
+      <a href="<%= href('fill', { template: t.id }) %>"><strong><%= t.name %></strong><span><%= t.fields.length %> <%= tr('questions ›') %></span></a>
+    <% } %></div><% } else { %><div class="jf-empty"><h3><%= tr('Your saved templates will appear here') %></h3><p><%= tr('Use a starter on a job') %><%= x.can_edit ? ' or create a form for your team.' : '.' %></p><a href="<%= href('library') %>"><%= tr('Browse the form library') %></a></div><% } %>
+  <% } else if (panel === 'build' && x.can_edit) { %>
+    <%- include('job-forms-builder.ejs', { x, params, selected, kindLabels, href }) %>
+  <% } else if (panel === 'fill' && selected) { %>
+    <section class="jf-sheet">
+      <a href="<%= href(selected.key ? 'library' : 'project') %>"><%= tr('‹ Back to forms') %></a>
+      <h2><%= selected.name %></h2><p><%= selected.description || 'Fill out a fresh copy for a job.' %></p>
+      <% if (!x.job && x.can_fill) { %><%- include('job-forms-picker.ejs', { x, params, panel, pointer, href, jobLabel }) %><% } %>
+      <% if (x.job && x.can_fill) { %>
+        <p class="jf-job"><strong><%= tr('Filing on') %> <%= jobName %></strong><a href="<%= href('fill', { ...pointer, job: '' }) %>"><%= tr('Change job') %></a></p>
+        <form method="post" action="/field/job-forms" class="jf-fields">
+          <% if (fromRos) { %><input type="hidden" name="from" value="ros"><% } %>
+          <input type="hidden" name="action" value="form-fill"><input type="hidden" name="panel" value="fill"><input type="hidden" name="project" value="<%= project.id %>"><input type="hidden" name="job_id" value="<%= x.job_id %>">
+          <% if (selected.key) { %><input type="hidden" name="starter" value="<%= selected.key %>"><% } else { %><input type="hidden" name="template_id" value="<%= selected.id %>"><% } %>
+          <% selected.fields.forEach((f, i) => { const key = selected.key ? 's_' + i : 'f_' + f.id; const value = vm.error ? params[key] || '' : ''; %>
+            <label><%= f.label %>
+            <% if (f.kind === 'note') { %><textarea name="<%= key %>" rows="3" maxlength="4000"><%= value %></textarea>
+            <% } else if (f.kind === 'yesno') { %><select name="<%= key %>"><option value="">Choose an answer</option><option value="yes" <%= value === 'yes' ? 'selected' : '' %>>Yes</option><option value="no" <%= value === 'no' ? 'selected' : '' %>>No</option></select>
+            <% } else if (f.kind === 'whole' || f.kind === 'decimal') { %><input type="number" name="<%= key %>" value="<%= value %>" step="<%= f.kind === 'whole' ? '1' : 'any' %>" inputmode="<%= f.kind === 'whole' ? 'numeric' : 'decimal' %>">
+            <% } else { %><input type="<%= f.kind === 'date' ? 'date' : 'text' %>" name="<%= key %>" value="<%= value %>" maxlength="500"><% } %></label>
+          <% }) %>
+          <button class="jf-btn jf-primary" type="submit"><%= tr('Save to this job') %></button>
+        </form>
+      <% } else { %>
+        <% if (x.job?.inactive) { %><p class="jf-feedback"><%= tr('Restore the job before saving a form.') %> <a href="<%= href('fill', { ...pointer, job: '' }) %>"><%= tr('Change job') %></a></p>
+        <% } else if (!x.can_fill) { %><p class="jf-feedback"><%= tr('Your role can view forms but cannot save answers.') %></p><% } %>
+        <h3><%= tr('Questions on this form') %></h3><ul class="jf-preview"><% for (const f of selected.fields) { %><li><%= f.label %></li><% } %></ul>
+      <% } %>
+      <% if (x.can_edit) { %><a class="jf-secondary-link" href="<%= href('build', pointer) %>"><%= tr('Customize a copy') %></a><% } %>
+    </section>
+  <% } else if (panel === 'records') { %>
+    <section class="jf-sheet">
+      <h2><%= tr('Saved on a job') %></h2>
+      <% if (!x.job) { %><%- include('job-forms-picker.ejs', { x, params, panel, pointer: {}, href, jobLabel }) %>
+      <% } else { const record = savedRecord; %>
+        <p class="jf-job"><strong><%= jobName %></strong><a href="<%= href('records', { job: '' }) %>"><%= tr('Change job') %></a></p>
+        <% if (record) {
+          const fields = x.templates.find(t => t.id === record.template_id)?.fields || []; %>
+          <article class="jf-record"><p class="jf-print-org"><%= project.name %></p><h3><%= record.name %></h3><p><%= tr('Saved') %> <%= fmtLocal(record.created_at, auth.workspace.timezone) %> <%= tr('· Record #') %><%= record.id %></p>
+            <dl><% for (const f of fields) { const answer = record.answers?.[f.id]; %><dt><%= f.label %></dt><dd><%= !answer ? 'No answer' : f.kind === 'yesno' ? (answer === 'yes' ? 'Yes' : 'No') : answer %></dd><% } %></dl>
+          </article>
+          <div class="jf-actions"><button class="jf-btn" type="button" data-jf-print hidden><%= tr('Print this form') %></button><a href="<%= href('records') %>"><%= tr('All forms on this job') %></a></div>
+        <% } else if (params.record) { %><p><%= tr('This record was not found on this job.') %></p><a href="<%= href('records') %>"><%= tr('Show this job’s records') %></a>
+        <% } else if (x.fills.length) { %><div class="jf-list"><% for (const f of x.fills) { %>
+          <a href="<%= href('records', { record: f.id }) %>"><strong><%= f.name %></strong><span><%= fmtLocal(f.created_at, auth.workspace.timezone) %> · #<%= f.id %> ›</span></a>
+        <% } %></div>
+        <% } else { %><p><%= tr('No forms have been saved on this job yet.') %></p><a href="<%= href('library') %>"><%= tr('Find a form') %></a><% } %>
+      <% } %>
+    </section>
+  <% } else { %><div class="jf-empty"><p><%= tr('This form is unavailable.') %></p><a href="<%= href('library') %>"><%= tr('Return to the form library') %></a></div><% } %>
+</div>
+<script defer src="<%= asset('/static/job-forms.js') %>"></script>

@@ -1,0 +1,66 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok' && vm.message) { %><p class="note"><%= vm.message %></p><% } %>
+<%- include('../partials/kpis.ejs') %>
+<% if (project) { const x = vm.extra || {}; const f = x.filters || {}; %>
+<section class="panel">
+  <h3>Find a target</h3>
+  <form method="get" action="/seo/citations" class="row">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <label>Search<input type="text" name="q" value="<%= f.q || '' %>" placeholder="name or domain"></label>
+    <label>Type<select name="type"><option value="">All types</option><% (x.types || []).forEach(t => { %><option value="<%= t %>"<%= f.type === t ? ' selected' : '' %>><%= x.typeLabels[t] %></option><% }) %></select></label>
+    <label>Status<select name="status"><option value="">Any status</option><% (x.statuses || []).forEach(s => { %><option value="<%= s %>"<%= f.status === s ? ' selected' : '' %>><%= x.statusLabels[s] %></option><% }) %></select></label>
+    <button class="btn" type="submit">Search</button>
+    <a class="btn-ghost" href="/seo/citations?project=<%= project.id %>&export=all">Export all packets</a>
+  </form>
+  <p class="note">Tracking only: this page never submits anything to a target. Work the listing at the target with the packet below, then record where it stands. The Directory Tracker browses the full directory catalog; every target tracked there is the same row you see here — nothing is tracked twice.</p>
+</section>
+<% if (x.exportText != null) { %>
+<section class="panel">
+  <h3><%= x.exportTitle %></h3>
+  <textarea readonly rows="18" style="width:100%" onclick="this.select()"><%= x.exportText %></textarea>
+  <p class="note">Select all and copy — this is the exact packet text recorded for the target.</p>
+</section>
+<% } %>
+<section class="panel">
+  <h3>Add a citation target</h3>
+  <form method="post" action="/seo/citations" class="row" style="align-items:flex-end">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <input type="hidden" name="action" value="add">
+    <label>Name<input type="text" name="name" required placeholder="e.g. LocalAISource"></label>
+    <label>Target URL<input type="url" name="url" required placeholder="https://example.com/signup"></label>
+    <label>Type<select name="type"><% (x.types || []).forEach(t => { %><option value="<%= t %>"><%= x.typeLabels[t] %></option><% }) %></select></label>
+    <label>Notes<input type="text" name="notes" placeholder="route, gate, anything the next person needs"></label>
+    <button class="btn" type="submit">Add target</button>
+  </form>
+  <p class="note">For the targets the directory catalog does not carry — the niche indexes and directories a citation workflow finds. The domain is taken from the URL.</p>
+</section>
+<% if ((x.targets || []).length) { %>
+<section class="panel">
+  <h3>Targets (<%= x.targets.length %> of <%= x.totalTargets %>)</h3>
+  <% x.targets.forEach(e => { %>
+  <form method="post" action="/seo/citations" style="border-bottom:1px solid var(--line, #ddd);padding:8px 0">
+    <input type="hidden" name="project" value="<%= project.id %>">
+    <input type="hidden" name="action" value="update">
+    <input type="hidden" name="domain" value="<%= e.domain %>">
+    <div class="row" style="align-items:flex-end">
+      <label style="min-width:200px"><strong><%= e.name %></strong><% if (e.custom) { %> <span class="small">(custom)</span><% } %><br><span class="mono small"><%= e.domain %></span><% if (e.verifiedTarget) { %><br><span class="small">Verified target — <%= e.competitorsLinked %> competitor<%= e.competitorsLinked === 1 ? '' : 's' %> listed</span><% } %></label>
+      <label>Type<select name="target_type"><% x.types.forEach(t => { %><option value="<%= t %>"<%= e.targetType === t ? ' selected' : '' %>><%= x.typeLabels[t] %></option><% }) %></select></label>
+      <label>Status<select name="status"><% x.statuses.forEach(s => { %><option value="<%= s %>"<%= e.status === s ? ' selected' : '' %>><%= x.statusLabels[s] %></option><% }) %></select></label>
+      <label>Submitted<input type="date" name="submitted_at" value="<%= e.submittedAt ? x.fmtDate(e.submittedAt) : '' %>"></label>
+      <label>Listing URL<input type="url" name="listing_url" value="<%= e.listingUrl || '' %>" placeholder="https://<%= e.domain %>/..."></label>
+      <label>Blocked reason<input type="text" name="blocked_reason" value="<%= e.blockedReason || '' %>" placeholder="why it is stuck"></label>
+      <label>Notes<input type="text" name="notes" value="<%= e.notes || '' %>"></label>
+      <span class="small muted"><a href="<%= e.url %>" target="_blank" rel="noopener nofollow">open target</a><% if (e.listingUrl) { %> · <a href="<%= e.listingUrl %>" target="_blank" rel="noopener nofollow">open listing</a><% } %> · <a href="/seo/citations?project=<%= project.id %>&export=<%= encodeURIComponent(e.domain) %>">export packet</a><% if (e.statusAt) { %><br>status since <%= x.fmtDate(e.statusAt) %><% } %></span>
+    </div>
+    <label style="display:block;margin-top:6px">Copy packet — the exact listing copy used (account values, profile fields, bio, the outreach email)<textarea name="copy_packet" rows="4" style="width:100%" placeholder="Paste the packet here before you submit, so the state includes what was actually sent."><%= e.copyPacket || '' %></textarea></label>
+    <button class="btn-ghost" type="submit">Save</button>
+  </form>
+  <% }) %>
+  <p class="note">Status moves: forward along Not started → Prepared/Filled → Submitted → Live (steps may be skipped), one step back to fix a mistake, Blocked from anywhere — a blocked row needs its reason, a live row needs its listing URL on the target's own domain, and a Rejected target is reworked from Prepared.</p>
+</section>
+<% } else { %>
+<section class="panel"><p class="note">No targets match. Clear the filters, or add the target above.</p></section>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>

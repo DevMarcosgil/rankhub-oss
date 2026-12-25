@@ -1,0 +1,29 @@
+<div class="page-head"><div><p class="crumbs"><%= tr('Settings') %></p><h1><%= tr('Members') %></h1><p class="blurb"><%= tr('Invite your team and control workspace access.') %></p></div></div>
+<% if (message) { %><p class="note"><%= message %></p><% } %>
+<% if (error) { %><p class="error"><%= error %></p><% } %>
+<section class="panel"><form action="/settings/members/invite" method="post" class="row">
+  <label><%= tr('Email') %><input type="email" name="email" maxlength="191" required></label>
+  <label><%= tr('Role') %><select name="role"><option value="member">Member</option><option value="viewer">Viewer</option><% if (auth.user.role === 'owner') { %><option value="admin">Administrator</option><% } %></select></label>
+  <button class="btn" type="submit"><%= tr('Send invitation') %></button>
+</form><p class="note"><%= tr('Viewers read saved results. Members run checks and edit drafts. Administrators also manage settings and publishing. Only the owner changes member roles or removes members.') %></p></section>
+<section class="panel" id="member-filter"><form method="get" action="/settings/members" class="row">
+  <label><%= tr('Role') %><select name="role"><option value="">All roles</option><% ['owner','admin','member','viewer'].forEach(role => { %><option value="<%= role %>" <%= roleFilter === role ? 'selected' : '' %>><%= role %> (<%= (roleCounts && roleCounts[role]) || 0 %>)</option><% }) %></select></label>
+  <label><%= tr('Name or email') %><input name="search" maxlength="100" value="<%= searchFilter || '' %>"></label>
+  <button class="btn-ghost" type="submit"><%= tr('Filter') %></button><% if (roleFilter || searchFilter) { %> <a href="/settings/members"><%= tr('Clear') %></a><% } %>
+</form><p class="note"><a href="/settings/security"><%= tr('Security: ownership, support access, log in as history') %></a> · <a href="/settings/team-access"><%= tr('Team across workspaces') %></a></p></section>
+<section class="table-block"><div class="table-wrap"><table class="data">
+<thead><tr><th><%= tr('Email') %></th><th><%= tr('Name') %></th><th><%= tr('Role') %></th><th><%= tr('Two-factor') %></th><th><%= tr('Last sign-in') %></th><th><%= tr('Manage') %></th></tr></thead><tbody>
+<% members.forEach(m => { %><tr><td><%= m.email %></td><td><%= m.name || '—' %></td><td><%= m.role %></td><td><%= m.totp_enabled_at ? 'on' : 'off' %></td><td><%= m.last_login_at ? fmtLocal(m.last_login_at, typeof auth !== 'undefined' && auth && auth.workspace ? auth.workspace.timezone : undefined) : '—' %></td><td>
+<% if (auth.user.role === 'owner' && m.role !== 'owner') { %>
+<form method="post" action="/settings/members/<%= m.id %>/role" class="row"><select name="role"><% ['admin','member','viewer'].forEach(role => { %><option value="<%= role %>" <%= m.role === role ? 'selected' : '' %>><%= role %></option><% }) %></select><button class="btn-ghost"><%= tr('Save role') %></button></form>
+<form method="post" action="/settings/members/<%= m.id %>/remove"><button class="btn-ghost"><%= tr('Remove access') %></button></form>
+<% } %>
+<% if (['owner','admin'].includes(auth.user.role) && m.id !== auth.user.id && !m.deactivated_at && m.role !== 'owner' && !(auth.user.role === 'admin' && m.role === 'admin') && !auth.impersonator && !auth.support) { %>
+<form method="post" action="/acting-as/start"><input type="hidden" name="user_id" value="<%= m.id %>"><button class="btn-ghost" data-login-as onclick="return window.confirm('Log in as this person for up to 60 minutes? Everything you do is recorded under your name, and a bar stays on every page.')"><%= tr('Log in as') %></button></form>
+<% } %>
+<% if (auth.user.role === 'owner' && m.totp_enabled_at && m.id !== auth.user.id) { %><form method="post" action="/settings/members/<%= m.id %>/reset-2fa"><button class="btn-ghost" data-reset-2fa><%= tr('Reset two-factor') %></button></form><% } %></td></tr><% }) %>
+</tbody></table></div></section>
+<section class="table-block"><h2><%= tr('Pending invitations') %></h2><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Email') %></th><th><%= tr('Role') %></th><th><%= tr('Expires') %></th><th><%= tr('Manage') %></th></tr></thead><tbody>
+<% invitations.forEach(invite => { %><tr><td><%= invite.email %></td><td><%= invite.role %></td><td><%= fmt(invite.expires_at, 'date') %></td><td><form action="/settings/invitations/<%= invite.id %>/revoke" method="post"><button class="btn-ghost"><%= tr('Revoke') %></button></form></td></tr><% }) %>
+<% if (!invitations.length) { %><tr><td colspan="4"><%= tr('No pending invitations.') %></td></tr><% } %>
+</tbody></table></div></section>

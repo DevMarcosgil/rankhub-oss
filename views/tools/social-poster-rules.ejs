@@ -1,0 +1,43 @@
+<%- include('../partials/page-head.ejs') %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% const x = vm.extra || {}; const d = x.draft || {}; const r = x.result; const isPrint = typeof printMode !== 'undefined' && printMode; %>
+<% if (!isPrint) { %>
+<section class="panel">
+  <h3><%= tr('Test a draft against the gate') %></h3>
+  <form method="post" action="/social/poster-rules" class="stack">
+    <input type="hidden" name="run" value="1"><input type="hidden" name="action" value="test">
+    <% if (project) { %><input type="hidden" name="project" value="<%= project.id %>"><% } %>
+    <label><%= tr('Post text') %><textarea name="text" rows="4" placeholder="<%= tr('Paste the post you plan to publish') %>"><%= d.text || '' %></textarea></label>
+    <div class="row">
+      <label><%= tr('Channel') %><select name="channel"><% (x.channels || []).forEach(c => { %><option value="<%= c %>" <%= d.channel === c ? 'selected' : '' %>><%= c %></option><% }) %></select></label>
+      <label><%= tr('Image URL') %><input type="text" name="media_url" value="<%= d.mediaUrl || '' %>" placeholder="https://..."></label>
+      <label><%= tr('Media') %><select name="media_type"><option value="image">image</option><option value="video" <%= d.mediaType === 'video' ? 'selected' : '' %>>video</option></select></label>
+      <label><%= tr('Sound (videos)') %><input type="text" name="audio" value="<%= d.audio || '' %>" placeholder="<%= tr('track name from Commercial Sounds') %>"></label>
+      <label><%= tr('Link') %><input type="text" name="link" value="<%= d.link || '' %>"></label>
+      <label><%= tr('Reshare of') %><input type="text" name="share_of" value="<%= d.shareOf || '' %>" placeholder="<%= tr('URL of a post that has an image') %>"></label>
+    </div>
+    <div class="row">
+      <label class="row" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="verified" value="1" <%= d.verified && d.verified.claims ? 'checked' : '' %>> <%= tr('I verified the numbers, phone, links and prices') %></label>
+      <button class="btn" type="submit"><%= tr('Run the gate') %></button>
+    </div>
+  </form>
+  <% if (r) { %>
+  <div class="state <%= r.ok ? 'state-ok' : 'state-error' %>" style="margin-top:10px">
+    <strong><%= r.ok ? 'Clear to publish.' : 'BLOCKED.' %></strong>
+    <span><%= r.ok ? `${r.warnings.length} warning(s).` : `Failing rule ids: ${r.failing.join(', ')}` %></span>
+  </div>
+  <% if (r.blocks.length) { %>
+  <ul class="stack" style="margin-top:8px;list-style:none;padding:0">
+    <% r.blocks.forEach(b => { %><li class="card"><p><span class="chip chip-bad"><%= b.id %></span> <%= b.message %></p><% if (b.evidence.length) { %><p class="small mono"><%= tr('Found:') %> <%= b.evidence.join(' · ') %></p><% } %><p class="small muted"><%= tr('Rule:') %> <%= b.rule %><br><%= tr('Source:') %> <%= b.source %></p></li><% }) %>
+  </ul>
+  <% } %>
+  <% if (r.warnings.length) { %>
+  <p class="small"><strong><%= tr('Warnings:') %></strong></p>
+  <ul><% r.warnings.forEach(w => { %><li class="small"><span class="chip chip-muted"><%= w.id %></span> <%= w.message %><% if (w.evidence.length) { %> <span class="mono"><%= w.evidence.join(' · ') %></span><% } %></li><% }) %></ul>
+  <% } %>
+  <% } %>
+</section>
+<% } %>
+<%- include('../partials/tables.ejs') %>
+<%- include('../partials/tool-foot.ejs') %>

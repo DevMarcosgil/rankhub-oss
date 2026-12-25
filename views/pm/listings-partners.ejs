@@ -1,0 +1,171 @@
+<section id="partners">
+  <h2><%= tr('Website partners') %></h2>
+  <p><%= tr('Give each participating website its own private feed in JSON or XML. Review the exact vacancies included. New approvals and replacements stay out until you refresh the partner feed. Changed, expired or withdrawn listings drop out automatically.') %></p>
+  <% if(!channels.length){ %><p class="pmo-good"><%= tr('Approve a priced vacancy above to create your first channel.') %></p><% } %>
+  <% if(channels.length){ %>
+    <div class="pmo-panel">
+      <h3><%= tr('Authorize a new partner') %></h3>
+      <% for(const group of channels){ %>
+        <details>
+          <summary><%= group.name %> · <%= group.offers.length %> <%= tr('available') %></summary>
+          <form data-syndicate="<%= group.name %>" class="pmo-stack pm-vacancy-form" method="post" action="<%= base %>">
+            <input type="hidden" name="project" value="<%= projectId %>">
+            <input type="hidden" name="channel" value="<%= group.name %>">
+            <input type="hidden" name="stamp" value="<%= group.stamp %>">
+            <%- include('listings-inventory.ejs',{group,existing:null}) %>
+            <label><%= tr('Website or partner name') %><input name="partner" maxlength="90" required placeholder="<%= tr('Example Rentals') %>"></label>
+            <label><%= tr('Feed access lasts') %><select name="duration">
+              <option value="7"><%= tr('7 days') %></option><option value="14"><%= tr('14 days') %></option><option value="30"><%= tr('30 days') %></option>
+            </select></label>
+            <% if(group.offers.some(o=>o.approved_city)){ %>
+              <label class="pmo-check"><input type="checkbox" name="areas" value="yes"><%= tr('Share approved city and state fields with this partner.') %></label>
+            <% } %>
+            <% if(group.offers.some(o=>o.allow_inquiry)){ %>
+              <label class="pmo-check"><input type="checkbox" name="inquiries" value="yes"><%= tr('Include a public inquiry link for listings that accept inquiries. New guest cards will credit this partner.') %></label>
+            <% } %>
+            <small><%= tr('These choices apply to future approved refreshes. Revoke and create a new feed to change them.') %></small>
+            <label class="pmo-check"><input name="confirm" type="checkbox" value="yes" required><%= tr('I have permission to share the selected homes and terms with this partner. We agreed on how to update and remove their copies.') %></label>
+            <button class="pmo-button pmo-primary" name="action" value="syndicate"><%= tr('Create partner feed') %></button>
+          </form>
+        </details>
+      <% } %>
+    </div>
+  <% } %>
+  <details class="pmo-panel">
+    <summary><%= tr('How a partner imports and verifies the feed') %></summary>
+    <p><%= tr('Share the private link securely with the partner. Anyone with it can read the approved listings. A partner server requests the link with GET. No account or browser session is needed.') %></p>
+    <p><%= tr('Use the full') %> <code>listings</code> <%= tr('array to replace that feed’s prior inventory. Match entries by') %> <code>id</code><%= tr(', which stays stable for a unit on this feed. Remove any missing IDs, including those in') %> <code>withdrawn</code><%= tr('. Amounts are monthly USD cents. Honor both the listing and feed expiration times in UTC.') %></p>
+    <p><%= tr('Refresh at least daily. Stop displaying expired data. An empty list or a 404 means remove this feed’s copies. A temporary 429 means wait and try again after the indicated delay.') %></p>
+    <p><%= tr('The XML link adds') %> <code><%= tr('?format=xml') %></code><%= tr('. Read') %> <code><%= tr('catalog/listings/listing') %></code> <%= tr('and') %> <code><%= tr('catalog/withdrawn/id') %></code><%= tr('. Fields are child elements. A missing') %> <code>bedrooms</code> <%= tr('means the count is unknown.') %></p>
+    <p><%= tr('Optional fields include') %> <code>city</code>, <code>state</code> <%= tr('and') %> <code><%= tr('inquiry_url') %></code><%= tr('. Only the inquiry link may be shown to renters. Replace it on every import. Keep the feed link private.') %></p>
+    <p><%= tr('After import, the partner can') %> <a href="#import-results"><%= tr('return results by listing ID') %></a><%= tr('. Always check the live page separately.') %></p>
+    <p><%= tr('The ETag is the SHA-256 digest of the response bytes. Ask the partner to return the') %> <code>X-RankHub-Receipt</code> <%= tr('header from its response. Keep the private link out of receipts and removal evidence. A receipt demonstrates access to the response. Verify publication and removal on the partner’s site separately.') %></p>
+  </details>
+  <details class="pmo-panel" id="import-results">
+    <summary><%= tr('Optional instructions for returning import results') %></summary>
+    <p><%= tr('Use a server with a cookie jar. GET the private catalog as JSON or XML. Save the') %> <code><%= tr('rh_csrf') %></code> <%= tr('cookie and return it as both a cookie and the') %> <code>X-CSRF-Token</code> <%= tr('header. Return the') %> <code>X-RankHub-Receipt</code> <%= tr('header and copy the quoted ETag into') %> <code>If-Match</code>.</p>
+    <p><%= tr('POST to the same catalog address with') %> <code>/results</code> <%= tr('appended, without a query string. Send') %> <code><%= tr('application/json') %></code> <%= tr('with 1–100 different IDs from that response.') %></p>
+    <p><code><%= tr('{"results":[{"id":"replace-with-listing-id","status":"published"}]}') %></code></p>
+    <p><%= tr('Use') %> <code>accepted</code>, <code>published</code>, <code>price</code>, <code>details</code> <%= tr('or') %> <code>rejected</code> <%= tr('for listings. For withdrawals use') %> <code>removed</code> <%= tr('or') %> <code>retained</code><%= tr('. Never include contact details.') %></p>
+    <p><%= tr('A 200 response gives the count received. You may retry an identical report. To change a result, import the catalog again. On 409, check the IDs and status values and use a fresh response. A 404 ends access. A 429 means wait for the indicated delay.') %></p>
+  </details>
+  <% for(const p of partners){
+     const fields=()=>include('listings-partner-fields.ejs',{partner:p});
+     const count=p.inventory.filter(i=>i.current).length;
+  %>
+    <article class="pmo-panel" id="partner-<%= p.id %>" data-partner="<%= p.id %>" data-revision="<%= p.revision %>">
+      <p class="pmo-kicker"><%= p.channel %> · <%= p.status==='revoked'?'Revoked':!p.owner_active?'Owner access changed':!p.path?'Expired':p.status==='retiring'?'Withdrawals only':'Active' %> <%= tr('· Revision') %> <%= p.revision %></p>
+      <h2><%= p.partner %></h2>
+      <small><%= tr('Partner feed #') %><%= p.id %> · <%= p.include_area?'Approved cities and states':'Location fields off' %> · <%= p.include_inquiries?'Approved inquiry links':'Inquiry links off' %></small>
+      <% if(p.include_inquiries){ %>
+        <details>
+          <summary><%= tr('Guest cards from this partner (') %><%= p.referrals.length %>)</summary>
+          <p><%= tr('Repeat requests within a day use the open card for that email, listing and feed version. Other sources get separate cards.') %></p>
+          <% for(const card of p.referrals){ %>
+            <p><a data-referral href="/pm/applications?project=<%= projectId %>&amp;card=<%= card.application_id %>"><%= tr('Guest card #') %><%= card.application_id %></a> <%= tr('· Revision') %> <%= card.revision %> · <%= businessTime(card.created_at) %> <%= tr('Eastern') %></p>
+          <% } %>
+        </details>
+      <% } %>
+      <p><b><%= count %> <%= tr('current listings') %></b> · <%= p.fetches[0]?.frequency||0 %> <%= tr('fetches ·') %> <%= p.pending.length %> <%= tr('removals to confirm') %></p>
+      <% if(p.path){ %>
+        <p><%= tr('Download a private preview to check what the partner would receive. This leaves the fetch history and outstanding checks unchanged.') %></p>
+        <div class="pmo-actions">
+          <% for(const format of ['json','xml']){ %>
+            <a class="pmo-button" data-preview="<%= format %>" download href="<%= base+'&download=preview&partnerId='+p.id+'&format='+format %>" aria-label="<%= tr('Preview') %> <%= format.toUpperCase() %> <%= tr('for') %> <%= p.partner %>"><%= tr('Preview') %> <%= format.toUpperCase() %></a>
+          <% } %>
+        </div>
+        <details>
+          <summary><%= tr('Copy private partner addresses') %></summary>
+          <p><%= tr('Copy the address for your partner. Anyone with the address can use it. Opening it counts as a fetch, even on your own device. Expires') %> <%= businessTime(p.expires_at) %> <%= tr('Eastern.') %></p>
+          <div class="pmo-stack">
+            <label><%= tr('Private JSON address') %><input data-catalog readonly autocomplete="off" spellcheck="false" value="<%= p.path %>"></label>
+            <label><%= tr('Private XML address') %><input data-catalog-xml readonly autocomplete="off" spellcheck="false" value="<%= p.path+'?format=xml' %>"></label>
+          </div>
+        </details>
+      <% } %>
+      <%- include('listings-results.ejs',{p}) %>
+      <% if(p.pending.length){ %>
+        <section>
+          <h3><%= tr('Check partner removals') %></h3>
+          <p class="pmo-alert"><%= tr('These listings appeared in an earlier response. Check that the partner removed each copy and record a reference. Revoking access alone cannot delete a partner’s copy.') %></p>
+          <% for(const item of p.pending){ %>
+            <details>
+              <summary><%= item.priorTitle %> <%= tr('· Confirm removal') %></summary>
+              <p><%= tr('Partner listing ID ·') %> <code><%= item.external_id %></code></p>
+              <form data-removal class="pmo-stack" action="<%= base %>" method="post">
+                <%- fields() %>
+                <input type="hidden" name="item" value="<%= item.id %>">
+                <input type="hidden" name="fetchId" value="<%= item.last_fetch_id %>">
+                <label><%= tr('Evidence reference') %>
+                  <input name="evidence" minlength="3" maxlength="100" required autocomplete="off" placeholder="<%= tr('Case #927') %>">
+                  <small><%= tr('Use a case number or dated check. Leave out links, receipts, private codes and personal details.') %></small>
+                </label>
+                <label class="pmo-check"><input name="confirm" type="checkbox" value="yes" required><%= tr('I verified the listing is gone from the partner website.') %></label>
+                <button class="pmo-button" name="action" value="removed"><%= tr('Record removal') %></button>
+              </form>
+            </details>
+          <% } %>
+        </section>
+      <% } %>
+      <%- include('listings-monitor.ejs',{p,fields}) %>
+      <% if(p.group){ %>
+        <details>
+          <summary><%= tr('Refresh approved inventory') %></summary>
+          <p><%= tr('Location and inquiry permissions stay the same. Existing partner inquiry links stop working when you refresh. Ask the partner to import the new links immediately.') %></p>
+          <p><%= tr('Review the homes below. Unchecked homes stay off this feed. This keeps the same private link and access end date. Ask the partner to import the new revision, then check it again. Open issues stay active until you verify a correction or removal.') %></p>
+          <form data-refresh action="<%= base %>" method="post" class="pmo-stack pm-vacancy-form">
+            <%- include('listings-inventory.ejs',{group:p.group,existing:p}) %>
+            <%- fields() %>
+            <input type="hidden" name="stamp" value="<%= p.group.stamp %>">
+            <label class="pmo-check"><input name="confirm" type="checkbox" value="yes" required><%= tr('I approve the selected homes and removal of any unchecked homes for this partner.') %></label>
+            <button class="pmo-button" name="action" value="refresh-partner"><%= tr('Replace approved set') %></button>
+          </form>
+        </details>
+      <% } %>
+      <details>
+        <summary><%= tr('Fetches and verification') %></summary>
+        <% if(!p.fetches.length){ %>
+          <p><%= tr('No requests served yet. Ask the partner to import this feed.') %></p>
+        <% }else{ %>
+          <p><a class="pmo-button" href="<%= base+'&download=partner-history&partnerId='+p.id %>"><%= tr('Download full fetch history (CSV)') %></a></p>
+          <p><%= tr('Last five responses, including any visits by your team. The times below are Eastern.') %></p>
+          <% for(const f of p.fetches){ %>
+            <p><b>#<%= f.id %> · <%= businessTime(f.fetched_at) %></b> · <%= f.payload_format.toUpperCase() %> <%= tr('· Revision') %> <%= f.revision %> · <%= f.inventory_count %> <%= tr('available ·') %> <%= f.withdrawal_count %> <%= tr('withdrawals') %>
+              <small><%= tr('SHA-256 ·') %> <%= f.content_hash %></small>
+              <small><%= f.verified_at?'Receipt verified '+businessTime(f.verified_at)+' by staff #'+f.verified_by:'Receipt unverified' %></small>
+            </p>
+          <% } %>
+          <form class="pmo-stack" method="post" action="<%= base %>" autocomplete="off">
+            <%- fields() %>
+            <label><%= tr('Receipt returned by partner') %><input name="code" minlength="32" maxlength="32" required placeholder="<%= tr('32-character response code') %>"></label>
+            <button class="pmo-button" name="action" value="verify-receipt"><%= tr('Verify receipt') %></button>
+          </form>
+        <% } %>
+        <% if(p.removals.length){ %>
+          <h3><%= tr('Recorded removals') %></h3>
+          <% for(const r of p.removals){ %>
+            <p><%= r.evidence %><small><%= p.inventory.find(i=>i.id===r.item_id)?.external_id %> <%= tr('· Fetch #') %><%= r.fetch_id %> · <%= businessTime(r.recorded_at) %> <%= tr('· Staff #') %><%= r.recorded_by %></small></p>
+          <% } %>
+        <% } %>
+      </details>
+      <% if(p.active_slot===0){ %>
+        <details>
+          <summary><%= tr('End partner access') %></summary>
+          <% if(p.path&&p.status==='live'){ %>
+            <form action="<%= base %>" method="post" class="pmo-stack">
+              <%- fields() %>
+              <p><%= tr('For a planned exit, serve an empty list first. The partner can still retrieve withdrawn IDs until you revoke the link or it expires.') %></p>
+              <label class="pmo-check"><input name="confirm" type="checkbox" required value="yes"><%= tr('Remove all listings from this feed permanently.') %></label>
+              <button class="pmo-button" name="action" value="retire"><%= tr('Serve withdrawals only') %></button>
+            </form>
+          <% } %>
+          <form action="<%= base %>" method="post" class="pmo-stack">
+            <%- fields() %>
+            <label class="pmo-check"><input name="confirm" type="checkbox" required value="yes"><%= tr('Disable this private link immediately. I will check for remaining copies.') %></label>
+            <button class="pmo-button" name="action" value="revoke-partner"><%= tr('Revoke partner link') %></button>
+          </form>
+        </details>
+      <% } %>
+    </article>
+  <% } %>
+</section>

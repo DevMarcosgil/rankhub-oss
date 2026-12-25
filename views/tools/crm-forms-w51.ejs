@@ -1,0 +1,93 @@
+<%# W5.1: builder extras for forms, surveys and quizzes. locals: editing, x, base, hidden, pid, kind, isSurvey, noun. Everything posts to the same /crm/forms actions the API and MCP use. %>
+<% const fs = editing.settings || {}; const stamp = (d) => (d ? new Date(d).toISOString().slice(0, 16) : ''); const act = (name, extra) => '<input type="hidden" name="action" value="' + name + '"><input type="hidden" name="form_id" value="' + editing.id + '">' + (extra || ''); %>
+<link rel="stylesheet" href="<%= asset('/static/crm-forms-w51.css') %>">
+<script src="<%= asset('/static/crm-forms-w51.js') %>" defer></script>
+
+<% if (x.customFields && x.customFields.length) { %>
+<details class="panel" data-w51-tiles><summary><%= tr('Contact fields as questions') %></summary>
+  <p class="note"><%= tr('Click a field to ask it. The answer fills that contact field when the form is sent. Or make a new field right here.') %></p>
+  <div class="w51-tiles">
+  <% x.customFields.forEach(cf => { const used = editing.fields.some(f => f.maps_to === 'cf:' + cf.field_key); %>
+    <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><%- act('add-field-question', '<input type="hidden" name="field_key" value="' + cf.field_key + '">') %><button class="btn-ghost" type="submit" <%= used ? 'disabled title="Already on this form"' : '' %>><%= cf.label %> <span class="chip chip-muted"><%= cf.field_type %></span></button></form>
+  <% }) %>
+  </div>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- act('add-field-question') %>
+    <label><%= tr('New field name') %><input name="label" required maxlength="120"></label>
+    <label><%= tr('Field type') %><select name="field_type"><% ['text', 'textarea', 'number', 'date', 'select', 'checkbox', 'email'].forEach(t => { %><option><%= t %></option><% }) %></select></label>
+    <label><%= tr('Choices (for a dropdown, comma separated)') %><input name="options" maxlength="2000"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Create the field and ask it') %></button>
+  </form>
+</details>
+<% } %>
+
+<details class="panel" data-w51-settings><summary><%= tr('Look, schedule and behaviour') %></summary>
+<form method="post" action="<%= base %>" class="stack">
+  <%- hidden %><%- act('save-settings') %>
+  <h4><%= tr('Look') %></h4>
+  <label><%= tr('Theme') %><select name="theme"><% Object.entries(x.themes).forEach(([k, t]) => { %><option value="<%= k %>" <%= (fs.theme || 'default') === k ? 'selected' : '' %>><%= t.label %></option><% }) %></select></label>
+  <label><%= tr('Button colour (hex, optional)') %><input name="primary" value="<%= fs.primary || '' %>" maxlength="9" placeholder="<%= tr('#1f6feb') %>"></label>
+  <label><%= tr('Button style') %><select name="button_style"><% x.buttonStyles.forEach(t => { %><option <%= (fs.button_style || 'solid') === t ? 'selected' : '' %>><%= t %></option><% }) %></select></label>
+  <label><%= tr('Image (https address, optional)') %><input name="image_url" value="<%= fs.image_url || '' %>" maxlength="500" placeholder="https://example.com/photo.jpg"></label>
+  <label><%= tr('Image position') %><select name="image_layout"><% x.imageLayouts.forEach(t => { %><option <%= (fs.image_layout || 'none') === t ? 'selected' : '' %>><%= t %></option><% }) %></select></label>
+  <input type="hidden" name="progress_bar" value="0"><label><input type="checkbox" name="progress_bar" value="1" <%= fs.progress_bar ? 'checked' : '' %>> <%= tr('Show a progress bar') %></label>
+  <label>Custom CSS (the form card only; no @-rules, url() or scripts)<textarea name="css" rows="4" class="mono" maxlength="6000"><%= fs.css || '' %></textarea></label>
+  <label><%= tr('Custom CSS for phones (under 600 px wide)') %><textarea name="css_mobile" rows="3" class="mono" maxlength="6000"><%= fs.css_mobile || '' %></textarea></label>
+  <p class="note"><a data-mobile-preview-link href="/crm/forms/preview/<%= editing.id %>?project=<%= pid %>&mobile=1" target="_blank" rel="noopener"><%= tr('Preview at phone width') %></a></p>
+  <h4><%= tr('Open and close') %></h4>
+  <label><%= tr('Opens at (UTC, blank = open now)') %><input type="datetime-local" name="opens_at" value="<%= stamp(editing.opens_at) %>"></label>
+  <label><%= tr('Closes at (UTC, blank = never)') %><input type="datetime-local" name="closes_at" value="<%= stamp(editing.closes_at) %>"></label>
+  <label><%= tr('Message before it opens') %><input name="message_before" value="<%= fs.message_before || '' %>" maxlength="500" placeholder="<%= tr('This form is not open yet.') %>"></label>
+  <label><%= tr('Message after it closes') %><input name="message_after" value="<%= fs.message_after || '' %>" maxlength="500" placeholder="<%= tr('This form is closed.') %>"></label>
+  <h4><%= tr('Behaviour') %></h4>
+  <input type="hidden" name="one_per_slide" value="0"><label><input type="checkbox" name="one_per_slide" value="1" <%= fs.one_per_slide ? 'checked' : '' %>> <%= tr('One question at a time (each question is its own step; skip rules then count questions)') %></label>
+  <input type="hidden" name="save_progress" value="0"><label><input type="checkbox" name="save_progress" value="1" <%= fs.save_progress ? 'checked' : '' %>> <%= tr('Let visitors save and finish later (they get a private link; it expires after 14 days)') %></label>
+  <input type="hidden" name="sticky_contact" value="0"><label><input type="checkbox" name="sticky_contact" value="1" <%= fs.sticky_contact ? 'checked' : '' %>> <%= tr('Fill in name, email and phone for visitors this browser already submitted as, or who open a prefill link') %></label>
+  <input type="hidden" name="capture_timezone" value="0"><label><input type="checkbox" name="capture_timezone" value="1" <%= fs.capture_timezone ? 'checked' : '' %>> <%= tr('Record the visitor\'s time zone with each submission') %></label>
+  <% if (kind === 'quiz') { %>
+  <h4><%= tr('Quiz results') %></h4>
+  <label><%= tr('Result is') %><select name="result_mode"><option value="total" <%= (fs.result_mode || 'total') === 'total' ? 'selected' : '' %>>By total score (ranges)</option><option value="highest" <%= fs.result_mode === 'highest' ? 'selected' : '' %>>Highest category</option><option value="lowest" <%= fs.result_mode === 'lowest' ? 'selected' : '' %>>Lowest category</option></select></label>
+  <label><%= tr('Categories (one per line: key | Result title | message)') %><textarea name="categories_text" rows="4" class="mono"><%= (fs.categories || []).map(c => [c.key, c.title, c.message].filter((v, i) => i < 2 || v).join(' | ')).join('\n') %></textarea></label>
+  <label><%= tr('Write the score to this contact field (key)') %><input name="map_score" value="<%= (fs.result_map || {}).score || '' %>" maxlength="40"></label>
+  <label><%= tr('Write the result title to this contact field (key)') %><input name="map_result" value="<%= (fs.result_map || {}).result || '' %>" maxlength="40"></label>
+  <label><%= tr('Write the winning category to this contact field (key)') %><input name="map_category" value="<%= (fs.result_map || {}).category || '' %>" maxlength="40"></label>
+  <% } %>
+  <button class="btn" type="submit"><%= tr('Save settings') %></button>
+</form>
+</details>
+
+<details class="panel" data-w52-notify><summary><%= tr('Notifications and auto-reply') %></summary>
+<form method="post" action="<%= base %>" class="stack">
+  <%- hidden %><%- act('save-settings') %>
+  <p class="note"><%= tr('Every submission can make an email notice for the addresses below and a reply to the visitor. They are saved as drafts (see Analytics, then Mail drafts). Nothing is sent until outbound email is switched on for the workspace.') %></p>
+  <label><%= tr('Tell these addresses about each submission (up to 5, comma separated)') %><input name="notify_emails" value="<%= (fs.notify_emails || []).join(', ') %>" maxlength="600" placeholder="office@example.com, estimator@example.com"></label>
+  <input type="hidden" name="autoreply_on" value="0"><label><input type="checkbox" name="autoreply_on" value="1" <%= fs.autoreply_on ? 'checked' : '' %>> <%= tr('Reply to the visitor automatically') %></label>
+  <label><%= tr('Reply subject') %><input name="autoreply_subject" value="<%= fs.autoreply_subject || '' %>" maxlength="200" placeholder="<%= tr('We got your message') %>"></label>
+  <label>Reply text (you can use {{name}}, {{email}} and {{form}})<textarea name="autoreply_body" rows="4" maxlength="4000" placeholder="Hi {{name}}, thanks for reaching out. We will be in touch soon."><%= fs.autoreply_body || '' %></textarea></label>
+  <button class="btn" type="submit"><%= tr('Save notifications') %></button>
+</form>
+</details>
+
+<details class="panel" data-w51-rules><summary><%= tr('Skip rules, disqualify and per-answer messages') %></summary>
+  <ul class="inline-list"><% (editing.logic || []).forEach((r, i) => { %><li><%= tr('On step') %> <%= r.from %><%= tr(', if') %> <strong><%= r.key %></strong> <%= r.op === 'is_not' ? 'is not' : 'is' %> "<%= r.value %><%= tr('" go to') %> <%= r.goto === 'end' ? 'the end' : r.goto === 'disqualify' ? 'disqualify (' + (r.message || 'no message') + ')' : 'step ' + r.goto %>
+    <form method="post" action="<%= base %>" style="display:inline"><%- hidden %><%- act('remove-rule', '<input type="hidden" name="index" value="' + i + '">') %><button class="link" type="submit"><%= tr('remove') %></button></form></li><% }) %>
+  <% if (!(editing.logic || []).length) { %><li class="note"><%= tr('No rules: every visitor sees every step.') %></li><% } %></ul>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- act('add-rule') %>
+    <label><%= tr('On step') %><input type="number" name="from" min="1" max="30" value="1" style="width:5em"></label>
+    <label><%= tr('If question') %><select name="key"><% editing.fields.forEach(f => { %><option value="<%= f.key %>"><%= f.label %></option><% }) %></select></label>
+    <label><select name="op"><option value="is">is</option><option value="is_not">is not</option></select></label>
+    <label><%= tr('Answer') %><input name="value" maxlength="120"></label>
+    <label><%= tr('Then') %><select name="goto"><option value="end">finish the form</option><option value="disqualify">disqualify</option><% for (let n = 2; n <= 30; n++) { %><option value="<%= n %>">go to step <%= n %></option><% } %></select></label>
+    <label><%= tr('Disqualify message') %><input name="message" maxlength="300" placeholder="<%= tr('Thanks for your interest. We cannot help with this.') %>"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Add rule') %></button>
+  </form>
+  <p class="note"><%= tr('A disqualified visitor still becomes a contact, sees your message, and no opportunity is opened.') %></p>
+</details>
+
+<details class="panel" data-w51-prefill><summary><%= tr('Prefill link for a contact') %></summary>
+  <p class="note"><%= tr('A link that fills in one contact\'s name, email and phone on this form. It is signed and expires; anyone who has it sees those three details, so send it only to that contact. Turn on "Fill in name, email and phone" in the settings first.') %></p>
+  <form method="post" action="<%= base %>" class="inputs"><%- hidden %><%- act('prefill-link') %>
+    <label><%= tr('Contact') %><select name="contact_id"><% (x.contactChoices || []).forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></label>
+    <label><%= tr('Valid for (days, 1 to 30)') %><input type="number" name="days" min="1" max="30" value="7" style="width:5em"></label>
+    <button class="btn-ghost" type="submit"><%= tr('Make the link') %></button>
+  </form>
+</details>

@@ -1,0 +1,196 @@
+<%- include('../partials/page-head.ejs') %>
+<% /* r6 photoai (2026-10-05): Photo AI for one job. Every AI action is a POST button (an explicit Run) with its estimated
+      cost beside it; nothing here calls the model on page load. Results are saved: reports open in Photo Reports,
+      translations are listed below. Dollar figures show only to roles with money.view. */
+   const x = vm.extra || {}; const pid = project ? project.id : ''; const j = x.job; const p = x.perms || {};
+   const hidden = a => `<input type="hidden" name="project" value="${pid}"><input type="hidden" name="action" value="${a}">${j ? `<input type="hidden" name="job_id" value="${j.id}">` : ''}`;
+   const nd = x.ai_needs && x.ai_needs.needs; const off = !x.ai_ready;
+   const offTitle = nd ? `Needs ${nd.what}${nd.envVar ? ' (' + nd.envVar + ')' : ''}. ${nd.how}` : '';
+   const when = v => v ? new Date(v).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '';
+   const r = x.result; %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<%- include('../partials/kpis.ejs') %>
+<% if (vm.state === 'ok') { %>
+<div class="panel">
+  <form method="get" action="/field/photo-ai" class="row"><input type="hidden" name="project" value="<%= pid %>">
+    <label><%= tr('Job') %> <select name="job_id" required><option value="">Pick a job</option><% x.jobs.forEach(o => { %><option value="<%= o.id %>" <%= j && j.id === o.id ? 'selected' : '' %>><%= o.job_code %> <%= o.customer_name %></option><% }) %></select></label>
+    <button class="btn-ghost" type="submit"><%= tr('Open') %></button>
+  </form>
+  <% if (off) { %><p class="muted" role="note"><%= tr('AI is off until it is set up:') %> <%= nd ? `${nd.what}${nd.envVar ? ' (' + nd.envVar + ')' : ''}. ${nd.how}` : '' %></p><% } %>
+  <p class="muted"><%= tr('Each button runs the AI model once on this job\'s photo thumbnails (at most') %> <%= x.max_photos %><%= tr(', never the originals) and saves the result. Nothing is sent to anyone.') %></p>
+</div>
+
+<% if (r && r.state !== 'needs' && x.action === 'translate') { %>
+<section class="panel" aria-label="<%= tr('Translation') %>"><h3><%= tr('Translation (') %><%= x.langs[r.lang] || r.lang %>)</h3>
+  <textarea id="pai-tr" rows="5" readonly onfocus="this.select()"><%= r.text %></textarea></section>
+<% } else if (r && r.state !== 'needs' && r.id && x.action && !['add-automation', 'toggle-automation', 'remove-automation'].includes(x.action)) { %>
+<section class="panel" aria-label="<%= tr('Result') %>"><h3><%= r.title %></h3>
+  <pre class="pai-body"><%= r.body_md %></pre>
+  <p><a class="btn-ghost" href="/field/reports?project=<%= pid %>&report=<%= r.id %>"><%= tr('Open in Photo Reports') %></a></p></section>
+<% } %>
+
+<% if (j) { %>
+<div class="pai-grid">
+  <section class="panel">
+    <h3><%= tr('Summarize photos') %></h3>
+    <form method="post" action="/field/photo-ai" class="stack"><%- hidden('summarize') %>
+      <% if (!x.photos.length) { %><p class="muted"><%= tr('No photos on') %> <%= j.job_code %> <%= tr('yet.') %></p><% } else { %>
+      <fieldset class="pai-picks"><legend><%= tr('Photos (all checked = the newest') %> <%= x.photos.length %>)</legend>
+        <% x.photos.forEach(ph => { %><label class="pai-pick"><input type="checkbox" name="photo_ids" value="<%= ph.id %>" checked><% if (ph.has_thumb) { %><img src="<%= ph.thumb_url %>" alt="Photo <%= ph.id %>" loading="lazy"><% } %><span>#<%= ph.id %> <%= ph.stage %></span></label><% }) %>
+      </fieldset><% } %>
+      <p class="muted pai-cost"><%= x.cost_lines.summary %></p>
+      <button class="btn" type="submit" <%= off || !x.photos.length || !p.jobs_edit ? 'disabled' : '' %> title="<%= off ? offTitle : !p.jobs_edit ? 'Needs jobs.edit' : 'Runs the AI model once' %>"><%= tr('Run summary') %></button>
+    </form>
+  </section>
+  <section class="panel">
+    <h3><%= tr('Daily log') %></h3>
+    <form method="post" action="/field/photo-ai" class="stack"><%- hidden('daily-log') %>
+      <label><%= tr('Day') %><input type="date" name="for_date" value="<%= x.today %>" required></label>
+      <p class="muted pai-cost"><%= x.cost_lines.daily_log %></p>
+      <button class="btn" type="submit" <%= off || !p.jobs_edit ? 'disabled' : '' %> title="<%= off ? offTitle : !p.jobs_edit ? 'Needs jobs.edit' : 'Runs the AI model once' %>"><%= tr('Run daily log') %></button>
+    </form>
+  </section>
+  <section class="panel">
+    <h3><%= tr('Progress recap') %></h3>
+    <form method="post" action="/field/photo-ai" class="stack"><%- hidden('progress-recap') %>
+      <div class="row"><label><%= tr('From') %><input type="date" name="from" required></label><label><%= tr('To') %><input type="date" name="to" value="<%= x.today %>" required></label></div>
+      <p class="muted pai-cost"><%= x.cost_lines.progress_recap %></p>
+      <button class="btn" type="submit" <%= off || !p.jobs_edit ? 'disabled' : '' %> title="<%= off ? offTitle : !p.jobs_edit ? 'Needs jobs.edit' : 'Runs the AI model once' %>"><%= tr('Run progress recap') %></button>
+    </form>
+  </section>
+  <section class="panel">
+    <h3 id="walkthrough-review"><%= tr('Walkthrough note') %></h3>
+    <form method="post" action="/field/photo-ai" class="stack" data-walkthrough data-job="<%= j.id %>" data-scope="<%= typeof auth !== 'undefined' && auth?.workspace?.id && auth?.user?.id ? [auth.workspace.id, auth.user.id, pid].join('.') : '' %>" data-complete="<%= x.action === 'walkthrough' && x.result?.id && x.result?.kind === 'walkthrough' ? '1' : '0' %>"><%- hidden('walkthrough') %>
+      <a href="/field/camera?project=<%= pid %>&amp;job_id=<%= j.id %>&amp;walkthrough=1#walkthrough-notes"><%= tr('Open job camera') %></a>
+      <label><%= tr('What you said on the walkthrough (typed or dictated)') %><textarea name="transcript" rows="5" maxlength="20000" required placeholder="<%= tr('Front slope: two lifted shingles near the ridge. Gutter on the left side pulls away...') %>"></textarea></label>
+      <button type="button" data-walkthrough-dictate class="btn-ghost" aria-pressed="false" hidden><%= tr('Dictate walkthrough') %></button>
+      <p data-walkthrough-status class="muted" role="status"></p>
+      <% if (x.photos.length) { %><details><summary><%= tr('Include job photos') %></summary>
+        <% x.photos.forEach(ph => { %><label class="pai-pick"><input type="checkbox" name="photo_ids" value="<%= ph.id %>"> <%= ph.caption || ('Photo ' + ph.id) %></label><% }) %>
+      </details><% } %>
+      <p class="muted pai-cost"><%= x.cost_lines.walkthrough %></p>
+      <button class="btn" type="submit" <%= off || !p.jobs_edit ? 'disabled' : '' %> title="<%= off ? offTitle : !p.jobs_edit ? 'Needs jobs.edit' : 'Runs the AI model once' %>"><%= tr('Run walkthrough note') %></button>
+    </form>
+  </section>
+</div>
+<%# r13-photos: AI checklists / to-dos as read-back cards (Confirm writes through the job's own handlers) and job-thread translation %>
+<section class="panel pai-proposals" aria-label="<%= tr('AI checklist and to-do suggestions') %>">
+  <h3><%= tr('Suggest checklist items or to-dos') %></h3>
+  <p class="muted"><%= tr('The AI model reads this job\'s photo thumbnails (up to 20) and its notes and suggests items. Nothing is added to the job until you tick the ones you want and press Confirm.') %></p>
+  <div class="row" style="flex-wrap:wrap">
+    <% [['checklist', 'Suggest checklist items'], ['tasks', 'Suggest to-dos']].forEach(([k, l]) => { %>
+    <form method="post" action="/field/photo-ai"><%- hidden('propose') %><input type="hidden" name="kind" value="<%= k %>"><button class="btn-ghost" type="submit" <%= off || !p.jobs_edit ? 'disabled' : '' %> title="<%= off ? offTitle : !p.jobs_edit ? 'Needs jobs.edit' : 'Runs the AI model once' %>"><%= l %></button></form>
+    <% }) %>
+  </div>
+  <p class="muted pai-cost"><%= x.cost_lines.proposals %></p>
+  <% (x.proposals || []).forEach(pr => { %>
+  <form method="post" action="/field/photo-ai" class="stack pai-card" data-proposal="<%= pr.id %>" style="border-top:1px solid var(--line);padding-top:8px">
+    <input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="job_id" value="<%= j.id %>"><input type="hidden" name="proposal_id" value="<%= pr.id %>">
+    <p><span class="chip"><%= pr.kind === 'checklist' ? 'Checklist' : 'To-dos' %></span> <span class="muted small"><%= tr('suggested') %> <%= when(pr.created_at) %><%= tr('. Read each one back; edit the wording if needed.') %></span></p>
+    <% if (pr.kind === 'checklist') { %><label><%= tr('Checklist name') %><input name="checklist_name" maxlength="120" value="AI checklist <%= x.today %>"></label><label class="row" style="gap:6px;align-items:center"><input type="checkbox" name="save_template" value="1"> <%= tr('Also save these items as a checklist template') %></label><label><%= tr('Template name') %> <span class="muted"><%= tr('(optional)') %></span><input name="template_name" maxlength="120" placeholder="<%= tr('Same as the checklist name') %>"></label><% } %>
+    <% pr.items.forEach((it, i) => { %>
+    <div class="row" style="flex-wrap:nowrap;align-items:center;gap:6px;min-width:0">
+      <input type="checkbox" name="pick" value="<%= i %>" checked aria-label="Keep suggestion <%= i + 1 %>">
+      <input name="text" value="<%= it %>" maxlength="160" aria-label="Suggestion <%= i + 1 %>" style="flex:1 1 auto;min-width:0">
+    </div>
+    <% }) %>
+    <div class="row" style="flex-wrap:wrap">
+      <button class="btn" type="submit" name="action" value="confirm-proposal" <%= !p.jobs_edit ? 'disabled title="Needs jobs.edit"' : '' %>><%= tr('Confirm and add to') %> <%= j.job_code %></button>
+      <button class="btn-ghost" type="submit" name="action" value="dismiss-proposal" formnovalidate <%= !p.jobs_edit ? 'disabled' : '' %>><%= tr('Dismiss') %></button>
+    </div>
+  </form>
+  <% }) %>
+</section>
+<% if (x.ai_usage) { const u = x.ai_usage; /* CompanyCam completion (2026-11-29): AI credits + tracking */ %>
+<section class="panel pai-usage" aria-label="<%= tr('AI usage this month') %>">
+  <h3><%= tr('AI usage —') %> <%= u.month %></h3>
+  <% if (u.plan_label) { %><p class="muted"><%= tr('Plan:') %> <%= u.plan_label %><% if (u.cap) { %> <%= tr('· Monthly cap $') %><%= (u.cap.cap_cents / 100).toFixed(2) %> <%= tr('· used $') %><%= ((u.cap.used_cents || 0) / 100).toFixed(2) %> (<%= u.cap.used_pct ?? 0 %>%) · <strong>$<%= (u.cap.remaining_cents / 100).toFixed(2) %> <%= tr('left') %></strong><% } else { %> <%= tr('· no monthly cap on this plan') %><% } %></p><% } %>
+  <% if (u.workspace) { %><p class="muted"><%= tr('Workspace AI this month:') %> <%= u.workspace.calls %> <%= tr('calls ·') %> <%= (u.workspace.input_tokens + u.workspace.output_tokens).toLocaleString() %> <%= tr('tokens') %><% if (x.ai_cost_visible && u.workspace.cost_cents != null) { %> · $<%= (u.workspace.cost_cents / 100).toFixed(2) %><% } %><% if (u.workspace.failed) { %> · <%= u.workspace.failed %> <%= tr('failed') %><% } %></p><% } %>
+  <table class="tbl"><thead><tr><th><%= tr('Field AI') %></th><th><%= tr('Runs') %></th><th><%= tr('Tokens in') %></th><th><%= tr('Tokens out') %></th><% if (x.ai_cost_visible) { %><th><%= tr('Cost') %></th><% } %></tr></thead><tbody>
+  <% u.field.forEach(r => { %><tr><td><%= r.kind %></td><td><%= r.runs %></td><td><%= r.input_tokens.toLocaleString() %></td><td><%= r.output_tokens.toLocaleString() %></td><% if (x.ai_cost_visible) { %><td><%= r.cost_usd != null ? '$' + r.cost_usd.toFixed(2) : '—' %></td><% } %></tr><% }) %>
+  </tbody></table>
+  <p class="muted small"><%= tr('Runs are metered as they happen; a run that would pass the monthly cap is refused before it spends. Costs show only to roles with money.view.') %></p>
+</section>
+<% } %>
+<% if ((x.thread_items || []).length) { %>
+<details class="panel pai-thread" <%= x.r13_action === 'translate-thread' ? 'open' : '' %>><summary><%= tr('Translate job thread comments and notes (') %><%= x.thread_items.length %>)</summary>
+  <p class="muted pai-cost"><%= tr('Each Translate runs the AI model once; a comment already translated into that language costs nothing.') %> <%= x.cost_lines.translate_item %></p>
+  <ul style="list-style:none;padding:0;margin:0">
+  <% x.thread_items.forEach(it => { %><li style="border-top:1px solid var(--line);padding:6px 0;overflow-wrap:anywhere">
+    <p class="muted small" style="margin:0"><span class="chip chip-muted"><%= it.label %></span><% if (it.author) { %> <%= it.author %><% } %><% if (it.photo_id) { %> · <a href="/field/photo?project=<%= pid %>&id=<%= it.photo_id %>"><%= tr('photo #') %><%= it.photo_id %></a><% } %></p>
+    <p style="margin:2px 0;white-space:pre-wrap"><%= it.text %></p>
+    <% Object.entries(it.translations || {}).forEach(([lg, body]) => { %><p class="muted" lang="<%= lg %>" style="margin:2px 0"><strong><%= x.langs[lg] || lg %>:</strong> <%= body %></p><% }) %>
+    <form method="post" action="/field/photo-ai" class="row"><%- hidden('translate-thread') %><input type="hidden" name="item" value="<%= it.id %>"><select name="to" aria-label="<%= tr('Translate into') %>"><% Object.entries(x.langs).forEach(([k, l]) => { %><option value="<%= k %>"><%= l %></option><% }) %></select><button class="btn-ghost" type="submit" <%= off ? 'disabled' : '' %>><%= tr('Translate') %></button></form>
+  </li><% }) %>
+  </ul>
+</details>
+<% } %>
+<% if (x.reports.length) { %>
+<div class="panel"><h3><%= tr('AI reports on') %> <%= j.job_code %></h3>
+  <table><thead><tr><th><%= tr('Report') %></th><th><%= tr('Status') %></th><th><%= tr('Made') %></th><th></th></tr></thead><tbody>
+  <% x.reports.forEach(rp => { %><tr><td><%= rp.title %></td><td><%= rp.status %></td><td><%= when(rp.created_at) %></td><td><a href="/field/reports?project=<%= pid %>&report=<%= rp.id %>"><%= tr('Open') %></a></td></tr><% }) %>
+  </tbody></table></div><% } %>
+<% } else if (x.photos.length) { %><%# r11 photos (BUG-050): picked photos with no job: Summarize counts them (cost estimate included) %>
+<section class="panel" aria-label="<%= tr('Summarize the picked photos') %>">
+  <h3><%= tr('Summarize the picked photos') %></h3>
+  <form method="post" action="/field/photo-ai" class="stack"><%- hidden('summarize') %>
+    <fieldset class="pai-picks"><legend><%= x.photos.length %> <%= tr('picked photo') %><%= x.photos.length === 1 ? '' : 's' %> <%= tr('(no job)') %></legend>
+      <% x.photos.forEach(ph => { %><label class="pai-pick"><input type="checkbox" name="photo_ids" value="<%= ph.id %>" checked><% if (ph.has_thumb) { %><img src="<%= ph.thumb_url %>" alt="Photo <%= ph.id %>" loading="lazy"><% } %><span>#<%= ph.id %> <%= ph.stage %></span></label><% }) %>
+    </fieldset>
+    <p class="muted pai-cost"><%= x.cost_lines.summary %></p>
+    <button class="btn" type="submit" <%= off || !p.jobs_edit ? 'disabled' : '' %> title="<%= off ? offTitle : !p.jobs_edit ? 'Needs jobs.edit' : 'Runs the AI model once' %>"><%= tr('Run summary') %></button>
+  </form>
+  <p class="muted"><%= tr('Daily log, progress recap and walkthrough note need a job: pick one above.') %></p>
+</section>
+<% } else { %><div class="panel"><p class="muted"><%= tr('Pick a job to summarize its photos or write a daily log, a progress recap or a walkthrough note.') %></p></div><% } %>
+
+<section class="panel">
+  <h3><%= tr('Translate') %></h3>
+  <form method="post" action="/field/photo-ai" class="stack"><%- hidden('translate') %><input type="hidden" name="source" value="text">
+    <label><%= tr('Text (up to 5,000 characters)') %><textarea name="text" rows="4" maxlength="5000" required placeholder="<%= tr('Paste a note, a caption or a report paragraph.') %>"></textarea></label>
+    <label><%= tr('Into') %> <select name="to"><% Object.entries(x.langs).forEach(([k, l]) => { %><option value="<%= k %>"><%= l %></option><% }) %></select></label>
+    <p class="muted pai-cost"><%= x.cost_lines.translate %></p>
+    <button class="btn" type="submit" <%= off ? 'disabled' : '' %> title="<%= off ? offTitle : 'Runs the AI model once' %>"><%= tr('Run translation') %></button>
+  </form>
+  <% if (x.translations.length) { %>
+  <table><thead><tr><th><%= tr('Into') %></th><th><%= tr('From') %></th><th><%= tr('Translation') %></th><th><%= tr('Made') %></th></tr></thead><tbody>
+  <% x.translations.forEach(t => { %><tr><td><%= x.langs[t.lang] || t.lang %></td><td><%= t.source_kind %><%= t.source_id ? ' #' + t.source_id : '' %></td><td><%= String(t.body).slice(0, 300) %></td><td><%= when(t.created_at) %></td></tr><% }) %>
+  </tbody></table><% } %>
+</section>
+<% } %>
+<% if (x.automations) { const au = x.automations; /* 523: Assistant Automations — internal actions only, nothing is sent */ %>
+<section class="panel" aria-label="<%= tr('Assistant automations') %>">
+  <h3><%= tr('Assistant automations') %></h3>
+  <p class="muted"><%= tr('When a photo is uploaded or tagged and the conditions match, one internal action runs: apply a tag, set the photo stage, create a job task, or add a job note. Nothing is emailed or texted.') %></p>
+  <% if (au.rules.length) { %>
+  <table class="tbl"><thead><tr><th><%= tr('Rule') %></th><th><%= tr('When') %></th><th><%= tr('If') %></th><th><%= tr('Then') %></th><th><%= tr('On') %></th><th></th></tr></thead><tbody>
+  <% au.rules.forEach(rl => { %><tr><td><%= rl.name %></td><td><%= rl.trigger_event %></td><td><%= [rl.condition_stage && 'stage = ' + rl.condition_stage, rl.condition_tag && 'tag: ' + rl.condition_tag, rl.condition_work_type && 'job type: ' + rl.condition_work_type].filter(Boolean).join(' · ') || 'always' %></td><td><%= rl.action_type %><%= rl.action_tag ? ': ' + rl.action_tag : rl.action_stage ? ': ' + rl.action_stage : rl.action_title ? ': ' + rl.action_title : '' %></td><td><%= rl.enabled ? 'Yes' : 'No' %></td>
+    <td><form method="post" action="/field/photo-ai" class="row"><input type="hidden" name="project" value="<%= pid %>"><input type="hidden" name="id" value="<%= rl.id %>"><button class="btn-ghost" type="submit" name="action" value="toggle-automation" <%= !p.jobs_edit ? 'disabled' : '' %>><%= rl.enabled ? 'Disable' : 'Enable' %></button><button class="btn-ghost" type="submit" name="action" value="remove-automation" <%= !p.jobs_edit ? 'disabled' : '' %>><%= tr('Delete') %></button></form></td></tr><% }) %>
+  </tbody></table><% } %>
+  <form method="post" action="/field/photo-ai" class="stack"><%- hidden('add-automation') %>
+    <label><%= tr('Name') %> <input type="text" name="name" maxlength="120" required placeholder="<%= tr('e.g. Tag damage photos') %>"></label>
+    <div class="row">
+      <label><%= tr('When') %> <select name="trigger_event"><% au.triggers.forEach(t => { %><option value="<%= t %>"><%= t %></option><% }) %></select></label>
+      <label><%= tr('Stage is') %> <select name="condition_stage"><option value="">Any</option><% au.stages.forEach(st => { %><option value="<%= st %>"><%= st %></option><% }) %></select></label>
+      <label><%= tr('Tag present') %> <input type="text" name="condition_tag" maxlength="60" placeholder="<%= tr('Optional') %>"></label>
+      <label><%= tr('Job type') %> <input type="text" name="condition_work_type" maxlength="80" placeholder="<%= tr('Optional') %>"></label>
+    </div>
+    <div class="row">
+      <label><%= tr('Then') %> <select name="action_type"><% au.actions.forEach(a => { %><option value="<%= a %>"><%= a %></option><% }) %></select></label>
+      <label><%= tr('Tag to apply') %> <input type="text" name="action_tag" maxlength="60" placeholder="<%= tr('For apply_tag') %>"></label>
+      <label><%= tr('Stage to set') %> <select name="action_stage"><option value="">—</option><% au.stages.forEach(st => { %><option value="<%= st %>"><%= st %></option><% }) %></select></label>
+      <label><%= tr('Task / note text') %> <input type="text" name="action_title" maxlength="255" placeholder="<%= tr('For create_task / create_note') %>"></label>
+    </div>
+    <button class="btn" type="submit" <%= !p.jobs_edit ? 'disabled' : '' %> title="<%= !p.jobs_edit ? 'Needs jobs.edit' : 'Save this rule' %>"><%= tr('Add rule') %></button>
+  </form>
+  <% if (au.executions.length) { %>
+  <h4><%= tr('Recent firings') %></h4>
+  <table class="tbl"><thead><tr><th><%= tr('Rule') %></th><th><%= tr('Event') %></th><th><%= tr('Photo') %></th><th><%= tr('Status') %></th><th><%= tr('Detail') %></th><th><%= tr('At') %></th></tr></thead><tbody>
+  <% au.executions.forEach(e => { %><tr><td><%= e.rule_name || ('#' + e.rule_id) %></td><td><%= e.trigger_event %></td><td>#<%= e.photo_id %></td><td><%= e.status %></td><td><%= e.detail || '' %></td><td><%= when(e.created_at) %></td></tr><% }) %>
+  </tbody></table><% } %>
+</section>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>
+
+<script src="<%= asset('/static/field-walkthrough.js') %>" defer></script>

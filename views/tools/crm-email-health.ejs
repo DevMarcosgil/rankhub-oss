@@ -1,0 +1,144 @@
+<%# GHL parity lane 12 (294-295): Email deliverability. Handler: src/tools/crm-email-lane12.js, rules: src/crm/email-rules.js, store: src/crm/email-health.js.
+    Nothing on this page sends mail. Our own words and layout. %>
+<%- include('../partials/page-head.ejs') %>
+<% const x = vm.extra || {}; const base = '/crm/email-health'; const pid = project ? project.id : ''; const hidden = '<input type="hidden" name="project" value="' + pid + '">';
+   const d = x.d || {}; const day = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : ''); const stamp = v => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 16).replace('T', ' ') : '');
+   const tone = ok => (ok === true ? 'chip chip-good' : ok === false ? 'chip chip-bad' : 'chip chip-muted'); %>
+<% if (vm.flash) { %><p class="flash"><%= vm.flash %></p><% } else if (query && query.saved) { %><p class="flash"><%= tr('Saved.') %></p><% } %>
+<%- include('../partials/state.ejs') %>
+<% if (vm.state === 'ok') { %>
+<%- include('../partials/kpis.ejs') %>
+<% if (!x.email.on) { %><p class="note"><%= tr('Outbound email is off:') %> <%= x.email.reason %> <%= tr('Nothing here changes that; the switch stays on') %> <a href="/crm/email-settings?project=<%= pid %>"><%= tr('Email settings') %></a>.</p><% } %>
+
+<% if (x.tab === 'overview') { %>
+  <% if (d.paused) { %>
+  <section class="panel" data-health-paused>
+    <h3><%= tr('Sending is paused') %> <span class="chip chip-bad"><%= tr('until') %> <%= stamp(d.suspended_until) %> <%= tr('UTC') %></span></h3>
+    <p><%= d.suspend_reason %></p>
+    <p class="note"><%= tr('Strike') %> <%= d.strikes %><%= tr('. Emails wait as "blocked" and go out when you send them again after the pause ends.') %></p>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="clear-pause"><button class="btn-ghost" type="submit"><%= tr('Clear the pause') %></button></form><% } %>
+  </section>
+  <% } %>
+  <section class="panel"><h3><%= tr('Bounces, last') %> <%= d.rules.windowDays %> <%= tr('days') %></h3>
+    <p><strong><%= d.stats.hard %></strong> <%= tr('hard bounces or complaints out of') %> <strong><%= d.stats.attempts %></strong> <%= tr('sends') %>
+      <% if (d.stats.attempts) { %>(<strong><%= d.stats.rate %>%</strong>)<% } %><%= tr('. Status:') %> <span class="chip <%= d.stats.level === 'suspend' ? 'chip-bad' : d.stats.level === 'warn' ? 'chip-warn' : 'chip-good' %>"><%= d.stats.level === 'suspend' ? 'over the limit' : d.stats.level === 'warn' ? 'warning' : d.stats.level === 'low_volume' ? 'too few sends to judge' : 'healthy' %></span></p>
+    <p class="note"><%= tr('Rules: at') %> <%= d.rules.warnPct %><%= tr('% bounces (with at least') %> <%= d.rules.warnMin %> <%= tr('sends) you get a warning; at') %> <%= d.rules.suspendPct %><%= tr('% (with at least') %> <%= d.rules.suspendMin %> <%= tr('sends) sending pauses for') %> <%= d.rules.penaltyHours.join(', ') %> <%= tr('hours on the first, second and later strikes. Strikes older than') %> <%= d.rules.strikeResetDays %> <%= tr('days stop counting. A bounce is an address that refused the email; a connection or password problem on our side is never counted.') %></p>
+    <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="save-health-settings"><input type="hidden" name="auto_dnd_on_bounce" value="0">
+      <label><input type="checkbox" name="auto_dnd_on_bounce" value="1" <%= d.auto_dnd_on_bounce ? 'checked' : '' %> <%= x.canManage ? '' : 'disabled' %>> <%= tr('Turn on email do-not-disturb for a contact when their address bounces') %></label>
+      <% if (x.canManage) { %><button class="btn-ghost" type="submit"><%= tr('Save') %></button><% } %></form>
+  </section>
+  <section class="panel"><h3><%= tr('What to do') %></h3>
+    <ul class="stack"><% d.advice.forEach(a => { %><li data-advice="<%= a.level %>"><span class="<%= a.level === 'bad' ? 'chip chip-bad' : a.level === 'warn' ? 'chip chip-warn' : a.level === 'ok' ? 'chip chip-good' : 'chip chip-muted' %>"><%= a.level === 'ok' ? 'ok' : a.level === 'info' ? 'tip' : a.level %></span> <%= a.text %></li><% }) %></ul>
+  </section>
+  <section class="panel"><h3><%= tr('Headers added to every campaign email') %></h3>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Header') %></th><th><%= tr('Value') %></th><th><%= tr('Why') %></th></tr></thead>
+      <tbody><% d.headers.forEach(h => { %><tr><td class="mono"><%= h.name %></td><td class="mono"><%= h.value %></td><td><%= h.note %></td></tr><% }) %></tbody></table></div>
+    <p class="note"><%= tr('One-click unsubscribe, a signed link in the body, and a message id that lets bounce notices be matched back to the email.') %></p>
+  </section>
+
+<% } else if (x.tab === 'domains') { %>
+  <% if (x.canManage) { %>
+  <details class="panel" <%= !d.domains.length || (query && query.add) ? 'open' : '' %>><summary><%= tr('Add a sending domain') %></summary>
+    <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-domain">
+      <label><%= tr('Domain you send from') %><input name="domain" required maxlength="190" placeholder="<%= tr('mail.example.com') %>"></label>
+      <label><%= tr('Link tracking host (optional)') %><input name="tracking_host" maxlength="190" placeholder="<%= tr('track.example.com') %>"></label>
+      <label><%= tr('SPF include of your email provider (optional)') %><input name="spf_include" maxlength="190" placeholder="<%= tr('spf.your-provider.com') %>"></label>
+      <label><%= tr('DKIM selector (from your email provider)') %><input name="dkim_selector" maxlength="60" placeholder="k1"></label>
+      <label><%= tr('DKIM record type') %><select name="dkim_kind"><option value="txt">TXT (a public key)</option><option value="cname">CNAME (points at the provider)</option></select></label>
+      <label><%= tr('DKIM value your provider shows (so the check can compare it)') %><textarea name="dkim_value" rows="2" maxlength="1000"></textarea></label>
+      <button class="btn" type="submit"><%= tr('Add domain') %></button>
+    </form>
+    <p class="note"><%= tr('RankHub sends through the mailbox set in your server settings. This page does not create a mail service: it shows which DNS records the domain needs, checks that they are in place, and ramps the daily limit while a new domain builds a reputation.') %></p>
+  </details>
+  <% } %>
+  <% if (!d.domains.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'No sending domains yet', hint: 'Add the domain you send email from to get its DNS records and a check.', primary: null, secondary: null } }) %>
+  <% } %>
+  <% d.domains.forEach(dm => { const c = dm.checks || {}; %>
+  <section class="panel" data-domain="<%= dm.id %>">
+    <h3><span class="mono"><%= dm.domain %></span> <span class="<%= dm.status === 'verified' ? 'chip chip-good' : dm.status === 'failed' ? 'chip chip-bad' : 'chip chip-muted' %>"><%= dm.status %></span>
+      <% if (dm.tracking_tls) { %><span class="<%= dm.tracking_tls === 'valid' ? 'chip chip-good' : 'chip chip-bad' %>" title="<%= tr('Does the tracking host answer with a valid https certificate?') %>">https <%= dm.tracking_tls %></span><% } %></h3>
+    <p class="note"><%= dm.checked_at ? 'Last checked ' + stamp(dm.checked_at) + ' UTC.' : 'Not checked yet.' %></p>
+    <div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Record') %></th><th><%= tr('Type') %></th><th><%= tr('Name') %></th><th><%= tr('Value') %></th><th><%= tr('DNS now') %></th></tr></thead><tbody>
+      <% dm.records.forEach(r => { const res = c[r.key]; %>
+      <tr><td><%= r.label %><%= r.required ? '' : ' (optional)' %></td><td class="mono"><%= r.type %></td><td class="mono" style="overflow-wrap:anywhere"><%= r.name %></td><td class="mono" style="overflow-wrap:anywhere"><%= r.value %></td>
+        <td><% if (res) { %><span class="<%= tone(res.ok) %>"><%= res.ok ? 'found' : 'not yet' %></span> <small><%= res.detail %></small><% } else { %><span class="chip chip-muted"><%= tr('not checked') %></span><% } %></td></tr>
+      <% }) %></tbody></table></div>
+    <% if (x.canManage) { %>
+    <div class="row">
+      <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="verify-domain"><input type="hidden" name="domain_id" value="<%= dm.id %>"><button class="btn" type="submit"><%= tr('Check DNS now') %></button></form>
+    </div>
+    <h4><%= tr('Warmup') %></h4>
+    <% if (dm.warmup && !dm.warmup.done) { %>
+      <p><%= tr('Day') %> <strong><%= dm.warmup.day + 1 %></strong><%= tr(': at most') %> <strong><%= dm.warmup.limit %></strong> <%= tr('emails a day from this domain. The ramp only ever lowers your daily limit.') %></p>
+      <form method="post" action="<%= base %>"><%- hidden %><input type="hidden" name="action" value="stop-warmup"><input type="hidden" name="domain_id" value="<%= dm.id %>"><button class="btn-ghost" type="submit"><%= tr('Stop warmup') %></button></form>
+    <% } else if (dm.warmup && dm.warmup.done) { %>
+      <p><%= tr('The ramp finished. Your normal daily limit applies.') %> <small><%= tr('Started') %> <%= day(dm.warmup_started_on) %>.</small></p>
+      <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="start-warmup"><input type="hidden" name="domain_id" value="<%= dm.id %>"><label><%= tr('Plan') %><select name="plan"><% x.plans.forEach(p => { %><option value="<%= p %>"><%= p %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Start again') %></button></form>
+    <% } else { %>
+      <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="start-warmup"><input type="hidden" name="domain_id" value="<%= dm.id %>">
+        <label><%= tr('Plan') %><select name="plan"><% x.plans.forEach(p => { %><option value="<%= p %>"><%= p === 'standard' ? 'standard (50 a day, doubling for 10 days)' : 'gentle (20 a day, slower)' %></option><% }) %></select></label>
+        <button class="btn-ghost" type="submit"><%= tr('Start warmup') %></button></form>
+    <% } %>
+    <details><summary><%= tr('Edit or remove') %></summary>
+      <form method="post" action="<%= base %>" class="stack"><%- hidden %><input type="hidden" name="action" value="save-domain"><input type="hidden" name="domain_id" value="<%= dm.id %>">
+        <label><%= tr('Domain') %><input name="domain" required maxlength="190" value="<%= dm.domain %>"></label>
+        <label><%= tr('Link tracking host') %><input name="tracking_host" maxlength="190" value="<%= dm.tracking_host %>"></label>
+        <label><%= tr('SPF include') %><input name="spf_include" maxlength="190" value="<%= dm.spf_include %>"></label>
+        <label><%= tr('DKIM selector') %><input name="dkim_selector" maxlength="60" value="<%= dm.dkim_selector %>"></label>
+        <label><%= tr('DKIM type') %><select name="dkim_kind"><option value="txt" <%= dm.dkim_kind === 'txt' ? 'selected' : '' %>>TXT</option><option value="cname" <%= dm.dkim_kind === 'cname' ? 'selected' : '' %>>CNAME</option></select></label>
+        <label><%= tr('DKIM value') %><textarea name="dkim_value" rows="2" maxlength="1000"><%= dm.dkim_value %></textarea></label>
+        <button class="btn" type="submit"><%= tr('Save changes (checks again)') %></button></form>
+      <form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="delete-domain"><input type="hidden" name="domain_id" value="<%= dm.id %>">
+        <label><input type="checkbox" name="confirm" value="1" required> <%= tr('Remove this domain from the list') %></label><button class="btn-ghost" type="submit"><%= tr('Remove') %></button></form>
+    </details>
+    <% } %>
+  </section>
+  <% }) %>
+
+<% } else if (x.tab === 'bounces') { %>
+  <% if (x.canManage) { %>
+  <details class="panel"><summary><%= tr('Record a spam complaint by hand') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="record-complaint"><input type="hidden" name="tab" value="bounces">
+      <label><%= tr('Email address') %><input name="email" type="email" required maxlength="254"></label><label><%= tr('Note') %><input name="reason" maxlength="200" placeholder="<%= tr('Replied that this is spam') %>"></label>
+      <button class="btn-ghost" type="submit"><%= tr('Record and stop mailing') %></button></form>
+  </details>
+  <% } %>
+  <% if (!x.bounces.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'No bounces', hint: 'A refused address, or a bounce notice that reaches the RankHub mailbox, shows here.', primary: null, secondary: null } }) %>
+  <% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('When (UTC)') %></th><th><%= tr('Address') %></th><th><%= tr('Contact') %></th><th><%= tr('Kind') %></th><th><%= tr('Code') %></th><th><%= tr('Reason') %></th><th><%= tr('Found by') %></th></tr></thead>
+    <tbody><% x.bounces.forEach(b => { %><tr><td class="mono"><%= stamp(b.created_at) %></td><td class="mono"><%= b.address %></td><td><%= b.contact_name || '' %></td><td><span class="<%= b.kind === 'soft' ? 'chip chip-warn' : 'chip chip-bad' %>"><%= b.kind %></span></td><td class="mono"><%= b.status_code %></td><td><%= b.reason %></td><td><%= b.source === 'smtp' ? 'our send' : b.source === 'dsn' ? 'bounce notice' : 'by hand' %></td></tr><% }) %></tbody></table></div></section>
+  <% } %>
+
+<% } else if (x.tab === 'suppression') { %>
+  <% if (x.canManage) { %>
+  <details class="panel"><summary><%= tr('Add an address') %></summary>
+    <form method="post" action="<%= base %>" class="inputs"><%- hidden %><input type="hidden" name="action" value="add-suppression"><input type="hidden" name="tab" value="suppression">
+      <label><%= tr('Email address (must belong to a contact)') %><input name="email" type="email" required maxlength="254"></label><label><%= tr('Why') %><input name="reason" maxlength="100" placeholder="<%= tr('Asked by phone to stop') %>"></label>
+      <button class="btn" type="submit"><%= tr('Do not email') %></button></form>
+  </details>
+  <% } %>
+  <% if (!x.suppressed.length) { %>
+  <%- include('../partials/crm-empty.ejs', { empty: { message: 'Nobody is on the list', hint: 'People who unsubscribe, bounce for good or complain land here and are never mailed.', primary: null, secondary: null } }) %>
+  <% } else { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Contact') %></th><th><%= tr('Address') %></th><th><%= tr('Why') %></th><th class="num"><%= tr('Bounces') %></th><th><%= tr('Since') %></th></tr></thead>
+    <tbody><% x.suppressed.forEach(s => { %><tr><td><a href="/crm/contacts?project=<%= pid %>&contact=<%= s.contact_id %>"><%= s.name %></a></td><td class="mono"><%= s.address %></td><td><%= s.source %></td><td class="num mono"><%= s.bounces %></td><td class="mono"><%= day(s.updated_at) %></td></tr><% }) %></tbody></table></div></section>
+  <p class="note"><%= tr('To mail someone again, record fresh consent on their contact page; a bounced or unsubscribed address is never re-enabled automatically.') %></p>
+  <% } %>
+
+<% } else if (x.tab === 'check') { %>
+  <section class="panel"><h3><%= tr('Check addresses before you send') %></h3>
+    <p>Looks at the spelling of each address, whether its domain has a mail server, common typos (gmial.com), throwaway-address services and shared role addresses like info@. It does not email anyone and does not use a paid verifier. An address marked <strong><%= tr('invalid') %></strong> <%= tr('is skipped by campaigns.') %></p>
+    <p><%= tr('Valid') %> <strong><%= x.validation.valid %></strong> <%= tr('· Risky') %> <strong><%= x.validation.risky %></strong> <%= tr('· Invalid') %> <strong><%= x.validation.invalid %></strong> <%= tr('· Could not check') %> <strong><%= x.validation.unknown %></strong> <%= tr('· Not checked yet') %> <strong><%= x.validation.unchecked %></strong></p>
+    <% if (x.canManage) { %><form method="post" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="action" value="validate-contacts"><input type="hidden" name="tab" value="check"><label><%= tr('Up to') %><input name="limit" value="200" inputmode="numeric" style="width:6em"></label><label><input type="checkbox" name="force" value="1"> <%= tr('Check again even if checked in the last 30 days') %></label><button class="btn" type="submit"><%= tr('Check addresses') %></button></form><% } %>
+    <% if (vm.result && vm.result.checked != null) { %><p class="flash"><%= tr('Checked') %> <%= vm.result.checked %>: <%= vm.result.valid %> <%= tr('valid,') %> <%= vm.result.risky %> <%= tr('risky,') %> <%= vm.result.invalid %> <%= tr('invalid,') %> <%= vm.result.unknown %> <%= tr('unknown.') %></p><% } %>
+  </section>
+  <form method="get" action="<%= base %>" class="row"><%- hidden %><input type="hidden" name="tab" value="check"><label><%= tr('Show') %><select name="result"><option value="">All</option><% ['valid', 'risky', 'invalid', 'unknown'].forEach(r => { %><option value="<%= r %>" <%= x.result === r ? 'selected' : '' %>><%= r %></option><% }) %></select></label><button class="btn-ghost" type="submit"><%= tr('Filter') %></button></form>
+  <% if (x.results.length) { %>
+  <section class="table-block"><div class="table-wrap"><table class="data"><thead><tr><th><%= tr('Address') %></th><th><%= tr('Result') %></th><th><%= tr('Why') %></th><th><%= tr('Suggestion') %></th><th><%= tr('Checked') %></th></tr></thead>
+    <tbody><% x.results.forEach(r => { %><tr><td class="mono"><%= r.address %></td><td><span class="<%= r.result === 'valid' ? 'chip chip-good' : r.result === 'invalid' ? 'chip chip-bad' : 'chip chip-warn' %>"><%= r.result %></span></td><td><%= r.reason %></td><td class="mono"><%= r.suggestion %></td><td class="mono"><%= day(r.checked_at) %></td></tr><% }) %></tbody></table></div></section>
+  <% } %>
+<% } %>
+<% } %>
+<%- include('../partials/tool-foot.ejs') %>
