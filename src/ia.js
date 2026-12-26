@@ -364,6 +364,12 @@ export const TOOLKITS = [
           T('live-edit', 'Live Edit — Annotations', 'The owner\'s visual annotations from the Live Edit panel (LIVE_EDIT, migration 941): marks drawn on a live app page, each pinned to the element it concerns (selector path + mark geometry), with the owner\'s words and a screenshot. Reads: listannotations (status filter: draft, sent, in_progress, done) and getannotation (screenshot included). Write: resolveannotation (run=true, Tier 2) moves one to in_progress or done with a resolution_note once the fix is implemented. The CSS overrides themselves are owner-session only — no API key can write CSS that renders for every visitor.', ['project']),
         ],
       }] : []),
+      {
+        title: 'Launch funnel',
+        tools: [
+          T('activation-funnel', 'Activation Funnel', 'The hosted activation funnel (Referral pilot Phase A, migration 943): first-occurrence stamps per workspace — signup (workspace created), first_file (first file ingested into the Brain), first_run (first Flows execution recorded), paid (first successful subscription payment). Read-only (Tier 0). Actions: scoreboard (default: per-event totals + the most recent workspaces with their stamps; params.limit) and funnel (one workspace, params.workspace_id). Platform-level data: only the platform workspace (id 1) or an owner browser session may read it; any other workspace gets an empty answer, never another tenant\'s rows.', []),
+        ],
+      },
     ],
   }] : []),
   ...(config.dataRouter ? [{

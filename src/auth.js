@@ -8,6 +8,7 @@ import { one, q, getPool } from './db.js';
 import { parseScopes } from './security.js';
 import { setWorkspaceApps } from './entitlements.js';
 import { PLANS } from './plans.js';
+import { stampActivationEvent } from './activation-events.js';
 import { bearerAllowed, lookupKey, touchKey, idleKeyClause, resolveMasterWorkspace } from './api/keys.js';
 import { isDeviceHeader, deviceAllowed, lookupDeviceToken } from './devices.js'; // 262: iPhone app device tokens
 import { isOAuthHeader, oauthAllowed, lookupOAuthToken, oauthTokenById } from './oauth/provider.js'; // lane 15 (306): OAuth app tokens
@@ -261,6 +262,9 @@ export async function createWorkspaceWithOwner({ workspaceName, email, password,
     // The products are priced (Phase 0, Dec 2026): a signup gets exactly its plan's bundle from PLANS.
     await setWorkspaceApps(ws.insertId, (PLANS[plan] || PLANS.free).apps, { status: 'active', source: plan === 'internal' ? 'internal' : 'billing' }, conn);
     await conn.commit();
+    // Phase A activation funnel: the signup stamp (first occurrence stands).
+    // Best-effort — stampActivationEvent never throws (src/activation-events.js).
+    await stampActivationEvent(ws.insertId, 'signup');
     return { workspaceId: ws.insertId, userId: u.insertId };
   } catch (err) { await conn.rollback(); throw err; } finally { conn.release(); }
 }

@@ -93,6 +93,13 @@ export const config = {
   // Paid public signup (Dec 19, 2026): public signup ONLY through a paid Stripe subscription
   // (src/signup-billing.js). Default off; SIGNUP_ENABLED stays the free/invite lane's switch.
   paidSignup: env.PAID_SIGNUP === '1',
+  // Referral pilot (Dec 26, 2026): Phase B two-sided free-month referral for the
+  // hosted tier (src/referrals.js, migration 943). Default OFF and deliberately
+  // NOT in deploy.py FEATURES_ON or its env passthrough: with REFERRALS unset the
+  // conversion never runs and neither shell renders the referral panel. (Phase A
+  // activation-event stamps, src/activation-events.js, are not flag-gated: they
+  // are inert first-occurrence facts the launch scoreboard reads.)
+  referrals: env.REFERRALS === '1',
   // Founding pre-sell page ($37 launch, Dec 22, 2026, Lane j): staged marketing page at
   // /founding-presale (src/routes/founding-presale.js). Default OFF = the path 404s and is
   // absent from the security PUBLIC set, so it is not publicly reachable or indexed.

@@ -140,6 +140,9 @@ allow('POST', '/ros/settings/email-wizard', 'all-tools', 'field', 'admin');
 // Harness packaging (HARNESS_PACKAGING flag, default off): the plan & harness page. The plugin flag-gates
 // and owner-gates on top of this policy, exactly like the email wizard above.
 allow('GET', '/ros/settings/plan', 'all-tools', 'field', '');
+// Referral pilot (REFERRALS flag, default off): the referral panel. The plugin
+// flag-gates and owner-gates on top of this policy, like the plan page above.
+allow('GET', '/ros/settings/referrals', 'all-tools', 'field', '');
 // Public business profiles (migration 813): the /pros/<domain>/ profile editor. The plugin owner-gates
 // on top of this policy, exactly like the plan page above.
 allow('GET', '/ros/settings/profile', 'all-tools', 'field', '');

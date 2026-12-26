@@ -4,6 +4,7 @@ import { hashPassword, randomPassword } from './auth.js';
 import { PLANS } from './plans.js';
 import { convertRunningTrials } from './field/receptionist-plan.js';
 import { setWorkspaceApps, APP_KEYS } from './entitlements.js';
+import { stampActivationEvent } from './activation-events.js';
 
 const ACTIVATIONS = new Set(['provision', 'purchase', 'upgrade', 'downgrade', 'renew', 'renewal', 'payment_succeeded', 'reactivate']);
 const CANCELLATIONS = new Set(['cancel', 'cancelled', 'canceled', 'refund', 'churn', 'downgrade_free']);
@@ -208,6 +209,12 @@ export async function applyBillingEvent(input, { stripe = null } = {}) {
     const result = { ok: true, eventId: event.eventId, action: event.action, created, workspaceId: user.workspace_id, userId: user.id, email: user.email, plan: effectivePlan, apps: appRowsNow, status: event.status, ignored, reason: ignored ? (supersededLock ? "Superseded subscription; plan retained, that subscription's apps locked." : 'Stale event or superseded subscription; entitlement retained.') : null };
     await conn.query('UPDATE billing_events SET status = ?, workspace_id = ?, result = ?, processed_at = NOW() WHERE provider = ? AND event_id = ?', [ignored ? 'ignored' : 'applied',user.workspace_id,JSON.stringify(result),event.provider,event.eventId]);
     await conn.commit();
+    // Phase A activation funnel: the first successful subscription payment —
+    // an applied (not ignored, not duplicate) activation event. The stamp is
+    // first-occurrence and best-effort; renewals and replays change nothing.
+    if (!ignored && result.status === 'active' && ACTIVATIONS.has(result.action)) {
+      await stampActivationEvent(result.workspaceId, 'paid');
+    }
     return result;
   } catch (e) { await conn.rollback(); throw e; } finally { if (!stripe) conn.release(); }
 }

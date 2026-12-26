@@ -70,6 +70,8 @@ if (config.leadBuilder) await import('./lead-builder.js');
 if (config.gtmHarness) await import('./gtm-harness.js');
 // ---- App Factory work records (Phase 6.1, 2026-12-24): apps/factory over the Idea to Launch app's own store ----
 if (fs.existsSync(path.join(here, 'apps-factory.js'))) await import('./apps-factory.js');
+// ---- Activation Funnel (Referral pilot Phase A, 2026-12-26): harness/activation-funnel, the launch scoreboard read ----
+if (fs.existsSync(path.join(here, 'harness-activation.js'))) await import('./harness-activation.js');
 // ---- Video Editor (2026-12-25): apps/video-editor handlers + the video/render job registration, only with VIDEO_EDITOR ----
 if (config.videoEditor && fs.existsSync(path.join(here, 'apps-video-editor.js'))) await import('./apps-video-editor.js');
 // ---- Live Edit + Annotate (2026-12-25): harness/live-edit annotation handlers, only with LIVE_EDIT ----

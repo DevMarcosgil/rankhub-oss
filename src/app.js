@@ -94,6 +94,7 @@ import { closureAccess } from './closure/request-scope.js';
 import { registerStrategyResourceRoutes } from './ros/strategy-resources-plugin.js';
 import { registerEmailWizardRoutes } from './ros/email-wizard-plugin.js';
 import { registerHarnessPackagingRoutes } from './ros/harness-packaging-plugin.js';
+import { registerReferralRosRoutes } from './ros/referral-plugin.js';
 import { registerProsProfileRoutes } from './ros/pros-profiles-plugin.js';
 import { registerApiMcpSettingsRoutes } from './ros/api-mcp-settings-plugin.js';
 import { listWorkspaceProfiles, saveProjectProfile } from './profiles.js';
@@ -827,7 +828,7 @@ export async function buildApp({ logger = true } = {}) {
     if (config.paidSignup) {
       const { signupStripeSettings } = await import('./signup-billing.js');
       if (signupStripeSettings()) {
-        return reply.view('public/paid-signup.ejs', { title: 'Start hosted — $37/month', error: null, canceled: req.query.checkout === 'canceled' }, { layout: 'layout-public.ejs' });
+        return reply.view('public/paid-signup.ejs', { title: 'Start hosted — $37/month', error: null, canceled: req.query.checkout === 'canceled', ref: String(req.query.ref || '').slice(0, 32) || null }, { layout: 'layout-public.ejs' });
       }
     }
     if (config.signupEnabled === false) {
@@ -881,21 +882,21 @@ export async function buildApp({ logger = true } = {}) {
       const { signupStripeSettings } = await import('./signup-billing.js');
       const ready = !!signupStripeSettings();
       reply.code(ready ? 400 : 503);
-      return reply.view('public/paid-signup.ejs', { title: 'Start hosted — $37/month', error: ready ? 'Pick the hosted tier to start.' : 'Paid signup is not available yet.', canceled: false }, { layout: 'layout-public.ejs' });
+      return reply.view('public/paid-signup.ejs', { title: 'Start hosted — $37/month', error: ready ? 'Pick the hosted tier to start.' : 'Paid signup is not available yet.', canceled: false, ref: String(req.body?.ref || '').slice(0, 32) || null }, { layout: 'layout-public.ejs' });
     }
     if (config.paidSignup && req.body && typeof req.body.tier === 'string' && req.body.tier) {
       const { createSignupCheckout, signupStripeSettings } = await import('./signup-billing.js');
       const { BillingError } = await import('./stripe-billing.js');
       const settings = signupStripeSettings();
-      if (!settings) { reply.code(503); return reply.view('public/paid-signup.ejs', { title: 'Start hosted — $37/month', error: 'Paid signup is not available yet.', canceled: false }, { layout: 'layout-public.ejs' }); }
+      if (!settings) { reply.code(503); return reply.view('public/paid-signup.ejs', { title: 'Start hosted — $37/month', error: 'Paid signup is not available yet.', canceled: false, ref: String(req.body?.ref || '').slice(0, 32) || null }, { layout: 'layout-public.ejs' }); }
       try {
         const result = await createSignupCheckout(req.body, settings);
-        if (result.waitlist) return reply.view('public/paid-signup.ejs', { title: 'Start hosted — $37/month', error: null, waitlist: true, canceled: false }, { layout: 'layout-public.ejs' });
+        if (result.waitlist) return reply.view('public/paid-signup.ejs', { title: 'Start hosted — $37/month', error: null, waitlist: true, canceled: false, ref: String(req.body?.ref || '').slice(0, 32) || null }, { layout: 'layout-public.ejs' });
         return reply.redirect(result.url, 303);
       } catch (e) {
         if (!(e instanceof BillingError)) throw e;
         reply.code(e.status);
-        return reply.view('public/paid-signup.ejs', { title: 'Start hosted — $37/month', error: e.message, canceled: false }, { layout: 'layout-public.ejs' });
+        return reply.view('public/paid-signup.ejs', { title: 'Start hosted — $37/month', error: e.message, canceled: false, ref: String(req.body?.ref || '').slice(0, 32) || null }, { layout: 'layout-public.ejs' });
       }
     }
     if (config.signupEnabled === false) return reply.code(403).send({ error: 'signup_closed', message: 'New accounts are currently invitation only.' });
@@ -1900,6 +1901,7 @@ export async function buildApp({ logger = true } = {}) {
         registerStrategyResourceRoutes(rosApp, store);
         registerEmailWizardRoutes(rosApp, store);
         registerHarnessPackagingRoutes(rosApp, store); // Harness packaging (HARNESS_PACKAGING, default off): /ros/settings/plan
+        registerReferralRosRoutes(rosApp, store); // Referral pilot (REFERRALS, default off): /ros/settings/referrals
         registerProsProfileRoutes(rosApp, store); // Public business profile editor: /ros/settings/profile (owner only; page itself gated by the per-project public toggle)
         registerApiMcpSettingsRoutes(rosApp, store); // Settings > API & MCP: /ros/settings/api-mcp (the Classic /settings/api-keys twin; master key owner-only)
         registerHarnessSettingsRoutes(rosApp, store); // Harness Wave 1 (HARNESS_BRIEF, default off): /ros/settings/harness, the owner's constitution editor

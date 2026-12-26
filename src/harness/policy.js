@@ -321,6 +321,13 @@ export function classifyCall({ tool, action = null, run = false, args = {}, poli
     }
     return base(0, { reason: 'live-edit annotation read', classified_by: 'live-edit' });
   }
+  // Activation funnel (Dec 26, 2026): the launch scoreboard read over the
+  // first-occurrence activation stamps. Pure read of platform funnel facts —
+  // no writes, no sends, no money. The handler itself gates the audience
+  // (platform workspace or owner session); the tier is 0 like every read.
+  if (key === 'harness/activation-funnel') {
+    return base(0, { reason: 'activation funnel read: first-occurrence stamps only, no writes', classified_by: 'activation-funnel' });
+  }
   if (key === 'harness/approvals') {
     if (act === 'approve-under-grant') return base(1, { reason: 'the delegation decision path itself (grant coverage, the envelope and the Tier 3 refusal are enforced in decideApprovalUnderGrant, never by the tier)', classified_by: 'harness' });
     if (act === 'approve' || act === 'reject') return base(1, { reason: 'the owner decision path itself (owner role + no self-approval, enforced by the handler)', classified_by: 'harness' });

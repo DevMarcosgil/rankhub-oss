@@ -46,6 +46,7 @@ import { createWorkspaceWithOwner, findUserByEmail, randomPassword } from './aut
 import { emailAccountToken } from './accounts.js';
 import { validEmail } from './accounts.js';
 import { BillingError, registerSignupEventHandler, stripeApiRequest } from './stripe-billing.js';
+import { convertReferralForWorkspace, sanitiseRefCode } from './referrals.js';
 
 export const TERRITORY_CAP = 3; // hosted term: max 3 hosted businesses per trade per area
 export const REFUND_WINDOW_DAYS = 30; // hosted term: first-month refund within 30 days of the first-review session
@@ -122,8 +123,13 @@ export async function createSignupCheckout(input, settings) {
   const tradeNorm = normalisePlace(trade);
   const areaNorm = normalisePlace(area);
   const nonce = randomBytes(16).toString('hex');
-  const inserted = await q('INSERT INTO signup_intents (email, name, workspace_name, tier, trade, area, trade_norm, area_norm, nonce, state) VALUES (?,?,?,?,?,?,?,?,?,\'started\')',
-    [email, name, workspaceName, tier, trade, area, tradeNorm, areaNorm, nonce]);
+  // Referral attribution (Phase B, migration 943): the code presented with the
+  // signup (?ref=CODE on /signup), stored verbatim-sanitised on the intent.
+  // Attribution is data only — it changes nothing about price or terms, and
+  // the conversion itself is flag-gated at provisioning (src/referrals.js).
+  const refCode = sanitiseRefCode(input.ref);
+  const inserted = await q('INSERT INTO signup_intents (email, name, workspace_name, tier, trade, area, trade_norm, area_norm, nonce, state, ref_code) VALUES (?,?,?,?,?,?,?,?,?,\'started\',?)',
+    [email, name, workspaceName, tier, trade, area, tradeNorm, areaNorm, nonce, refCode]);
   const intentId = inserted.insertId;
   // Territory gate runs BEFORE any Stripe object exists: a full cell is a waitlist
   // capture, never a charge.
@@ -224,6 +230,12 @@ async function provisionFromSubscription(intent, sub, event, settings) {
           currentPeriodEnd: sub.current_period_end ? new Date(sub.current_period_end * 1000) : null,
         }, { stripe: { workspaceId, hash: createHash('sha256').update(JSON.stringify(event)).digest('hex'), nonce: fresh.nonce, conn } });
       } finally { conn.release(); }
+      // Referral conversion (Phase B): this workspace has now paid its first
+      // invoice — the one conversion trigger. Runs after provisioning is fully
+      // committed, is flag-gated inside src/referrals.js (dark unless
+      // REFERRALS=1), records every outcome on its own row, and can never roll
+      // back a paid signup.
+      await convertReferralForWorkspace({ referredWorkspaceId: workspaceId, signupIntent: fresh, settings }).catch(() => {});
       // Best effort: RankHub's server SMTP is unconfigured in production today, so this
       // email may not deliver until that is fixed -- the account exists either way and the
       // owner can use /reset-password. Never let a mail failure roll back a paid signup.

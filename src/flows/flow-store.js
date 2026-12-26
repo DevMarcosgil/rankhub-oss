@@ -4,6 +4,7 @@
 //   - Never silently falls back to in-memory storage when pool is null unless { inMemory: true } is explicitly passed (unit tests only).
 
 import crypto from 'node:crypto';
+import { stampActivationEvent } from '../activation-events.js';
 
 export function hashWebhookToken(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -381,6 +382,9 @@ export function createFlowStore({ pool = null, inMemory = false } = {}) {
           Number.isInteger(data.duration_ms) ? data.duration_ms : 0,
         ]
       );
+      // Phase A activation funnel: the workspace's first recorded run
+      // (first occurrence stands; best-effort, never throws).
+      await stampActivationEvent(scope.workspaceId, 'first_run');
       return this.getExecution(scope, res.insertId);
     },
 

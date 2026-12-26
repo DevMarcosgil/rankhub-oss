@@ -7,6 +7,7 @@ import { PLANS, monthSpend, planFor } from '../plans.js';
 import { isNative } from '../native.js';
 import { configureRebilling, usageCheckout, usageRequests, BillingError, stripeSettings, checkout, expireCheckout, portal, signedEvent, receiveEvent } from '../stripe-billing.js';
 import { recordFirstReviewSession, requestRefund, rentalTermsFor, refundStatus } from '../signup-billing.js';
+import { referralSummary } from '../referrals.js';
 
 function isOwner(req) {
   const auth = req.auth;
@@ -37,6 +38,10 @@ export default async function billingRoutes(app) {
       }
     }
     billing.restartReminder = await reminderView(auth, billing.subscription);
+    // Referral pilot (Dec 26, 2026): the panel exists only while REFERRALS is
+    // on — with the flag off nothing is attached and the page renders exactly
+    // as before (src/referrals.js).
+    if (config.referrals) billing.referral = await referralSummary(workspaceId).catch(() => null);
     const rental = await rentalTermsFor(workspaceId);
     if (rental) billing.rental = { ...rental, refund: refundStatus(rental) };
     billing.trials = await q(`SELECT p.name,r.project_id,r.trial_ends_at FROM field_receptionist_settings r

@@ -12,6 +12,7 @@
 // general §3.9 record. Wave 6 adds sources + ingest jobs on top of these tables.
 import crypto from 'node:crypto';
 import { q, one } from '../../db.js';
+import { stampActivationEvent } from '../../activation-events.js';
 
 const parseJson = (v) => { if (v == null) return null; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -95,6 +96,9 @@ export async function createDocument(workspaceId, {
   const id = Number(r.insertId);
   // A quarantined document is a screening record only — it is never chunked/indexed.
   if (String(status || 'current') !== 'quarantined') await writeChunks(ws, projectId ?? null, id, body, chunks);
+  // Phase A activation funnel: the workspace's first ingested file (first
+  // occurrence stands; best-effort, never throws).
+  await stampActivationEvent(ws, 'first_file');
   return getDocument(ws, { id });
 }
 
