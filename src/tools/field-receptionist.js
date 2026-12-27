@@ -31,7 +31,7 @@ registerTool('field/ai-receptionist', async (ctx) => {
   } else if (action === 'save-setup') {
     const hours = {};
     for (const d of receptionist.DAYS) hours[d] = { open: f[`open_${d}`] || '', close: f[`close_${d}`] || '', closed: f[`closed_${d}`] ? '1' : '' };
-    await run(() => receptionist.saveSettings(s, { business_name: f.business_name, hours, services: f.services, greeting: f.greeting, voice: f.voice, transfer_number: f.transfer_number }), 'Setup saved.');
+    await run(() => receptionist.saveSettings(s, { business_name: f.business_name, hours, services: f.services, greeting: f.greeting, voice: f.voice, transfer_number: f.transfer_number, language_mode: f.language_mode, greeting_es: f.greeting_es, voice_es: f.voice_es, callback_booking: f.callback_booking ? '1' : '', callback_within_hours: f.callback_within_hours, escalation_number: f.escalation_number }), 'Setup saved.');
   } else if (action === 'start-trial') await run(() => receptionist.startTrial(s), `Free trial started: ${receptionist.TRIAL_DAYS} days. No card is taken; the receptionist stops answering when the trial ends unless a plan is chosen.`);
   else if (action === 'plan-on') await run(() => receptionist.setPlanStatus(s, 'active'), 'Plan marked active for this project.');
   else if (action === 'plan-off') await run(() => receptionist.setPlanStatus(s, 'off'), 'Receptionist switched off. It answers nothing until a plan or trial is on.');
@@ -78,7 +78,7 @@ registerTool('field/ai-receptionist', async (ctx) => {
     extra: {
       tab, canEdit, status, calls, ownNumbers, searchResults,
       ...(config.receptionistPaidPlan ? { directOwner } : {}),
-      voices: receptionist.VOICES, days: receptionist.DAYS, dayLabels: receptionist.DAY_LABELS,
+      voices: receptionist.VOICES, voicesEs: receptionist.VOICES_ES, languageModes: receptionist.LANGUAGE_MODES, disclosure: receptionist.DISCLOSURE, days: receptionist.DAYS, dayLabels: receptionist.DAY_LABELS,
       webhookBase: status.settings?.webhook_token ? `${String(config.appUrl || '').replace(/\/+$/, '')}/hooks/voice/${status.settings.webhook_token}` : '',
       trialDays: receptionist.TRIAL_DAYS,
     },
