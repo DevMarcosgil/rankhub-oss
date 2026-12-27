@@ -126,10 +126,12 @@ export function planTable(name, cols) {
   return { columns, excluded, where, paged: names.has('id') && cols.find((c) => c.name === 'id')?.key === 'PRI' };
 }
 
-async function tableCsv(workspaceId, name, plan, db = { run: q }) {
+// Exported for src/workspace-restore.js: the restore verifies a restored workspace by re-running this
+// exact read on the target database, so export and verification share one formatting code path.
+export async function tableCsv(workspaceId, name, plan, db = { run: q }) {
   const list = plan.columns.map((c) => `\`${c}\``).join(', ');
   const head = plan.columns.map(csvCell).join(',');
-  const lines = [head]; let rows = 0; let bytes = head.length; let last = 0;
+  const lines = [head]; const rowLines = []; let rows = 0; let bytes = head.length; let last = 0;
   const flush = () => { const text = `${lines.join('\r\n')}\r\n`; lines.length = 0; return text; };
   let truncated = false;
   for (;;) {
@@ -139,13 +141,17 @@ async function tableCsv(workspaceId, name, plan, db = { run: q }) {
     for (const r of page) {
       if (rows >= MAX_ROWS_PER_TABLE) { truncated = true; break; }
       const line = plan.columns.map((c) => cell(r[c])).join(',');
-      lines.push(line); rows += 1; bytes += line.length + 2;
+      lines.push(line); rowLines.push(line); rows += 1; bytes += line.length + 2;
     }
     if (!plan.paged || truncated || page.length < PAGE) break;
     last = Number(page[page.length - 1].id);
     if (!Number.isFinite(last)) break;
   }
-  return { text: flush(), rows, bytes, truncated };
+  // The exit-test anchor (G-19): a checksum over the data lines, sorted so the physical row order of a
+  // restored copy cannot change it. The restore verifies a restored workspace by re-running this same
+  // function on the target database and comparing checksums, so the two sides must stay one code path.
+  const checksum = crypto.createHash('sha256').update([...rowLines].sort().join('\r\n')).digest('hex');
+  return { text: flush(), rows, bytes, truncated, checksum };
 }
 
 // ---------- files manifest ----------
@@ -187,17 +193,55 @@ async function* fileEntries(workspaceId, state, db = { run: q }) {
 
 const README = (ws, when) => `RankHub data export for workspace "${ws.name}"\nBuilt ${when}\n\n`
   + 'Each .csv file is one table of your workspace data (UTF-8, comma separated, one header row). manifest.json lists every table,\n'
-  + 'its row count, and what was left out. files/manifest.csv lists your photos and documents with their checksums and links;\n'
+  + 'its row count, and what was left out. workspace.md is the same index in Markdown, with the restore instructions.\n'
+  + 'files/manifest.csv lists your photos and documents with their checksums and links;\n'
   + 'files of 256 KB or less are copied under files/, larger ones are listed there only.\n\n'
   + 'Left out on purpose: passwords and password hashes, API keys, sign-in and share-link tokens, 2FA secrets, webhook signing\n'
   + 'secrets, connection credentials, binary thumbnails, and every other workspace\'s data.\n'
   + 'Text that starts with = + - or @ has a leading apostrophe so spreadsheets do not run it as a formula.\n';
+
+// The Markdown twin of manifest.json (G-19): the human-readable index of the export, and the page the
+// restore instructions live on, so a self-hoster who unzips the archive finds them without tooling.
+const workspaceMarkdown = (ws, projects, summary) => [
+  `# RankHub data export — ${ws.name}`,
+  '',
+  `Built ${summary.built_at}`,
+  `Workspace id: ${ws.id}`,
+  '',
+  '## Projects',
+  ...(projects.length ? projects.map((p) => `- ${p.name} (id ${Number(p.id)})`) : ['- none']),
+  '',
+  '## Tables',
+  '| table | rows |',
+  '| --- | --- |',
+  ...summary.tables.map((t) => `| ${t.table} | ${t.rows} |`),
+  '',
+  '## Left out',
+  ...(summary.skipped.length ? summary.skipped.map((s) => `- ${s.table}: ${s.reason}`) : ['- nothing']),
+  '',
+  '## Restoring this export',
+  'This archive restores into a fresh, empty RankHub database (a new self-host install):',
+  '',
+  '1. Install RankHub and run its migrations against the empty target database.',
+  '2. Run `node scripts/exit-test.mjs` with `SOURCE_DATABASE_URL` set to any database this export',
+  '   was built from (or use `restoreWorkspaceExport` from `src/workspace-restore.js` directly)',
+  '   — or restore by hand from the CSVs: one CSV per table, in this archive.',
+  '3. The restore refuses a target that already holds this workspace id.',
+  '',
+  'Credentials are never part of an export: restored users are locked (their password column holds',
+  'a placeholder that authenticates nothing) until each person sets a new password through the',
+  'forgot-password flow. Text values that were scrubbed of secrets on export stay scrubbed.',
+  'Photos and documents listed in files/manifest.csv are inventoried, not re-imported; files of',
+  '256 KB or less are in this archive under files/ and can be copied back to the file storage folder.',
+  '',
+].join('\n');
 
 // ---------- build ----------
 export async function buildZip(workspaceId, outPath) {
   return withConn(async (db) => {
     const ws = await db.one('SELECT id, name FROM workspaces WHERE id=?', [workspaceId]);
     if (!ws) throw new Error('Workspace not found');
+    const projects = await db.run('SELECT id, name FROM projects WHERE workspace_id=? ORDER BY id', [workspaceId]);
     const tables = await schemaTables(db);
     const summary = { tables: [], skipped: [], files: null, truncated: [], built_at: new Date().toISOString() };
     let total = 0;
@@ -210,11 +254,12 @@ export async function buildZip(workspaceId, outPath) {
         const out = await tableCsv(workspaceId, name, plan, db);
         if (!out.rows) { summary.tables.push({ table: name, rows: 0, columns_left_out: plan.excluded }); continue; }
         total += out.bytes;
-        summary.tables.push({ table: name, rows: out.rows, columns_left_out: plan.excluded, ...(out.truncated ? { truncated_at_rows: MAX_ROWS_PER_TABLE } : {}) });
+        summary.tables.push({ table: name, rows: out.rows, columns_left_out: plan.excluded, csv_sha256: out.checksum, ...(out.truncated ? { truncated_at_rows: MAX_ROWS_PER_TABLE } : {}) });
         if (out.truncated) summary.truncated.push(name);
         yield { name: `${name}.csv`, data: out.text };
       }
       yield* fileEntries(workspaceId, summary, db);
+      yield { name: 'workspace.md', data: workspaceMarkdown(ws, projects, summary) };
       yield { name: 'manifest.json', data: JSON.stringify(summary, null, 2) };
     }
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
