@@ -6,7 +6,7 @@ import { ensureModeToggleLocals, normalizeRosDockLinks } from './ui/ux-55yo-help
 import { swapNativeApp, buildRosDock } from './routes/library.js';
 import { rosContext, toolGate, gateDecision } from './ui/roles.js';
 import { mobileNav } from './ui/mobile-nav.js';
-import { automationsTab, classicToolVisible, classicToolkits, classicWorkflows } from './ui/classic-nav.js';
+import { automationsTab, harnessTab, classicToolVisible, classicToolkits, classicWorkflows } from './ui/classic-nav.js';
 import { canUseNotes } from './routes/notes.js';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -364,6 +364,7 @@ export async function buildApp({ logger = true } = {}) {
       classicToolkits,
       classicWorkflows,
       automationsTab,
+      harnessTab,
       flowsEnabled: config.flows.enabled,
       companycamProEnabled: !!config.companycamPro?.enabled,
       canUseNotes,

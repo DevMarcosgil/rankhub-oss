@@ -57,6 +57,26 @@ export function automationsTab(currentPath = '', projectId = null, ros = false) 
   };
 }
 
+// Top-level "Harness" tab (owner order, 2026-12-27): sits in the Classic
+// topbar pill row SECOND, right after Home/Overview and ahead of the app
+// pills, and in the ROS topbar right after the leading Today/back button.
+// The destination is the existing unified Harness home (/harness,
+// /ros/harness — src/ros/harness-tab-plugin.js), which assembles the brief,
+// approvals, API keys, delegation and activity surfaces; this helper only
+// builds the tab, it rebuilds none of those pages. Unlike Automations the
+// tab is flag-gated (HARNESS_TAB): the home 404s in both shells while the
+// flag is off, so the helper returns null then — never a dead link.
+export function harnessTab(currentPath = '', projectId = null, ros = false) {
+  if (!config.harness?.tab) return null;
+  const base = ros ? '/ros/harness' : '/harness';
+  return {
+    label: 'Harness',
+    href: projectId ? `${base}?project=${projectId}` : base,
+    current: currentPath === '/harness' || currentPath === '/ros/harness'
+      || currentPath.startsWith('/harness/') || currentPath.startsWith('/ros/harness/'),
+  };
+}
+
 export function classicToolVisible(toolkit, tool, internal, currentPath = '') {
   const href = toolPath(toolkit.key, tool.slug);
   return (internal || !INTERNAL_TOOLS.has(tool.slug)) && (!NAV_EXCLUDED.has(href) || href === currentPath);
