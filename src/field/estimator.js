@@ -11,6 +11,7 @@ import { scheduleFollowup } from '../crm/followups.js';
 import { createJobTx, writeLog } from './store.js';
 import { geocodeAddress, geocodeEnabled, PIN_PRECISIONS } from './jobs-org.js';
 import { distanceM, MATCH_RADIUS_M } from './measure-gate.js';
+import { accuracySourceLabel } from './measurement-feed.js';
 import { optionsOf } from './estimator-brand.js';
 import { MATERIALS, BANDS, GATE_REQUIRED, MAX_CENTS_PER_SQ, decide, bandOfTotals, centsOfDollars, normAddress, parseQuestions } from './estimator-core.js';
 import { BAND_KEYS, buildCards, roofFromFootprint, roofNumbers, parseMaterialsForm, parseQuestionSet, cleanQuestionSet, readAnswers, checkContact, safeUrl, funnelOf, NOTICE_MAX, PRINT_MAX, PENDING_MAX, AUTO_CAP_MAX, BAND_RISE, publicBusinessName, readStructures, storiesOf, storiesLabel, pitchFactor, BAND_LABEL } from './estimator-pages.js';
@@ -412,7 +413,7 @@ async function reviewIn(db, est, row, { refresh = false } = {}) {
       [priced.show ? priced.range.low_cents : null, priced.show ? priced.range.high_cents : null, priced.show ? null : priced.reason, measured.sqft, source, results ? JSON.stringify(results) : null, priced.band || row.pitch_band, row.id, scope.workspaceId, scope.projectId]);
     row = await db.get('SELECT * FROM field_estimator_submissions WHERE id=? AND workspace_id=? AND project_id=?', [row.id, scope.workspaceId, scope.projectId]);
   }
-  return { ...publicResult(row, extra), measured: measured ? { sqft: measured.sqft, squares: measured.squares, source: measured.source, accuracy: measured.accuracy, status: measured.status } : null };
+  return { ...publicResult(row, extra), measured: measured ? { sqft: measured.sqft, squares: measured.squares, source: measured.source, accuracy: measured.accuracy, status: measured.status, accuracy_source: accuracySourceLabel(measured) } : null };
 }
 
 export async function manualEstimate(est, input) {

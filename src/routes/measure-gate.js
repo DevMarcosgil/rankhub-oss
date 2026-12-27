@@ -9,6 +9,7 @@ import { q } from '../db.js';
 import { consumeRateLimit } from '../security.js';
 import { isUpload } from '../field/files.js';
 import { parseBenchmarks, runGate, REQUIRED } from '../field/measure-gate.js';
+import { recordGateRun } from '../field/estimator-gate.js';
 
 export const MAX_BENCHMARK_BYTES = 256 * 1024;
 
@@ -44,6 +45,8 @@ export default async function measureGateRoutes(app) {
     let benchmarks;
     try { benchmarks = parseBenchmarks(file.buffer.toString('utf8')); } catch (e) { return fail(400, e.message); }
     const out = await runGate({ benchmarks, workspaceId: req.auth.workspace.id, dryRun, writeReport: false });
+    // G-12 (migration 944): every run is recorded, so the gate's state and history are readable afterwards.
+    await recordGateRun({ workspaceId: req.auth.workspace.id, runBy: req.auth.user?.id ?? null, source: 'upload', dryRun, result: out });
     return render(req, reply, { dryRun, result: { pass: out.pass, verified: out.verified, report: out.report, count: benchmarks.length } });
   });
 }

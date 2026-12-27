@@ -7,6 +7,8 @@ import * as team from '../field/team.js';
 import * as est from '../field/estimator.js';
 import * as brand from '../field/estimator-brand.js';
 import { MATERIALS, BANDS, GATE_REQUIRED } from '../field/estimator-core.js';
+import * as egate from '../field/estimator-gate.js';
+import * as feed from '../field/measurement-feed.js';
 import { q } from '../db.js';
 import { config } from '../config.js';
 import { qrSvg } from '../field/qr.js';
@@ -27,6 +29,7 @@ const edit = (fn, what) => team.guard('money.edit', fn, what);
 const DONE = {
   'create-link': 'Link made. Copy it now; it is shown once.', 'update-link': 'Link saved.', 'regen-link': 'New link made. The old one no longer works. Copy it now; it is shown once.',
   'set-active': 'Saved.', 'save-prices': 'Prices saved.', 'save-brand': 'Page look and extras saved.', 'save-flow': 'Results and contact rules saved.', 'save-materials': 'Materials saved.',
+  'run-gate-vendor': 'Accuracy gate run recorded.', 'create-feed-order': 'Measurement feed order recorded.',
 };
 const ACTIONS = {
   'create-link': edit((b, s) => est.createEstimator(s, b), 'Making an estimator link'),
@@ -37,6 +40,10 @@ const ACTIONS = {
   'save-brand': edit((b, s) => brand.saveBrand(s, b), 'Changing an estimator link look and extras'),
   'save-flow': edit((b, s) => est.saveFlow(s, b), 'Changing what an estimator link shows and asks'),
   'save-materials': edit((b, s) => est.saveMaterials(s, b), 'Typing estimator materials'),
+  // G-12: run the accuracy gate against the vendor measures already on jobs (dry_run=1 unless run=1).
+  'run-gate-vendor': edit((b, s) => egate.runGateFromVendorMeasures({ workspaceId: s.workspaceId, runBy: s.userId, projectId: s.projectId, dryRun: String(b.run || '') !== '1' }), 'Running the estimator accuracy gate'),
+  // G-11: record a measurement-feed order on a job (needs_config until a provider key is configured; sends nothing).
+  'create-feed-order': edit((b, s) => feed.createFeedOrder({ scope: s, jobId: b.job_id, provider: b.provider }), 'Ordering a provider measurement'),
 };
 const ONE_TIME = new Set(['create-link', 'regen-link']); // the result carries a link shown once: no redirect
 
@@ -53,10 +60,12 @@ registerTool('field/estimator', async (ctx) => {
       try { done = { action, result: await ACTIONS[action](qy, s) }; } catch (e) { if (!e.crm) throw e; done = { action, error: e.message, statusCode: e.statusCode }; }
     }
   }
-  const [links, prices, materialRows, gate, drawn, pickers] = await Promise.all([
+  const [links, prices, materialRows, gate, drawn, pickers, gateStatus, feedOrders] = await Promise.all([
     est.listEstimators(s), est.listPrices(s), est.listMaterials(s), est.gatePasses(s.workspaceId),
     q("SELECT COUNT(*) AS n FROM field_measures WHERE workspace_id=? AND accuracy='verified'", [s.workspaceId]),
     brand.pickersFor(s),
+    egate.gateStatus(s.workspaceId),
+    feed.listFeedOrders(s),
   ]);
   const verified = Number(drawn[0]?.n || 0);
   const vm = {
@@ -66,6 +75,8 @@ registerTool('field/estimator', async (ctx) => {
     extra: {
       can_edit: canEdit, links, prices, pickers, my_materials: materialRows, question_catalogue: QUESTIONS, band_keys: BAND_KEYS, band_labels: BAND_LABEL, max_materials: MAX_MATERIALS, materials: MATERIALS, bands: BANDS,
       gate: { passes: gate, verified, required: GATE_REQUIRED },
+      gate_status: gateStatus,
+      measurement_feed: { config: feed.feedConfig(), orders: feedOrders },
       has_prices: prices.length > 0,
       one_time: ONE_TIME.has(done.action) && !done.statusCode ? oneTimeKit(done.result, ctx.workspace?.name || '') : null,
       note: 'Homeowners always become a lead. A price range shows only when the accuracy gate passes, you typed a price for their roof type and slope, and a drawn roof area exists for their address. Otherwise they read "we will contact you with your estimate", or the pending sentence you typed on the link. A notice, print text and the measure hand-off are per link and start empty.',
