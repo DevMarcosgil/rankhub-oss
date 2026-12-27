@@ -136,7 +136,7 @@ export function toolCounts() {
     handlers: handlers.length,
     handler_only: handlers.filter((k) => !catalogKeys.has(k)).sort(),
     catalog_only: [...catalogKeys].filter((k) => !handlerSet.has(k)).sort(),
-    delta_rule: 'tools = the IA catalog count (what list_tools and the REST catalog describe). handlers counts every registered handler key. handler_only names registered handlers with no catalog entry (page-only endpoints and internal tools; dispositions in src/ui/app-registry.js); catalog_only names catalog entries with no registered handler. mcp_named counts the named MCP wrapper tools — wrappers and meta tools over the same catalog. The numbers differ by these named deltas only; any unexplained difference is a bug.',
+    delta_rule: 'tools = the IA catalog count (what list_tools and the REST catalog describe). handlers counts every registered handler key. handler_only names registered handlers with no catalog entry (page-only endpoints and internal tools; dispositions in src/ui/app-registry.js); catalog_only names catalog entries with no registered handler. mcp_named counts the named MCP tools an external Bearer api-key client actually receives from tools/list under the current flags — under HARNESS_RUNTIME that is exactly list_tools, run_tool and (when the key allows it) harness_brief, with the full catalog reachable through run_tool; mcp_named_session counts the named tools a session caller receives. The numbers differ by these named deltas only; any unexplained difference is a bug.',
   };
 }
 

@@ -18,9 +18,8 @@ import fastifyFormbody from '@fastify/formbody';
 import fastifyMultipart from '@fastify/multipart'; // documents lane (2026-10-04): file uploads on the Jobs pages
 import fastifyCookie from '@fastify/cookie';
 import ejs from 'ejs';
-import { agentRoute, httpFlagOn } from './api/mcp-catalog.js';
+import { agentRoute, mcpNamedCount, mcpNamedSessionCount } from './api/mcp-catalog.js';
 import { toolCounts } from './api/tools.js';
-import { visibleTools } from './api/mcp-tools.js';
 import { writeEntry as writeRouteEntry } from './harness/worklog.js';
 import { config, connectorStatus, buildInfo } from './config.js';
 import { PRODUCT_NAME } from './marketing/product.js';
@@ -717,7 +716,11 @@ export async function buildApp({ logger = true } = {}) {
     // B2: `tools` is the canonical catalog count from toolCounts() (src/api/tools.js);
     // tool_counts carries the full breakdown so no surface invents its own number.
     const counts = toolCounts();
-    return { ok: !!healthy, app: config.appName, version: process.env.npm_package_version || '0.1.0', commit, deployedAt, db, dbVersion, migrations, node: process.version, time: new Date().toISOString(), worker, jobs: db ? await jobStats().catch(() => null) : null, tools: counts.catalog, tool_counts: { ...counts, mcp_named: visibleTools(httpFlagOn).length } };
+    // G-13: mcp_named is the advertised EXTERNAL surface — what a Bearer
+    // api-key MCP client's tools/list actually returns under the current
+    // flags (mcpNamedCount, src/api/mcp-catalog.js) — not the session
+    // maximum, which is reported separately as mcp_named_session.
+    return { ok: !!healthy, app: config.appName, version: process.env.npm_package_version || '0.1.0', commit, deployedAt, db, dbVersion, migrations, node: process.version, time: new Date().toISOString(), worker, jobs: db ? await jobStats().catch(() => null) : null, tools: counts.catalog, tool_counts: { ...counts, mcp_named: mcpNamedCount(), mcp_named_session: mcpNamedSessionCount() } };
   });
 
   app.get('/', async (req, reply) => {
