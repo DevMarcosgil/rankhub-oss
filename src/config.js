@@ -104,6 +104,13 @@ export const config = {
   // /founding-presale (src/routes/founding-presale.js). Default OFF = the path 404s and is
   // absent from the security PUBLIC set, so it is not publicly reachable or indexed.
   foundingPresale: env.FOUNDING_PRESALE === '1',
+  // G-01 Bookable from AI answers (Dec 27, 2026): the machine-readable availability /
+  // book / quote-discovery surface AI answer engines consume, keyed by the workspace's
+  // existing public booking key (src/api/ai-booking.js). Default OFF and deliberately
+  // NOT in deploy.py FEATURES_ON: with AI_BOOKING unset the routes 404 and the paths
+  // are not public, exactly as on main. No migration: it reuses crm_booking_keys,
+  // crm_calendars, crm_appointments and field_estimators.
+  aiBooking: env.AI_BOOKING === '1',
   agencySelfServe: env.AGENCY_SELF_SERVE === '1',
   publicTrustCenter: env.PUBLIC_TRUST_CENTER === '1',
   trustDocuments: env.TRUST_DOCUMENTS || '',

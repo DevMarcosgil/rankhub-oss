@@ -1735,6 +1735,7 @@ export async function buildApp({ logger = true } = {}) {
   await app.register((await import('./routes/account-export.js')).default); // R5b (261): owner-only whole-account data export
   await app.register((await import('./routes/address-suggest.js')).default); // address boxes: signed-in lookup /address/suggest (the public one is /estimate/<token>/address)
   await app.register((await import('./routes/estimator.js')).default); // Roofr parity lane 3: the public Instant Estimator /estimate/<token> (migration 258)
+  await app.register((await import('./api/ai-booking.js')).default); // G-01: machine-readable availability/book/quote surface for AI answer engines (AI_BOOKING, default off)
   await app.register((await import('./routes/pm-share.js')).default); // realty field RF3: the owner portal /share/owner/<token>
   await app.register((await import('./routes/pm-facility-links.js')).default); // PM Facility Links (895): owner-financial + per-worker links, dark behind PM_FACILITY_LINKS=1
   await app.register((await import('./routes/member-share.js')).default); // GHL wave 2 lane 10: member portal /share/member/<token> and /share/verify/<code>
