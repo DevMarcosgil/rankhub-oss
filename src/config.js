@@ -462,6 +462,21 @@ export const config = {
   // Report precedent); push is a Tier 2 bounded mutation. Needs
   // HARNESS_BRAIN. NOT in deploy.py FEATURES_ON (FEATURES_OPT_IN only).
   brainVaultSync: env.BRAIN_VAULT_SYNC === '1',
+  // Brain File Conversion (BRAIN_FILE_CONVERSION, default off): the MarkItDown
+  // conversion stage in the Brain ingest pipeline (src/harness/brain/convert.js,
+  // Dec 26, 2026 bake-off: MarkItDown 15/15 ground-truth values vs the legacy
+  // binary-as-UTF-8 path's 0/15). PDF/DOCX/XLSX/PPTX buffers handed to ingest by
+  // the connectors are converted to Markdown BEFORE chunk/index/meter. Audio and
+  // images are never converted (MarkItDown audio sends to Google Web Speech;
+  // local Whisper owns audio). The converter is an external `markitdown` CLI
+  // (BRAIN_MARKITDOWN_CMD, default 'markitdown' on PATH) — production runs on
+  // Hostinger shared hosting, which has no Python runtime, so the stage stays
+  // off there until a host with the converter runs ingest; with the flag off,
+  // ingest behavior is byte-identical to before. Needs HARNESS_BRAIN.
+  // NOT in deploy.py FEATURES_ON.
+  brainFileConversion: env.BRAIN_FILE_CONVERSION === '1',
+  brainMarkitdownCmd: env.BRAIN_MARKITDOWN_CMD || 'markitdown',
+  brainMarkitdownTimeoutMs: Number(env.BRAIN_MARKITDOWN_TIMEOUT_MS || 120000),
   // Brand Kit (Dec 20, 2026): one approved kit per project (migration 903). Opt-in only -
   // the owner sets BRAND_KIT=1 in secrets.env. The resolver fallback chain keeps every
   // existing surface unchanged while the flag is off or no kit is approved.

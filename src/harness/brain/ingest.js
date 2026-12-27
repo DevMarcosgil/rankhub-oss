@@ -15,6 +15,7 @@ import { config } from '../../config.js';
 import { enqueue, registerJob } from '../../jobs.js';
 import { getSource, quotaFor, markSourceSynced, brainUsage } from './sources.js';
 import { getAdapter } from './connectors.js';
+import { convertToMarkdown, conversionEnabled } from './convert.js';
 import * as DOCS from './documents.js';
 import { writeEntry as writeWorkLogEntry, worklogEnabled } from '../worklog.js';
 import { getEnvelope, chargeEnvelope } from '../policy.js';
@@ -367,7 +368,30 @@ export async function runIngest(workspaceId, ingestJobId) {
       counts.failed += 1; errors.push({ external_id: entry.external_id, error: e.message });
       state.next_index = i + 1; await persist(); continue;
     }
-    const text = fetched.segments ? fetched.text : String(fetched.text ?? fetched.body_md ?? '');
+    // Conversion stage (convert.js): a binary in the conversion scope arrives
+    // from the connector as buffer + needsConversion. Convert HERE — before
+    // the hash, dedupe, chunking, screening and metering below — so the rest
+    // of the pipeline only ever sees Markdown. Flag off: the connector's
+    // legacy lossy UTF-8 decode stands, byte-identical to before this stage
+    // existed. Converter missing or failing: the file FAILS with the
+    // converter's code — never a silent fall-back to indexing garbage. An
+    // empty extraction (e.g. an image-only deck) SKIPS with an honest
+    // no_text_extracted note instead of indexing an empty document.
+    let text = fetched.segments ? fetched.text : String(fetched.text ?? fetched.body_md ?? '');
+    let conversion = null;
+    if (fetched.needsConversion && fetched.buffer && conversionEnabled()) {
+      const conv = await convertToMarkdown({ buffer: fetched.buffer, mime: fetched.mime || entry.mime, title: fetched.title || entry.title });
+      if (!conv.ok) {
+        counts.failed += 1; errors.push({ external_id: entry.external_id, error: conv.code, detail: conv.message });
+        state.next_index = i + 1; await persist(); continue;
+      }
+      if (!conv.text.trim()) {
+        counts.skipped += 1; errors.push({ external_id: entry.external_id, error: 'no_text_extracted', converter: conv.converter, kind: conv.kind });
+        state.next_index = i + 1; await persist(); continue;
+      }
+      text = conv.text;
+      conversion = { converter: conv.converter, kind: conv.kind, converted_at: new Date().toISOString() };
+    }
     const hash = sha(text);
     const existing = await one('SELECT * FROM brain_documents WHERE workspace_id = ? AND source_id = ? AND external_id = ? ORDER BY id DESC LIMIT 1',
       [ws, source.id, String(entry.external_id)]);
@@ -422,6 +446,7 @@ export async function runIngest(workspaceId, ingestJobId) {
       source_type: source.type, source_name: source.name, source_id: source.id,
       external_id: String(entry.external_id), source_modified_at: fetched.modified_at || entry.modified_at || null,
       ingest_job_id: job.id, ingested_at: new Date().toISOString(),
+      ...(conversion ? { conversion } : {}),
       ...(titleInfo.derived ? { title_derived: true, title_source: titleInfo.source } : {}),
     };
     if (screen.quarantined) {

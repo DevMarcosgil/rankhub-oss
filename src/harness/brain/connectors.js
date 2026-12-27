@@ -15,6 +15,7 @@
 //   fixture (tests) — createFixtureAdapter: the same interface over an in-memory store,
 //                     so the whole pipeline is proven without a live Drive account.
 import { q } from '../../db.js';
+import { conversionKind } from './convert.js';
 
 const adapters = new Map();
 export function registerAdapter(type, adapter) {
@@ -32,7 +33,10 @@ export function createFixtureAdapter(files = []) {
   return {
     store,
     async listFiles() {
-      return store.map(({ text, ...meta }) => ({ ...meta, bytes: Buffer.byteLength(String(text || '')) }));
+      return store.map(({ text, buffer, ...meta }) => ({
+        ...meta,
+        bytes: meta.bytes ?? (buffer ? buffer.length : Buffer.byteLength(String(text || ''))),
+      }));
     },
     async fetchFile(source, externalId) {
       const f = store.find((x) => String(x.external_id) === String(externalId));
@@ -87,6 +91,20 @@ const driveAdapter = {
       : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(externalId)}?alt=media`;
     const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) throw Object.assign(new Error(`Drive download failed (${res.status})`), { code: 'drive_fetch_failed' });
+    // Conversion scope (PDF/DOCX/XLSX/PPTX, convert.js): hand the ingest
+    // pipeline the raw buffer + needsConversion so the conversion stage can
+    // run BEFORE chunk/index/meter. `text` still carries the legacy lossy
+    // UTF-8 decode of the same bytes — with the conversion flag off, ingest
+    // uses it and behavior is byte-identical to before this stage existed.
+    if (!isGoogleDoc && conversionKind({ mime: meta.mimeType, title: meta.name })) {
+      const buffer = Buffer.from(await res.arrayBuffer());
+      return {
+        external_id: meta.id, title: meta.name, mime: meta.mimeType,
+        modified_at: meta.modifiedTime, bytes: Number(meta.size || buffer.length),
+        collection: source.scope?.collection || 'knowledge',
+        text: buffer.toString('utf8'), buffer, needsConversion: true,
+      };
+    }
     const text = await res.text();
     return {
       external_id: meta.id, title: meta.name, mime: meta.mimeType,
@@ -104,12 +122,25 @@ registerAdapter('google_drive', driveAdapter);
 const uploadAdapter = {
   filesOf(source) { return Array.isArray(source.scope?.uploads) ? source.scope.uploads : []; },
   async listFiles(source) {
-    return this.filesOf(source).map(({ text, ...meta }) => ({ ...meta, bytes: Buffer.byteLength(String(text || '')) }));
+    return this.filesOf(source).map(({ text, content_base64, ...meta }) => ({
+      ...meta,
+      bytes: meta.bytes ?? (text ? Buffer.byteLength(String(text)) : (content_base64 ? Buffer.from(String(content_base64), 'base64').length : 0)),
+    }));
   },
   async fetchFile(source, externalId) {
     const f = this.filesOf(source).find((x) => String(x.external_id) === String(externalId));
     if (!f) throw Object.assign(new Error(`upload ${externalId} not found on this source`), { code: 'source_file_missing' });
-    return { ...f };
+    const { content_base64, ...rest } = f;
+    // An upload that arrived as bytes (content_base64) with no caller-extracted
+    // text routes through the conversion stage exactly like a Drive binary:
+    // buffer + needsConversion, with the legacy lossy decode kept as `text`
+    // for the flag-off path. An upload WITH caller text is untouched — the
+    // caller's extraction wins, conversion never overrides it.
+    if (content_base64 && !f.text) {
+      const buffer = Buffer.from(String(content_base64), 'base64');
+      return { ...rest, text: buffer.toString('utf8'), buffer, needsConversion: true };
+    }
+    return { ...rest };
   },
 };
 registerAdapter('upload', uploadAdapter);
