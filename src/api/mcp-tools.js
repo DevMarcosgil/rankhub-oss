@@ -35,6 +35,7 @@ const NAMED = {
   gbp_audit: ['local/gbp-audit', 'Google Business Profile audit against the GBP bible checklist (owner only). run=true action=run starts a fresh audit.', {}],
   map_rank: ['local/map-rank', 'Map Rank grids: local pack position per grid point for a keyword. Running a grid is paid; quote first.', { keyword: { type: 'string' } }],
   ai_visibility: ['ai/visibility', 'AI search visibility: brand mentions and citations across ChatGPT, Claude, Gemini and Perplexity.', { domain: { type: 'string' } }],
+  ai_aeo_pack: ['ai/aeo-pack', 'G-05 GBP-first AEO measurement pack: GBP completeness, review velocity, citation consistency and Search Console generative-AI performance per project, each from its own source, no blended score.', { domain: { type: 'string' } }],
   // Data Router Phase 1 (2026-12-14): listed only while DATA_ROUTER=1, the same treatment crm_call_log
   // gets below. Each wraps one datarouter registry tool and returns the shared Business Diagnosis shape.
   ...(config.dataRouter ? {

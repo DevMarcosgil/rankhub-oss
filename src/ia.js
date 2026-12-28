@@ -102,6 +102,7 @@ export const TOOLKITS = [
         title: 'AI visibility',
         tools: [
           T('visibility', 'Visibility Overview', 'Share of tracked prompts where your brand is mentioned or cited, per engine.', ['project', 'range'], { source: 'DataForSEO AI Optimization' }),
+          T('aeo-pack', 'AEO Pack (GBP-first)', 'Per-project AEO report from the sources AI local answers are built from: GBP completeness, review velocity, citation consistency, and Search Console generative-AI performance. No blended score. Import action: run=1&action=import-gsc with the GSC pull JSON in draft.', ['project'], { source: 'GBP snapshot + reviews + listing checks + Search Console generative-AI import' }),
           T('competitor-research', 'Competitor Research', 'Brands that appear in the same answers as yours.', ['project'], { source: 'DataForSEO AI Optimization' }),
           T('prompt-research', 'Prompt Research', 'Prompts people ask AI engines around your topics.', ['keyword'], { source: 'DataForSEO AI keyword data' }),
           T('brand-performance', 'Brand Performance', 'Mentions, citations and position in answers over time.', ['project'], { source: 'own tracked runs' }),

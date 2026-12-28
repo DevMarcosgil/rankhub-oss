@@ -25,7 +25,7 @@ import { can as teamCan } from '../field/team.js';
 
 export const TEMPLATES = [
   { key: 'seo-monthly', name: 'SEO monthly', blurb: 'Health, rankings, domain footprint and links for one project.', widgets: ['seo/dashboard', 'seo/position-tracking', 'seo/domain-overview', 'seo/backlinks', 'seo/site-audit'] },
-  { key: 'ai-visibility', name: 'AI visibility', blurb: 'How the assistants talk about the brand, who they cite, which prompts miss.', widgets: ['ai/visibility', 'ai/brand-performance', 'ai/narrative-drivers', 'ai/questions', 'ai/perception'] },
+  { key: 'ai-visibility', name: 'AI visibility', blurb: 'How the assistants talk about the brand, who they cite, which prompts miss.', widgets: ['ai/visibility', 'ai/aeo-pack', 'ai/brand-performance', 'ai/narrative-drivers', 'ai/questions', 'ai/perception'] },
   { key: 'traffic-pr', name: 'Traffic & PR', blurb: 'Traffic estimates, market set, media mentions and cited outlets.', widgets: ['traffic/overview', 'traffic/market-overview', 'traffic/competitor-monitoring', 'pr/media-monitoring', 'pr/ai-cited-media'] },
   // Phase G additions. The two Google templates render "needs consent" cards until the Google
   // connector is authorised (blocked-on-marcos #11); the widgets themselves say so.

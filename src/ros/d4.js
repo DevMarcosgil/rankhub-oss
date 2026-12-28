@@ -369,6 +369,7 @@ export const ROS_PARENT_MAP = Object.freeze({
   '/ai/prompt-tracking': { back_url: '/library/app/grow', back_label: 'Grow' },
   '/ai/questions': { back_url: '/library/app/grow', back_label: 'Grow' },
   '/ai/visibility': { back_url: '/library/app/grow', back_label: 'Grow' },
+  '/ai/aeo-pack': { back_url: '/library/app/grow', back_label: 'Grow' },
   '/apps/agents': { back_url: '/library/app/all-tools', back_label: 'All Tools' },
   '/apps/my-apps': { back_url: '/library/app/all-tools', back_label: 'All Tools' },
   '/apps/playbook': { back_url: '/library/app/all-tools', back_label: 'All Tools' },
