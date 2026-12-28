@@ -11,7 +11,7 @@ import { PLANS } from './plans.js';
 import { stampActivationEvent } from './activation-events.js';
 import { bearerAllowed, lookupKey, touchKey, idleKeyClause, resolveMasterWorkspace } from './api/keys.js';
 import { isDeviceHeader, deviceAllowed, lookupDeviceToken } from './devices.js'; // 262: iPhone app device tokens
-import { isOAuthHeader, oauthAllowed, lookupOAuthToken, oauthTokenById } from './oauth/provider.js'; // lane 15 (306): OAuth app tokens
+import { isOAuthHeader, oauthAllowed, lookupOAuthToken, oauthTokenById, tokenAudienceOk } from './oauth/provider.js'; // lane 15 (306): OAuth app tokens
 
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 
@@ -180,6 +180,10 @@ async function internalAuth0(token) {
   if (typeof s.kid === 'string' && /^o\d+$/.test(s.kid)) { // lane 15: an OAuth app token re-entering in process keeps its scopes and is re-checked for revocation
     const hit = await oauthTokenById(Number(s.kid.slice(1)), user.workspace_id);
     if (!hit || Number(hit.user.id) !== Number(user.id)) return null;
+    // G-02 audience binding on re-entry: the stamp names the door the agent used (via='mcp'
+    // for a call that entered on /mcp and re-entered here on a REST path), so an MCP-bound
+    // token keeps working through its own re-entries and an API-bound one never gains /mcp.
+    if (!tokenAudienceOk(hit.token, s.via === 'mcp' ? '/mcp' : '/api/v1')) return null;
     return { user, workspace, kind: 'api-key', scopes: hit.scopes, apiKeyId: s.kid, apiKey: hit.apiKey, oauth: true, internal: true, ...viaStamp };
   }
   const idle = idleKeyClause(); // W10.4: the idle-key rule applies to every place a key is accepted
@@ -198,11 +202,12 @@ export async function currentUser(req) {
     const workspace = await one('SELECT id, name, slug, plan, settings, timezone FROM workspaces WHERE id = ?', [hit.user.workspace_id]);
     return workspace ? { user: hit.user, workspace, kind: 'device', deviceTokenId: Number(hit.row.id), mfa: !!Number(hit.row.mfa) } : null;
   }
-  // lane 15 (306): an OAuth app token (rho_...) is accepted on /api/v1 only, as the same kind of credential as an API key.
+  // lane 15 (306) + G-02: an OAuth app token (rho_...) is accepted on /api/v1 and on /mcp, as the same kind of credential as an API key.
   if (req.headers?.authorization && isOAuthHeader(req.headers.authorization)) {
     if (!oauthAllowed(req)) return null;
     const hit = await lookupOAuthToken(req.headers.authorization);
     if (!hit) return null;
+    if (!tokenAudienceOk(hit.token, req.url)) return null; // G-02: an audience-bound grant only works on its own resource
     const workspace = await one('SELECT id, name, slug, plan, settings, timezone FROM workspaces WHERE id = ?', [hit.token.workspace_id]);
     return workspace ? { user: hit.user, workspace, kind: 'api-key', scopes: hit.scopes, apiKeyId: hit.apiKey.id, apiKey: hit.apiKey, oauth: true, via: String(req.url || '').startsWith('/mcp') ? 'mcp' : 'rest' } : null;
   }

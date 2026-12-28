@@ -11,6 +11,7 @@
 // suspended app, deactivated user or a user who moved to another workspace stops the token at the next request.
 import crypto from 'node:crypto';
 import { q, one } from '../db.js';
+import { config } from '../config.js';
 import { SCOPES } from '../security.js';
 import { AgencyError, fail, cleanText, safeUrl, sha256, randomToken, tokenEquals, positiveInt } from '../agency/util.js';
 
@@ -28,8 +29,29 @@ export const ACCESS_RX = /^Bearer\s+(rho_(\d{1,12})\.([A-Za-z0-9_-]{43}))$/;
 const REFRESH_RX = /^rhr_(\d{1,12})\.([A-Za-z0-9_-]{43})$/;
 
 export const isOAuthHeader = (header) => /^Bearer\s+rho_/.test(String(header || ''));
-/** Where an OAuth bearer is accepted: the versioned API only. Not /mcp, not browser pages, not the GHL webhook. */
-export const oauthAllowed = (req) => /^\/api\/v1(\/|$)/.test(String(req.url || '').split('?')[0]);
+/** Where an OAuth bearer is accepted: the versioned API and, since G-02 (MCP spec 2025-11-25
+ * authorization), the remote MCP endpoint /mcp. Not browser pages, not the GHL webhook. */
+export const oauthAllowed = (req) => { const p = String(req.url || '').split('?')[0]; return /^\/api\/v1(\/|$)/.test(p) || p === '/mcp'; };
+
+// ---------- G-02: MCP authorization floor (spec 2025-11-25) ----------
+// The two resources an OAuth grant can be audience-bound to (RFC 8707). A token issued before
+// G-02 (or without a resource request) carries audience NULL and is accepted for both, exactly
+// as every existing grant behaved; a bound token is accepted only for its own resource.
+export const mcpResource = (appUrl = config.appUrl) => `${String(appUrl || '').replace(/\/$/, '')}/mcp`;
+export const apiResource = (appUrl = config.appUrl) => `${String(appUrl || '').replace(/\/$/, '')}/api/v1`;
+export const allowedResources = (appUrl = config.appUrl) => [mcpResource(appUrl), apiResource(appUrl)];
+/** The resource a request path belongs to, or null outside the OAuth bearer's reach. */
+export function resourceForPath(path) {
+  const p = String(path || '').split('?')[0];
+  if (p === '/mcp') return mcpResource();
+  if (/^\/api\/v1(\/|$)/.test(p)) return apiResource();
+  return null;
+}
+/** True when the token's audience binding (if any) covers this request path. */
+export function tokenAudienceOk(token, path) {
+  if (!token?.audience) return true;
+  return token.audience === resourceForPath(path);
+}
 
 export function pkceChallenge(verifier) { return crypto.createHash('sha256').update(String(verifier)).digest('base64url'); }
 export function pkceOk(verifier, challenge) { return VERIFIER.test(String(verifier || '')) && CHALLENGE.test(String(challenge || '')) && tokenEquals(pkceChallenge(verifier), challenge); }
@@ -155,7 +177,7 @@ export async function deleteApp(workspaceId, appId) {
 /** Public, active apps (the listing) plus the viewer's own and their agency's private apps. */
 export async function marketplace(workspace) {
   const parent = workspace.parent_workspace_id ? Number(workspace.parent_workspace_id) : 0;
-  const rows = await q("SELECT a.id, a.name, a.description, a.logo_url, a.support_url, a.privacy_url, a.refund_policy, a.scopes, a.visibility, a.client_id, w.name AS developer FROM oauth_apps a JOIN workspaces w ON w.id = a.workspace_id WHERE a.status = 'active' AND (a.visibility = 'public' OR a.workspace_id = ? OR a.workspace_id = ?) ORDER BY a.name LIMIT 200", [Number(workspace.id), parent]);
+  const rows = await q("SELECT a.id, a.name, a.description, a.logo_url, a.support_url, a.privacy_url, a.refund_policy, a.scopes, a.visibility, a.client_id, w.name AS developer FROM oauth_apps a JOIN workspaces w ON w.id = a.workspace_id WHERE a.status = 'active' AND a.registration <> 'dynamic' AND (a.visibility = 'public' OR a.workspace_id = ? OR a.workspace_id = ?) ORDER BY a.name LIMIT 200", [Number(workspace.id), parent]);
   const mine = rows.length ? new Map((await q('SELECT app_id, installed_at FROM oauth_installs WHERE app_id IN (?) AND workspace_id = ? AND revoked_at IS NULL', [rows.map((r) => r.id), Number(workspace.id)])).map((r) => [Number(r.app_id), r.installed_at])) : new Map();
   return rows.map((r) => ({ ...r, installed_at: mine.get(Number(r.id)) || null, scope_list: String(r.scopes).split(',').filter(Boolean) }));
 }
@@ -209,16 +231,23 @@ export async function validateAuthorize(params, workspace) {
   let scopes;
   try { scopes = parseScopes(params.scope, app.scope_list); } catch { throw bad('invalid_scope', 'Unknown scope.'); }
   if (scopes.some((s) => !app.scope_list.includes(s))) throw bad('invalid_scope', 'The app asked for more than it is registered for.');
+  // RFC 8707: a resource indicator names the ONE resource the grant is for. Anything we do not
+  // serve is invalid_target — never silently widened to "everywhere".
+  let audience = null;
+  if (params.resource != null && String(params.resource) !== '') {
+    if (!allowedResources().includes(String(params.resource))) throw bad('invalid_target', 'Unknown resource. Ask for the MCP endpoint or the API, by their full URLs.');
+    audience = String(params.resource);
+  }
   const why = await installable(row, workspace);
   if (why) throw bad('access_denied', why);
-  return { app, redirectUri, state: base.state, scopes, codeChallenge: String(params.code_challenge) };
+  return { app, redirectUri, state: base.state, scopes, codeChallenge: String(params.code_challenge), audience };
 }
 
 /** The signed-in owner/admin approves. Returns the URL to send the browser to (code + state). */
 export async function approve(v, auth) {
   if (!auth || auth.kind !== 'session' || !['owner', 'admin'].includes(auth.user.role)) throw Object.assign(new OAuthError('access_denied', 'Only a workspace owner or admin can install an app.', { redirect: true }), v);
   const code = randomToken('rhc_', 32);
-  await q('INSERT INTO oauth_codes (code_hash, app_id, workspace_id, user_id, scopes, redirect_uri, code_challenge, expires_at) VALUES (?,?,?,?,?,?,?, DATE_ADD(NOW(), INTERVAL ? SECOND))', [sha256(code), v.app.id, auth.workspace.id, auth.user.id, v.scopes.join(','), v.redirectUri, v.codeChallenge, CODE_TTL_S]);
+  await q('INSERT INTO oauth_codes (code_hash, app_id, workspace_id, user_id, scopes, redirect_uri, code_challenge, audience, expires_at) VALUES (?,?,?,?,?,?,?,?, DATE_ADD(NOW(), INTERVAL ? SECOND))', [sha256(code), v.app.id, auth.workspace.id, auth.user.id, v.scopes.join(','), v.redirectUri, v.codeChallenge, v.audience || null, CODE_TTL_S]);
   await q('INSERT INTO oauth_installs (app_id, workspace_id, installed_by, scopes) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE installed_by = VALUES(installed_by), scopes = VALUES(scopes), revoked_at = NULL, installed_at = NOW()', [v.app.id, auth.workspace.id, auth.user.id, v.scopes.join(',')]);
   return redirectWith(v.redirectUri, { code, ...(v.state ? { state: v.state } : {}) });
 }
@@ -240,20 +269,25 @@ export function clientCredentials(req) {
 }
 
 export async function authenticateClient(clientId, secret) {
-  if (!CLIENT_ID.test(String(clientId || '')) || !/^rhsec_[A-Za-z0-9_-]{43}$/.test(String(secret || ''))) return null;
-  const app = await one('SELECT id, workspace_id, status, client_secret_hash FROM oauth_apps WHERE client_id = ?', [clientId]);
-  if (!app || !tokenEquals(app.client_secret_hash, sha256(secret))) return null;
+  if (!CLIENT_ID.test(String(clientId || ''))) return null;
+  const app = await one('SELECT id, workspace_id, status, client_secret_hash, token_auth_method FROM oauth_apps WHERE client_id = ?', [clientId]);
+  if (!app) return null;
+  // G-02: a public client (token_auth_method 'none', from Dynamic Client Registration) has no
+  // secret at all — PKCE S256, mandatory for every grant here, is its proof of possession.
+  if (app.token_auth_method === 'none') return app;
+  if (!/^rhsec_[A-Za-z0-9_-]{43}$/.test(String(secret || ''))) return null;
+  if (!tokenEquals(app.client_secret_hash, sha256(secret))) return null;
   return app;
 }
 
-async function issue(app, { workspaceId, userId, scopes, prevRefreshHash = null, tokenId = null }) {
+async function issue(app, { workspaceId, userId, scopes, prevRefreshHash = null, tokenId = null, audience = null }) {
   const access = `rho_${app.id}.${crypto.randomBytes(32).toString('base64url')}`;
   const refresh = `rhr_${app.id}.${crypto.randomBytes(32).toString('base64url')}`;
   if (tokenId) {
     const r = await q('UPDATE oauth_tokens SET access_hash = ?, refresh_hash = ?, prev_refresh_hash = ?, access_expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND), refresh_expires_at = DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id = ? AND app_id = ? AND workspace_id = ? AND refresh_hash = ? AND revoked_at IS NULL', [sha256(access), sha256(refresh), prevRefreshHash, ACCESS_TTL_S, REFRESH_TTL_DAYS, tokenId, app.id, workspaceId, prevRefreshHash]);
     if (!r.affectedRows) return null; // someone else rotated it first
   } else {
-    await q('INSERT INTO oauth_tokens (app_id, workspace_id, user_id, scopes, access_hash, refresh_hash, access_expires_at, refresh_expires_at) VALUES (?,?,?,?,?,?, DATE_ADD(NOW(), INTERVAL ? SECOND), DATE_ADD(NOW(), INTERVAL ? DAY))', [app.id, workspaceId, userId, scopes.join(','), sha256(access), sha256(refresh), ACCESS_TTL_S, REFRESH_TTL_DAYS]);
+    await q('INSERT INTO oauth_tokens (app_id, workspace_id, user_id, scopes, access_hash, refresh_hash, audience, access_expires_at, refresh_expires_at) VALUES (?,?,?,?,?,?,?, DATE_ADD(NOW(), INTERVAL ? SECOND), DATE_ADD(NOW(), INTERVAL ? DAY))', [app.id, workspaceId, userId, scopes.join(','), sha256(access), sha256(refresh), audience || null, ACCESS_TTL_S, REFRESH_TTL_DAYS]);
   }
   return { access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL_S, refresh_token: refresh, scope: scopes.join(' ') };
 }
@@ -277,7 +311,7 @@ export async function exchange(client, body) {
     const code = String(body.code || '');
     if (!/^rhc_[A-Za-z0-9_-]{43}$/.test(code)) return err('invalid_grant', 'The code is not valid.');
     const hash = sha256(code);
-    const row = await one('SELECT code_hash, workspace_id, user_id, scopes, redirect_uri, code_challenge, used_at, expires_at FROM oauth_codes WHERE code_hash = ? AND app_id = ?', [hash, app.id]);
+    const row = await one('SELECT code_hash, workspace_id, user_id, scopes, redirect_uri, code_challenge, audience, used_at, expires_at FROM oauth_codes WHERE code_hash = ? AND app_id = ?', [hash, app.id]);
     if (!row) return err('invalid_grant', 'The code is not valid.');
     if (row.used_at) {
       // A used code presented again: assume it leaked and end the grant it produced.
@@ -288,10 +322,18 @@ export async function exchange(client, body) {
     if (!claim.affectedRows) return err('invalid_grant', 'The code expired.');
     if (String(body.redirect_uri || '') !== row.redirect_uri) return err('invalid_grant', 'redirect_uri does not match.');
     if (!pkceOk(body.code_verifier, row.code_challenge)) return err('invalid_grant', 'The code_verifier does not match.');
+    // RFC 8707: a resource named at token time must be a resource we serve and must match the
+    // binding the user consented to at authorize time — it can narrow nothing and widen nothing.
+    let audience = row.audience || null;
+    if (body.resource != null && String(body.resource) !== '') {
+      if (!allowedResources().includes(String(body.resource))) return err('invalid_target', 'Unknown resource.');
+      if (audience && audience !== String(body.resource)) return err('invalid_target', 'resource does not match the authorized resource.');
+      audience = String(body.resource);
+    }
     if (!(await grantStillValid(app, row.workspace_id, row.user_id))) return err('invalid_grant', 'The app is no longer installed here.');
     // One live grant per (app, workspace, user): a fresh authorization replaces the earlier tokens.
     await q('UPDATE oauth_tokens SET revoked_at = NOW() WHERE app_id = ? AND workspace_id = ? AND user_id = ? AND revoked_at IS NULL', [app.id, row.workspace_id, row.user_id]);
-    const out = await issue(app, { workspaceId: row.workspace_id, userId: row.user_id, scopes: String(row.scopes).split(',').filter(Boolean) });
+    const out = await issue(app, { workspaceId: row.workspace_id, userId: row.user_id, scopes: String(row.scopes).split(',').filter(Boolean), audience });
     return { status: 200, body: out };
   }
   if (grant === 'refresh_token') {
@@ -331,27 +373,86 @@ export async function lookupOAuthToken(header) {
   const m = ACCESS_RX.exec(String(header || ''));
   if (!m) return null;
   const appId = Number(m[2]);
-  const t = await one("SELECT t.id, t.app_id, t.workspace_id, t.user_id, t.scopes, a.name AS app_name FROM oauth_tokens t JOIN oauth_apps a ON a.id = t.app_id AND a.status = 'active' JOIN oauth_installs i ON i.app_id = t.app_id AND i.workspace_id = t.workspace_id AND i.revoked_at IS NULL WHERE t.app_id = ? AND t.access_hash = ? AND t.revoked_at IS NULL AND t.access_expires_at > NOW()", [appId, sha256(m[1])]);
+  const t = await one("SELECT t.id, t.app_id, t.workspace_id, t.user_id, t.scopes, t.audience, a.name AS app_name FROM oauth_tokens t JOIN oauth_apps a ON a.id = t.app_id AND a.status = 'active' JOIN oauth_installs i ON i.app_id = t.app_id AND i.workspace_id = t.workspace_id AND i.revoked_at IS NULL WHERE t.app_id = ? AND t.access_hash = ? AND t.revoked_at IS NULL AND t.access_expires_at > NOW()", [appId, sha256(m[1])]);
   if (!t) return null;
   return shape(t);
 }
 /** For in-process re-entry (the signed internal header names the token by id and workspace). */
 export async function oauthTokenById(tokenId, workspaceId) {
-  const t = await one("SELECT t.id, t.app_id, t.workspace_id, t.user_id, t.scopes, a.name AS app_name FROM oauth_tokens t JOIN oauth_apps a ON a.id = t.app_id AND a.status = 'active' JOIN oauth_installs i ON i.app_id = t.app_id AND i.workspace_id = t.workspace_id AND i.revoked_at IS NULL WHERE t.id = ? AND t.workspace_id = ? AND t.revoked_at IS NULL AND t.access_expires_at > NOW()", [Number(tokenId), Number(workspaceId)]);
+  const t = await one("SELECT t.id, t.app_id, t.workspace_id, t.user_id, t.scopes, t.audience, a.name AS app_name FROM oauth_tokens t JOIN oauth_apps a ON a.id = t.app_id AND a.status = 'active' JOIN oauth_installs i ON i.app_id = t.app_id AND i.workspace_id = t.workspace_id AND i.revoked_at IS NULL WHERE t.id = ? AND t.workspace_id = ? AND t.revoked_at IS NULL AND t.access_expires_at > NOW()", [Number(tokenId), Number(workspaceId)]);
   return t ? shape(t) : null;
 }
 async function shape(t) {
   const user = await one(`SELECT ${USER_COLS} FROM users WHERE id = ? AND workspace_id = ? AND deactivated_at IS NULL`, [t.user_id, t.workspace_id]);
   if (!user) return null;
   await q('UPDATE oauth_tokens SET last_used_at = NOW() WHERE id = ? AND app_id = ? AND (last_used_at IS NULL OR last_used_at < DATE_SUB(NOW(), INTERVAL 1 MINUTE))', [t.id, t.app_id]).catch(() => {});
-  return { token: t, user, scopes: tokenScopes(t), apiKey: { id: `o${t.id}`, name: t.app_name, prefix: 'rho_', rate_per_min: 60, oauth: true } };
+  return { token: t, user, scopes: tokenScopes(t), apiKey: { id: `o${t.id}`, name: t.app_name, prefix: 'rho_', rate_per_min: 60, oauth: true, app_id: Number(t.app_id), token_id: Number(t.id) } };
 }
 
 export function metadata(appUrl) {
   const base = String(appUrl || '').replace(/\/$/, '');
   return {
     issuer: base, authorization_endpoint: `${base}/oauth/authorize`, token_endpoint: `${base}/oauth/token`, revocation_endpoint: `${base}/oauth/revoke`,
+    registration_endpoint: `${base}/oauth/register`, authorization_response_iss_parameter_supported: true,
     response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'], code_challenge_methods_supported: ['S256'],
-    token_endpoint_auth_methods_supported: ['client_secret_post', 'client_secret_basic'], scopes_supported: APP_SCOPES,
+    token_endpoint_auth_methods_supported: ['client_secret_post', 'client_secret_basic', 'none'], scopes_supported: APP_SCOPES,
   };
+}
+
+/** RFC 9728 Protected Resource Metadata for the remote MCP server. */
+export function protectedResourceMetadata(appUrl) {
+  const base = String(appUrl || '').replace(/\/$/, '');
+  return {
+    resource: `${base}/mcp`, authorization_servers: [base], scopes_supported: APP_SCOPES,
+    bearer_methods_supported: ['header'], resource_documentation: `${base}/api/v1/docs`,
+  };
+}
+
+/** OpenID Connect Discovery 1.0 view of the same authorization server. RankHub issues no ID
+ * tokens and offers no `openid` scope; this document exists so MCP clients that discover via
+ * OIDC find the OAuth endpoints, and it claims nothing beyond them. */
+export function openIdConfiguration(appUrl) {
+  return {
+    ...metadata(appUrl), subject_types_supported: ['public'],
+    service_documentation: `${String(appUrl || '').replace(/\/$/, '')}/api/v1/docs`,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------- G-02: Dynamic Client Registration (RFC 7591)
+/** A remote MCP client self-registers. No workspace owns the row (workspace_id 0 sentinel): the
+ * client is 'dynamic', visibility public + status active so any workspace MAY install it, but
+ * the only path in is the per-user consent screen, and it never appears in the marketplace.
+ * Public clients (token_auth_method 'none') get no secret; PKCE S256 is their proof. */
+export async function registerClient(input = {}) {
+  const name = cleanText(input.client_name, 80, { required: true, label: 'Client name' });
+  if (input.token_endpoint_auth_method != null && !['none', 'client_secret_post', 'client_secret_basic'].includes(input.token_endpoint_auth_method)) throw new OAuthError('invalid_client_metadata', `token_endpoint_auth_method "${input.token_endpoint_auth_method}" is not supported. Use none, client_secret_post or client_secret_basic.`);
+  const authMethod = input.token_endpoint_auth_method || 'client_secret_post';
+  const grants = Array.isArray(input.grant_types) && input.grant_types.length ? [...new Set(input.grant_types.map(String))] : ['authorization_code', 'refresh_token'];
+  if (grants.some((g) => !['authorization_code', 'refresh_token'].includes(g)) || !grants.includes('authorization_code')) throw new OAuthError('invalid_client_metadata', 'grant_types must include authorization_code and may include refresh_token only.');
+  if (Array.isArray(input.response_types) && input.response_types.length && (input.response_types.length !== 1 || input.response_types[0] !== 'code')) throw new OAuthError('invalid_client_metadata', 'response_types must be ["code"].');
+  let redirectUris;
+  try { redirectUris = parseRedirects(input.redirect_uris); } catch (e) { throw new OAuthError('invalid_redirect_uri', e.message); }
+  let scopes;
+  try { scopes = parseScopes(input.scope, ['read']); } catch (e) { throw new OAuthError('invalid_scope', e.message); }
+  const clientId = `rhapp_${crypto.randomBytes(18).toString('base64url')}`;
+  const secret = authMethod === 'none' ? null : randomToken('rhsec_', 32);
+  // The secret-hash column is NOT NULL: a public client stores the hash of a random value that
+  // is never issued to anyone, so no presentable secret exists for it.
+  const secretHash = sha256(secret || randomToken('rhsec_', 32));
+  await q("INSERT INTO oauth_apps (workspace_id, created_by, name, description, logo_url, support_url, privacy_url, refund_policy, client_id, client_secret_hash, redirect_uris, scopes, visibility, status, registration, token_auth_method) VALUES (0, NULL, ?, '', '', '', '', '', ?, ?, ?, ?, 'public', 'active', 'dynamic', ?)",
+    [name, clientId, secretHash, JSON.stringify(redirectUris), scopes.join(','), authMethod]);
+  return {
+    client_id: clientId, ...(secret ? { client_secret: secret, client_secret_expires_at: 0 } : {}),
+    client_id_issued_at: Math.floor(Date.now() / 1000), client_name: name, redirect_uris: redirectUris,
+    token_endpoint_auth_method: authMethod, grant_types: grants, response_types: ['code'], scope: scopes.join(' '),
+  };
+}
+
+/** G-02 audit: one row per OAuth-authenticated MCP tools/call (migration 946). Best-effort by
+ * design — an audit-table failure must never take the agent's call down with it; the caller
+ * logs the failure. */
+export async function logMcpOAuthAudit(auth, { tool, isWrite, requiredScope, status }) {
+  if (!auth?.oauth || !auth.apiKey?.app_id) return;
+  await q('INSERT INTO mcp_oauth_audit_log (workspace_id, user_id, app_id, token_id, tool_name, is_write, required_scope, status) VALUES (?,?,?,?,?,?,?,?)',
+    [Number(auth.workspace.id), Number(auth.user.id), Number(auth.apiKey.app_id), Number(auth.apiKey.token_id), String(tool || '').slice(0, 191), isWrite ? 1 : 0, requiredScope || null, status == null ? null : Number(status)]);
 }

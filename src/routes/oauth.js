@@ -20,6 +20,29 @@ export default async function oauthRoutes(app) {
   const errorPage = (reply, text, status = 400) => reply.code(status).view('oauth/error.ejs', { title: 'Cannot connect', text }, { layout: 'layout-public.ejs' });
 
   app.get('/.well-known/oauth-authorization-server', async (req, reply) => reply.header('Cache-Control', 'public, max-age=3600').send(oauth.metadata(config.appUrl)));
+  // G-02 (MCP spec 2025-11-25): Protected Resource Metadata (RFC 9728) for the /mcp resource
+  // server — the generic document and the path-specific one MCP clients construct from the
+  // resource URL — plus the OIDC discovery view of the same authorization server.
+  const prm = async (req, reply) => reply.header('Cache-Control', 'public, max-age=3600').send(oauth.protectedResourceMetadata(config.appUrl));
+  app.get('/.well-known/oauth-protected-resource', prm);
+  app.get('/.well-known/oauth-protected-resource/mcp', prm);
+  app.get('/.well-known/openid-configuration', async (req, reply) => reply.header('Cache-Control', 'public, max-age=3600').send(oauth.openIdConfiguration(config.appUrl)));
+
+  // G-02: Dynamic Client Registration (RFC 7591). A remote MCP client registers itself; the
+  // response is the whole credential story (a secret is shown here once, never again, and a
+  // public client gets none). Errors use the RFC 7591 error codes.
+  app.post('/oauth/register', async (req, reply) => {
+    noStore(reply);
+    const ip = await consumeRateLimit(`oauth:register:${req.ip}`, { limit: 30, seconds: 60 });
+    if (!ip) return reply.code(429).header('Retry-After', '60').send({ error: 'rate_limited', error_description: 'Slow down.' });
+    try {
+      const r = await oauth.registerClient(req.body || {});
+      return reply.code(201).send(r);
+    } catch (e) {
+      if (!(e instanceof AgencyError)) throw e;
+      return reply.code(e.status || 400).send({ error: e.code || 'invalid_client_metadata', error_description: e.message });
+    }
+  });
 
   // ------------------------------------------------------------------ authorize
   app.get('/oauth/authorize', async (req, reply) => {
@@ -32,7 +55,7 @@ export default async function oauthRoutes(app) {
       if (e.redirect) return reply.redirect(oauth.redirectWith(e.redirectUri, { error: e.code, error_description: e.message, ...(e.state ? { state: e.state } : {}) }), 303);
       return errorPage(reply, e.message);
     }
-    return reply.page('oauth/consent.ejs', { title: `Connect ${v.app.name}`, auth: req.auth, projects: [], project: null, embed: false, page: { slug: 'developer', title: 'Developer apps' }, v, params: { client_id: v.app.client_id, redirect_uri: v.redirectUri, state: v.state, scope: v.scopes.join(' '), code_challenge: v.codeChallenge, code_challenge_method: 'S256', response_type: 'code' } });
+    return reply.page('oauth/consent.ejs', { title: `Connect ${v.app.name}`, auth: req.auth, projects: [], project: null, embed: false, page: { slug: 'developer', title: 'Developer apps' }, v, params: { client_id: v.app.client_id, redirect_uri: v.redirectUri, state: v.state, scope: v.scopes.join(' '), code_challenge: v.codeChallenge, code_challenge_method: 'S256', response_type: 'code', ...(v.audience ? { resource: v.audience } : {}) } });
   });
 
   app.post('/oauth/authorize', async (req, reply) => {

@@ -233,8 +233,9 @@ test('the access token acts only inside its workspace, only on /api/v1, as a key
   assert.equal((await bearer(tokens.access_token, 'GET', `/api/v1/projects/${other.projectId}`)).statusCode, 404, 'another workspace\'s project is invisible');
   assert.equal((await bearer(tokens.access_token, 'POST', `/api/v1/projects/${other.projectId}/keywords`, { keywords: ['x'] })).statusCode, 404, 'and cannot be written');
   assert.equal(Number((await one('SELECT COUNT(*) AS n FROM keywords k JOIN projects p ON p.id = k.project_id WHERE p.workspace_id = ?', [other.workspaceId])).n), 0);
-  // Not accepted anywhere else.
-  for (const [method, url] of [['GET', '/mcp'], ['GET', '/settings/api-keys'], ['GET', '/crm/contacts?format=json'], ['GET', '/account/devices'], ['POST', '/settings/developer/apps'], ['GET', '/agency'], ['POST', '/oauth/authorize']]) {
+  // Not accepted anywhere else. (G-02: /mcp moved OFF this list — OAuth tokens are now a
+  // first-class /mcp credential under the MCP authorization floor; see oauth.mcp-g02.test.js.)
+  for (const [method, url] of [['GET', '/settings/api-keys'], ['GET', '/crm/contacts?format=json'], ['GET', '/account/devices'], ['POST', '/settings/developer/apps'], ['GET', '/agency'], ['POST', '/oauth/authorize']]) {
     const res = await bearer(tokens.access_token, method, url, method === 'POST' ? {} : undefined);
     assert.ok([401, 403].includes(res.statusCode), `${method} ${url} -> ${res.statusCode}`);
   }

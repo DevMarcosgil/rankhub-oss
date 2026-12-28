@@ -76,7 +76,7 @@ const isAnonFormPost = (req, path) => req.method === 'POST' && !req.auth && /^\/
 // sent by a visitor's browser from another site, so no session and no CSRF cookie exist). The token is the key; src/routes/settings-extra.js
 // rate-limits, checks the allowed sites and validates every field.
 const isExtTracking = (path) => /^\/x\/t\/[a-f0-9]{32}(\.js|\/hit)$/.test(path);
-const isOAuthMachinePath = (path) => path === '/oauth/token' || path === '/oauth/revoke' || path === '/.well-known/oauth-authorization-server';
+const isOAuthMachinePath = (path) => path === '/oauth/token' || path === '/oauth/revoke' || path === '/oauth/register' || path === '/.well-known/oauth-authorization-server' || path === '/.well-known/openid-configuration' || path === '/.well-known/oauth-protected-resource' || path === '/.well-known/oauth-protected-resource/mcp';
 // Plan upload link (2026-11-01, plan-api-access): /api/v1/field/upload/<signed token>. The HMAC token in the path is the credential
 // (src/field/plan-upload-link.js verifies it before any body is read), so there is no session, key or CSRF cookie to ride on.
 export const PLAN_UPLOAD_RX = /^\/api\/v1\/field\/upload\/([A-Za-z0-9_-]{16,300}\.[A-Za-z0-9_-]{43})$/;
@@ -244,6 +244,10 @@ export function installSecurity(app) {
     if (config.isProd()) reply.header('Strict-Transport-Security', 'max-age=31536000');
     if (!path.startsWith('/static/')) reply.header('Cache-Control', 'no-store');
     if (!isPublicPath(path) && !req.auth) {
+      // G-02 / RFC 9728 §5.1: an unauthenticated /mcp call gets the Protected Resource
+      // Metadata challenge here (this gate answers before the MCP route ever runs), so a
+      // remote MCP client can discover the authorization server from the 401 alone.
+      if (path === '/mcp') reply.header('WWW-Authenticate', `Bearer resource_metadata="${config.appUrl}/.well-known/oauth-protected-resource/mcp", scope="read run write publish"`);
       if (wantsJson(req)) return reply.code(401).send({ error: 'authentication_required' });
       return reply.redirect(`/login?next=${encodeURIComponent(safeRedirect(req.url))}`);
     }

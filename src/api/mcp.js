@@ -9,8 +9,9 @@ import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprot
 import { internalHeaders } from '../auth.js';
 import { rateCheck } from './keys.js';
 import { API_VERSION } from './v1.js';
-import { toRestCall, shapeResult, imageResult, SHEET_META_HEADER, toolVisible } from './mcp-tools.js';
+import { toRestCall, shapeResult, imageResult, SHEET_META_HEADER, toolVisible, visibleTools } from './mcp-tools.js';
 import { runtimeShortcut, httpToolList, httpFlagOn as flagOn } from './mcp-catalog.js';
+import { logMcpOAuthAudit } from '../oauth/provider.js';
 
 import { config } from '../config.js';
 
@@ -25,6 +26,19 @@ export function mcpInstructions() {
   return 'Before anything else, call harness_brief for the project you are working in: it returns the business constitution, current state, and your standing orders for this session \u2014 what the business is, what needs attention, what you may do on your own, and what needs the owner\'s approval. Work from the brief. If it names a constitution version, that version governs this session even if the owner edits the constitution mid-session; the next session\'s brief picks up the new version.\n\n' + LEGACY_INSTRUCTIONS;
 }
 
+// G-02: the capability scope a tool call needs, from the tool's own annotations (a read-only
+// tool needs `read`; the paid runner needs `run`; everything else that changes state needs
+// `write` — publish-level tools are classified again at the REST route they re-enter, exactly
+// as before). Used ONLY for OAuth step-up + audit classification: rh_ key callers keep the
+// exact legacy path, where the re-entered REST route enforces scopes as it always has.
+export function requiredScopeForTool(name) {
+  const def = visibleTools(flagOn).find((t) => t.name === name);
+  if (!def) return null;
+  if (def.annotations?.readOnlyHint) return 'read';
+  if (name === 'execute_report') return 'run';
+  return 'write';
+}
+
 export function buildMcpServer(call, auth) {
   const server = new Server({ name: 'rankhub', version: API_VERSION }, { capabilities: { tools: {} }, instructions: mcpInstructions() });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: httpToolList(auth) }));
@@ -33,6 +47,23 @@ export function buildMcpServer(call, auth) {
     if (!runtimeShortcut(auth,name)) return {isError:true,content:[{type:'text',text:'Unknown tool. Call tools/list.'}]};
     const rest = toRestCall(name, args);
     if (!rest || !toolVisible(name, flagOn)) return { isError: true, content: [{ type: 'text', text: `Unknown tool ${name}. Call tools/list.` }] };
+    // G-02 (OAuth callers only): scope step-up + the full agent-write audit log. An OAuth grant
+    // that lacks the scope a tool needs is refused BEFORE dispatch with an insufficient_scope
+    // error naming the scope to re-authorize with (the MCP step-up shape); every OAuth tool
+    // call — read, write, allowed or refused — lands one row in mcp_oauth_audit_log.
+    if (auth?.oauth) {
+      const required = requiredScopeForTool(name);
+      const isWrite = !!required && required !== 'read';
+      const audit = (status) => logMcpOAuthAudit(auth, { tool: name, isWrite, requiredScope: required, status }).catch(() => {});
+      if (required && !(auth.scopes || []).includes(required)) {
+        await audit(403);
+        return { isError: true, content: [{ type: 'text', text: `insufficient_scope: tool ${name} needs the "${required}" scope, which this grant does not carry. Re-authorize with scope="${required}" added (Protected Resource Metadata: ${config.appUrl}/.well-known/oauth-protected-resource/mcp).` }] };
+      }
+      if (rest.local) { await audit(409); return rest.local; }
+      const res = await call(rest);
+      await audit(res?.status ?? null);
+      return shapeResult(res, args, name);
+    }
     if (rest.local) return rest.local; // r14-ops: answered without a REST call (a write sent without confirm)
     const res = await call(rest);
     return shapeResult(res, args, name);
@@ -54,7 +85,9 @@ export default async function mcpRoutes(app) {
 
   const handler = async (req, reply) => {
     if (!req.auth) {
-      return reply.code(401).header('WWW-Authenticate', 'Bearer').send({ jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized: send Authorization: Bearer rh_<key> (Settings > API keys).' }, id: null });
+      // G-02 / RFC 9728 §5.1: the challenge points the client at this resource's Protected
+      // Resource Metadata, where it finds the authorization server and the scopes on offer.
+      return reply.code(401).header('WWW-Authenticate', `Bearer resource_metadata="${config.appUrl}/.well-known/oauth-protected-resource/mcp", scope="read run write publish"`).send({ jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized: send Authorization: Bearer rh_<key> (Settings > API keys) or an OAuth access token (see /.well-known/oauth-protected-resource/mcp).' }, id: null });
     }
     if (req.auth.apiKey && !req.auth.internal) {
       const r = rateCheck(req.auth.apiKey);
