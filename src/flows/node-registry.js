@@ -807,6 +807,43 @@ export const NODE_REGISTRY = Object.freeze({
       return { outputs: [out] };
     },
   },
+  'rankhub.spine_append': {
+    type: 'rankhub.spine_append',
+    category: 'rankhub',
+    label: 'Spine — Append Event (G-09)',
+    description: 'Append one event to the shared event spine (harness_spine_events): the one context voice intake, jobs, dispatch, estimates and invoices all read. Payload may carry a `state` patch that folds into the stream context.',
+    outputs: ['main'],
+    async execute({ items, node, exprBase, spineAdapters, scope }) {
+      const out = [];
+      for (let i = 0; i < items.length; i += 1) {
+        const params = resolveParametersDeep(node.parameters || {}, { ...exprBase, json: items[i].json, itemIndex: i });
+        const payload = params.payload && typeof params.payload === 'object' ? params.payload : { note: params.note || null };
+        const result = spineAdapters?.appendSpineEvent
+          ? await spineAdapters.appendSpineEvent(scope, { ...params, payload })
+          : { spine: 'harness_spine_events', mode: 'draft_simulated', spine_enabled: false, appended: null };
+        out.push({ json: { ...(items[i].json || {}), spine_append: result } });
+      }
+      return { outputs: [out] };
+    },
+  },
+  'rankhub.spine_context': {
+    type: 'rankhub.spine_context',
+    category: 'rankhub',
+    label: 'Spine — Read Job Context (G-09)',
+    description: 'Read the assembled one-context for a job stream from the event spine: folded current state, actors, per-type counts, chain anchor and the events in order — the same context every agent in the pack sees.',
+    outputs: ['main'],
+    async execute({ items, node, exprBase, spineAdapters, scope }) {
+      const out = [];
+      for (let i = 0; i < items.length; i += 1) {
+        const params = resolveParametersDeep(node.parameters || {}, { ...exprBase, json: items[i].json, itemIndex: i });
+        const result = spineAdapters?.readSpineContext
+          ? await spineAdapters.readSpineContext(scope, params)
+          : { spine: 'harness_spine_events', mode: 'draft_simulated', spine_enabled: false, context: null };
+        out.push({ json: { ...(items[i].json || {}), spine_context: result.context || null, spine_read: result } });
+      }
+      return { outputs: [out] };
+    },
+  },
   'rankhub.crm_trigger_workflow': {
     type: 'rankhub.crm_trigger_workflow',
     category: 'rankhub',
@@ -1760,6 +1797,18 @@ export const PARAM_SCHEMAS = Object.freeze({
     { key: 'op', label: 'Operation', kind: 'select', options: ['get', 'set'] },
     { key: 'key', label: 'Key', kind: 'text' },
     { key: 'value', label: 'Value (for set)', kind: 'text' },
+  ],
+  'rankhub.spine_append': [
+    { key: 'job_id', label: 'Job ID (stream job:<id>)', kind: 'text' },
+    { key: 'stream_key', label: 'Stream Key (overrides Job ID)', kind: 'text' },
+    { key: 'event_type', label: 'Event Type', kind: 'text', placeholder: 'e.g. job.moved, estimate.created, flow.appended' },
+    { key: 'note', label: 'Note', kind: 'textarea' },
+    { key: 'correlation_id', label: 'Correlation ID', kind: 'text' },
+    { key: 'causation_id', label: 'Causation Event ID', kind: 'text' },
+  ],
+  'rankhub.spine_context': [
+    { key: 'job_id', label: 'Job ID (stream job:<id>)', kind: 'text' },
+    { key: 'stream_key', label: 'Stream Key (overrides Job ID)', kind: 'text' },
   ],
   'rankhub.crm_trigger_workflow': [
     { key: 'crm_workflow_key', label: 'CRM Workflow Key', kind: 'text' },

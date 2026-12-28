@@ -233,6 +233,47 @@ async function verifyOutcomesTool(ctx) {
   }
 }
 
+// ---- G-09 handlers (flag HARNESS_SPINE) ----
+// harness/event-spine: the one-context read/write for the job lifecycle. Read (default)
+// returns the assembled context for a stream (job_id or stream_key) or lists raw events
+// (action=list); action=append with run=true appends one event. Appends from the wired
+// surfaces (field store, estimator, invoices) ride src/harness/event-spine.js directly.
+import { appendEvent, assembleContext, listEvents, streamKeyForJob } from '../harness/event-spine.js';
+
+async function eventSpineTool(ctx) {
+  const body = ctx.req?.body || {};
+  const query = ctx.req?.query || {};
+  const action = String(body.action || query.action || 'context');
+  if (action === 'append') {
+    if (ctx.req?.method !== 'POST') return { title: 'Event spine', state: 'error', statusCode: 400, code: 'run_required', message: 'Appending a spine event requires run=true.' };
+    try {
+      const appended = await appendEvent({
+        workspaceId: ctx.workspace.id, projectId: pidOf(ctx),
+        streamKey: body.stream_key || null, jobId: body.job_id != null ? Number(body.job_id) : null,
+        eventType: body.event_type, payload: body.payload || {}, actor: { kind: 'agent', tool: 'harness/event-spine', user_id: ctx.user?.id ?? null },
+        correlationId: body.correlation_id || null, causationId: body.causation_id != null ? Number(body.causation_id) : null,
+      });
+      return { title: 'Event spine — event appended', state: 'ok', appended };
+    } catch (e) {
+      return { title: 'Event spine append refused', state: 'error', statusCode: 422, message: e.message, code: e.code || 'spine_append_failed' };
+    }
+  }
+  try {
+    if (action === 'list') {
+      const events = await listEvents(ctx.workspace.id, { projectId: pidOf(ctx), streamKey: query.stream_key || (query.job_id ? streamKeyForJob(query.job_id) : null), eventType: query.event_type || null, limit: Number(query.limit) || 100 });
+      return { title: 'Event spine — events', state: events.length ? 'ok' : 'empty', events };
+    }
+    const context = await assembleContext(ctx.workspace.id, { projectId: pidOf(ctx), streamKey: query.stream_key || body.stream_key || null, jobId: query.job_id || body.job_id ? Number(query.job_id || body.job_id) : null, limit: Number(query.limit) || 200 });
+    return { title: 'Event spine — job context', state: context.event_count ? 'ok' : 'empty', context };
+  } catch (e) {
+    return { title: 'Event spine read refused', state: 'error', statusCode: 422, message: e.message, code: e.code || 'spine_read_failed' };
+  }
+}
+
+if (process.env.HARNESS_SPINE === '1' || exportConfig.harness?.spine) {
+  registerTool('harness/event-spine', eventSpineTool);
+}
+
 if (process.env.HARNESS_WORKLOG === '1' || exportConfig.harness?.worklog) {
   registerTool('harness/worklog', worklogTool);
   registerTool('harness/verify-outcomes', verifyOutcomesTool);

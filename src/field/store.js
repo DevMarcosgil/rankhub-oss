@@ -20,6 +20,17 @@ import * as vendors from '../books/vendors.js'; // Books PR 5: every bill names 
 import { creationSourceOf } from './board-view.js'; // RX-w1-15: how the job was made, written in the same INSERT
 import { currentContext } from '../context.js'; // RX-w1-15: a call made through REST API v1 or MCP carries via: 'api' for every job it creates
 import { getProfile } from './workspace-profile.js'; // Roofr L5: default folders on every new job
+// G-09 event spine (HARNESS_SPINE, default off): lifecycle writes here also append to the
+// one shared event log (src/harness/event-spine.js) through the caller's own transaction
+// handle, so intake -> job -> dispatch -> estimate -> invoice share one context. Lazy +
+// best-effort by design: appendEventQuiet no-ops while the flag is off and never throws —
+// a spine failure can never break a job, move or invoice write.
+const spineAppend = async (db, scope, eventType, jobId, payload) => {
+  try {
+    const m = await import('../harness/event-spine.js');
+    await m.appendEventQuiet({ workspaceId: scope.workspaceId, projectId: scope.projectId, jobId, eventType, payload, actor: { kind: 'surface', source: 'field/store' } }, db);
+  } catch { /* the spine never breaks the surface write */ }
+};
 import * as payables from '../books/payables.js'; // Books PR 5: due date, account, paying bank, approval guard
 // Realty field RF4: a Turn job's status carries its turnover and the unit status (src/pm/turnovers.js followTurnJob).
 // Lazy: src/pm/turnovers.js imports this file.
@@ -401,6 +412,10 @@ export async function createJob(db, scope, input, opts = {}) {
     } catch { /* automations never break the write */ }
   }
   if (f.sales_rep || f.crew) await (await jobPeople()).reconcileText(db, scope, made); // R5a: typed names become the job's people list
+  // G-09: every job creation lands on the spine — including the G-08 voice receptionist's
+  // Needs Bid jobs, which are created through createJobTx, so voice intake joins the same
+  // context with no receptionist change.
+  await spineAppend(db, scope, 'job.created', Number(r.insertId), { job_id: Number(r.insertId), job_code: code, contact_id: Number(contact.id), status: f.status || '', source, creation_source: creationSourceFor(input, source) });
   return made;
 }
 export const createJobTx = (scope, input) => retryTx(db => createJob(db, scope, input));
@@ -521,6 +536,10 @@ export async function moveJobIn(db, scope, input, { said, fromAr = false, destin
   await notifyJobStatus(db, scope, row, status); // jn107
   // Workflow trigger job.status (Roofr plan 3). Payload agreed with the JobNimbus lane: { job_id, contact_id, from, to }.
   await emitEvent(db, scope, 'job.status', row.contact_id ?? null, { job_id: Number(row.id), contact_id: row.contact_id == null ? null : Number(row.contact_id), from: row.status, to: status });
+  // G-09: the move lands on the job's spine stream; a move into a Scheduled status is
+  // also the dispatch step of the lifecycle, so it gets its own event type.
+  await spineAppend(db, scope, 'job.moved', Number(row.id), { job_id: Number(row.id), contact_id: row.contact_id == null ? null : Number(row.contact_id), from: row.status, to: status });
+  if (status === 'Scheduled') await spineAppend(db, scope, 'dispatch.scheduled', Number(row.id), { job_id: Number(row.id), status });
   return db.get('SELECT * FROM field_jobs WHERE id=?', [row.id]);
 }
 
@@ -828,6 +847,7 @@ export async function markArPaid(scope, input) {
       await writeLog(db, scope, job.id, 'update_job', `A/R: ${label} marked unpaid (was paid ${money(row.paid_cents)})`, { source });
       await queueSync(db, scope, 'ar', row.id, { source });
       await followArOnBoard(db, scope, job, { source });
+      await spineAppend(db, scope, 'invoice.unpaid', Number(job.id), { job_id: Number(job.id), ar_id: Number(row.id), invoice_no: label, paid_cents: 0 });
       return { id: row.id, job_id: job.id, paid: false, paid_cents: 0, changed: true };
     }
     const paidOn = dateOf(input.paid_at, 'Paid date') ?? today();
@@ -839,6 +859,7 @@ export async function markArPaid(scope, input) {
     await writeLog(db, scope, job.id, 'update_job', `A/R: ${label} paid ${money(paid)} on ${paidOn}${row.amount_cents != null && paid !== Number(row.amount_cents) ? ` (invoiced ${money(row.amount_cents)})` : ''}. Books dates this payment on the invoice date.`, { source });
     await queueSync(db, scope, 'ar', row.id, { source });
     await followArOnBoard(db, scope, job, { source });
+    if (paid > 0) await spineAppend(db, scope, 'invoice.paid', Number(job.id), { job_id: Number(job.id), ar_id: Number(row.id), invoice_no: label, paid_cents: paid, amount_cents: row.amount_cents == null ? null : Number(row.amount_cents) });
     return { id: row.id, job_id: job.id, paid: paid > 0, paid_on: paidOn, paid_cents: paid, changed: true };
   });
 }
@@ -1059,6 +1080,8 @@ export async function insertAr(db, scope, job, input) {
   await writeLog(db, scope, job.id, 'update_job', input.said || `A/R: invoiced ${money(amount)}, paid ${money(paid)}`, { source });
   await queueSync(db, scope, 'ar', r.insertId, { source });
   await books.arPosted(db, scope, r.insertId); // Books: Dr A/R, Cr income; paid posts like a payment
+  // G-09: the invoice step of the lifecycle lands on the same spine stream as the job.
+  await spineAppend(db, scope, 'invoice.created', Number(job.id), { job_id: Number(job.id), ar_id: Number(r.insertId), invoice_no: str(input.invoice_no, { max: 60, label: 'Invoice #' }), amount_cents: amount, paid_cents: paid });
   return { id: r.insertId, job_id: job.id };
 }
 export const addAr = (scope, input) => tx(async db => insertAr(db, scope, await lockJob(db, scope, input.job_id), input));

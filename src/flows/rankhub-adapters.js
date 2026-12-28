@@ -139,6 +139,37 @@ export function createRankHubSpineAdapters({
       return { resolved: false, masked_preview: null, source: 'vault_adapter_not_wired' };
     },
 
+    // G-09 event spine (migration 949, src/harness/event-spine.js): Flows read and write
+    // the SAME one-context event log the surfaces use. Both ride the engine module with a
+    // pool querier, so validation, redaction, folding and the work-log chain anchor are
+    // identical to the tool path. HARNESS_SPINE off = append no-ops (spine_enabled:false)
+    // and context reads return an empty context rather than failing the flow.
+    async appendSpineEvent(scope, params = {}) {
+      const { appendEventQuiet, spineEnabled, spineQuerierFromPool } = await import('../harness/event-spine.js');
+      if (!spineEnabled()) return { spine: 'harness_spine_events', mode: 'flag_off', spine_enabled: false, appended: null };
+      const appended = await appendEventQuiet({
+        workspaceId: scope.workspaceId, projectId: scope.projectId,
+        streamKey: params.stream_key || null, jobId: params.job_id != null && params.job_id !== '' ? Number(params.job_id) : null,
+        eventType: params.event_type || 'flow.appended',
+        payload: { ...(params.payload && typeof params.payload === 'object' ? params.payload : {}), note: params.note ? String(params.note).slice(0, 500) : undefined },
+        actor: { kind: 'flow', source: 'flows/rankhub-adapters' },
+        correlationId: params.correlation_id || null,
+        causationId: params.causation_id != null && params.causation_id !== '' ? Number(params.causation_id) : null,
+      }, spineQuerierFromPool(pool));
+      return { spine: 'harness_spine_events', mode: 'live_db', spine_enabled: true, appended };
+    },
+
+    async readSpineContext(scope, params = {}) {
+      const { assembleContext, spineEnabled, spineQuerierFromPool } = await import('../harness/event-spine.js');
+      if (!spineEnabled()) return { spine: 'harness_spine_events', mode: 'flag_off', spine_enabled: false, context: null };
+      const context = await assembleContext(scope.workspaceId, {
+        projectId: scope.projectId,
+        streamKey: params.stream_key || null,
+        jobId: params.job_id != null && params.job_id !== '' ? Number(params.job_id) : null,
+      }, spineQuerierFromPool(pool));
+      return { spine: 'harness_spine_events', mode: 'live_db', spine_enabled: true, context };
+    },
+
     llmAdapter: claude && typeof claude.complete === 'function'
       ? async (req) => claude.complete(req)
       : null,

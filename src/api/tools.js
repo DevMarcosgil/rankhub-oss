@@ -510,6 +510,9 @@ const HARNESS_READ_ACTIONS = {
   'harness/vertical-pack': new Set(['list']),
   'harness/routines': new Set(['list', 'inbox', 'preflight']),
   'harness/agent-bridge': new Set(['client-kit', 'readiness', 'preview', 'export']),
+  // G-09: the event spine's reads (assembled context / raw event list) ride the
+  // run=false channel; action=append is a write and requires run=true.
+  'harness/event-spine': new Set(['context', 'list']),
   // Phase 6.1 (2026-12-24): apps/factory's read actions ride the same
   // run=false mode channel — toQuery strips `action` on read calls, so the
   // dispatcher carries the named read action in query.mode for every tool

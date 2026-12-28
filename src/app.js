@@ -103,6 +103,7 @@ import { workspaceActivity as harnessWorkspaceActivity } from './harness/activit
 import { registerHarnessSettingsRoutes, registerHarnessSettingsClassicRoutes } from './ros/harness-settings-plugin.js';
 import { registerHarnessCustodyRosRoutes, registerHarnessCustodyClassicRoutes } from './ros/harness-custody-plugin.js'; // Harness Stage 9 (HARNESS_CUSTODY_EXPORT, default off)
 import { registerHarnessWorklogRosRoutes, registerHarnessWorklogClassicRoutes } from './ros/harness-worklog-plugin.js'; // Harness Wave 2 (HARNESS_WORKLOG, default off)
+import { registerHarnessSpineRosRoutes, registerHarnessSpineClassicRoutes } from './ros/harness-spine-plugin.js'; // G-09 (HARNESS_SPINE, default off)
 import { registerHarnessPolicyRosRoutes, registerHarnessPolicyClassicRoutes } from './ros/harness-policy-plugin.js'; // Harness Wave 3 (HARNESS_POLICY, default off)
 import { registerHarnessSopsRosRoutes, registerHarnessSopsClassicRoutes } from './ros/harness-sops-plugin.js'; // Harness Wave 5 (HARNESS_SOPS, default off)
 import { registerHarnessBrainRosRoutes, registerHarnessBrainClassicRoutes } from './ros/harness-brain-plugin.js'; // Harness Wave 6 (HARNESS_BRAIN, default off)
@@ -220,6 +221,7 @@ export async function buildApp({ logger = true } = {}) {
   registerHarnessSettingsClassicRoutes(app); // Harness Wave 1 (HARNESS_BRIEF, default off): Classic /harness/constitution (404s while off)
   registerHarnessCustodyClassicRoutes(app); // Harness Stage 9 (HARNESS_CUSTODY_EXPORT, default off): Classic /harness/custody-export (404s while off)
   registerHarnessWorklogClassicRoutes(app); // Harness Wave 2 (HARNESS_WORKLOG, default off): Classic /harness/work-log (404s while off)
+  registerHarnessSpineClassicRoutes(app); // G-09 (HARNESS_SPINE, default off): Classic /harness/spine (404s while off)
   registerHarnessPolicyClassicRoutes(app); // Harness Wave 3 (HARNESS_POLICY, default off): Classic /harness/ai-permissions + /harness/approvals (404s while off)
   registerHarnessSopsClassicRoutes(app); // Harness Wave 5 (HARNESS_SOPS, default off): Classic /harness/sops (404s while off)
   registerHarnessBrainClassicRoutes(app); // Harness Wave 6 (HARNESS_BRAIN, default off): Classic /harness/brain (404s while off)
@@ -1919,6 +1921,7 @@ export async function buildApp({ logger = true } = {}) {
         registerHarnessSettingsRoutes(rosApp, store); // Harness Wave 1 (HARNESS_BRIEF, default off): /ros/settings/harness, the owner's constitution editor
         registerHarnessCustodyRosRoutes(rosApp); // Harness Stage 9 (HARNESS_CUSTODY_EXPORT, default off): /ros/settings/harness/custody + custody-export download (404s while off)
         registerHarnessWorklogRosRoutes(rosApp); // Harness Wave 2 (HARNESS_WORKLOG, default off): /ros/work-log/ai-activity
+        registerHarnessSpineRosRoutes(rosApp); // G-09 (HARNESS_SPINE, default off): /ros/spine/job-context
         registerHarnessPolicyRosRoutes(rosApp, store); // Harness Wave 3 (HARNESS_POLICY, default off): /ros/settings/ai-permissions
         registerHarnessSopsRosRoutes(rosApp, store); // Harness Wave 5 (HARNESS_SOPS, default off): /ros/settings/sops
         registerHarnessBrainRosRoutes(rosApp, store); // Harness Wave 6 (HARNESS_BRAIN, default off): /ros/settings/brain

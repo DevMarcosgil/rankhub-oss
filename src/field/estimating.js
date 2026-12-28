@@ -135,6 +135,12 @@ export async function createEstimate(scope, input = {}) {
     const r = await db.run('INSERT INTO field_estimates (workspace_id, project_id, job_id, name, kind, status, revision, layout, totals, audit, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       [scope.workspaceId, scope.projectId, job.id, name, kind, 'draft', 1, JSON.stringify(layout), JSON.stringify(estimateTotals([], layout).totals), '[]', scope.userId]);
     await writeLog(db, scope, job.id, 'estimate', `Estimate "${name}" (#${r.insertId}, ${kind}) started`);
+    // G-09 event spine (HARNESS_SPINE, default off): the estimate step lands on the job's
+    // one shared event log. Lazy + best-effort — a spine failure never breaks the estimate.
+    try {
+      const m = await import('../harness/event-spine.js');
+      await m.appendEventQuiet({ workspaceId: scope.workspaceId, projectId: scope.projectId, jobId: job.id, eventType: 'estimate.created', payload: { job_id: job.id, estimate_id: Number(r.insertId), name, kind, status: 'draft' }, actor: { kind: 'surface', source: 'field/estimating' } }, db);
+    } catch { /* the spine never breaks the surface write */ }
     return { id: Number(r.insertId), job_id: job.id, name, kind, status: 'draft', revision: 1 };
   });
 }
