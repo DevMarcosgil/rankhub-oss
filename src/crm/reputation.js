@@ -126,7 +126,7 @@ export async function planRequests(scope, input) {
       if (link) assigned[link.key] = (assigned[link.key] || 0) + 1;
       // One row per channel (GHL-338): a single-channel ask keeps group_key '' exactly as before.
       for (const channel of channels) {
-        const r = await db.run('INSERT INTO crm_review_requests (workspace_id, project_id, contact_id, channel, due_at, source, created_by, kind, link_key, link_url, group_key) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [scope.workspaceId, scope.projectId, c.id, channel, toMysql(due), input.source || 'manual', scope.userId ?? null, kind, link?.key || '', link?.url || '', groupKey]);
+        const r = await db.run('INSERT INTO crm_review_requests (workspace_id, project_id, contact_id, channel, due_at, source, created_by, kind, link_key, link_url, group_key, field_job_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [scope.workspaceId, scope.projectId, c.id, channel, toMysql(due), input.source || 'manual', scope.userId ?? null, kind, link?.key || '', link?.url || '', groupKey, Number.isSafeInteger(Number(input.field_job_id)) && Number(input.field_job_id) > 0 ? Number(input.field_job_id) : null]);
         const id = r.insertId;
         db.after(() => enqueue(REQUEST_JOB, { key: `review:${id}`, requestId: id }, { workspaceId: scope.workspaceId, runAfter: toMysql(due), dedupe: true }));
         planned++;

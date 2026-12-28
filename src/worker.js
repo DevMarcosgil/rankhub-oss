@@ -28,7 +28,8 @@ import { ensureRealtySheetJobs } from './books/realty-sheet-sync.js'; // Books P
 import { ensureLsaSyncJobs } from './crm/lsa.js';
 import { ensureBulkSmsJobs } from './crm/bulk-sms.js'; // wave 2 lane 18: due bulk SMS items (each goes through the consent and send gate)
 import { ensureBulkJobTicks, bulkJobsOn } from './crm/bulk-jobs-w48.js'; // W4.7 lane H: due bulk add-to-workflow jobs (CRM_BULK_JOBS)
-import { ensureReviewDripJobs } from './crm/review-ai.js'; // wave 2 lane 18: AI reply drip mode (draft only, off until an agent turns it on)
+import { ensureReviewDripJobs } from './crm/review-ai.js';
+import { ensureReviewVelocityJobs } from './crm/review-velocity.js'; // G-07: one deduped review-velocity pass per project per day, only while CRM_REVIEW_VELOCITY=1 // wave 2 lane 18: AI reply drip mode (draft only, off until an agent turns it on)
 import { ensureCalendarConnectionJobs } from './crm/calendar-connections.js'; // wave 2 lane 18: Outlook / iCloud busy-time sync for the CRM calendars
 import { ensureRentalIcsJobs } from './crm/rental-ics-sync.js'; // Batch R2 D-A2-098: scheduled rental calendar (.ics) fetch per listing with an address; off by default
 import { ensureGcalSyncJobs } from './field/gcal-sync.js'; // migration 263: Field two-way Google Calendar sync, every ~10 minutes per enabled account
@@ -78,6 +79,7 @@ export async function scheduleJobs(log = () => {}) {
     await ensureBulkSmsJobs(); // a deduped pass per workspace with items due; nothing sends while SMS sending is off
     if (bulkJobsOn()) await ensureBulkJobTicks(); // W4.7 lane H: paced bulk jobs due now
     await ensureReviewDripJobs(); // one deduped drip pass per project per hour, only where an agent has drip on
+    await ensureReviewVelocityJobs(); // G-07: auto-ask for finished jobs + rating threshold alerts; enqueues nothing while the flag is off
     await ensureCalendarConnectionJobs(); // one deduped sync per active Outlook / iCloud connection every ~10 minutes; nothing exists until someone connects
     await ensureRentalIcsJobs(); // Batch R2 D-A2-098: one deduped rental .ics fetch per listing with a calendar address every ~3 hours; off by default
     await ensureGcalSyncJobs(); // one deduped sync per enabled, active Google Calendar account every ~10 minutes; off until the user turns it on

@@ -6,6 +6,7 @@ import { can } from '../security.js';
 import { config } from '../config.js';
 import { workspaceDisplay } from '../launch/feature-panel.js';
 import * as rep from '../crm/reputation.js';
+import * as vel from '../crm/review-velocity.js'; // G-07: review velocity engine (flag CRM_REVIEW_VELOCITY)
 import * as crm from '../crm/store.js';
 import { listSmartLists, queryContacts, readSmartList } from '../crm/depth.js';
 import * as rai from '../crm/review-ai.js'; // wave 2 lane 18: AI summaries, agents, drip, listings plan, testimonials
@@ -13,8 +14,8 @@ import { TONES } from '../crm/review-ai-rules.js';
 import { WIDGET_LAYOUTS } from '../crm/reputation-rules.js';
 import { emailStatus } from '../crm/email-out.js'; // field quick wins: the Settings note reads the real switch
 
-const OWNER = new Set(['save-settings', 'approve-reply', 'import', 'sync-facebook', 'mark-spam', 'ai-summarize', 'save-agent', 'draft-reply', 'save-listing-settings', 'save-collector', 'set-testimonial', 'test-request', 'create-review-qr', 'save-review-widget', 'file-dispute', 'set-dispute', 'post-fb-reply']); // r11-crm BQ-12: sync is owner/admin; Batch S adds its owner actions
-const DONE = { 'plan': 'Requests planned. Each one is drafted in the contact\'s conversation when due; nothing is sent.', 'cancel': 'Request cancelled.', 'add-review': 'Review saved.', 'import': 'Import finished.', 'save-reply': 'Reply draft saved.', 'approve-reply': 'Reply approved for copying. It was not posted anywhere.', 'visibility': 'Widget visibility saved.', 'mark-spam': 'Spam flag saved.', 'handle': 'Review marked as handled.', 'save-settings': 'Settings saved.', 'sync-facebook': 'Facebook synced. Nothing was posted.', 'ai-summarize': 'Summary written.', 'save-agent': 'Agent saved.', 'draft-reply': 'Draft written. It is not approved or posted; review it in Reviews.', 'save-listing-settings': 'Listings plan saved.', 'save-collector': 'Collector saved.', 'set-testimonial': 'Testimonial updated.', 'test-request': 'Test request planned for your own contact. It drafts through the usual gates; nothing is sent past a closed gate.', 'create-review-qr': 'Review QR code created. Scans are counted on the link.', 'save-review-widget': 'Review widget saved.', 'file-dispute': 'Dispute recorded. File the report with Google from the link shown; the status is tracked here.', 'set-dispute': 'Dispute status saved.', 'post-fb-reply': 'Reply posted to the Facebook recommendation.' };
+const OWNER = new Set(['save-settings', 'approve-reply', 'import', 'sync-facebook', 'mark-spam', 'ai-summarize', 'save-agent', 'draft-reply', 'save-listing-settings', 'save-collector', 'set-testimonial', 'test-request', 'create-review-qr', 'save-review-widget', 'file-dispute', 'set-dispute', 'post-fb-reply', 'velocity-run', 'save-velocity']); // r11-crm BQ-12: sync is owner/admin; Batch S adds its owner actions
+const DONE = { 'plan': 'Requests planned. Each one is drafted in the contact\'s conversation when due; nothing is sent.', 'cancel': 'Request cancelled.', 'add-review': 'Review saved.', 'import': 'Import finished.', 'save-reply': 'Reply draft saved.', 'approve-reply': 'Reply approved for copying. It was not posted anywhere.', 'visibility': 'Widget visibility saved.', 'mark-spam': 'Spam flag saved.', 'handle': 'Review marked as handled.', 'save-settings': 'Settings saved.', 'sync-facebook': 'Facebook synced. Nothing was posted.', 'ai-summarize': 'Summary written.', 'save-agent': 'Agent saved.', 'draft-reply': 'Draft written. It is not approved or posted; review it in Reviews.', 'save-listing-settings': 'Listings plan saved.', 'save-collector': 'Collector saved.', 'set-testimonial': 'Testimonial updated.', 'test-request': 'Test request planned for your own contact. It drafts through the usual gates; nothing is sent past a closed gate.', 'create-review-qr': 'Review QR code created. Scans are counted on the link.', 'save-review-widget': 'Review widget saved.', 'file-dispute': 'Dispute recorded. File the report with Google from the link shown; the status is tracked here.', 'set-dispute': 'Dispute status saved.', 'post-fb-reply': 'Reply posted to the Facebook recommendation.', 'velocity-run': 'Velocity pass done. Asks were planned only — each one drafts through the usual gates; nothing was sent.', 'save-velocity': 'Review velocity settings saved.' };
 const TABS = [['overview', 'Overview'], ['setup', 'Setup'], ['requests', 'Requests'], ['reviews', 'Reviews'], ['widgets', 'Widgets'], ['ai', 'AI'], ['testimonials', 'Video testimonials'], ['listing-plan', 'Listings plan'], ['settings', 'Settings']];
 const link = (ctx, extra = {}) => `/crm/reputation?${new URLSearchParams({ project: String(ctx.project.id), ...extra })}`;
 
@@ -50,6 +51,10 @@ registerTool('crm/reputation', async (ctx) => {
       'file-dispute': () => rep.fileDispute(s, b),
       'set-dispute': () => rep.setDisputeStatus(s, b),
       'post-fb-reply': () => rep.postFacebookReply(s, b),
+      // G-07: run the velocity pass now (auto-ask planning + threshold alert check) and save its settings.
+      // Both refuse while CRM_REVIEW_VELOCITY is off; the pass plans asks only, it never sends.
+      'velocity-run': () => vel.runVelocityPass(s),
+      'save-velocity': () => vel.saveVelocitySettings(s, b),
     };
     if (!actions[action]) { vm.statusCode = 400; vm.flash = vm.error = 'Unknown action'; }
     else if (OWNER.has(action) && !can(req.auth, 'admin')) { vm.statusCode = 403; vm.flash = vm.error = 'Only an owner or admin can do this.'; }
@@ -69,6 +74,7 @@ registerTool('crm/reputation', async (ctx) => {
   if (tab === 'overview') extra.invites = await rep.inviteProgress(s); // Batch S: GHL-355 invite goal + weekly trend
   if (tab === 'reviews') extra.disputes = await rep.listDisputes(s); // Batch S: D-A5-061 disputes
   if (tab === 'overview' && display.reputationOverviewW73) extra.range = await rep.overviewRange(s, { from: b.from, to: b.to }); // GHL-355
+  if (tab === 'overview' && vel.velocityOn()) extra.velocity = await vel.velocityReport(s); // G-07: velocity panel (both shells read this vm)
   if (tab === 'setup') extra.wizard = await rep.wizardSteps(s); // GHL-342
   if (tab === 'ai') extra.ai = { status: rai.aiStatus(), summary: await rai.latestSummary(s), agents: await rai.listAgents(s), tones: TONES, unanswered: (await rep.unifiedReviews(s, { filter: 'no_reply' })).filter((r) => r.id != null && r.source !== 'google').slice(0, 50) };
   if (tab === 'listing-plan') extra.listingPlan = { settings: await rai.listingSettings(s), recap: await rai.listingRecap(s) };
