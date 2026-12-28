@@ -28,6 +28,8 @@ for (const m of ['seo-audit', 'seo-keywords', 'project-home', 'local-volume', 'b
 }
 // ---- GHL parity lane 12 (2026-10-19): email depth, deliverability, brand boards, countdown timers, affiliate manager. Wraps crm/campaigns, so it loads after crm-email.js above. ----
 if (fs.existsSync(path.join(here, 'crm-email-lane12.js'))) await import('./crm-email-lane12.js');
+// ---- G-25 Payments Agent (2026-12-27, migration 953): books/payments-agent tool, only while PAYMENTS_AGENT is on ----
+if (config.books?.paymentsAgent && fs.existsSync(path.join(here, 'books-payments-agent.js'))) await import('./books-payments-agent.js');
 // ---- Brand Kit (2026-12-20, migration 903): field/brand-kit toolset, only while BRAND_KIT is on ----
 if (config.brandKit && fs.existsSync(path.join(here, 'brand-kit.js'))) await import('./brand-kit.js');
 if (config.crm.events) await import('./crm-events-w86.js'); // GHL parity W8.6 D-A5-103: /crm/events (CRM_EVENTS only)

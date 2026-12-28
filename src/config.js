@@ -128,6 +128,13 @@ export const config = {
   // page raster and it becomes an ordinary Area markup (flood fill on the page bitmap, public/field-plan-fill.js).
   // Default off: with the flag off the Fill tool is not rendered and the editor behaves exactly as before.
   field: { planFill: env.FIELD_PLAN_FILL === '1', sketchWalls: env.FIELD_SKETCH_WALLS === '1', sketchPro: env.SKETCH_PRO === '1' },
+  // G-25 Payments Agent (PAYMENTS_AGENT, default off): proposal-only agent over Books
+  // (draft invoices for installed-but-unbilled work, chase drafts, bill<->PO match
+  // suggestions) into an owner approval queue (migration 953, src/books/payments-agent.js).
+  // It never sends and never moves money; approval materializes drafts only. With the flag
+  // off the tool module is never loaded: no tool in the catalog, no surface. NOT in
+  // deploy.py FEATURES_ON (opt-in carry in FEATURES_OPT_IN only).
+  books: { paymentsAgent: env.PAYMENTS_AGENT === '1' },
   // RankHub Flows (PR #788, migration 725): native workflow automation engine. Both flags default off;
   // with RANKHUB_FLOWS unset the plugin is never mounted (0 routes). FLOWS_EXTERNAL_LIVE_ENABLED gates outbound nodes.
   flows: {
