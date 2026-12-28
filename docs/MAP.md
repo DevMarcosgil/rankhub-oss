@@ -111,12 +111,12 @@ Duplicate migration numbers: 002, 041, 251
 | src/api/tools.js |  | projects, spend_reservations, va_agent_packages | test/api.tools.toquery.pure.test.js, test/crm.jn106.test.js, test/crm.tasks-bugfix.test.js +74 more (77 tests) |
 | src/api/v1.js | DELETE /api/v1/projects/:id<br>DELETE /api/v1/projects/:id/competitors/:cid<br>DELETE /api/v1/projects/:id/keywords/:kid<br>DELETE /api/v1/projects/:id/rank-alerts<br>GET /api/v1<br>GET /api/v1/actions<br>GET /api/v1/changelog<br>GET /api/v1/connectors<br>GET /api/v1/docs<br>GET /api/v1/harness/activity<br>GET /api/v1/home-catalog<br>GET /api/v1/jobs<br>GET /api/v1/jobs/:id<br>GET /api/v1/locations<br>GET /api/v1/mcp-tools<br>GET /api/v1/me<br>GET /api/v1/openapi.json<br>GET /api/v1/playbook<br>GET /api/v1/projects<br>GET /api/v1/projects/:id<br>GET /api/v1/projects/:id/competitors<br>GET /api/v1/projects/:id/context<br>GET /api/v1/projects/:id/keywords<br>GET /api/v1/projects/:id/rank-alerts<br>GET /api/v1/reports<br>GET /api/v1/reports/:id<br>GET /api/v1/reports/:id/export.${ext}<br>GET /api/v1/reports/:id/export.csv<br>GET /api/v1/tasks<br>GET /api/v1/tools<br>GET /api/v1/tools/:toolkit/:tool<br>GET /api/v1/tools/:toolkit/:tool/export.csv<br>GET /api/v1/tools/:toolkit/:tool/schema<br>GET /api/v1/usage<br>GET /api/v1/workspaces<br>PATCH /api/v1/tasks/:id<br>POST /api/v1/actions/*<br>POST /api/v1/admin/spend-reconcile<br>POST /api/v1/jobs<br>POST /api/v1/projects<br>POST /api/v1/projects/:id/competitors<br>POST /api/v1/projects/:id/keywords<br>POST /api/v1/reports/:id/run<br>POST /api/v1/tasks<br>POST /api/v1/tools/:toolkit/:tool<br>PUT /api/v1/projects/:id<br>PUT /api/v1/projects/:id/rank-alerts | api_keys, competitor_watch, connectors, jobs, keywords, projects, reports, spend_reservations, usage_ledger |  |
 | src/api/workflow-w48.js |  | crm_workflow_runs, crm_workflow_versions | test/crm.lane-h.review.test.js |
-| src/app.js | GET /<br>GET /:toolkit<br>GET /:toolkit/:slug<br>GET /account/two-factor<br>GET /embed<br>GET /favicon.ico<br>GET /go<br>GET /healthz<br>GET /jobs/tick<br>GET /login<br>GET /projects/new<br>GET /settings<br>GET /settings/:page<br>GET /signup<br>POST /:toolkit/:slug<br>POST /account/two-factor/confirm<br>POST /account/two-factor/disable<br>POST /account/two-factor/start<br>POST /field/board/bulk<br>POST /field/calendar/bulk<br>POST /field/jobs/:jobId/blockers<br>POST /field/jobs/:jobId/blockers/:blockerId/done<br>POST /field/jobs/:jobId/blockers/:blockerId/waive<br>POST /founding/apply<br>POST /login<br>POST /logout<br>POST /projects/:id/keywords<br>POST /projects/:id/keywords/:kid/delete<br>POST /projects/new<br>POST /projects/select<br>POST /seo/position-tracking/keywords/:id/delete<br>POST /settings/api-keys<br>POST /settings/api-keys/:id/harness<br>POST /settings/api-keys/master<br>POST /settings/apps<br>POST /settings/members/:id/reset-2fa<br>POST /settings/profile/:id<br>POST /settings/projects/:id/purge<br>POST /settings/projects/:id/visibility<br>POST /settings/workspace<br>POST /settings/workspace/brands<br>POST /signup<br>POST /x/keywords/track<br>POST /x/lists/:id/delete<br>POST /x/lists/add | connectors, crm_activity, crm_contacts, field_jobs, keyword_list_items, keyword_lists, keywords, onboarding_wizard, projects, usage_ledger, user_profiles, users, workspace_invitations, workspaces | test/account.export.test.js, test/address-autocomplete.test.js, test/admin-consoles-p1.db.test.js +960 more (963 tests) |
+| src/app.js | GET /<br>GET /:toolkit<br>GET /:toolkit/:slug<br>GET /account/two-factor<br>GET /embed<br>GET /favicon.ico<br>GET /go<br>GET /healthz<br>GET /jobs/tick<br>GET /login<br>GET /projects/new<br>GET /settings<br>GET /settings/:page<br>GET /signup<br>POST /:toolkit/:slug<br>POST /account/two-factor/confirm<br>POST /account/two-factor/disable<br>POST /account/two-factor/start<br>POST /field/board/bulk<br>POST /field/calendar/bulk<br>POST /field/jobs/:jobId/blockers<br>POST /field/jobs/:jobId/blockers/:blockerId/done<br>POST /field/jobs/:jobId/blockers/:blockerId/waive<br>POST /founding/apply<br>POST /login<br>POST /logout<br>POST /projects/:id/keywords<br>POST /projects/:id/keywords/:kid/delete<br>POST /projects/new<br>POST /projects/select<br>POST /seo/position-tracking/keywords/:id/delete<br>POST /settings/api-keys<br>POST /settings/api-keys/:id/harness<br>POST /settings/api-keys/master<br>POST /settings/apps<br>POST /settings/members/:id/reset-2fa<br>POST /settings/profile/:id<br>POST /settings/projects/:id/purge<br>POST /settings/projects/:id/visibility<br>POST /settings/workspace<br>POST /settings/workspace/brands<br>POST /signup<br>POST /x/keywords/track<br>POST /x/lists/:id/delete<br>POST /x/lists/add | connectors, crm_activity, crm_contacts, field_jobs, keyword_list_items, keyword_lists, keywords, onboarding_wizard, projects, usage_ledger, user_profiles, users, workspace_invitations, workspaces | test/account.export.test.js, test/address-autocomplete.test.js, test/admin-consoles-p1.db.test.js +962 more (965 tests) |
 | src/apps/factory-db-store.js |  | factory_ideas, factory_items, factory_specs | test/apps-factory-db.pure.test.js, test/factory-gtm-merge.db.test.js |
 | src/apps/factory-import.js |  | factory_ideas, factory_items, factory_specs | test/apps-factory-db.db.test.js |
 | src/apps/factory-store.js |  |  | test/apps-factory.pure.test.js, test/factory-gtm-merge.db.test.js |
 | src/assets.js |  |  | test/pm-photos.routes.test.js, test/static.cachebust.test.js |
-| src/auth.js |  | api_keys, field_workspace_kv, users, workspace_members, workspaces | test/account.export.test.js, test/address-autocomplete.test.js, test/admin-consoles-p1.db.test.js +942 more (945 tests) |
+| src/auth.js |  | api_keys, field_workspace_kv, users, workspace_members, workspaces | test/account.export.test.js, test/address-autocomplete.test.js, test/admin-consoles-p1.db.test.js +944 more (947 tests) |
 | src/backlinks/audit-explorer.js |  | crawl_blocked, crawl_resources, crawl_saved_filters |  |
 | src/backlinks/bing-wmt.js |  |  | test/r13-links.bing.test.js, test/r13-links.spend-on-get.test.js |
 | src/backlinks/categories.js |  | backlink_refdomain_categories, backlinks | test/api.catalog.test.js, test/backlinks.repository-pure.test.js, test/backlinks.repository.test.js |
@@ -207,7 +207,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/concierge/referrals.js |  | concierge_referrals | test/concierge.referrals.db.test.js, test/concierge.referrals.pure.test.js, test/concierge.referrals.ros.test.js |
 | src/concierge/requests.js |  | concierge_moves, concierge_request_items, concierge_requests, crm_opportunities, field_documents, field_jobs | test/concierge.items.test.js, test/concierge.moves.test.js, test/concierge.pages.test.js, test/concierge.pricing.test.js, test/concierge.requests.test.js |
 | src/concierge/sync.js |  | concierge_moves, concierge_request_items, concierge_requests, field_proposals | test/concierge.sync.test.js |
-| src/config.js |  |  | test/admin-consoles-p1.db.test.js, test/admin-consoles-p2.db.test.js, test/admin-consoles-p5.db.test.js +358 more (361 tests) |
+| src/config.js |  |  | test/admin-consoles-p1.db.test.js, test/admin-consoles-p2.db.test.js, test/admin-consoles-p5.db.test.js +359 more (362 tests) |
 | src/connect-ai.js |  |  | test/connect-ai.pure.test.js |
 | src/connections.js |  | project_connections, projects, workspaces | test/contractor.setup.db.test.js, test/crm.call-tracking.db.test.js, test/crm.call-tracking.webhook.db.test.js +19 more (22 tests) |
 | src/content/aiseo-format-packet.js |  |  | test/aiseo-format-packet-view.test.js, test/aiseo-format-packet.test.js |
@@ -546,7 +546,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/data/location-list.js |  | dfs_locations | test/s2.rank-ownership.test.js, test/s2.settings-locations-cluster.test.js |
 | src/data/locations.js |  |  | test/r12-seo.domain-depth.test.js, test/s2.settings-locations-cluster.test.js |
 | src/data/semrush-export.js |  | link_imports, link_rows | test/semrush-export.parse.test.js, test/semrush-export.test.js |
-| src/db.js |  |  | test/account.export.test.js, test/address-autocomplete.test.js, test/admin-consoles-p1.db.test.js +1228 more (1231 tests) |
+| src/db.js |  |  | test/account.export.test.js, test/address-autocomplete.test.js, test/admin-consoles-p1.db.test.js +1232 more (1235 tests) |
 | src/demo-seed.js |  | crm_contacts, field_jobs, projects, users, workspace_members, workspaces | test/ios.demo-seed.test.js |
 | src/devices.js |  | login_tokens, push_devices, users | test/android.push-devices.test.js, test/ios.delete-account.test.js, test/ios.devices.test.js +6 more (9 tests) |
 | src/directories/store.js |  | directory_tracker | test/seo.citations.db.test.js, test/seo.directory-tracker.db.test.js |
@@ -664,6 +664,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/field/crew-docs.js |  | field_crew_documents, field_crews | test/field.crew-docs.pure.test.js, test/field.work-order-l4.test.js |
 | src/field/daily-pack-seed-run.js |  | field_catalog, field_checklist_template_items, field_checklist_templates, field_form_fields, field_form_templates |  |
 | src/field/daily-templates-seed.js |  |  | test/field.daily-templates-and-branding.pure.test.js |
+| src/field/dispatch-capacity.js |  | field_crew_members, field_crews, field_dispatch_profiles, field_work_orders | test/field.dispatch-capacity.db.test.js, test/field.dispatch-capacity.pure.test.js |
 | src/field/dispatch.js |  | field_jobs, field_time_entries, field_workers | test/oss.field.test.js |
 | src/field/doc-send.js |  | crm_consent, crm_contacts, crm_documents, field_change_orders, field_documents, field_proposals | test/roofr.send-dialogs.db.test.js |
 | src/field/doc-signing.js | GET /field/documents/signatures/:id/png<br>GET /sign/:token<br>GET /sign/:token/file<br>POST /sign/:token | field_document_sign_requests, field_documents, field_signatures, users | test/field.doc-signing.test.js, test/realty-field-tenant-portal.test.js, test/roofr-l6.pdf-signer.test.js |
@@ -683,7 +684,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/field/estimating-labels.js |  |  | test/estimate-sketch-stairs.pure.test.js, test/field.xactimate-deep-math.pure.test.js |
 | src/field/estimating-math.js |  |  | test/estimate-sketch-roof-extras.pure.test.js, test/estimate-sketch-stairs.pure.test.js, test/estimate-sketch.pure.test.js +11 more (14 tests) |
 | src/field/estimating-xml.js |  |  | test/field.estimating.math.test.js, test/field.xactimate-deep-math.pure.test.js |
-| src/field/estimating.js |  | crm_contacts, field_catalog, field_documents, field_estimate_area_photos, field_estimate_areas, field_estimate_items, field_estimate_payments, field_estimate_sketches, field_estimates, field_job_insurance, field_jobs, field_measures, field_saved_shapes, field_trades, projects | test/estimate-sketch-plans.pure.test.js, test/field.dec20-dead-buttons.test.js, test/field.estimate-brand.db.test.js +21 more (24 tests) |
+| src/field/estimating.js |  | crm_contacts, field_catalog, field_documents, field_estimate_area_photos, field_estimate_areas, field_estimate_items, field_estimate_payments, field_estimate_sketches, field_estimates, field_job_insurance, field_jobs, field_measures, field_saved_shapes, field_trades, projects | test/estimate-sketch-plans.pure.test.js, test/field.dec20-dead-buttons.test.js, test/field.estimate-brand.db.test.js +22 more (25 tests) |
 | src/field/estimator-brand.js |  | crm_calendars, crm_reviews, field_estimators, field_roles, field_share_links, field_user_roles, user_profiles, users | test/field.estimator.brand.core.test.js, test/field.estimator.brand.test.js |
 | src/field/estimator-core.js |  |  | test/field.estimator-notice.pure.test.js, test/field.estimator-public.pure.test.js, test/field.estimator.core.test.js |
 | src/field/estimator-embed-kit.js |  | field_estimators | test/field.estimator-embed-kit.pure.test.js, test/field.estimator-embed-page.test.js |
@@ -847,7 +848,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/field/status.js |  | jobs | test/field.live-check-1012.test.js |
 | src/field/stock-core.js |  |  | test/field.stock.core.test.js, test/grow-stock.pure.test.js |
 | src/field/storage-marker.js |  |  | test/field.storage-marker.test.js |
-| src/field/store.js |  | books_bill_approvals, books_vendors, crm_contacts, crm_documents, crm_opportunities, crm_tasks, field_ap, field_ar, field_bids, field_change_orders, field_checklist_items, field_checklist_template_items, field_checklist_templates, field_checklists, field_company_expenses, field_costs, field_job_assignments, field_job_codes, field_job_folders, field_job_seq, field_jobs, field_log, field_photos, field_proposals, field_statuses, field_sync_outbox, field_time_entries, field_time_week_approvals, field_workers, field_workflows, pm_inspections, users | test/account.export.test.js, test/api.field-measures.test.js, test/api.plan-access.test.js +281 more (284 tests) |
+| src/field/store.js |  | books_bill_approvals, books_vendors, crm_contacts, crm_documents, crm_opportunities, crm_tasks, field_ap, field_ar, field_bids, field_change_orders, field_checklist_items, field_checklist_template_items, field_checklist_templates, field_checklists, field_company_expenses, field_costs, field_job_assignments, field_job_codes, field_job_folders, field_job_seq, field_jobs, field_log, field_photos, field_proposals, field_statuses, field_sync_outbox, field_time_entries, field_time_week_approvals, field_workers, field_workflows, pm_inspections, users | test/account.export.test.js, test/api.field-measures.test.js, test/api.plan-access.test.js +282 more (285 tests) |
 | src/field/sub-bids-core.js |  |  | test/field.sub-bids.core.test.js, test/field.sub-bids.test.js, test/security.hash-share-tokens.test.js |
 | src/field/sub-bids.js |  | books_vendors, field_crew_members, field_crews, field_documents, field_jobs, field_photos, field_scope_bid_items, field_scope_bids, field_scope_files, field_scope_invites, field_scope_items, field_scope_packages, field_sub_directory, workspaces | test/field.sub-bids.test.js |
 | src/field/suppliers.js |  | field_supplier_branches, field_suppliers | test/roofr-l4.suppliers.db.test.js |
@@ -890,7 +891,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/flows/google-sheets.js |  |  | test/rankhub-flows.sheets-node.test.js |
 | src/flows/linter.js |  |  | test/flows-automations-tile.test.js, test/rankhub-flows.code-node.test.js, test/rankhub-flows.wave10.test.js |
 | src/flows/n8n-interop.js |  |  | test/rankhub-flows.code-node.test.js, test/rankhub-flows.e2e.test.js, test/rankhub-flows.engine.test.js, test/rankhub-flows.parity12-import.test.js, test/rankhub-flows.sheets-node.test.js |
-| src/flows/node-registry.js |  |  | test/flows-automations-tile.test.js, test/flows-routines-r09.pure.test.js, test/flows-visual-builder.pure.test.js +3 more (6 tests) |
+| src/flows/node-registry.js |  |  | test/flows-automations-tile.test.js, test/flows-routines-r09.pure.test.js, test/flows-visual-builder.pure.test.js +4 more (7 tests) |
 | src/flows/queue-worker.js |  |  | test/flows-dispatcher.test.js, test/rankhub-flows.wave8.test.js |
 | src/flows/rankhub-adapters.js |  | crm_contacts, field_estimates, field_jobs, field_workspace_kv | test/browser-walk-fixes.db.test.js, test/rankhub-flows.e2e.test.js |
 | src/flows/rbac.js |  |  | test/rankhub-flows.wave10.test.js |
@@ -957,6 +958,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/harness/delegation.js |  | harness_delegated_items, harness_delegated_runs, harness_goals, harness_run_envelopes, jobs, projects | test/harness.delegate.test.js, test/harness.delegated-worker.test.js, test/harness.goals.test.js, test/harness.takeover.test.js |
 | src/harness/detectors.js |  | field_estimates, field_jobs, harness_payout_instructions | test/harness.stage7-detectors.test.js |
 | src/harness/entitlements.js |  |  | test/harness-packaging-off.test.js, test/harness-packaging.pure.test.js |
+| src/harness/event-spine.js |  | harness_spine_events | test/harness.event-spine.db.test.js, test/harness.event-spine.pure.test.js |
 | src/harness/field-capture.js |  | field_jobs, field_log, harness_field_captures | test/harness.deep-console-chat.test.js, test/harness.stage6-field-flag-off.test.js, test/harness.stage6-field.test.js |
 | src/harness/gate-bundles.js |  | harness_custom_tool_test_runs, harness_gate_bundles, harness_work_log |  |
 | src/harness/goal-panel.js |  | projects |  |
@@ -1359,6 +1361,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/ros/harness-seats-plugin.js | GET /harness/seat<br>GET /ros/settings/seat<br>POST /harness/seat<br>POST /ros/settings/seat | projects |  |
 | src/ros/harness-settings-plugin.js | GET /harness/constitution<br>GET /ros/settings/harness<br>POST /harness/constitution<br>POST /ros/settings/harness |  |  |
 | src/ros/harness-sops-plugin.js | GET /harness/sops<br>GET /ros/settings/sops<br>POST /harness/sops/archive<br>POST /harness/sops/decide<br>POST /harness/sops/save<br>POST /harness/sops/settings<br>POST /harness/sops/shift-review<br>POST /ros/settings/sops |  | test/harness.sops.test.js |
+| src/ros/harness-spine-plugin.js | GET /harness/spine<br>GET /ros/spine/job-context |  | test/harness.event-spine.pure.test.js |
 | src/ros/harness-tab-plugin.js | GET /harness<br>GET /ros/harness<br>GET /ros/harness/export<br>POST /harness/chat<br>POST /harness/controls<br>POST /harness/decide<br>POST /harness/keys<br>POST /harness/keys/:id/harness<br>POST /harness/keys/:id/revoke<br>POST /harness/keys/master<br>POST /harness/ops<br>POST /harness/plan<br>POST /harness/routines<br>POST /harness/seats/:userId<br>POST /harness/seats/bind<br>POST /harness/takeover<br>POST /ros/harness/chat<br>POST /ros/harness/controls<br>POST /ros/harness/decide<br>POST /ros/harness/goal<br>POST /ros/harness/keys<br>POST /ros/harness/keys/:id/harness<br>POST /ros/harness/keys/:id/revoke<br>POST /ros/harness/keys/master<br>POST /ros/harness/ops<br>POST /ros/harness/plan<br>POST /ros/harness/routines<br>POST /ros/harness/seats/:userId<br>POST /ros/harness/seats/bind<br>POST /ros/harness/takeover | harness_approvals, projects | test/harness.controls.test.js |
 | src/ros/harness-worklog-plugin.js | GET /harness/work-log<br>GET /ros/work-log/ai-activity |  | test/harness.worklog.test.js |
 | src/ros/hiring-model.js |  |  | test/ros.hiring-pipeline.db.test.js, test/ros.hiring.pure.test.js, test/ros.training-matrix.db.test.js |
@@ -1677,6 +1680,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/seo/company-evidence.js |  | ads_history, ai_runs, backlink_snapshots, backlink_targets, backlinks, competitor_pages, competitor_sitemap_runs, competitor_snapshots, competitor_watch, domain_snapshots, gbp_audits, gbp_snapshots, local_rival_reviews, map_rank_runs, market_reports, mentions, page_snapshots, projects, rank_engine_runs, rank_runs, rank_serp_rows, seo_ai_sov_snapshots, seo_launch_versions, serp_snapshots | test/seo.company-evidence.db.test.js |
 | src/seo/company-site-signals.js |  |  | test/seo.company-site-signals.pure.test.js |
 | src/seo/company-trends.js |  | ads_history, backlink_snapshots, backlink_targets, company_observations, company_permit_imports, competitor_sitemap_runs, competitor_snapshots, competitor_watch, domain_snapshots, local_rival_reviews, projects |  |
+| src/seo/content-engine.js |  |  | test/content-engine.db.test.js, test/content-engine.pure.test.js |
 | src/seo/directories.js |  |  | test/seo.citations.pure.test.js, test/seo.directory-tracker.pure.test.js |
 | src/seo/field-evidence-math.js |  |  | test/seo.field-2029-math.pure.test.js |
 | src/seo/field-seo-2029.js |  | books_accounts, books_journal, books_journal_lines, books_marketing_spend, crm_booking_keys, crm_calendars, crm_documents, field_estimate_areas, field_estimate_items, field_estimates, field_estimator_gate_runs, field_jobs, field_measures, field_photos, field_proposals, lead_events, projects, seo_agentic_settings, seo_field_city_proofs, seo_field_evidence_snapshots | test/seo.field-2029.db.test.js |
@@ -1756,7 +1760,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/sites/store-rules.js |  |  | test/sites.part2.pure.test.js, test/sites.shipping-zip.pure.test.js |
 | src/sites/store-w65-rules.js |  |  | test/sites.w65.pure.test.js |
 | src/sites/store-w65.js |  | crm_contacts, site_order_items, site_orders, site_product_reviews, site_products, site_sites | test/sites.w65.test.js |
-| src/sites/store.js |  | crm_activity, crm_chat_widgets, crm_forms, site_ab_tests, site_events, site_page_variants, site_pages, site_saved_sections, site_sites, site_timers, users | test/sites.agent-documents.test.js, test/sites.lane11.test.js, test/sites.launch-draft.db.test.js +8 more (11 tests) |
+| src/sites/store.js |  | crm_activity, crm_chat_widgets, crm_forms, site_ab_tests, site_events, site_page_variants, site_pages, site_saved_sections, site_sites, site_timers, users | test/content-engine.db.test.js, test/sites.agent-documents.test.js, test/sites.lane11.test.js +9 more (12 tests) |
 | src/sites/templates.js |  |  | test/sites.pure.test.js |
 | src/sites/timer-merge.js |  | site_timers |  |
 | src/sites/timer-png.js |  |  | test/sites.pure.test.js |
@@ -1800,6 +1804,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/tools/books-bank.js |  |  | test/mcp-r15-bank.test.js |
 | src/tools/books-realty-sheet.js |  | users |  |
 | src/tools/concierge.js |  | crm_documents, field_catalog, field_documents, field_proposals, users |  |
+| src/tools/content-engine.js |  | brain_documents, content_engine_pages, keywords | test/content-engine.db.test.js, test/content-engine.tool.test.js |
 | src/tools/content-export.js |  |  | test/r13-seo.wp-draft.test.js |
 | src/tools/content.js |  | api_cache, content_doc_versions, content_docs, content_google_docs, content_wp_drafts, lane8_notes, projects | test/batchw.voice-claims.test.js, test/content.d.test.js, test/content.goto-pages.test.js +8 more (11 tests) |
 | src/tools/crm-ai.js |  | crm_calendars, crm_webhook_endpoints |  |
@@ -1828,6 +1833,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/tools/crm-workflows.js |  | crm_calendars, crm_forms, crm_pipelines, crm_stages, crm_workflow_credentials, projects, users |  |
 | src/tools/crm.js |  | crm_calendars, crm_contact_photos, crm_deal_followers, crm_pipelines, crm_stages, crm_tasks, field_jobs, jobs, mem_groups, projects, users |  |
 | src/tools/data-router.js |  |  | test/data-router.pure.test.js |
+| src/tools/field-dispatch.js |  | field_jobs |  |
 | src/tools/field-estimating.js |  |  | test/field.estimating.item-picker.test.js, test/field.estimating.redact.pure.test.js |
 | src/tools/field-estimator.js |  | field_measures |  |
 | src/tools/field-home.js |  | crm_contacts, crm_documents, field_jobs, field_photos, field_user_prefs, field_workspace_kv |  |
@@ -1868,7 +1874,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/tools/quick-tools.js |  | crawl_pages, crawls, gbp_snapshots, quick_drafts, serp_snapshots | test/gaps7.quick-tools.test.js, test/goto-stand-ins.test.js, test/r10.money.test.js, test/r11-platform.local.test.js, test/r12-seo.serp-kw.test.js |
 | src/tools/r13-seo.js |  |  | test/r13-seo.subfolder.test.js |
 | src/tools/realty.js |  |  | test/realty-flexmls-ui.pure.test.js |
-| src/tools/registry.js |  |  | test/ads.d.test.js, test/aeo-pack.db.test.js, test/ai.optin-engines-run.test.js +101 more (104 tests) |
+| src/tools/registry.js |  |  | test/ads.d.test.js, test/aeo-pack.db.test.js, test/ai.optin-engines-run.test.js +102 more (105 tests) |
 | src/tools/reports.js |  | ads_history, ai_runs, competitor_snapshots, crawls, domain_snapshots, jobs, projects, rank_runs, report_snapshots, reports, workspaces | test/batchg.google-actuals.test.js, test/batcht.tabs.test.js, test/crm.calendar-laneb.test.js +14 more (17 tests) |
 | src/tools/seo-ai-optimizer.js |  | ai_runs, backlinks, content_docs, crawl_issues, crawl_links, crawl_pages, crawls, gbp_audits, listing_checks, listing_urls |  |
 | src/tools/seo-audit-extras.js |  | audit_psi_pages, crawls, jobs, projects | test/s1.rules-extra.test.js |
