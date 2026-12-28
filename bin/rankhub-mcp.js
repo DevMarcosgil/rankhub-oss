@@ -12,7 +12,7 @@ import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprot
 import { MCP_TOOLS, toRestCall, shapeResult, imageResult, SHEET_META_HEADER, visibleTools, toolVisible } from '../src/api/mcp-tools.js';
 // W9.2 read tools follow their flags, read from this process's environment (the stdio proxy has no server config).
 const W92_ENV = {
-  projectContext:'SEO_PROJECT_CONTEXT',fixPack:'SEO_FIX_PACK',fixEngine:'SEO_FIX_ENGINE',
+  projectContext:'SEO_PROJECT_CONTEXT',fixPack:'SEO_FIX_PACK',fixEngine:'SEO_FIX_ENGINE',field2029:'SEO_FIELD_2029',
   brief:'HARNESS_BRIEF',worklog:'HARNESS_WORKLOG',policy:'HARNESS_POLICY',
   harnessPackagingEnabled:'HARNESS_PACKAGING',sops:'HARNESS_SOPS',delegate:'HARNESS_DELEGATE',
   brain:'HARNESS_BRAIN',brainVaultSync:'BRAIN_VAULT_SYNC',customTools:'HARNESS_CUSTOM_TOOLS',seats:'HARNESS_SEATS',

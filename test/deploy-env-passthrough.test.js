@@ -17,7 +17,7 @@ spec = importlib.util.spec_from_file_location('deploy', sys.argv[1])
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 sec = json.loads(sys.argv[2])
 env, missing, _ = m.env_vars(sec, 'mysql://test')
-keys = ['CRM_TWILIO_ENABLED', 'CRM_SEND_ENABLED', 'FIRECRAWL_API_KEY', 'UI_APP_LIBRARY_PREVIEW', 'UI_APP_LIBRARY', 'ROS_GUARDED_SHELL', 'FEATURE_TOGGLE_PANEL', 'FOUNDING_PRESALE', 'BRAIN_VAULT_SYNC']
+keys = ['CRM_TWILIO_ENABLED', 'CRM_SEND_ENABLED', 'FIRECRAWL_API_KEY', 'UI_APP_LIBRARY_PREVIEW', 'UI_APP_LIBRARY', 'SEO_FIELD_2029', 'ROS_GUARDED_SHELL', 'FEATURE_TOGGLE_PANEL', 'FOUNDING_PRESALE', 'BRAIN_VAULT_SYNC']
 optional = ['CRM_THREAD_CARD_PEEK', 'CRM_THREAD_CARD_ACTIONS', 'CRM_CALL_RECORDING_PLAYER']
 print(json.dumps({'env': {k: env.get(k) for k in keys + optional}, 'missing': [k for k in keys if k in missing]}))
 `;
@@ -36,6 +36,8 @@ test('deploy env: configured switches, Firecrawl key and the private App View pr
   assert.equal(r.env.UI_APP_LIBRARY_PREVIEW, '17:29');
   // UI_APP_LIBRARY is a FEATURES_ON switch since the owner widen (2026-12-05): it deploys '1' by design.
   assert.equal(r.env.UI_APP_LIBRARY, '1');
+  // SEO_FIELD_2029 is a FEATURES_ON switch since owner approval (2026-12-27): it deploys '1' by design.
+  assert.equal(r.env.SEO_FIELD_2029, '1');
   assert.deepEqual(r.missing, []);
 });
 
@@ -47,6 +49,8 @@ test('deploy env: absent keys stay absent (never defaulted on) and are only repo
   assert.equal(r.env.UI_APP_LIBRARY_PREVIEW, null);
   // FEATURES_ON switches are not secrets.env keys: the widen keeps UI_APP_LIBRARY '1' even with an empty secrets.env.
   assert.equal(r.env.UI_APP_LIBRARY, '1');
+  assert.equal(r.env.SEO_FIELD_2029, '1');
+  assert.equal(envVars({ ...BASE, RANKHUB_SEO_FIELD_2029: '0' }).env.SEO_FIELD_2029, '0');
   assert.ok(r.missing.includes('FIRECRAWL_API_KEY'), 'absent Firecrawl key is reported, not fatal');
 });
 

@@ -115,11 +115,18 @@ def test_env_vars_does_not_copy_quarantine_and_packs_under_the_ceiling(monkeypat
     packed = deploy.pack_env(dict(env, APP_COMMIT='abc1234', APP_DEPLOYED_AT='2026-11-06T00:00:00Z'))
     assert len(packed) < deploy.ENV_MAX_VARS
     assert all(len(value) < deploy.ENV_MAX_BYTES for value in packed.values())
-    blob = json.loads(packed['RANKHUB_SETTINGS'])
+    blob = _node(
+        "import { unpackSettings } from './src/config.js';"
+        "const env = JSON.parse(process.env.ROUNDTRIP_ENV);"
+        "unpackSettings(env, () => {});"
+        "process.stdout.write(JSON.stringify(env));",
+        {'ROUNDTRIP_ENV': json.dumps(packed)},
+    )
     assert blob['GHL_PIT_STEVE'] == 'v-GHL_PIT_STEVE'
     assert blob['LUX_API_KEY'] == 'v-LUX_API_KEY'
     assert blob['LUX_API_URL'] == 'v-LUX_API_URL'
     assert blob['LUX_ADMIN_TOKEN'] == 'v-LUX_ADMIN_TOKEN'
+    assert blob['SEO_FIELD_2029'] == '1'
     rendered = json.dumps(packed)
     for name in QUARANTINE:
         assert name not in rendered

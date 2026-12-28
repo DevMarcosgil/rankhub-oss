@@ -6,6 +6,7 @@
  * profile is indistinguishable from a business that was never here.
  */
 import { findPublicProfile, renderPublicProfilePage } from '../profiles.js';
+import { resolvePublicAgentDiscovery } from '../seo/field-seo-2029.js';
 
 const NOT_FOUND = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><title>Profile not found</title></head>
@@ -26,4 +27,40 @@ export default function prosPublicRoutes(app) {
   };
   app.get('/pros/:domain', handler);
   app.get('/pros/:domain/', handler);
+
+  app.get('/pros/:domain/llms.txt', async (req, reply) => {
+    const res = await resolvePublicAgentDiscovery(req.params.domain);
+    if (!res) return reply.code(404).type('text/plain; charset=utf-8').send('Not found\n');
+    return reply
+      .header('Cache-Control', 'public, max-age=300')
+      .type('text/plain; charset=utf-8')
+      .send(res.llmsTxt);
+  });
+
+  app.get('/pros/:domain/agent.json', async (req, reply) => {
+    const res = await resolvePublicAgentDiscovery(req.params.domain);
+    if (!res) return reply.code(404).send({ error: 'not_found' });
+    return reply
+      .header('Cache-Control', 'public, max-age=300')
+      .type('application/json; charset=utf-8')
+      .send(res.agentCard);
+  });
+
+  app.get('/pros/:domain/proof.json', async (req, reply) => {
+    const res = await resolvePublicAgentDiscovery(req.params.domain);
+    if (!res) return reply.code(404).send({ error: 'not_found' });
+    return reply
+      .header('Cache-Control', 'public, max-age=300')
+      .type('application/json; charset=utf-8')
+      .send(res.proofFeed);
+  });
+
+  app.get('/pros/:domain/evidence.jsonld', async (req, reply) => {
+    const res = await resolvePublicAgentDiscovery(req.params.domain);
+    if (!res) return reply.code(404).send({ error: 'not_found' });
+    return reply
+      .header('Cache-Control', 'public, max-age=300')
+      .type('application/ld+json; charset=utf-8')
+      .send(res.combinedJsonLd);
+  });
 }

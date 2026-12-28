@@ -234,6 +234,15 @@ export function classifyCall({ tool, action = null, run = false, args = {}, poli
       ? base(1, { reason: 'a detector run only reads and logs its own summary', classified_by: 'detectors' })
       : base(0, { reason: 'detector read', classified_by: 'detectors' });
   }
+  if (key === 'seo/field-2029') {
+    if (act === 'approve-snapshot' || act === 'approve-city-proof' || act === 'save-agentic-settings' || act === 'push-wp-draft') {
+      return base(3, { reversible: false, external_audience: true, reason: 'controls public /pros/:domain/ machine-readable disclosures or WordPress drafts', classified_by: 'field-2029' });
+    }
+    if (act === 'mine-evidence' || act === 'archive-snapshot' || act === 'mine-city-proof' || act === 'archive-city-proof') {
+      return base(1, { reason: 'internal reversible k-anonymous evidence or city proof draft/archive', classified_by: 'field-2029' });
+    }
+    return base(0, { reason: 'field-2029 read', classified_by: 'field-2029' });
+  }
   // Lead Builder (owner order, Dec 22, 2026): the quote is a pure catalog
   // computation — it reads the stored campaign spec and prices it from the
   // adapter catalog; it fetches nothing, spends nothing and writes nothing,

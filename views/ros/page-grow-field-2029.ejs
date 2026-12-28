@@ -1,0 +1,100 @@
+<%- include('../partials/ros-native-head.ejs', { pageTitle: tr('Field-to-Search & Agentic Hub') }) %>
+<%
+  const usd = (cents) => cents == null ? '—' : '$' + (Number(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const bp = (v) => v == null ? '—' : (Number(v) / 100).toFixed(2) + '%';
+%>
+<div class="rs-board">
+  <header class="rs-hero">
+    <span class="rs-kicker"><%= tr('Grow · 2029 Bridge') %></span>
+    <h1><%= tr('Field-to-Search & Agentic Hub') %></h1>
+    <p><%= tr('Aggregates locked field estimates (minimum 5 samples) with PII scrubbing and SHA-256 provenance hashing. Saved as draft until an owner approves.') %></p>
+  </header>
+
+  <% if (flash) { %><p class="ros-card" role="status"><%= flash %></p><% } %>
+  <% if (error) { %><p class="ros-card" role="alert"><%= error %></p><% } %>
+
+  <section class="ros-card">
+    <h2><%= tr('2029 Agentic Quote Readiness') %> — <%= audit.readiness.score %>/<%= audit.readiness.maxScore %></h2>
+    <ul>
+      <% Object.values(audit.readiness.dimensions).forEach((d) => { %>
+        <li><strong><%= tr(d.label) %></strong>: <%= d.points %>/<%= d.max %></li>
+      <% }) %>
+    </ul>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Evidence snapshots') %> (<%= snapshots.length %>)</h2>
+    <form method="post" action="/ros/grow/field-2029?project=<%= projectId %>" class="stack">
+      <input type="hidden" name="action" value="mine-evidence">
+      <label><%= tr('Service label') %> <input name="service_label" required maxlength="120"></label>
+      <label><%= tr('City') %> <input name="city" maxlength="100"></label>
+      <label><%= tr('State') %> <input name="state" maxlength="100"></label>
+      <label><%= tr('Unit') %>
+        <select name="unit_code">
+          <% (units || []).forEach((u) => { %><option value="<%= u %>"><%= u %></option><% }) %>
+        </select>
+      </label>
+      <button class="btn" type="submit"><%= tr('Mine evidence draft') %></button>
+    </form>
+    <% if (!snapshots.length) { %>
+      <p class="rs-caption"><%= tr('No evidence snapshots mined yet.') %></p>
+    <% } else { %>
+      <% snapshots.forEach((s) => { %>
+        <div class="rs-row">
+          <strong><%= s.service_label %></strong> · n=<%= s.sample_count %> · <%= usd(s.q1_unit_cents) %>–<%= usd(s.q3_unit_cents) %> / <%= s.unit_code %> · <%= s.status %>
+          <% if (isAdmin && s.status !== 'approved') { %>
+            <form method="post" action="/ros/grow/field-2029?project=<%= projectId %>" style="display:inline">
+              <input type="hidden" name="action" value="approve-snapshot">
+              <input type="hidden" name="snapshot_id" value="<%= s.id %>">
+              <button class="btn" type="submit"><%= tr('Approve') %></button>
+            </form>
+          <% } %>
+        </div>
+      <% }) %>
+    <% } %>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('City work proof packs') %> (<%= cityProofs.length %>)</h2>
+    <form method="post" action="/ros/grow/field-2029?project=<%= projectId %>" class="stack">
+      <input type="hidden" name="action" value="mine-city-proof">
+      <label><%= tr('Service label') %> <input name="service_label" required maxlength="120"></label>
+      <label><%= tr('City') %> <input name="city" required maxlength="100"></label>
+      <label><%= tr('State') %> <input name="state" maxlength="100"></label>
+      <button class="btn" type="submit"><%= tr('Mine city proof draft') %></button>
+    </form>
+    <% cityProofs.forEach((c) => { %>
+      <div class="rs-row">
+        <strong><%= c.service_label %></strong> · <%= c.city %> · <%= c.job_count %> <%= tr('Jobs') %> · <%= c.photo_count %> <%= tr('Photos') %> · <%= c.status %>
+        <% if (isAdmin && c.status !== 'approved') { %>
+          <form method="post" action="/ros/grow/field-2029?project=<%= projectId %>" style="display:inline">
+            <input type="hidden" name="action" value="approve-city-proof">
+            <input type="hidden" name="proof_id" value="<%= c.id %>">
+            <button class="btn" type="submit"><%= tr('Approve') %></button>
+          </form>
+        <% } %>
+      </div>
+    <% }) %>
+  </section>
+
+  <section class="ros-card">
+    <h2><%= tr('Closed-loop Search & AI Attribution') %></h2>
+    <p class="rs-caption"><%= attribution.from %> – <%= attribution.to %> · <%= attribution.totals.leads %> <%= tr('Leads') %><% if (moneyVisible) { %> · <%= usd(attribution.totals.posted_revenue_cents) %><% } %></p>
+    <% if (attribution.surfaces.length) { %>
+      <table>
+        <thead><tr><th><%= tr('Surface') %></th><th><%= tr('Leads') %></th><th><%= tr('Books revenue') %></th><th><%= tr('Net ROI') %></th></tr></thead>
+        <tbody>
+          <% attribution.surfaces.forEach((r) => { %>
+            <tr>
+              <td><%= r.label %></td>
+              <td><%= r.leads %></td>
+              <td><%= moneyVisible ? usd(r.posted_revenue_cents) : '—' %></td>
+              <td><%= moneyVisible ? bp(r.net_roi_bp) : '—' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/ros-native-foot.ejs') %>

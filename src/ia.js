@@ -76,6 +76,7 @@ export const TOOLKITS = [
           T('on-page-checker', 'On-Page Checker', 'One page versus the top-10 for a keyword: title, H1, URL, word count, ideas.', ['url', 'keyword', 'location'], { source: 'own analysis + cached SERP' }),
           T('traffic-insights', 'Organic Traffic Insights', 'Search Console and GA4 merged per page. Needs the Google connector.', ['project'], { source: 'Google Search Console + GA4' }),
           ...(config.seo.opportunities ? [T('search-opportunities', 'Search Opportunities', 'Pages that rank 4 to 20 in Search Console, scored 0 to 100 from impressions, GA4 key-event rate and position. Each score shows its three parts and the real numbers; a page with a missing input says partial and gets no score. Needs the Google connector.', ['project'], { source: 'Google Search Console + GA4' })] : []), // open-seo gap audit item 2 (SEO_OPPORTUNITIES)
+          ...(config.seo.field2029 ? [T('field-2029', 'Field-to-Search & Agentic Hub', 'Turn locked Field Estimates into k-anonymous (n>=5) local cost-band proof, score 2029 AI/buyer-agent readiness, preview opt-in /pros/<domain>/llms.txt and agent.json endpoints, and reconcile Search & AI surfaces to Books revenue in integer cents.', ['project'], { source: 'Field Estimates + Books Ledger + Project Profile ($0)' })] : []), // 2029 retrospective bridge (SEO_FIELD_2029)
         ],
       },
       {
