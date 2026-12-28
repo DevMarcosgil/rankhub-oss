@@ -210,6 +210,7 @@ export const TOOLKITS = [
           T('optimizer', 'Content Optimizer', 'Score an existing page against the top-10 and get term suggestions.', ['url', 'keyword', 'location'], { source: 'own analysis + cached SERP' }),
           T('repurpose', 'Repurpose', 'Turn one piece into posts, emails and summaries.', ['project'], { source: 'Claude API' }),
           T('topic-finder', 'Topic Finder', 'Clusters of keyword ideas with questions.', ['keyword', 'location'], { source: 'DataForSEO Labs' }),
+          ...(config.seo.contentEngine ? [T('research-engine', 'Research Content Engine', 'G-06: FAQ / cost / what-happens-next pages for research queries (AI Overviews: 92% informational, 97% hybrid, 15% local-intent — Whitespark), mined from this project\'s Brain SOPs + tracked keywords and drafted from the SOPs\' own pricing-scrubbed words into an owner review queue. Approve (owner/admin, site_id) files an UNPUBLISHED site page; the engine never publishes. Actions: run=1&action=generate|edit|approve|reject.', ['project'], { source: 'Brain SOPs + tracked keywords (own data, $0)' })] : []), // G-06 CONTENT_ENGINE
           T('brief-generator', 'SEO Brief Generator', 'Outline, terms, questions and competitors for a target keyword.', ['keyword', 'location'], { source: 'cached SERP + Claude' }),
           T('my-content', 'My Content', 'Saved drafts and briefs.', ['project'], { source: 'own data' }),
         ],
@@ -240,7 +241,7 @@ export const TOOLKITS = [
   // Harness Wave 1 — The Brief (2026-12-14): exists only while HARNESS_BRIEF=1 (config.harness.brief).
   // With the flag off the toolkit is absent entirely — the API answers 404 unknown_tool. Handlers:
   // src/tools/harness.js (loaded only under the same flag). Both tools are read-only.
-  ...(config.harness?.brief || config.harness?.worklog || config.harness?.policy || config.harness?.sops || config.harness?.delegate || config.harness?.brain || config.harness?.customTools || config.harness?.seats || config.harness?.verticalPacks || config.harness?.fieldCapture || config.harness?.moneyOut || config.harness?.detectors || config.flows?.routinesEnabled || config.liveEdit ? [{
+  ...(config.harness?.brief || config.harness?.worklog || config.harness?.spine || config.harness?.policy || config.harness?.sops || config.harness?.delegate || config.harness?.brain || config.harness?.customTools || config.harness?.seats || config.harness?.verticalPacks || config.harness?.fieldCapture || config.harness?.moneyOut || config.harness?.detectors || config.flows?.routinesEnabled || config.liveEdit ? [{
     key: 'harness',
     app: 'seo',
     title: 'Harness',
@@ -269,6 +270,12 @@ export const TOOLKITS = [
           T('memory-get', 'Working Memory — Get', 'Read one working note in full.', ['project']),
           T('memory-update', 'Working Memory — Update', 'Create or edit a working note. Snapshot-first: the prior revision is preserved; restore never rewrites history. Durable rules and canonical records are refused here.', ['project']),
           T('memory-restore', 'Working Memory — Restore', 'Restore a working note from a revision snapshot; restore creates a new revision.', ['project']),
+        ],
+      }] : []),
+      ...(config.harness?.spine ? [{
+        title: 'One context — the event spine',
+        tools: [
+          T('event-spine', 'Event Spine — One Job Context', 'G-09: the single event log every surface of a job shares — voice intake, job created/moved, dispatch, estimate, invoice — instead of isolated automations. Read (default) assembles ONE context for a job (job_id or stream_key): folded current state, actors, per-type counts, the work-log chain anchor, and the events in order. action=list returns raw events; action=append (run=true) appends one event (event_type, payload with an optional state patch, correlation_id, causation_id). Lifecycle events from the wired surfaces land automatically while HARNESS_SPINE is on.', ['project']),
         ],
       }] : []),
       ...(config.harness?.policy ? [{

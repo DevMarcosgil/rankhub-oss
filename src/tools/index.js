@@ -18,6 +18,9 @@ if (fs.existsSync(path.join(here, 'crm-memberships.js'))) await import('./crm-me
 // FlexMLS Classic UI (2026-12-20): the /realty/* handlers exist only while FLEXMLS_UI=1 —
 // the same flag gates the toolkit in src/ia.js, so flag-off leaves no trace in either.
 if (config.flexmlsUi) await import('./realty.js');
+// G-06 (2026-12-27): research-query content engine — exists only while CONTENT_ENGINE=1,
+// exactly like the ia.js catalog entry, so flag-off leaves no trace in either.
+if (config.seo.contentEngine && fs.existsSync(path.join(here, 'content-engine.js'))) await import('./content-engine.js');
 
 // Lane A (Site Audit depth, keyword pages, project home) wraps or replaces handlers registered above,
 // so it loads last. local-volume wraps the keyword pages (Volume switch), so it comes after seo-keywords.
