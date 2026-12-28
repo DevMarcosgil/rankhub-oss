@@ -1170,3 +1170,22 @@ for (const t of MCP_TOOLS) {
   }
 }
 // ---- end B5 ----
+
+// G-04 (Dec 27, 2026): directory review reads tool annotations literally —
+// the ChatGPT Apps and Claude directory reviews treat a missing hint as the
+// strictest default, and several spec-file tool sets (learn, calendar,
+// events, affiliate) declare only readOnlyHint/openWorldHint. Normalize once
+// at load, AFTER every push above, so every tool on the wire carries all
+// three hints explicitly, with the MCP spec's own defaults: a read-only tool
+// is never destructive; a writable tool with no explicit hint stays
+// destructive (the spec default), never silently softened.
+for (const t of MCP_TOOLS) {
+  const a = t.annotations || {};
+  const readOnlyHint = a.readOnlyHint === true;
+  t.annotations = {
+    ...a,
+    readOnlyHint,
+    destructiveHint: typeof a.destructiveHint === 'boolean' ? a.destructiveHint : !readOnlyHint,
+    openWorldHint: typeof a.openWorldHint === 'boolean' ? a.openWorldHint : true,
+  };
+}

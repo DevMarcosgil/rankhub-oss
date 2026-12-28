@@ -111,6 +111,14 @@ export const config = {
   // are not public, exactly as on main. No migration: it reuses crm_booking_keys,
   // crm_calendars, crm_appointments and field_estimators.
   aiBooking: env.AI_BOOKING === '1',
+  // G-04 (Dec 27, 2026): agent-directory listings — the packaging + metadata
+  // for the ChatGPT Apps, Claude Connectors and Copilot directories, served
+  // as machine-readable documents plus a public status page
+  // (src/agent-directory.js, src/routes/agent-directory.js). Default OFF and
+  // deliberately NOT in deploy.py FEATURES_ON (FEATURES_OPT_IN carry only):
+  // with AGENT_DIRECTORY unset the routes 404 and the paths are not public,
+  // exactly as on main. No migration: the package is derived from config.
+  agentDirectory: env.AGENT_DIRECTORY === '1',
   agencySelfServe: env.AGENCY_SELF_SERVE === '1',
   publicTrustCenter: env.PUBLIC_TRUST_CENTER === '1',
   trustDocuments: env.TRUST_DOCUMENTS || '',

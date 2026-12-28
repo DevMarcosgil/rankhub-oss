@@ -1651,6 +1651,7 @@ export async function buildApp({ logger = true } = {}) {
   await app.register((await import('./routes/ios-public.js')).default); // ROS Apple layer: public /privacy + /support (App Store review)
   await app.register((await import('./routes/marketing-pages.js')).default); // Ad-matched landing pages: /features/*, /for/*, /pricing, /es/* mirrors + /llms.txt (src/marketing/catalog.js)
   await app.register((await import('./routes/connect-ai.js')).default); // G-24: public "Connect your AI" page (/connect-ai) — key templates + per-client MCP configs + paste-the-brief fallback
+  await app.register((await import('./routes/agent-directory.js')).default); // G-04: agent-directory listings — server card + directory package + Copilot manifest/plugin + /directories status page, AGENT_DIRECTORY flag-gated, never in catalog/sitemap
   await app.register((await import('./routes/founding-presale.js')).default); // Founding pre-sell page ($37 launch, Lane j): /founding-presale + checkout, FOUNDING_PRESALE flag-gated, noindex, never in catalog/sitemap
   await app.register((await import('./routes/pros-public.js')).default); // public business profiles: /pros/<domain>/ (migration 813)
   await app.register((await import('./routes/billing.js')).default);

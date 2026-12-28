@@ -92,6 +92,11 @@ export function isPublicPath(path) {
   // G-01 AI booking surface (src/api/ai-booking.js): public ONLY while AI_BOOKING=1;
   // the workspace booking key in the path is the credential, as on /book/<key>/<slug>.
   if (config.aiBooking && /^\/api\/ai-booking\/[a-f0-9]{16}\/(feed|availability|book|quote)$/.test(path)) return true;
+  // G-04 agent-directory listings (src/routes/agent-directory.js): public
+  // ONLY while AGENT_DIRECTORY=1. Flag off, these paths are exactly as on
+  // main: not public, anonymous visitors get the login redirect (and the
+  // routes themselves are never registered, so they 404 signed-in too).
+  if (config.agentDirectory && (path === '/directories' || path === '/.well-known/agent-directory.json' || path === '/.well-known/mcp/server-card.json' || path === '/copilot-manifest.json' || path === '/copilot-plugin.json')) return true;
   return PUBLIC.has(path) || path === '/sso/start' || path === '/sso/google' || path === '/sso/callback' || path.startsWith('/static/') || path.startsWith('/auth/magic/') || path.startsWith('/reports/share/') || path.startsWith('/share/') || /^\/f\/[^/]+(\/embed\.js|\/save|\/e)?$/.test(path) || /^\/b\/[a-f0-9]{32}(\/manage\/\d+)?$/.test(path) || /^\/b\/o\/[a-f0-9]{32}$/.test(path) || /^\/b\/[a-f0-9]{32}\/embed\.js$/.test(path) || /^\/book\/[a-f0-9]{16}(\/[a-z0-9-]{3,60})?$/.test(path) /* W3.1: readable booking addresses and the embed loader */ || /^\/q\/[a-f0-9]{32}$/.test(path) || /^\/r\/[a-f0-9]{32}$/.test(path) /* wave 2 lane 18: public rental page */ || /^\/r\/[a-f0-9]{32}\/stay\/\d{1,15}$/.test(path) /* W3.2 D-A2-040: the guest's own cancel link (an HMAC in ?t= is the credential) */ || /^\/d\/[a-f0-9]{32}$/.test(path) || /^\/l\/[a-f0-9]{10}$/.test(path) || /^\/w\/[a-f0-9]{32}(\.json)?$/.test(path)
     // Field photos public pages (src/routes/field-photos.js; lane 5 builds the pages): share links, reports, showcase, widgets.
     || /^\/[gsr]\/[a-f0-9]{32}(\/(upload|comments|photos\/\d+\/thumb|thumb\/\d+))?$/.test(path) || /^\/g\/[a-f0-9]{32}\/download\/\d+$/.test(path) || /^\/g\/[a-f0-9]{32}\/photos\.zip$/.test(path) || /^\/r\/[a-f0-9]{32}\/report\.pdf$/.test(path) || /^\/showcase(\/\d+)?$/.test(path) || path === '/widgets/gallery.js' || path === '/widgets/map.js'
