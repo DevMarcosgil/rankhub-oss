@@ -173,9 +173,55 @@ export function composeKeyScopes({ scopes = null, existing = null, profile = und
 // The key-creation presets the settings screens offer. 'read-only-ai' is the one the spec
 // names: a key that can look at anything and change nothing (read capability only — the
 // scope gate refuses run/write/publish before dispatch ever sees the call).
+//
+// G-24 (Dec 27, 2026): per-agent key templates. A template is a preset with a face — a
+// default key name, an agent label (the `label:` scopes entry the work log shows) and a
+// one-line blurb for the key screens and the public /connect-ai page. Templates change
+// NOTHING about minting: the owner still creates the key through the existing flow, the
+// template only prefills name/scopes/label, and the project allowlist stays whatever the
+// owner ticks on the form. No template carries `publish` — customer-facing sends stay on
+// the owner's own key and behind the approval gates. Resolved through presetScopes, so
+// every create flow that honors presets (Classic settings, ROS API & MCP, harness tab)
+// honors templates with no new plumbing; the HARNESS_KEYS gate on those flows applies
+// exactly as it does to 'read-only-ai' today.
+export const KEY_TEMPLATES = [
+  {
+    id: 'analyst', aliases: ['read-only-ai'],
+    title: 'AI Analyst — read-only',
+    keyName: 'AI Analyst (read-only)', label: 'AI analyst',
+    blurb: 'Looks at anything, changes nothing. Reports, answers and audits from your real records.',
+    scopes: ['read'],
+  },
+  {
+    id: 'operator', aliases: [],
+    title: 'AI Operator — read + run',
+    keyName: 'AI Operator', label: 'AI operator',
+    blurb: 'Reads your records and runs lookups and reports (paid data calls still stop at the key’s spend cap). Cannot change anything.',
+    scopes: ['read', 'run'],
+  },
+  {
+    id: 'operator-write', aliases: [],
+    title: 'AI Operator + Write — no publish',
+    keyName: 'AI Operator (write)', label: 'AI operator (write)',
+    blurb: 'Everything the Operator can do, plus drafts and record updates — estimates, jobs, notes. Sends and publishes stay gated.',
+    scopes: ['read', 'run', 'write'],
+  },
+];
+
+export function keyTemplates() {
+  return KEY_TEMPLATES.map((t) => ({ ...t, aliases: [...t.aliases], scopes: [...t.scopes] }));
+}
+
+export function keyTemplate(id) {
+  const want = String(id || '').trim();
+  if (!want) return null;
+  const t = KEY_TEMPLATES.find((x) => x.id === want || x.aliases.includes(want));
+  return t ? { ...t, aliases: [...t.aliases], scopes: [...t.scopes] } : null;
+}
+
 export function presetScopes(preset) {
-  if (preset === 'read-only-ai') return ['read'];
-  return null;
+  const t = keyTemplate(preset);
+  return t ? [...t.scopes] : null;
 }
 
 // Owner edit of an existing key's harness entries (label / profile / toolkit allowlist),

@@ -38,7 +38,7 @@ import { humanOwner } from '../harness/approval-identity.js';
 import { runPlan } from '../harness/planner.js';
 import { plannerStyles, renderPlanner } from '../harness/planner-view.js';
 import { executeApproval, rejectApproval } from '../harness/policy.js';
-import { createKey, createMasterKey, revokeKey, updateKeyHarness, keysEnabled, composeKeyScopes, presetScopes, parseSpendLimit, parseKeyScopes } from '../api/keys.js';
+import { createKey, createMasterKey, revokeKey, updateKeyHarness, keysEnabled, composeKeyScopes, presetScopes, keyTemplate, parseSpendLimit, parseKeyScopes } from '../api/keys.js';
 import { saveSeatProfile, bindKeyToSeat, seatsEnabled } from '../harness/seats.js'; // Harness Wave 8c (HARNESS_SEATS)
 import { can, SCOPES } from '../security.js';
 import { renderPolicySummary, renderApprovalsQueue, renderApprovalSessionStrip } from './harness-policy-plugin.js';
@@ -723,7 +723,9 @@ async function inProject(scope, body) {
 async function createKeyFromForm(auth, workspaceId, body, projectId) {
   const strict=config.harness.runtime;
   if(strict) requireControlOwner(auth);
-  const preset = keysEnabled() ? presetScopes(String(body?.preset || '')) : null;
+  // G-24: a per-agent key template is a preset that also prefills name + label.
+  const template = keysEnabled() ? keyTemplate(String(body?.preset || '')) : null;
+  const preset = template ? template.scopes : null;
   const requested = preset || [].concat(body?.scopes || 'read');
   const scopes = [...new Set(requested.filter((s) => SCOPES.includes(s)))];
   if (!scopes.length || requested.some((s) => !SCOPES.includes(s) || !can(auth, s))) return { error: 'scope' };
@@ -745,7 +747,7 @@ async function createKeyFromForm(auth, workspaceId, body, projectId) {
         scopes,
         tools,
         profile: body?.profile ? String(body.profile) : null,
-        label: body?.agent_label ? String(body.agent_label) : null,
+        label: body?.agent_label ? String(body.agent_label) : (template ? template.label : null),
         toolkits: body?.toolkits ? [].concat(body.toolkits).map(String) : null,
         // Phase 6.2: the project allowlist from the create form's checkboxes.
         projects: body?.projects ? [].concat(body.projects).map(Number) : null,
@@ -757,7 +759,7 @@ async function createKeyFromForm(auth, workspaceId, body, projectId) {
       }
     } catch { return { error: 'scope' }; }
   }
-  const k = await createKey({ workspaceId, userId: auth.user.id, name: body?.name, scopes: finalScopes, expiresDays: days, maxSpendUsdMonth: maxSpend });
+  const k = await createKey({ workspaceId, userId: auth.user.id, name: String(body?.name || '').trim() || (template ? template.keyName : undefined), scopes: finalScopes, expiresDays: days, maxSpendUsdMonth: maxSpend });
   return { raw: k.raw };
 }
 

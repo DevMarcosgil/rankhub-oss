@@ -50,7 +50,7 @@ import { toCsv } from './util/csv.js';
 import { handleToolExport, canShareRole } from './routes/view-exports.js';
 import { shareableTool } from './engines/view-share.js';
 import { buildInput } from './tools/input.js';
-import { runtimeKeyReady, keyToolkitOptions, createKey, createMasterKey, listKeys, ownedWorkspaces, parseSpendLimit, keysEnabled, composeKeyScopes, presetScopes, updateKeyHarness } from './api/keys.js';
+import { runtimeKeyReady, keyToolkitOptions, createKey, createMasterKey, listKeys, ownedWorkspaces, parseSpendLimit, keysEnabled, composeKeyScopes, presetScopes, keyTemplate, updateKeyHarness } from './api/keys.js';
 import './tools/index.js';
 import { fmtLocal } from './time.js';
 import { sanitizeHtml } from './crm/email-builder.js'; // W1.5: cleanHtml for rich text fields
@@ -1279,7 +1279,10 @@ export async function buildApp({ logger = true } = {}) {
   app.post('/settings/api-keys', { preHandler: requireAuth }, async (req, reply) => {
     if (req.auth.kind === 'api-key') return reply.code(403).send({ error: 'forbidden', message: 'An API key cannot mint keys.' });
     // Harness Wave 4: the read-only AI preset replaces the scope checkboxes when chosen.
-    const preset = keysEnabled() ? presetScopes(String(req.body?.preset || '')) : null;
+    // G-24: a per-agent key template (src/api/keys.js KEY_TEMPLATES) is a preset that also
+    // prefills the key name and agent label when the owner left them blank.
+    const template = keysEnabled() ? keyTemplate(String(req.body?.preset || '')) : null;
+    const preset = template ? template.scopes : null;
     const requested = preset || [].concat(req.body?.scopes || 'read');
     const scopes = [...new Set(requested.filter(scope => SCOPES.includes(scope)))];
     if (!scopes.length || requested.some(scope => !SCOPES.includes(scope) || !can(req.auth, scope))) return reply.code(400).send({ error: 'invalid_scopes' });
@@ -1295,7 +1298,7 @@ export async function buildApp({ logger = true } = {}) {
         finalScopes = composeKeyScopes({
           scopes,
           profile: req.body?.profile ? String(req.body.profile) : null,
-          label: req.body?.agent_label ? String(req.body.agent_label) : null,
+          label: req.body?.agent_label ? String(req.body.agent_label) : (template ? template.label : null),
           toolkits: req.body?.toolkits ? [].concat(req.body.toolkits).map(String) : null,
           // Phase 6.2: the project allowlist rides the same form (checkboxes
           // named `projects`); none ticked = the key touches every project.
@@ -1303,7 +1306,7 @@ export async function buildApp({ logger = true } = {}) {
         });
       } catch (e) { return reply.code(400).send({ error: e.code || 'invalid_key_settings', message: e.message }); }
     }
-    const k = await createKey({ workspaceId: req.auth.workspace.id, userId: req.auth.user.id, name: req.body?.name, scopes: finalScopes, expiresDays: days, maxSpendUsdMonth: maxSpend });
+    const k = await createKey({ workspaceId: req.auth.workspace.id, userId: req.auth.user.id, name: String(req.body?.name || '').trim() || (template ? template.keyName : undefined), scopes: finalScopes, expiresDays: days, maxSpendUsdMonth: maxSpend });
     return apiKeysPage(req, reply, k.raw);
   });
   // Harness Wave 4: owner edit of an existing key's harness entries (label / profile /
@@ -1647,6 +1650,7 @@ export async function buildApp({ logger = true } = {}) {
   await app.register((await import('./routes/library.js')).default);
   await app.register((await import('./routes/ios-public.js')).default); // ROS Apple layer: public /privacy + /support (App Store review)
   await app.register((await import('./routes/marketing-pages.js')).default); // Ad-matched landing pages: /features/*, /for/*, /pricing, /es/* mirrors + /llms.txt (src/marketing/catalog.js)
+  await app.register((await import('./routes/connect-ai.js')).default); // G-24: public "Connect your AI" page (/connect-ai) — key templates + per-client MCP configs + paste-the-brief fallback
   await app.register((await import('./routes/founding-presale.js')).default); // Founding pre-sell page ($37 launch, Lane j): /founding-presale + checkout, FOUNDING_PRESALE flag-gated, noindex, never in catalog/sitemap
   await app.register((await import('./routes/pros-public.js')).default); // public business profiles: /pros/<domain>/ (migration 813)
   await app.register((await import('./routes/billing.js')).default);

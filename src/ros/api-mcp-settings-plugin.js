@@ -4,7 +4,7 @@
 // (migration 840) is created here under the same rule as Classic: an owner session only.
 import { buildRosNativeShellLocals } from './ros-native-shell.js';
 import { directOwner } from '../launch/feature-panel.js';
-import { keyToolkitOptions, createKey, createMasterKey, listKeys, ownedWorkspaces, parseSpendLimit, revokeKey, keysEnabled, composeKeyScopes, presetScopes, updateKeyHarness } from '../api/keys.js';
+import { keyToolkitOptions, createKey, createMasterKey, listKeys, ownedWorkspaces, parseSpendLimit, revokeKey, keysEnabled, composeKeyScopes, presetScopes, keyTemplate, updateKeyHarness } from '../api/keys.js';
 import { can, SCOPES } from '../security.js';
 import { config } from '../config.js';
 
@@ -55,7 +55,9 @@ export function registerApiMcpSettingsRoutes(app, store) {
   // is shown exactly once (this render), and an API key can never reach this page at all.
   app.post('/ros/settings/api-mcp/keys', { preHandler: guard }, async (req, reply) => {
     // Harness Wave 4: the read-only AI preset replaces the scope checkboxes when chosen.
-    const preset = keysEnabled() ? presetScopes(String(req.body?.preset || '')) : null;
+    // G-24: a per-agent key template also prefills the key name and agent label.
+    const template = keysEnabled() ? keyTemplate(String(req.body?.preset || '')) : null;
+    const preset = template ? template.scopes : null;
     const requested = preset || [].concat(req.body?.scopes || 'read');
     const scopes = [...new Set(requested.filter((s) => SCOPES.includes(s)))];
     if (!scopes.length || requested.some((s) => !SCOPES.includes(s) || !can(req.auth, s))) return reply.redirect(base(req) + '&err=scope', 303);
@@ -69,14 +71,14 @@ export function registerApiMcpSettingsRoutes(app, store) {
         finalScopes = composeKeyScopes({
           scopes,
           profile: req.body?.profile ? String(req.body.profile) : null,
-          label: req.body?.agent_label ? String(req.body.agent_label) : null,
+          label: req.body?.agent_label ? String(req.body.agent_label) : (template ? template.label : null),
           toolkits: req.body?.toolkits ? [].concat(req.body.toolkits).map(String) : null,
           // Phase 6.2: the project allowlist, the Classic twin's field.
           projects: req.body?.projects ? [].concat(req.body.projects).map(Number) : null,
         });
       } catch { return reply.redirect(base(req) + '&err=scope', 303); }
     }
-    const k = await createKey({ workspaceId: req.packScope.workspaceId, userId: req.auth.user.id, name: req.body?.name, scopes: finalScopes, expiresDays: days, maxSpendUsdMonth: maxSpend });
+    const k = await createKey({ workspaceId: req.packScope.workspaceId, userId: req.auth.user.id, name: String(req.body?.name || '').trim() || (template ? template.keyName : undefined), scopes: finalScopes, expiresDays: days, maxSpendUsdMonth: maxSpend });
     return page(req, reply, k.raw);
   });
 
