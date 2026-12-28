@@ -417,19 +417,27 @@ test('Wave 2.2: dark mode never resolves the vault and previews the auth referen
 });
 
 test('Wave 2.2: an unresolvable credential fails the node honestly in live mode', async () => {
+  // G-21 contract change (2026-12-28): an unresolvable credential is a
+  // needs_config node state, not a failed run — the run succeeds, no call is
+  // made, and the reason names the credential reference only.
   const credentialStore = createCredentialStore({ inMemory: true, env: { FLOWS_VAULT_KEY: 'parity-test-key' } });
   const wf = httpWorkflow({
     method: 'GET', url: 'https://api.example.test/x',
     auth: { kind: 'bearer', credential_ref: 'Does Not Exist' },
   }, 224);
+  let adapterCalled = false;
   const res = await executeWorkflow({
     workflow: wf, input: { id: 1 }, scope: SCOPE,
     env: LIVE_ENV, nowIso: NOW,
-    externalHttpAdapter: async () => ({ status: 200 }),
+    externalHttpAdapter: async () => { adapterCalled = true; return { status: 200 }; },
     credentialStore,
   });
-  assert.equal(res.status, 'failed');
-  assert.match(res.error_message, /credential_unresolved/);
+  assert.equal(res.status, 'succeeded');
+  assert.equal(adapterCalled, false);
+  const out = res.run_data['Call API'][0].outputs[0][0].json;
+  assert.equal(out.external_status, 'needs_config');
+  assert.equal(out.live_call_made, false);
+  assert.match(out.needs_config_reason, /credential_unresolved:Does Not Exist/);
 });
 
 test('Wave 2.2: HTTP pagination follows page params and next-URL cursors', async () => {

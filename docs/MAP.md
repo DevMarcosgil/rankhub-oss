@@ -879,15 +879,16 @@ Duplicate migration numbers: 002, 041, 251
 | src/flows/backup-restore.js |  |  | test/rankhub-flows.wave14.test.js |
 | src/flows/binary-data.js |  |  | test/rankhub-flows.code-node.test.js, test/rankhub-flows.parity12-engine.test.js, test/rankhub-flows.wave8.test.js |
 | src/flows/code-node-runner.js |  |  | test/rankhub-flows.code-node.test.js |
-| src/flows/credentials.js |  | va_flow_credentials | test/rankhub-flows.http.test.js, test/rankhub-flows.parity12-engine.test.js |
+| src/flows/credentials.js |  | va_flow_credentials | test/flows-g21-external-live.test.js, test/rankhub-flows.http.test.js, test/rankhub-flows.parity12-engine.test.js |
 | src/flows/crm-bridge.js |  |  | test/rankhub-flows.wave2.test.js |
 | src/flows/custom-nodes.js |  | va_flow_custom_nodes |  |
 | src/flows/data-tables.js |  | va_flow_data_rows, va_flow_data_tables | test/rankhub-flows.wave5.test.js |
 | src/flows/dispatcher-job.js |  | va_flow_workflows |  |
 | src/flows/dispatcher.js |  |  | test/flows-dispatcher.test.js, test/flows-routines-r09.pure.test.js |
-| src/flows/engine.js |  |  | test/flows-dispatcher.test.js, test/flows-routines-r09.pure.test.js, test/rankhub-flows.code-node.test.js +10 more (13 tests) |
+| src/flows/engine.js |  |  | test/flows-dispatcher.test.js, test/flows-g21-external-live.test.js, test/flows-routines-r09.pure.test.js +11 more (14 tests) |
 | src/flows/environments.js |  | va_flow_env_releases |  |
 | src/flows/expressions.js |  |  | test/rankhub-flows.engine.test.js, test/rankhub-flows.stress.test.js |
+| src/flows/external-http.js |  |  | test/flows-g21-external-live.test.js |
 | src/flows/flow-store.js |  | va_flow_approvals, va_flow_executions, va_flow_workflows | test/agent-library.db.test.js, test/agent-library.pure.test.js, test/agent-market.pure.test.js +10 more (13 tests) |
 | src/flows/forms.js |  | va_flow_forms |  |
 | src/flows/google-sheets.js |  |  | test/rankhub-flows.sheets-node.test.js |
@@ -903,7 +904,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/flows/scheduler.js |  | va_flow_schedules | test/flows-dispatcher.test.js, test/rankhub-flows.wave2.test.js |
 | src/flows/standalone-server.js |  |  | test/rankhub-flows.http.test.js, test/rankhub-flows.stress.test.js, test/rankhub-flows.wave10.test.js +3 more (6 tests) |
 | src/flows/tags.js |  | va_flow_tags, va_flow_workflow_tags | test/rankhub-flows.wave14.test.js |
-| src/flows/templates.js |  |  | test/rankhub-flows.engine.test.js, test/rankhub-flows.parity12-engine.test.js |
+| src/flows/templates.js |  |  | test/flows-g21-external-live.test.js, test/rankhub-flows.engine.test.js, test/rankhub-flows.parity12-engine.test.js |
 | src/flows/variables.js |  | va_flow_variables | test/rankhub-flows.wave14.test.js, test/rankhub-flows.wave5.test.js |
 | src/flows/versions.js |  | va_flow_versions | test/rankhub-flows.wave2.test.js |
 | src/flows/wait-resume.js |  | va_flow_wait_tokens |  |

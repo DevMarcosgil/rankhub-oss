@@ -160,6 +160,11 @@ export const config = {
   books: { paymentsAgent: env.PAYMENTS_AGENT === '1' },
   // RankHub Flows (PR #788, migration 725): native workflow automation engine. Both flags default off;
   // with RANKHUB_FLOWS unset the plugin is never mounted (0 routes). FLOWS_EXTERNAL_LIVE_ENABLED gates outbound nodes.
+  // G-21 (2026-12-28): the gate is now backed by a real production adapter
+  // (src/flows/external-http.js, SSRF-guarded, timeout/response bounded,
+  // FLOWS_EXTERNAL_ALLOW_HOSTS/TIMEOUT_MS/MAX_RESPONSE_BYTES knobs) wired in
+  // the web plugin and the worker dispatcher; live-but-unconfigured nodes
+  // report needs_config. In deploy.py FEATURES_OPT_IN only — never ON.
   flows: {
     enabled: env.RANKHUB_FLOWS === '1',
     externalLiveEnabled: env.FLOWS_EXTERNAL_LIVE_ENABLED === '1',

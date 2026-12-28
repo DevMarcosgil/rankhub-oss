@@ -7,6 +7,7 @@
 
 import { listNodeCatalog } from '../flows/node-registry.js';
 import { createGoogleSheetsAdapter } from '../flows/google-sheets.js';
+import { resolveExternalHttpAdapter } from '../flows/external-http.js';
 import { executeWorkflow } from '../flows/engine.js';
 import { createFlowStore } from '../flows/flow-store.js';
 import { createVersionStore, diffWorkflowGraphs } from '../flows/versions.js';
@@ -94,6 +95,11 @@ export function mountRankHubFlows(app, {
   const eventBus = createFlowEventBus({ maxPerScope: 200 });
   const envStore = createEnvironmentPromotionStore({ pool, inMemory });
   const googleSheets = googleSheetsAdapter || createGoogleSheetsAdapter();
+  // G-21: the production external HTTP adapter exists only while
+  // FLOWS_EXTERNAL_LIVE_ENABLED=1 (factory returns null otherwise); an
+  // injected adapter (tests) always wins. Before G-21 this was never wired,
+  // so live external nodes could only dry-run in production.
+  const httpAdapter = resolveExternalHttpAdapter({ injected: externalHttpAdapter, env });
   const crmVaultBridge = createCrmAndVaultBridge({ crmWorkflowsAdapter, vaultAdapter });
 
   const mergedAdapters = {
@@ -127,7 +133,7 @@ export function mountRankHubFlows(app, {
       input,
       scope,
       spineAdapters: mergedAdapters,
-      externalHttpAdapter,
+      externalHttpAdapter: httpAdapter,
       credentialStore,
       googleSheetsAdapter: googleSheets,
       subWorkflowResolver: (s, childId) => store.getWorkflow(s, childId),
@@ -1344,7 +1350,7 @@ export function mountRankHubFlows(app, {
         overrideInput: req.body?.override_input ?? null,
         scope,
         spineAdapters,
-        externalHttpAdapter,
+        externalHttpAdapter: httpAdapter,
         googleSheetsAdapter: googleSheets,
         dataTablesStore,
         variablesStore,

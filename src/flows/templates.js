@@ -325,6 +325,58 @@ export const STARTER_FLOW_TEMPLATES = Object.freeze([
     },
   },
   {
+    // G-21 first real external workflow (2026-12-28): the rehearsal target for
+    // FLOWS_EXTERNAL_LIVE_ENABLED. Ships dark like every template (draft +
+    // external_live_enabled=0 on install). To enable for THIS workflow alone:
+    // set the two $vars URLs to the real partner endpoints, publish, turn on
+    // this workflow's external_live_enabled, and set
+    // FLOWS_EXTERNAL_LIVE_ENABLED=1 (opt-in carry in deploy.py). Until the
+    // $vars are set the URLs default to example.invalid, which fails honestly
+    // — never a fake success. No customer send: this notifies a machine
+    // endpoint the owner configures, not a person.
+    template_key: 'job-event-to-external-webhook',
+    name: 'Job Scheduled → External Partner Webhook + Status Check',
+    trade_pack: 'general_trades',
+    description: 'When a job is scheduled, POST the job event to an owner-configured external partner webhook, then GET the partner status endpoint. The first G-21 live-nodes workflow: external calls stay dark until FLOWS_EXTERNAL_LIVE_ENABLED=1 and this workflow alone is switched live.',
+    trigger_kind: 'rankhub_event',
+    trigger_event_key: 'job.scheduled',
+    graph: {
+      nodes: [
+        {
+          id: 'n_trigger',
+          name: 'Job Scheduled',
+          type: 'trigger.rankhub_event',
+          position: [80, 140],
+          parameters: { event_key: 'job.scheduled' },
+        },
+        {
+          id: 'n_webhook',
+          name: 'Notify Partner Webhook',
+          type: 'external.webhook_out',
+          position: [340, 140],
+          parameters: {
+            url: '{{ $vars.partner_webhook_url | default("https://example.invalid/partner-hook") }}',
+            payload: { event: 'job.scheduled', job_id: '{{ $json.job_id | default("unknown") }}', status: '{{ $json.status | default("unknown") }}' },
+          },
+        },
+        {
+          id: 'n_status',
+          name: 'Fetch Partner Status',
+          type: 'external.http_request',
+          position: [600, 140],
+          parameters: {
+            method: 'GET',
+            url: '{{ $vars.partner_status_url | default("https://example.invalid/partner-status") }}',
+          },
+        },
+      ],
+      connections: {
+        'Job Scheduled': { main: [[{ node: 'Notify Partner Webhook', type: 'main', index: 0 }]] },
+        'Notify Partner Webhook': { main: [[{ node: 'Fetch Partner Status', type: 'main', index: 0 }]] },
+      },
+    },
+  },
+  {
     template_key: 'rag-knowledge-responder',
     name: 'Webhook -> AI RAG Search -> Custom JSON Reply',
     description: 'Searches a scoped Knowledge Data Table and responds directly to the webhook caller with ranked matches.',

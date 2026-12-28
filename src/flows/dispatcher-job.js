@@ -22,6 +22,8 @@ import { createCustomNodesStore } from './custom-nodes.js';
 import { createRankHubSpineAdapters } from './rankhub-adapters.js';
 import { executeWorkflow } from './engine.js';
 import { createGoogleSheetsAdapter } from './google-sheets.js';
+import { resolveExternalHttpAdapter } from './external-http.js';
+import { createCredentialStore } from './credentials.js';
 import { createFlowDispatcher, isFlowsDispatcherEnabled } from './dispatcher.js';
 
 export const FLOWS_SCHEDULE_JOB = 'flows_schedule_tick';
@@ -40,6 +42,12 @@ export function buildStandaloneDispatcher({ pool = null, env = process.env, log 
   const variablesStore = createVariablesStore({ pool: realPool });
   const customNodesStore = createCustomNodesStore({ pool: realPool });
   const spineAdapters = createRankHubSpineAdapters({ pool: realPool });
+  // G-21: scheduled/dispatcher runs get the same production external adapter
+  // + sealed credential store as the web plugin (adapter exists only while
+  // FLOWS_EXTERNAL_LIVE_ENABLED=1; before G-21 the dispatcher passed neither,
+  // so dispatched flows could never call out live or resolve vault auth).
+  const externalHttpAdapter = resolveExternalHttpAdapter({ env });
+  const credentialStore = createCredentialStore({ pool: realPool, env });
 
   async function runWorkflow({ scope, workflow, input, triggerSource }) {
     const result = await executeWorkflow({
@@ -47,6 +55,8 @@ export function buildStandaloneDispatcher({ pool = null, env = process.env, log 
       input,
       scope,
       spineAdapters,
+      externalHttpAdapter,
+      credentialStore,
       googleSheetsAdapter: createGoogleSheetsAdapter(),
       subWorkflowResolver: (s, childId) => store.getWorkflow(s, childId),
       dataTablesStore,

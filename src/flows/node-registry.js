@@ -886,13 +886,32 @@ export const NODE_REGISTRY = Object.freeze({
     type: 'external.http_request',
     category: 'external',
     label: 'HTTP Request (Dark)',
-    description: 'Calls an external REST API. Ships dark (dry-run draft only) unless FLOWS_EXTERNAL_LIVE_ENABLED=1.',
+    description: 'Calls an external REST API via the production adapter (src/flows/external-http.js). Ships dark (dry-run draft only) unless FLOWS_EXTERNAL_LIVE_ENABLED=1 AND this workflow has external_live_enabled on; live-but-unconfigured reports needs_config.',
     outputs: ['main'],
     async execute({ items, node, exprBase, scope, externalLiveEnabled, externalHttpAdapter, credentialStore }) {
       const out = [];
       for (let i = 0; i < items.length; i += 1) {
         const params = resolveParametersDeep(node.parameters || {}, { ...exprBase, json: items[i].json, itemIndex: i });
         const authSpec = params.auth && typeof params.auth === 'object' ? params.auth : null;
+        if (externalLiveEnabled && !externalHttpAdapter) {
+          // G-21: live was requested (global flag + this workflow) but no
+          // adapter is wired in this process — a clear needs_config state,
+          // never a crash and never a silent fake success.
+          out.push({
+            json: {
+              ...(items[i].json || {}),
+              external_status: 'needs_config',
+              live_call_made: false,
+              needs_config_reason: 'external_http_adapter_not_wired: no production adapter in this process (owner step: FLOWS_EXTERNAL_LIVE_ENABLED wiring, see G-21 gate pack)',
+              request_preview: {
+                method: String(params.method || 'GET').toUpperCase(),
+                url: params.url || null,
+                ...(authSpec ? { auth: { kind: String(authSpec.kind || 'header'), credential_ref: authSpec.credential_ref || null, injected: false } } : {}),
+              },
+            },
+          });
+          continue;
+        }
         if (!externalLiveEnabled || !externalHttpAdapter) {
           out.push({
             json: {
@@ -913,7 +932,26 @@ export const NODE_REGISTRY = Object.freeze({
           });
           continue;
         }
-        const request = await buildHttpRequest(params, { credentialStore, scope });
+        let request;
+        try {
+          request = await buildHttpRequest(params, { credentialStore, scope });
+        } catch (err) {
+          if (err?.code === 'CREDENTIAL_UNRESOLVED') {
+            // G-21: an unconfigured credential is a needs_config state naming
+            // the credential REFERENCE only — never a crash, never a call.
+            out.push({
+              json: {
+                ...(items[i].json || {}),
+                external_status: 'needs_config',
+                live_call_made: false,
+                needs_config_reason: `credential_unresolved:${authSpec?.credential_ref || 'unknown'} (owner step: create the sealed credential under this name in Flows → Credentials)`,
+                request_preview: { method: String(params.method || 'GET').toUpperCase(), url: params.url || null },
+              },
+            });
+            continue;
+          }
+          throw err;
+        }
         const { responses, pages, paginated, mode } = await runHttpWithPagination(request, params.pagination, externalHttpAdapter);
         const itemJson = { ...(items[i].json || {}), external_status: 'live_executed', live_call_made: true };
         if (params.response_format === 'file') {
@@ -1022,7 +1060,18 @@ export const NODE_REGISTRY = Object.freeze({
       const out = [];
       for (let i = 0; i < items.length; i += 1) {
         const params = resolveParametersDeep(node.parameters || {}, { ...exprBase, json: items[i].json, itemIndex: i });
-        if (!externalLiveEnabled || !externalHttpAdapter) {
+        if (externalLiveEnabled && !externalHttpAdapter) {
+          // G-21: live requested but no adapter wired — needs_config, no call.
+          out.push({
+            json: {
+              ...(items[i].json || {}),
+              webhook_out_status: 'needs_config',
+              live_call_made: false,
+              needs_config_reason: 'external_http_adapter_not_wired: no production adapter in this process (owner step: FLOWS_EXTERNAL_LIVE_ENABLED wiring, see G-21 gate pack)',
+              target_url: params.url || null,
+            },
+          });
+        } else if (!externalLiveEnabled || !externalHttpAdapter) {
           out.push({
             json: {
               ...(items[i].json || {}),
@@ -1084,7 +1133,19 @@ export const NODE_REGISTRY = Object.freeze({
         throw new Error('google_sheets_spreadsheet_id_required');
       }
       if (!googleSheetsAdapter || typeof googleSheetsAdapter.forScope !== 'function') {
-        throw new Error('google_sheets_adapter_not_wired');
+        // G-21: unconfigured external dependency = needs_config, not a crash.
+        return {
+          outputs: [items.map((it) => ({
+            ...it,
+            json: {
+              ...(it.json || {}),
+              google_sheets_status: 'needs_config',
+              live_call_made: false,
+              needs_config_reason: 'google_sheets_adapter_not_wired: the workspace Google connection adapter is not wired in this process',
+              google_sheets_preview: { operation, spreadsheet_id: spreadsheetId, sheet_name: sheetName, credential_ref: credentialRef },
+            },
+          }))],
+        };
       }
       const ops = await googleSheetsAdapter.forScope(scope, credentialRef);
       const meta = (extra) => ({
