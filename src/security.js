@@ -97,6 +97,13 @@ export function isPublicPath(path) {
   // main: not public, anonymous visitors get the login redirect (and the
   // routes themselves are never registered, so they 404 signed-in too).
   if (config.agentDirectory && (path === '/directories' || path === '/.well-known/agent-directory.json' || path === '/.well-known/mcp/server-card.json' || path === '/copilot-manifest.json' || path === '/copilot-plugin.json')) return true;
+  // G-03 A2A card + status page (src/routes/a2a.js): public ONLY while
+  // A2A=1. The POST /a2a delegation endpoint itself is NOT public — it is
+  // authenticated (scoped key / OAuth token), like /mcp. Flag off, these
+  // paths are exactly as on main: not public, anonymous visitors get the
+  // login redirect (and the routes are never registered, so they 404
+  // signed-in too).
+  if (config.a2a && (path === '/.well-known/agent-card.json' || path === '/a2a-agent')) return true;
   return PUBLIC.has(path) || path === '/sso/start' || path === '/sso/google' || path === '/sso/callback' || path.startsWith('/static/') || path.startsWith('/auth/magic/') || path.startsWith('/reports/share/') || path.startsWith('/share/') || /^\/f\/[^/]+(\/embed\.js|\/save|\/e)?$/.test(path) || /^\/b\/[a-f0-9]{32}(\/manage\/\d+)?$/.test(path) || /^\/b\/o\/[a-f0-9]{32}$/.test(path) || /^\/b\/[a-f0-9]{32}\/embed\.js$/.test(path) || /^\/book\/[a-f0-9]{16}(\/[a-z0-9-]{3,60})?$/.test(path) /* W3.1: readable booking addresses and the embed loader */ || /^\/q\/[a-f0-9]{32}$/.test(path) || /^\/r\/[a-f0-9]{32}$/.test(path) /* wave 2 lane 18: public rental page */ || /^\/r\/[a-f0-9]{32}\/stay\/\d{1,15}$/.test(path) /* W3.2 D-A2-040: the guest's own cancel link (an HMAC in ?t= is the credential) */ || /^\/d\/[a-f0-9]{32}$/.test(path) || /^\/l\/[a-f0-9]{10}$/.test(path) || /^\/w\/[a-f0-9]{32}(\.json)?$/.test(path)
     // Field photos public pages (src/routes/field-photos.js; lane 5 builds the pages): share links, reports, showcase, widgets.
     || /^\/[gsr]\/[a-f0-9]{32}(\/(upload|comments|photos\/\d+\/thumb|thumb\/\d+))?$/.test(path) || /^\/g\/[a-f0-9]{32}\/download\/\d+$/.test(path) || /^\/g\/[a-f0-9]{32}\/photos\.zip$/.test(path) || /^\/r\/[a-f0-9]{32}\/report\.pdf$/.test(path) || /^\/showcase(\/\d+)?$/.test(path) || path === '/widgets/gallery.js' || path === '/widgets/map.js'
@@ -134,7 +141,7 @@ export function isPublicPath(path) {
     || isChatWidget(path) || isDniPath(path); // BQ-20 / GHL-033: website chat /wc/<token>/(widget.js|messages|poll), src/routes/chat-widget.js
 }
 export function wantsJson(req) {
-  return req.url.startsWith('/api/') || req.url.split('?')[0] === '/mcp' || req.query?.format === 'json' || req.headers.accept?.includes('application/json') || !!req.headers.authorization;
+  return req.url.startsWith('/api/') || req.url.split('?')[0] === '/mcp' || req.url.split('?')[0] === '/a2a' || req.query?.format === 'json' || req.headers.accept?.includes('application/json') || !!req.headers.authorization;
 }
 export function safeRedirect(value, fallback = '/overview') {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || /[\\\r\n\x00-\x20]/.test(value)) return fallback;
@@ -166,6 +173,9 @@ export function permissionFor(req) {
   // API v1 + MCP: each request is classified here so a key's scopes apply. /mcp re-enters /api/v1 (and API
   // actions re-enter the form routes) with the same key, where the real operation is classified again.
   if (path === '/mcp') return 'read';
+  // G-03: the A2A delegation endpoint classifies by JSON-RPC method — a
+  // key needs the run scope to delegate or cancel work, read to poll it.
+  if (path === '/a2a') return ['tasks/get', 'tasks/list'].includes(req.body?.method) ? 'read' : 'run';
   if (path.startsWith('/api/v1')) {
     if (path.startsWith('/api/v1/devices/')) return 'read'; // 262: any member registers their own phone
     if (SAFE.has(req.method)) return 'read';

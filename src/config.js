@@ -119,6 +119,14 @@ export const config = {
   // with AGENT_DIRECTORY unset the routes 404 and the paths are not public,
   // exactly as on main. No migration: the package is derived from config.
   agentDirectory: env.AGENT_DIRECTORY === '1',
+  // G-03 (Dec 28, 2026): A2A agent card + delegation surface — the
+  // /.well-known/agent-card.json card, the public /a2a-agent status page
+  // and the authenticated POST /a2a JSON-RPC delegation endpoint
+  // (src/a2a.js, src/routes/a2a.js, migration 956). Default OFF and
+  // deliberately NOT in deploy.py FEATURES_ON (FEATURES_OPT_IN carry
+  // only): with A2A unset the routes 404 and the paths are not public,
+  // exactly as on main.
+  a2a: env.A2A === '1',
   agencySelfServe: env.AGENCY_SELF_SERVE === '1',
   publicTrustCenter: env.PUBLIC_TRUST_CENTER === '1',
   trustDocuments: env.TRUST_DOCUMENTS || '',

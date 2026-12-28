@@ -1,0 +1,30 @@
+<section class="card" style="max-width:760px">
+  <h1>RankHub for peer agents (A2A)</h1>
+  <p>RankHub speaks the Agent2Agent (A2A) protocol: another agent can read the machine-readable agent card, authenticate with the same scoped key or OAuth token it uses for RankHub's MCP server, and delegate a bounded task to a workspace here. Agent-to-agent delegation is an acceptance surface, not an autopilot — a delegated task lands in the workspace's queue, the workspace's own AI works it under the owner's approval gates, and customer-facing sends never go out on a delegated task alone.</p>
+
+  <% if (problems.length) { %>
+  <p><strong>Card check:</strong> <%= problems.length %> problem<%= problems.length === 1 ? '' : 's' %> to fix:</p>
+  <ul><% for (const p of problems) { %><li><%= p %></li><% } %></ul>
+  <% } else { %>
+  <p><strong>Card check: passed.</strong> The agent card below validates against the delegation surface it describes — endpoint, auth schemes and skills all match what the server actually serves.</p>
+  <% } %>
+
+  <h2>The card and the endpoint</h2>
+  <p>Agent card: <code class="block mono"><%= card.url.replace(/\/a2a$/, '') %>/.well-known/agent-card.json</code></p>
+  <p>Delegation endpoint (JSON-RPC 2.0): <code class="block mono"><%= card.url %></code> — methods <code>message/send</code>, <code>tasks/get</code>, <code>tasks/cancel</code>, plus the RankHub <code>tasks/list</code> queue extension. Streaming and push notifications are not offered, and the card says so. Authentication: a scoped RankHub API key (Bearer) minted by the workspace owner, or OAuth 2.1 (PKCE, per-client consent) — the same credentials as the <a href="/connect-ai">MCP connection</a>. The runbook is <code>docs/A2A.md</code> in the repository.</p>
+
+  <h2>Skills a peer agent can delegate</h2>
+  <% for (const s of card.skills) { %>
+  <h3><%= s.name %> (<code><%= s.id %></code>)</h3>
+  <p><%= s.description %></p>
+  <p class="muted">Example: “<%= s.examples[0] %>”</p>
+  <% } %>
+
+  <h2>What happens to a delegated task</h2>
+  <ul>
+    <li>It is stored in the delegating key's workspace and project scope only — a task naming another workspace's project is refused and stores nothing.</li>
+    <li>It starts in state <code>submitted</code>; the peer polls <code>tasks/get</code> for state changes and the result artifact.</li>
+    <li>Unknown skills are refused by name. The agent does not guess what a delegation means.</li>
+  </ul>
+  <p class="muted"><% if (member) { %><a href="/settings/api-keys">Open Settings → API &amp; MCP</a> to mint a key a peer agent can delegate with.<% } else { %><a href="/signup">Create a workspace</a> or <a href="/login">sign in</a> to mint a key.<% } %> Legal: <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/support">Support</a>.</p>
+</section>
