@@ -20,6 +20,8 @@ import { docPdf } from '../engines/doc-pdf.js';
 import { consumeRateLimit } from '../security.js';
 import { one } from '../db.js';
 import * as mail from '../integrations/mail.js';
+import * as VAULT from '../harness/brain/vault.js';
+import * as VAULT_CONFLICTS from '../harness/brain/vault-conflicts.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const parseJson = (v) => { if (v == null) return null; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };
@@ -27,7 +29,7 @@ const parseJson = (v) => { if (v == null) return null; if (typeof v === 'object'
 // One renderer for both shells: sources, documents, collisions, ingest jobs, usage.
 // Bodies never render here — the screens show the index (titles, provenance, counts);
 // content loads through brain_get, the governed read.
-export function renderBrainPage({ status, sources = [], documents = [], collisions = [], jobs = [], projectId, base = '', formStyle = 'path', starterReport = null } = {}) {
+export function renderBrainPage({ status, sources = [], documents = [], collisions = [], jobs = [], projectId, base = '', formStyle = 'path', starterReport = null, vaultSync = null } = {}) {
   const docs = documents.length ? documents : (status?.recent_changes || []);
   const usage = status?.usage || {};
   // Classic posts to sub-paths (/harness/brain/revoke); ROS posts action fields to the
@@ -60,7 +62,12 @@ ${colRows ? `<h3>Collisions — your ruling needed</h3><ul>${colRows}</ul>` : ''
 ${jobRows ? `<h3>Recent ingest jobs</h3><ul>${jobRows}</ul>` : ''}
 <h3>Usage</h3>
 <p>${usage.documents ?? 0} documents (quota ${usage.max_documents ?? 'unlimited'}) · ${usage.indexed_tokens ?? 0} indexed tokens (quota ${usage.max_indexed_tokens ?? 'unlimited'}) · plan ${esc(usage.plan || '')} · open conflicts: ${status?.open_conflicts ?? 0}</p>
-${starterReport ? `<h3>Your Starter Brain Report</h3>
+${vaultSync ? `<h3>Vault Sync</h3>
+<p>${vaultSync.file_count ?? 0} files · vault hash <code>${esc(String(vaultSync.vault_hash || '').slice(0, 12))}</code> · open sync conflicts: ${(vaultSync.conflicts || []).length}</p>
+${(vaultSync.conflicts || []).length ? `<ul>${(vaultSync.conflicts || []).map((c) => `<li><strong>${esc(c.path)}</strong> — ${esc(c.reason)} (document #${c.document_id ?? '—'})
+${form('vault-resolve', `<input type="hidden" name="conflict_id" value="${c.id}"><input type="hidden" name="resolution" value="keep_server"><button type="submit">Keep server</button>`)}
+${form('vault-resolve', `<input type="hidden" name="conflict_id" value="${c.id}"><input type="hidden" name="resolution" value="keep_device"><button type="submit">Keep device</button>`)}</li>`).join('')}</ul>` : '<p>No open sync conflicts.</p>'}
+` : ''}${starterReport ? `<h3>Your Starter Brain Report</h3>
 <p>What the brain built from your files, what it can already answer, and the gaps it found — as a branded PDF.</p>
 ${starterReport.empty
   ? `<p><button type="button" disabled>${esc(EMPTY_BRAIN_REASON)}</button></p>`
@@ -113,7 +120,15 @@ async function pageData(workspaceId, projectId) {
   const documents = await DOCS.listDocuments(workspaceId, { projectId, status: null, limit: 100 });
   const collisions = await SEARCH.listCollisions(workspaceId, { projectId, status: 'open' });
   const jobs = await INGEST.listIngestJobs(workspaceId, { projectId, limit: 10 });
-  return { status, sources, documents, collisions, jobs };
+  // G-17: the Vault Sync section renders ONLY while BRAIN_VAULT_SYNC is on
+  // (config.brainVaultSync) — flag off, the page is byte-identical to before.
+  let vaultSync = null;
+  if (config.brainVaultSync) {
+    const { manifest } = await VAULT.buildVault(workspaceId, { projectId });
+    const conflicts = await VAULT_CONFLICTS.listConflicts(workspaceId, { projectId });
+    vaultSync = { file_count: manifest.file_count, vault_hash: manifest.vault_hash, conflicts };
+  }
+  return { status, sources, documents, collisions, jobs, vaultSync };
 }
 
 export function registerHarnessBrainRosRoutes(app, store) {
@@ -168,6 +183,12 @@ export function registerHarnessBrainRosRoutes(app, store) {
       }
       if (action === 'pin') {
         if (!await SEARCH.pinDocument(workspaceId, Number(body.document_id), { projectId, by: { user_id: req.packScope.userId } })) return reply.code(404).send({error: 'not_found'});
+        return reply.redirect(base(req) + '&saved=1', 303);
+      }
+      if (action === 'vault-resolve') {
+        if (!config.brainVaultSync) return reply.code(404).send({ error: 'not_found' });
+        const out = await VAULT_CONFLICTS.resolveConflict(workspaceId, Number(body.conflict_id), { projectId, resolution: String(body.resolution || ''), resolvedBy: `user:${req.packScope.userId}` });
+        if (!out) return reply.code(404).send({ error: 'not_found' });
         return reply.redirect(base(req) + '&saved=1', 303);
       }
       if (action === 'ingest') {
@@ -225,5 +246,10 @@ export function registerHarnessBrainClassicRoutes(app) {
   }));
   app.post('/harness/brain/pin', act(async (scope, body) => {
     return SEARCH.pinDocument(scope.workspaceId, Number(body.document_id), { projectId: scope.projectId, by: { user_id: scope.userId } });
+  }));
+  app.post('/harness/brain/vault-resolve', act(async (scope, body) => {
+    if (!config.brainVaultSync) return null;
+    const out = await VAULT_CONFLICTS.resolveConflict(scope.workspaceId, Number(body.conflict_id), { projectId: scope.projectId, resolution: String(body.resolution || ''), resolvedBy: `user:${scope.userId}` });
+    return out ? true : null;
   }));
 }

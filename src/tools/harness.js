@@ -692,6 +692,7 @@ import * as BRAIN_LEARN from '../harness/brain/learn.js';
 import * as BRAIN_CONST from '../harness/brain/constitution-proposal.js';
 import * as BRAIN_VAULT from '../harness/brain/vault.js';
 import * as BRAIN_VAULT_SYNC from '../harness/brain/vault-sync.js';
+import * as BRAIN_VAULT_CONFLICTS from '../harness/brain/vault-conflicts.js';
 import { consumeRateLimit } from '../security.js';
 
 async function brainSearchTool(ctx) {
@@ -917,10 +918,25 @@ if (process.env.HARNESS_BRAIN === '1' || exportConfig.harness?.brain) {
 //     stale base is a CONFLICT, surfaced with both sides' hashes, and the
 //     server copy is never overwritten. Rate-limited like the pull.
 async function brainVaultTool(ctx) {
-  const { action, refusal } = readOrPostAction(ctx, ['manifest', 'pull', 'sync'], 'manifest');
+  const { action, refusal } = readOrPostAction(ctx, ['manifest', 'pull', 'sync', 'conflicts'], 'manifest');
   if (refusal) return { ...refusal, title: 'Brain vault' };
   try {
     const collections = await seatCollectionsOf(ctx, 'brain');
+    if (action === 'conflicts') {
+      const conflicts = await BRAIN_VAULT_CONFLICTS.listConflicts(ctx.workspace.id, { projectId: pidOf(ctx) });
+      return { title: 'Brain vault conflicts', state: 'ok', conflicts, open_count: conflicts.length };
+    }
+    if (action === 'resolve-conflict') {
+      const body = ctx.req?.body || {}; const query = ctx.req?.query || {};
+      const conflictId = Number(body.conflict_id || query.conflict_id || body.params?.conflict_id || 0) || null;
+      const resolutionRaw = String(body.resolution || query.resolution || '');
+      const resolution = resolutionRaw === 'keep_device' ? 'keep_device' : resolutionRaw === 'keep_server' ? 'keep_server' : null;
+      if (!conflictId) return { title: 'Brain vault', state: 'error', statusCode: 400, code: 'conflict_id_required', message: 'resolve-conflict needs params.conflict_id' };
+      if (!resolution) return { title: 'Brain vault', state: 'error', statusCode: 400, code: 'resolution_required', message: 'resolve-conflict needs resolution=keep_server or keep_device' };
+      const out = await BRAIN_VAULT_CONFLICTS.resolveConflict(ctx.workspace.id, conflictId, { projectId: pidOf(ctx), resolution, resolvedBy: ctx.user?.id ? `user:${ctx.user.id}` : 'vault-sync' });
+      if (!out) return { title: 'Brain vault', state: 'empty', statusCode: 404, message: 'No such vault conflict in this project.' };
+      return { title: 'Brain vault conflict resolution', state: 'ok', ...out };
+    }
     if (action === 'manifest') {
       const { manifest } = await BRAIN_VAULT.buildVault(ctx.workspace.id, { projectId: pidOf(ctx), collections });
       return { title: 'Brain vault manifest', state: 'ok', manifest };
@@ -932,6 +948,9 @@ async function brainVaultTool(ctx) {
       if (!Array.isArray(files) || !files.length)
         return { title: 'Brain vault', state: 'error', statusCode: 400, code: 'files_required', message: 'Push needs at least one file: [{ path, content, base_content_hash }]. Nothing was written.' };
       const out = await BRAIN_VAULT_SYNC.pushDocuments(ctx.workspace.id, { projectId: pidOf(ctx), collections, files, updatedBy: 'vault-sync' });
+      // G-17: persist every conflict (with its pushed body) in the inbox —
+      // the push response alone is not a durable record.
+      if (out.conflicts?.length) await BRAIN_VAULT_CONFLICTS.recordConflicts(ctx.workspace.id, { projectId: pidOf(ctx), conflicts: out.conflicts, files });
       return { title: 'Brain vault push', state: 'ok', ...out };
     }
     if (action === 'pull' || action === 'materialize' || action === 'sync') {
@@ -949,7 +968,7 @@ async function brainVaultTool(ctx) {
       const { manifest } = await BRAIN_VAULT.materializeVault(ctx.workspace.id, { projectId: pidOf(ctx), collections });
       return { title: 'Brain vault materialized', state: 'ok', manifest, location: `brain-vault/${Number(ctx.workspace.id)}/${pidOf(ctx)}` };
     }
-    return { title: 'Brain vault', state: 'error', statusCode: 400, code: 'unknown_action', message: `Unknown brain-vault action '${action}'. Use manifest, pull, sync, push or materialize.` };
+    return { title: 'Brain vault', state: 'error', statusCode: 400, code: 'unknown_action', message: `Unknown brain-vault action '${action}'. Use manifest, pull, sync, push, materialize, conflicts or resolve-conflict.` };
   } catch (e) {
     return errShape('Brain vault', e);
   }

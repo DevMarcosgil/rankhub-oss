@@ -273,6 +273,7 @@ export function classifyCall({ tool, action = null, run = false, args = {}, poli
   // the key's write scope instead of queueing like a source change.
   if (key === 'harness/brain-vault') {
     if (act === 'push') return base(2, { reason: 'brain vault push: a device edit lands as a new version of its own project document — versioned, base-hash conflict-checked, never a silent overwrite', classified_by: 'brain-vault' });
+    if (act === 'resolve-conflict') return base(2, { reason: 'brain vault conflict resolution (G-17): keep_device applies the preserved pushed body as a new version only over the recorded server hash, keep_server writes nothing — a bounded, versioned mutation of its own project document', classified_by: 'brain-vault' });
     return base(1, { reason: 'brain vault pull: the workspace pulls its own Brain as .md files + hash manifest — read-class, rate-limited, own project only', classified_by: 'brain-vault' });
   }
   if (key === 'grow/lead-builder' && act === 'quote') {

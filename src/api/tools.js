@@ -500,7 +500,7 @@ const HARNESS_READ_ACTIONS = {
   'harness/delegate-progress': new Set(['get', 'status']),
   'harness/brain-ingest': new Set(['manifest']),
   'harness/brain': new Set(['status']),
-  'harness/brain-vault': new Set(['manifest', 'pull', 'sync']),
+  'harness/brain-vault': new Set(['manifest', 'pull', 'sync', 'conflicts']),
   'harness/custom-tools': new Set(['validate', 'package-preview', 'package-export', 'bundles']),
   'harness/seats': new Set(['list']),
   'harness/field-capture': new Set(['list']),
