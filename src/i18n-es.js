@@ -15191,6 +15191,7 @@ Object.assign(ES_APP, {
   'Save discovery settings': 'Guardar configuración de descubrimiento',
   'Preview llms.txt': 'Vista previa de llms.txt',
   'Preview agent.json': 'Vista previa de agent.json',
+  'Note: Google Search does not use llms.txt. Some other AI engines and browsing tools read it; it does not affect Google rankings.': 'Nota: Google Search no usa llms.txt. Algunos otros motores de IA y herramientas de navegación lo leen; no afecta el posicionamiento en Google.',
   'AI crawler access': 'Acceso de rastreadores IA',
   'Public entity profile': 'Perfil público de la entidad',
   'llms.txt & agent.json': 'llms.txt y agent.json',

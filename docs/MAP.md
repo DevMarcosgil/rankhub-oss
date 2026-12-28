@@ -1147,7 +1147,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/marketing/descriptions.js |  |  | test/marketing.launch-assets.pure.test.js |
 | src/marketing/founding-presale.js |  |  | test/button-up.money-and-presale.pure.test.js, test/founding-presale.pure.test.js, test/marketing.app-only.pure.test.js, test/marketing.rename-harnessbiz.pure.test.js |
 | src/marketing/product.js |  |  | test/founding-presale.pure.test.js, test/marketing.launch-assets.pure.test.js, test/marketing.rename-harnessbiz.pure.test.js |
-| src/marketing/render.js |  |  | test/button-up.money-and-presale.pure.test.js, test/founding-presale.pure.test.js, test/marketing.ad-pages.pure.test.js +5 more (8 tests) |
+| src/marketing/render.js |  |  | test/button-up.money-and-presale.pure.test.js, test/founding-presale.pure.test.js, test/g26.llms-honesty.pure.test.js +6 more (9 tests) |
 | src/memberships/access.js |  | crm_prices, mem_access, mem_courses, mem_groups, mem_offer_courses, mem_offer_groups, mem_offers, mem_settings | test/crm.workflow-w44.db.test.js, test/ghl-batch-c.db.test.js, test/ghl-batch-p.db.test.js +3 more (6 tests) |
 | src/memberships/cert-layout.js |  |  | test/ghl-batch-p.pure.test.js |
 | src/memberships/community-analytics.js |  | mem_comments, mem_group_members, mem_groups, mem_members, mem_posts, mem_reactions, workspaces | test/memberships.community-w83.test.js |
@@ -1875,7 +1875,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/tools/pr.js |  | ai_runs, alert_settings, backlinks, content_docs, crawl_issues, crawls, jobs, link_alerts, link_rows, media_list_items, media_lists, mentions, pr_brand_profiles, pr_competitor_terms, pr_expert_voices, pr_pitch_angles, pr_press_releases, pr_topic_runs, pr_topic_searches, projects, rank_runs, workspaces | test/batchc.ai-surfaces.test.js, test/gaps3.pr.test.js, test/gaps9.pr-angles.test.js +3 more (6 tests) |
 | src/tools/project-home.js |  | ai_runs, crawls, keywords, rank_runs | test/lane-a.home.test.js, test/r11-seo.dashboard-simple.test.js |
 | src/tools/pt-ownership.js |  | projects, rank_engine_runs |  |
-| src/tools/quick-audit.js |  | api_cache, bot_hits, bot_log_imports, quick_check_runs | test/gaps6.quick-audit.test.js, test/r12-seo.bot-log.test.js |
+| src/tools/quick-audit.js |  | api_cache, bot_hits, bot_log_imports, quick_check_runs | test/g26.llms-honesty.pure.test.js, test/gaps6.quick-audit.test.js, test/r12-seo.bot-log.test.js |
 | src/tools/quick-tools.js |  | crawl_pages, crawls, gbp_snapshots, quick_drafts, serp_snapshots | test/gaps7.quick-tools.test.js, test/goto-stand-ins.test.js, test/r10.money.test.js, test/r11-platform.local.test.js, test/r12-seo.serp-kw.test.js |
 | src/tools/r13-seo.js |  |  | test/r13-seo.subfolder.test.js |
 | src/tools/realty.js |  |  | test/realty-flexmls-ui.pure.test.js |

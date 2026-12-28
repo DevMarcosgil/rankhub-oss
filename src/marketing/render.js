@@ -249,6 +249,8 @@ export function renderLlmsTxt(origin = 'https://ops.example.com') {
   for (const p of ALL_MARKETING_PAGES.filter((x) => x.lang === 'es')) {
     lines.push(`- [${p.title}](${origin}${p.path}): ${p.metaDescription}`);
   }
+  lines.push('', '## About this file', '');
+  lines.push('This file follows the llms.txt proposal: a Markdown index of key pages for the AI engines and browsing tools that read it. Google Search does not use llms.txt.');
   lines.push('');
   return lines.join('\n');
 }
