@@ -118,3 +118,20 @@ test('flag off: every route 404s and the paths are not public', async () => {
   const { isPublicPath } = await import('../src/security.js');
   assert.equal(isPublicPath(`${t.base}/feed`), true);
 });
+
+// G-10: availability days carry dispatch_capacity once a crew dispatch profile exists —
+// crews_with_capacity / remaining_minutes from field_dispatch_profiles minus scheduled
+// work orders — and the annotation is absent before any profile is configured.
+test('G-10: availability annotates dispatch capacity only when profiles are configured', async () => {
+  const t = await tenant('g10-cap@example.com');
+  const v = visitor();
+  const day = nextWeekday();
+  let av = await v.get(`${t.base}/availability?calendar=roof-check&date=${day}&days=1`);
+  assert.equal(av.statusCode, 200, av.body);
+  assert.equal(av.json().days[0].dispatch_capacity, undefined);
+  const crewId = Number((await q('INSERT INTO field_crews (workspace_id, project_id, name) VALUES (?,?,?)', [t.workspaceId, t.projectId, 'Alpha Crew'])).insertId);
+  await q('INSERT INTO field_dispatch_profiles (workspace_id, project_id, crew_id, skills, daily_capacity_minutes) VALUES (?,?,?,?,?)', [t.workspaceId, t.projectId, crewId, 'tpo, repair', 480]);
+  av = await v.get(`${t.base}/availability?calendar=roof-check&date=${day}&days=1`);
+  assert.equal(av.statusCode, 200, av.body);
+  assert.deepEqual(av.json().days[0].dispatch_capacity, { crews_with_capacity: 1, remaining_minutes: 480 });
+});

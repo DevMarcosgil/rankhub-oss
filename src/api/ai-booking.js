@@ -20,6 +20,7 @@
 import { q, one } from '../db.js';
 import { config } from '../config.js';
 import * as cal from '../crm/calendar.js';
+import { dayCapacity } from '../field/dispatch-capacity.js'; // G-10: crew capacity behind the offered days
 import { aiBookingEnabled, buildFeed, cleanBookingInput, bookingInputError, KEY_RE, MAX_DAYS } from './ai-booking-spec.js';
 
 const off = (reply) => reply.code(404).send({ error: 'not_found', message: 'Not available on this server.' });
@@ -53,7 +54,12 @@ export async function availabilityForKey(key, { calendar: slug, date, days } = {
   for (let i = 0; i < n; i++) {
     const d = addDay(first, i);
     const a = await cal.availability(c, d, 0, {});
-    out.push({ date: d, times: a.items.map(({ start_at, end_at, label, seats_left }) => ({ start_at, end_at, label, ...(seats_left != null ? { seats_left } : {}) })), ...(a.full ? { full: true } : {}), ...(a.needs_service ? { needs_service: true } : {}) });
+    // G-10: annotate the day with real crew capacity (dispatch profiles minus scheduled work
+    // orders) so an AI answer can tell bookable from merely open. Best-effort: a capacity read
+    // failure never takes availability down, it just omits the annotation.
+    let dispatchCapacity = null;
+    try { dispatchCapacity = await dayCapacity({ workspaceId: c.workspace_id, projectId: c.project_id }, d); } catch { dispatchCapacity = null; }
+    out.push({ date: d, times: a.items.map(({ start_at, end_at, label, seats_left }) => ({ start_at, end_at, label, ...(seats_left != null ? { seats_left } : {}) })), ...(a.full ? { full: true } : {}), ...(a.needs_service ? { needs_service: true } : {}), ...(dispatchCapacity && dispatchCapacity.configured ? { dispatch_capacity: { crews_with_capacity: dispatchCapacity.crews_with_capacity, remaining_minutes: dispatchCapacity.remaining_minutes } } : {}) });
   }
   return { calendar: c.slug, name: c.name, timezone: c.timezone, days: out };
 }

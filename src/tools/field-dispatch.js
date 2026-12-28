@@ -4,6 +4,8 @@
 // crm/calendar.js (revision guard, opening hours, conflicts, day cap) and needs jobs.edit. Reading needs jobs.view.
 import { registerTool } from './registry.js';
 import * as dispatch from '../field/dispatch.js';
+import * as capacity from '../field/dispatch-capacity.js'; // G-10: capacity-aware slots + ranked crews
+import { one } from '../db.js';
 import { rescheduleAppointment } from '../crm/calendar.js';
 import * as team from '../field/team.js';
 import * as jobPeople from '../field/job-people.js'; // R5a: several people per role on a job
@@ -25,6 +27,12 @@ registerTool('field/dispatch', async (ctx) => {
   if (!(await team.can(s, 'jobs.view'))) return team.denied('jobs.view', 'The Dispatch Calendar');
   const canEdit = await team.can(s, 'jobs.edit');
   if (req.method === 'POST') {
+    if (String(qy.action || '') === 'save-profile') {
+      try {
+        const saved = await team.guard('jobs.edit', (b, sc) => capacity.saveProfile(sc, b), 'Saving a dispatch profile')(qy, s);
+        return { state: 'ok', view: 'field-dispatch', flash: 'Dispatch profile saved.', result: saved, extra: { saved_profile: saved } };
+      } catch (e) { if (!e.crm) throw e; return { state: 'error', message: e.message, error: e.message, statusCode: e.statusCode }; }
+    }
     if (String(qy.action || '') !== 'move-appointment') return { state: 'error', message: 'Unknown action', error: 'Unknown action', statusCode: 400 };
     try {
       const moved = await team.guard('jobs.edit', (b, sc) => rescheduleAppointment(sc, b), 'Rescheduling an appointment')(qy, s);
@@ -44,6 +52,20 @@ registerTool('field/dispatch', async (ctx) => {
   // r11: scheduled work orders are the crew dispatch rows (same visibility as /field/work-orders: a sub sees its own).
   if (!kinds.length || kinds.includes('dispatch')) { events.push(...await wo.calendarEvents(s, range)); events.sort((a, b) => String(a.start).localeCompare(String(b.start))); }
   if (!(await team.can(s, 'money.view'))) for (const e of events) { e.title = team.maskMoneyText(e.title); e.extendedProps.sub = team.maskMoneyText(e.extendedProps.sub); } // #83: no $ in titles
+  // G-10: capacity panel — crew profiles, the next 7 days of offered/refused slots, and (with
+  // ?job=<id>) the ranked crews for that job, every entry carrying its reasons. Read failures in
+  // the capacity layer never break the calendar itself.
+  let capVm = null;
+  try {
+    const techs = await capacity.listTechs(s);
+    const slots = await capacity.capacitySlots(s, { days: 7 });
+    let ranked = null;
+    if (qy.job) {
+      const jobRow = await one('SELECT id, job_code, type, description, price_cents, lat, lng, estimated_minutes, date_build_start, date_contract FROM field_jobs WHERE id=? AND workspace_id=? AND project_id=? AND archived_at IS NULL', [Number(qy.job) || 0, s.workspaceId, s.projectId]);
+      if (jobRow && await team.canSeeJob(s, jobRow.id)) ranked = await capacity.rankForJob(s, jobRow, { date: String(qy.date || '') || undefined });
+    }
+    capVm = { profiles: techs, slots: slots.slots, weights: capacity.WEIGHTS, ranked, can_edit: canEdit };
+  } catch { capVm = null; }
   const count = k => events.filter(e => e.extendedProps.kind === k).length;
   return {
     state: 'ok', view: 'field-dispatch',
@@ -56,7 +78,7 @@ registerTool('field/dispatch', async (ctx) => {
     ],
     source: { name: 'RankHub appointments, time entries and job dates (own records)', fetchedAt: new Date().toISOString(), cost: 0 },
     computed: 'Appointments come from the CRM calendars, time entries from Jobs > Timesheets (worker and hours, never pay), job dates from the date fields on each job (all-day). Dragging an appointment reschedules it with the same checks as the Calendars page: opening hours, no overlap, the day cap, and a refusal when someone else moved it first. Plan visits are the recurring maintenance visits (Jobs > Maintenance Plans); move or skip one there.',
-    extra: { events, range, can_edit: canEdit, kinds: dispatch.KINDS, kind_labels: dispatch.KIND_LABELS, kind_colors: dispatch.KIND_COLORS, dispatch: { ...d, present: true, work_orders: true } },
+    extra: { events, range, can_edit: canEdit, kinds: dispatch.KINDS, kind_labels: dispatch.KIND_LABELS, kind_colors: dispatch.KIND_COLORS, dispatch: { ...d, present: true, work_orders: true }, capacity: capVm },
   };
 }, { cost: 'local' });
 

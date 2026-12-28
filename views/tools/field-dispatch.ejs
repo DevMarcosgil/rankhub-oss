@@ -23,4 +23,49 @@
 <script src="<%= asset('/static/vendor/fullcalendar.global.min.js') %>" defer></script>
 <script src="<%= asset('/static/field-dispatch.js') %>" defer></script>
 <% } %>
+<% if (vm.state === 'ok' && x.capacity) { const cap = x.capacity; %>
+<div class="panel">
+  <h2><%= tr('Capacity-aware dispatch (G-10)') %></h2>
+  <p class="note"><%= tr('Booking offers a day only when a crew with the right skills still has the minutes. Scores are a plain weighted sum — skill 40, location 25, free capacity 20, job value 15 — and every line says why. Nothing here is a black box.') %></p>
+  <% if (cap.ranked) { %>
+  <h3><%= tr('Ranked crews for') %> <%= cap.ranked.job.job_code %> — <%= cap.ranked.date %></h3>
+  <% if (!cap.ranked.ranked.length) { %><p class="note"><%= tr('No crews yet. Add a crew on Work orders, then save its dispatch profile below.') %></p><% } %>
+  <ol>
+    <% cap.ranked.ranked.forEach(r => { %>
+    <li><strong><%= r.name %></strong><% if (r.eligible) { %> — <%= tr('score') %> <%= r.score %>/100<% } else { %> — <%= tr('not eligible') %><% } %>
+      <ul><% r.reasons.forEach(why => { %><li><%= why %></li><% }) %></ul>
+    </li>
+    <% }) %>
+  </ol>
+  <% } else { %>
+  <p class="note"><%= tr('Open a job with ?job=<id> on this page to see its ranked crews.') %></p>
+  <% } %>
+  <h3><%= tr('Next 7 days: offered slots') %></h3>
+  <table>
+    <thead><tr><th><%= tr('Date') %></th><th><%= tr('Offered') %></th><th><%= tr('Best crew') %></th><th><%= tr('Why') %></th></tr></thead>
+    <tbody>
+    <% cap.slots.forEach(s2 => { %>
+      <tr><td><%= s2.date %></td><td><%= s2.offered ? tr('Yes') : tr('No') %></td><td><%= s2.crew_name || '—' %></td><td><%= s2.reasons[0] %></td></tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <h3><%= tr('Crew dispatch profiles') %></h3>
+  <% if (!cap.profiles.length) { %><p class="note"><%= tr('No crews yet.') %></p><% } %>
+  <% cap.profiles.forEach(t => { %>
+  <details><summary class="link"><%= t.name %> — <%= t.skills.length ? t.skills.join(', ') : tr('no skills listed') %> · <%= t.daily_capacity_minutes %> <%= tr('min/day') %><%= t.home_label ? ' · ' + t.home_label : '' %></summary>
+    <% if (cap.can_edit) { %>
+    <form method="post" action="/field/dispatch" class="inputs"><%- hidden('save-profile') %><input type="hidden" name="crew_id" value="<%= t.crew_id %>">
+      <label><%= tr('Skills (comma separated)') %><input name="skills" value="<%= t.skills.join(', ') %>" maxlength="500"></label>
+      <label><%= tr('Home base label') %><input name="home_label" value="<%= t.home_label %>" maxlength="160"></label>
+      <label><%= tr('Home latitude') %><input name="home_lat" value="<%= t.home_lat == null ? '' : t.home_lat %>" inputmode="decimal"></label>
+      <label><%= tr('Home longitude') %><input name="home_lng" value="<%= t.home_lng == null ? '' : t.home_lng %>" inputmode="decimal"></label>
+      <label><%= tr('Daily capacity (minutes)') %><input type="number" name="daily_capacity_minutes" min="30" max="1440" value="<%= t.daily_capacity_minutes %>"></label>
+      <label><input type="checkbox" name="active" value="1" <%= t.active ? 'checked' : '' %>> <%= tr('Active for dispatch') %></label>
+      <button type="submit"><%= tr('Save profile') %></button>
+    </form>
+    <% } %>
+  </details>
+  <% }) %>
+</div>
+<% } %>
 <%- include('../partials/tool-foot.ejs') %>
