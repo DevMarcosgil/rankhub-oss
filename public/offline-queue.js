@@ -11,6 +11,17 @@
     job: ['add-note', 'toggle-item', 'set-value', 'note-item', 'add-task', 'complete-task', 'start-timer', 'stop-timer'],
     board: ['move'],
   };
+  // G-18 (server flag OFFLINE_FIELD): money/state writes may queue too, but only after the page
+  // has confirmed the server runs G-18 by fetching the offline snapshot (enableExtended). Until
+  // then the legacy contract holds: a money write cannot be saved offline. Money/state entries
+  // carry base_revision (the job revision from the snapshot); the server applies them only when
+  // that revision still matches, otherwise the write becomes a persisted conflict (never merged).
+  var EXTENDED_ACTIONS = {
+    job: ['update', 'add-cost', 'add-ap', 'add-ar', 'edit-line', 'remove-line', 'mark-paid', 'mark-unpaid', 'mark-ar-paid', 'mark-ar-unpaid', 'pick-bid', 'apply-value'],
+    board: [],
+  };
+  var extendedOn = false;
+  function enableExtended() { extendedOn = true; }
   var ENDPOINT = '/field/offline/replay';
   var REFUSED = [400, 403, 404, 409, 410, 422, 423];
 
@@ -19,7 +30,11 @@
     var raw = c && c.randomUUID ? c.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
     return ('off-' + raw).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
   }
-  function queueable(tool, action) { return !!(OFFLINE_ACTIONS[tool] && OFFLINE_ACTIONS[tool].indexOf(action) >= 0); }
+  function queueable(tool, action) {
+    if (OFFLINE_ACTIONS[tool] && OFFLINE_ACTIONS[tool].indexOf(action) >= 0) return true;
+    return !!(extendedOn && EXTENDED_ACTIONS[tool] && EXTENDED_ACTIONS[tool].indexOf(action) >= 0);
+  }
+  function isExtended(tool, action) { return !!(EXTENDED_ACTIONS[tool] && EXTENDED_ACTIONS[tool].indexOf(action) >= 0 && !(OFFLINE_ACTIONS[tool] && OFFLINE_ACTIONS[tool].indexOf(action) >= 0)); }
   // 'done' (2xx) | 'refused' (the server said no; a person must see it) | 'retry' (network, 5xx, 401, 429, stale CSRF)
   function classify(status, body) {
     if (status >= 200 && status < 300) return 'done';
@@ -34,7 +49,9 @@
     var action = String(f.action || '');
     if (!queueable(tool, action)) throw new Error('This change cannot be saved offline');
     delete f.action;
-    return { idem_key: newKey(), tool: tool, action: action, project: String(f.project || ''), job_id: String(f.job_id || f.job || ''), fields: f, queued_at: now || Date.now(), status: 'pending', attempts: 0, error: '' };
+    var base = f.base_revision != null && f.base_revision !== '' ? Number(f.base_revision) : null;
+    delete f.base_revision;
+    return { idem_key: newKey(), tool: tool, action: action, project: String(f.project || ''), job_id: String(f.job_id || f.job || ''), fields: f, base_revision: base, queued_at: now || Date.now(), status: 'pending', attempts: 0, error: '' };
   }
 
   function memoryStore() {
@@ -48,8 +65,8 @@
   function idbStore() {
     function open() {
       return new Promise(function (resolve, reject) {
-        var r = root.indexedDB.open('rankhub-offline', 1);
-        r.onupgradeneeded = function () { r.result.createObjectStore('writes', { keyPath: 'idem_key' }); };
+        var r = root.indexedDB.open('rankhub-offline', 2);
+        r.onupgradeneeded = function () { var db = r.result; if (!db.objectStoreNames.contains('writes')) db.createObjectStore('writes', { keyPath: 'idem_key' }); if (!db.objectStoreNames.contains('snapshots')) db.createObjectStore('snapshots', { keyPath: 'project_id' }); };
         r.onsuccess = function () { resolve(r.result); }; r.onerror = function () { reject(r.error); };
       });
     }
@@ -75,7 +92,7 @@
     function token() { return Promise.resolve(typeof opts.csrf === 'function' ? opts.csrf() : (opts.csrf || '')); }
     function sorted() { return store.all().then(function (a) { return a.sort(function (x, y) { return (x.queued_at || 0) - (y.queued_at || 0); }); }); }
     function send(e, tok) {
-      var body = JSON.stringify({ idem_key: e.idem_key, tool: e.tool, action: e.action, project: e.project, fields: e.fields });
+      var body = JSON.stringify({ idem_key: e.idem_key, tool: e.tool, action: e.action, project: e.project, fields: e.fields, base_revision: e.base_revision != null ? e.base_revision : undefined });
       var h = { 'Content-Type': 'application/json', Accept: 'application/json' }; if (tok) h['X-CSRF-Token'] = tok;
       return doFetch(endpoint + (e.project ? '?project=' + encodeURIComponent(e.project) : ''), { method: 'POST', headers: h, body: body, credentials: 'same-origin' })
         .then(function (res) { return res.json().catch(function () { return {}; }).then(function (b) { return { status: res.status, body: b }; }); });
@@ -115,7 +132,7 @@
     };
   }
 
-  var api = { OFFLINE_ACTIONS: OFFLINE_ACTIONS, ENDPOINT: ENDPOINT, queueable: queueable, classify: classify, entryOf: entryOf, newKey: newKey, memoryStore: memoryStore, idbStore: idbStore, createQueue: createQueue };
+  var api = { OFFLINE_ACTIONS: OFFLINE_ACTIONS, EXTENDED_ACTIONS: EXTENDED_ACTIONS, ENDPOINT: ENDPOINT, queueable: queueable, isExtended: isExtended, enableExtended: enableExtended, classify: classify, entryOf: entryOf, newKey: newKey, memoryStore: memoryStore, idbStore: idbStore, createQueue: createQueue };
   root.RankHubOffline = api;
 
   // ---------- page glue (job page and Job Board only) ----------
@@ -126,6 +143,36 @@
   var csrf = function () { var m = doc.querySelector('meta[name="csrf-token"]'); return m ? m.getAttribute('content') : ''; };
   var queue = createQueue({ store: idbStore(), fetch: root.fetch.bind(root), csrf: csrf });
   api.queue = queue;
+
+  // ---------- G-18: offline snapshot (read model + base revisions) ----------
+  var projectParam = new URLSearchParams(root.location.search).get('project') || '';
+  var snapshot = null; // { project_id, taken_at, jobs: [{id, job_code, status, company, address, revision}] }
+  function snapDb() {
+    return new Promise(function (resolve, reject) {
+      var r = root.indexedDB.open('rankhub-offline', 2);
+      r.onupgradeneeded = function () { var db = r.result; if (!db.objectStoreNames.contains('writes')) db.createObjectStore('writes', { keyPath: 'idem_key' }); if (!db.objectStoreNames.contains('snapshots')) db.createObjectStore('snapshots', { keyPath: 'project_id' }); };
+      r.onsuccess = function () { resolve(r.result); }; r.onerror = function () { reject(r.error); };
+    });
+  }
+  function snapSave(s) { return snapDb().then(function (db) { return new Promise(function (res, rej) { var t = db.transaction('snapshots', 'readwrite'); t.objectStore('snapshots').put(s); t.oncomplete = res; t.onerror = function () { rej(t.error); }; }); }).catch(function () {}); }
+  function snapLoad() {
+    return snapDb().then(function (db) { return new Promise(function (res) { var rq = db.transaction('snapshots', 'readonly').objectStore('snapshots').get(Number(projectParam)); rq.onsuccess = function () { res(rq.result || null); }; rq.onerror = function () { res(null); }; }); }).catch(function () { return null; });
+  }
+  function baseRevisionFor(jobIdWanted) {
+    if (!snapshot || !snapshot.jobs) return null;
+    for (var i = 0; i < snapshot.jobs.length; i++) if (String(snapshot.jobs[i].id) === String(jobIdWanted)) return snapshot.jobs[i].revision;
+    return null;
+  }
+  function loadSnapshot() {
+    if (!projectParam) return Promise.resolve();
+    if (root.navigator.onLine) {
+      return root.fetch('/field/offline/snapshot?project=' + encodeURIComponent(projectParam), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then(function (res) { if (!res.ok) throw new Error('no snapshot'); return res.json(); })
+        .then(function (s) { snapshot = s; api.enableExtended(); return snapSave(s); })
+        .catch(function () { return snapLoad().then(function (s) { if (s) { snapshot = s; api.enableExtended(); } }); });
+    }
+    return snapLoad().then(function (s) { if (s) { snapshot = s; api.enableExtended(); } });
+  }
   var jobId = new URLSearchParams(root.location.search).get('job') || '';
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
 
@@ -142,6 +189,10 @@
       var n = r[0]; var refused = r[1]; var b = box(); var html = '';
       if (n) html += '<p><span class="chip chip-accent" id="rh-offline-badge">' + n + ' waiting to send</span> ' + (root.navigator.onLine ? 'Sending…' : 'You are offline. These are saved on this phone and go out when you are back online.') + '</p>';
       refused.forEach(function (e) { html += '<p class="flash">Not saved (' + esc(e.action) + '): ' + esc(e.error) + ' <button type="button" class="btn-ghost" data-rh-dismiss="' + esc(e.idem_key) + '">Dismiss</button></p>'; });
+      if (!root.navigator.onLine && snapshot && snapshot.jobs && snapshot.jobs.length) {
+        html += '<p><strong>Jobs on this phone</strong> (saved ' + esc(String(snapshot.taken_at || '').slice(0, 16).replace('T', ' ')) + ', read-only while offline):</p><ul>'
+          + snapshot.jobs.slice(0, 50).map(function (j) { return '<li>' + esc(j.job_code) + ' — ' + esc(j.status) + (j.company ? ' — ' + esc(j.company) : '') + (j.address ? ' — ' + esc(j.address) : '') + '</li>'; }).join('') + '</ul>';
+      }
       if (note) html += '<p>' + esc(note) + '</p>';
       b.innerHTML = html; b.hidden = !html;
     });
@@ -161,6 +212,8 @@
     var fields = {}; new FormData(form).forEach(function (v, k) { if (typeof v === 'string') fields[k] = v; });
     if (ev.submitter && ev.submitter.name) fields[ev.submitter.name] = ev.submitter.value;
     if (!tool || !queueable(tool, String(fields.action || ''))) return;
+    var base = baseRevisionFor(fields.job_id || fields.job || jobId);
+    if (base != null) fields.base_revision = String(base);
     ev.preventDefault();
     queue.add(tool, fields).then(function () {
       if (root.navigator.serviceWorker) root.navigator.serviceWorker.ready.then(function (reg) { if (reg.sync) reg.sync.register('rh-offline-replay').catch(function () {}); }).catch(function () {});
@@ -171,8 +224,8 @@
     var k = ev.target && ev.target.getAttribute && ev.target.getAttribute('data-rh-dismiss');
     if (k) queue.dismiss(k).then(function () { render(); });
   });
-  root.addEventListener('online', replay);
+  root.addEventListener('online', function () { loadSnapshot().then(replay); });
   root.addEventListener('offline', function () { render(); });
   if (root.navigator.serviceWorker) root.navigator.serviceWorker.addEventListener('message', function (ev) { if (ev.data && ev.data.type === 'rh-offline-replay') replay(); });
-  replay();
+  loadSnapshot().then(replay);
 })(typeof self !== 'undefined' ? self : this);

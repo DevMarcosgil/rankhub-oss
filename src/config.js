@@ -135,7 +135,14 @@ export const config = {
   // Field plan takeoff (Bluebeam BB-A13): magic fill in the plan editor — tap inside a region closed by linework on the
   // page raster and it becomes an ordinary Area markup (flood fill on the page bitmap, public/field-plan-fill.js).
   // Default off: with the flag off the Fill tool is not rendered and the editor behaves exactly as before.
-  field: { planFill: env.FIELD_PLAN_FILL === '1', sketchWalls: env.FIELD_SKETCH_WALLS === '1', sketchPro: env.SKETCH_PRO === '1' },
+  field: { planFill: env.FIELD_PLAN_FILL === '1', sketchWalls: env.FIELD_SKETCH_WALLS === '1', sketchPro: env.SKETCH_PRO === '1',
+    // G-18 Offline field mode (OFFLINE_FIELD, default off): extends the BQ-21 offline queue to
+    // money/state writes under named conflict rules (money is base-checked against the job
+    // revision, never merged; notes append-merge), persists conflicts server-side
+    // (migration 955, src/field/offline-field.js) and serves the device snapshot + conflict
+    // inbox. With the flag off the replay endpoint keeps the exact legacy BQ-21 action set and
+    // the snapshot/conflict routes 404. NOT in deploy.py FEATURES_ON (FEATURES_OPT_IN only).
+    offlineField: env.OFFLINE_FIELD === '1' },
   // G-25 Payments Agent (PAYMENTS_AGENT, default off): proposal-only agent over Books
   // (draft invoices for installed-but-unbilled work, chase drafts, bill<->PO match
   // suggestions) into an owner approval queue (migration 953, src/books/payments-agent.js).

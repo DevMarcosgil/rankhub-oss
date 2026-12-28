@@ -286,37 +286,96 @@ async function r12JobsRoutes(app) {
   //        refusal is the page's own message; the claim is released on a refusal so nothing is half-done.
   const { runTool } = await import('../api/tools.js');
   const OFFLINE = { job: ['add-note', 'toggle-item', 'set-value', 'note-item', 'add-task', 'complete-task', 'start-timer', 'stop-timer'], board: ['move'] };
+  // G-18 (flag OFFLINE_FIELD): the extended action map + named conflict rules + the sync ledger.
+  // Loaded always (pure helpers), used only when config.field.offlineField is on; flag off keeps
+  // the exact legacy behaviour above the gate.
+  const offlineField = await import('../field/offline-field.js');
+  const runOfflineWrite = async (req, tool, fields, project, action) => {
+    const out = await runTool({ auth: req.auth, toolkit: 'field', slug: tool, args: { ...fields, project, action, run: true }, log: req.log });
+    const body = out.body || {};
+    const code = Number(body.statusCode || 0) >= 400 ? Number(body.statusCode) : out.status >= 400 ? out.status : body.state === 'error' ? 400 : body.state === 'denied' ? 403 : 0;
+    return { code, body, rid: Number(body.result?.id || 0) || null };
+  };
   app.post('/field/offline/replay', async (req, reply) => {
     if (!req.auth) return reply.code(401).send({ error: 'authentication_required' });
     const b = req.body || {};
     const tool = String(b.tool || ''); const action = String(b.action || '');
     const key = String(b.idem_key || '');
-    if (!OFFLINE[tool] || !OFFLINE[tool].includes(action)) return reply.code(400).send({ error: 'bad_request', message: 'This change cannot be sent from the offline queue.' });
+    const g18 = !!config.field?.offlineField;
+    const syncClass = g18 ? offlineField.classifyOfflineAction(tool, action) : null;
+    if (g18 ? !syncClass : (!OFFLINE[tool] || !OFFLINE[tool].includes(action))) return reply.code(400).send({ error: 'bad_request', message: 'This change cannot be sent from the offline queue.' });
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) return reply.code(400).send({ error: 'bad_request', message: 'This change is missing its one-time key.' });
     const fields = {};
     for (const [k, v] of Object.entries(b.fields && typeof b.fields === 'object' ? b.fields : {})) if (!['action', '_csrf', 'run', 'confirm', 'format'].includes(k) && (typeof v === 'string' || typeof v === 'number')) fields[k] = String(v);
     const project = String(b.project || fields.project || req.query?.project || '');
     const jobId = Number(fields.job_id || fields.job || 0) || null;
-    const claimAs = `offline:${tool}:${action}`.slice(0, 40);
     const wid = req.auth.workspace.id;
+    const projectId = Number(project) || 0;
+    const baseRevision = b.base_revision != null && b.base_revision !== '' ? Number(b.base_revision) : (fields.base_revision != null && fields.base_revision !== '' ? Number(fields.base_revision) : null);
+    delete fields.base_revision;
+    // G-18 conflict gate (money/state classes only; notes append-merge): decided BEFORE the
+    // idempotency claim, so a conflicted write claims nothing and can be re-run by a resolve.
+    let decision = null;
+    if (g18 && syncClass !== 'note') {
+      const serverRevision = await offlineField.jobRevision(wid, projectId, jobId);
+      decision = offlineField.decideOfflineSync({ syncClass, baseRevision, serverRevision });
+      if (!decision.apply) {
+        await offlineField.recordSyncEvent({ workspaceId: wid, projectId, jobId, userId: req.auth.user?.id, idemKey: key, tool, action, syncClass, rule: decision.rule, outcome: 'conflict', baseRevision, serverRevision, fields, message: decision.message });
+        return reply.code(409).send({ error: 'offline_conflict', rule: decision.rule, message: decision.message });
+      }
+    }
+    const claimAs = `offline:${tool}:${action}`.slice(0, 40);
     const claimed = await dbQ('INSERT IGNORE INTO field_idempotency (workspace_id, idem_key, action, job_id) VALUES (?,?,?,?)', [wid, key, claimAs, jobId]);
     if (!claimed.affectedRows) {
       const prior = await dbOne('SELECT action, job_id, result_id FROM field_idempotency WHERE workspace_id=? AND idem_key=?', [wid, key]);
       if (prior && (prior.action !== claimAs || Number(prior.job_id || 0) !== Number(jobId || 0))) return reply.code(409).send({ error: 'conflict', message: 'This one-time key was already used for something else.' });
+      if (g18) await offlineField.recordSyncEvent({ workspaceId: wid, projectId, jobId, userId: req.auth.user?.id, idemKey: key, tool, action, syncClass, rule: 'replayed', outcome: 'replayed' });
       return { ok: true, replayed: true, idem_key: key, result_id: prior?.result_id == null ? null : Number(prior.result_id) };
     }
     let out;
-    try { out = await runTool({ auth: req.auth, toolkit: 'field', slug: tool, args: { ...fields, project, action, run: true }, log: req.log }); }
+    try { out = await runOfflineWrite(req, tool, fields, project, action); }
     catch (e) { await dbQ('DELETE FROM field_idempotency WHERE workspace_id=? AND idem_key=?', [wid, key]); throw e; }
-    const body = out.body || {};
-    const code = Number(body.statusCode || 0) >= 400 ? Number(body.statusCode) : out.status >= 400 ? out.status : body.state === 'error' ? 400 : body.state === 'denied' ? 403 : 0;
+    const { code, body, rid } = out;
     if (code) {
       await dbQ('DELETE FROM field_idempotency WHERE workspace_id=? AND idem_key=?', [wid, key]);
+      if (g18) await offlineField.recordSyncEvent({ workspaceId: wid, projectId, jobId, userId: req.auth.user?.id, idemKey: key, tool, action, syncClass, rule: 'refused', outcome: 'refused', baseRevision, message: body.error || body.message || body.flash || 'The server refused this change.' });
       return reply.code(code).send({ error: code === 403 ? 'forbidden' : code === 404 ? 'not_found' : 'refused', message: body.error || body.message || body.flash || 'The server refused this change.' });
     }
-    const rid = Number(body.result?.id || 0) || null;
     if (rid) await dbQ('UPDATE field_idempotency SET result_id=? WHERE workspace_id=? AND idem_key=?', [rid, wid, key]);
+    if (g18) await offlineField.recordSyncEvent({ workspaceId: wid, projectId, jobId, userId: req.auth.user?.id, idemKey: key, tool, action, syncClass, rule: decision?.rule || 'append_merge', outcome: 'applied', baseRevision });
     return { ok: true, replayed: false, idem_key: key, flash: body.flash || 'Saved.', result_id: rid };
+  });
+
+  // G-18 device snapshot (offline read model) + owner conflict inbox. All 404 with the flag off.
+  app.get('/field/offline/snapshot', async (req, reply) => {
+    if (!config.field?.offlineField) return reply.code(404).send({ error: 'not_found' });
+    if (!req.auth) return reply.code(401).send({ error: 'authentication_required' });
+    const projectId = Number(req.query?.project || 0);
+    if (!projectId) return reply.code(400).send({ error: 'bad_request', message: 'A project is required.' });
+    return offlineField.offlineSnapshot(req.auth.workspace.id, projectId);
+  });
+  app.get('/field/offline/conflicts', async (req, reply) => {
+    if (!config.field?.offlineField) return reply.code(404).send({ error: 'not_found' });
+    if (!req.auth) return reply.code(401).send({ error: 'authentication_required' });
+    const projectId = Number(req.query?.project || 0);
+    if (!projectId) return reply.code(400).send({ error: 'bad_request', message: 'A project is required.' });
+    return { conflicts: await offlineField.listOpenConflicts(req.auth.workspace.id, projectId) };
+  });
+  app.post('/field/offline/conflicts/:id/resolve', async (req, reply) => {
+    if (!config.field?.offlineField) return reply.code(404).send({ error: 'not_found' });
+    if (!req.auth) return reply.code(401).send({ error: 'authentication_required' });
+    const projectId = Number(req.query?.project || req.body?.project || 0);
+    if (!projectId) return reply.code(400).send({ error: 'bad_request', message: 'A project is required.' });
+    const wid = req.auth.workspace.id;
+    const result = await offlineField.resolveConflict({
+      workspaceId: wid, projectId, userId: req.auth.user?.id, conflictId: Number(req.params.id), resolution: String(req.body?.resolution || ''),
+      runReplay: async ({ tool, action, fields }) => {
+        const { code, body } = await runOfflineWrite(req, tool, { ...fields }, String(projectId), action);
+        return code ? { ok: false, status: code, message: body.error || body.message || body.flash || 'The server refused this change.' } : { ok: true };
+      },
+    });
+    if (!result.ok) return reply.code(result.status).send({ error: result.error, message: result.message });
+    return result;
   });
 
   const renderPortal = (reply, vm, locals = {}) =>
