@@ -21,7 +21,7 @@
 import crypto from 'node:crypto';
 import { q, one, withAdvisoryLock } from '../db.js';
 import { config } from '../config.js';
-import { canonical, entryHashFor, parseJson, repairedFields, verifyWorkRows } from './worklog-proof.js';
+import { canonical, entryHashFor, parseJson, repairedFields, verifyWorkRows, anchorAttestations } from './worklog-proof.js';
 import { anchorCheckpoint, archiveStatus } from './checkpoint-archive.js';
 export { canonical, entryHashFor, unstringBigInts } from './worklog-proof.js';
 
@@ -231,6 +231,61 @@ async function proofFor(bundle) {
 
 export async function verifyChain(workspaceId) {
   return proofFor(await readExport(workspaceId));
+}
+
+// Checkpoint-anchored chain status for the Harness tab header (2026-12-27 fix).
+// verifyChain recomputes the SHA-256 chain over EVERY work-log row on every
+// call; at 359k rows that render took 21–23 s and the memory spike got the web
+// process hard-killed mid-render (the /harness 503 of 2026-12-27). The daily
+// checkpoint already signs the chain head, so the header only needs: the
+// checkpoint's HMAC verified, its head bound to the stored head row, and the
+// tail after the checkpoint re-verified — fetched in bounded keyset chunks.
+// Anything that cannot be authenticated (no checkpoint, an unsigned
+// checkpoint, or no signing key in this process to check it with) falls back
+// to the full verifyChain: the shortcut is never taken on an unchecked
+// anchor. Full-chain proof itself stays in exportBundle / verifyChain.
+const CHAIN_STATUS_CHUNK = 5000;
+export async function verifyChainStatus(workspaceId) {
+  const ws = Number(workspaceId);
+  const fullFallback = async () => {
+    const r = await verifyChain(ws);
+    return { ...r, verified_from: 0, verified_entries: r.entries ?? null };
+  };
+  const cp = await latestCheckpoint(ws);
+  if (!cp) return fullFallback();
+  const payload = { workspace_id: cp.workspace_id, checkpoint_date: cp.checkpoint_date, head_sequence_no: cp.head_sequence_no, head_hash: cp.head_hash, entry_count: cp.entry_count };
+  if (!cp.signature) return fullFallback();
+  if (!signCheckpointPayload(payload)) return fullFallback();
+  if (!verifyCheckpointSignature(payload, cp.signature)) {
+    return { ok: false, entries: null, at_sequence_no: cp.head_sequence_no, reason: 'checkpoint_signature_invalid', verified_from: cp.head_sequence_no, verified_entries: 0 };
+  }
+  const headSeq = cp.head_sequence_no;
+  if (headSeq > 0) {
+    const head = await one('SELECT entry_hash FROM harness_work_log WHERE workspace_id = ? AND sequence_no = ?', [ws, headSeq]);
+    const counted = await one('SELECT COUNT(*) AS c FROM harness_work_log WHERE workspace_id = ? AND sequence_no <= ?', [ws, headSeq]);
+    if (!head || head.entry_hash !== cp.head_hash || Number(counted?.c || 0) !== cp.entry_count || cp.entry_count !== headSeq) {
+      return { ok: false, entries: null, at_sequence_no: headSeq, reason: 'checkpoint_mismatch', verified_from: headSeq, verified_entries: 0 };
+    }
+  } else if (cp.entry_count !== 0 || cp.head_hash !== '') {
+    return { ok: false, entries: null, at_sequence_no: 0, reason: 'checkpoint_mismatch', verified_from: 0, verified_entries: 0 };
+  }
+  // Anchors attesting tail entries can only sit in the tail (an anchor is
+  // written after the entries it attests), so this light scan is complete.
+  const anchorRows = await q(`SELECT sequence_no, tool, result_state_json FROM harness_work_log
+    WHERE workspace_id = ? AND sequence_no > ? AND tool = 'harness/chain-anchor' ORDER BY sequence_no ASC`, [ws, headSeq]);
+  const anchors = anchorAttestations(anchorRows);
+  let prev = cp.head_hash; let expected = headSeq + 1; let verified = 0; const legacy = [];
+  for (;;) {
+    const rows = await q('SELECT * FROM harness_work_log WHERE workspace_id = ? AND sequence_no >= ? ORDER BY sequence_no ASC LIMIT ?', [ws, expected, CHAIN_STATUS_CHUNK]);
+    if (!rows.length) break;
+    const r = verifyWorkRows(rows, { prev, startSequence: expected, anchors });
+    if (!r.ok) return { ok: false, entries: null, at_sequence_no: r.at_sequence_no, reason: r.reason, verified_from: headSeq, verified_entries: verified };
+    verified += rows.length; prev = r.head_hash; expected += rows.length;
+    if (r.legacy) legacy.push(...r.legacy);
+    if (rows.length < CHAIN_STATUS_CHUNK) break;
+  }
+  return { ok: true, entries: headSeq + verified, at_sequence_no: null, reason: null, head_hash: prev,
+    verified_from: headSeq, verified_entries: verified, ...(legacy.length ? { legacy } : {}) };
 }
 
 // Append an anchor entry attesting every currently-failing entry in the workspace chain.

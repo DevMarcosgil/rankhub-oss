@@ -249,12 +249,15 @@ export async function workspaceUsage(scope) {
 // alongside what the business did. Reads only the scoped append-only harness_work_log; with the
 // flag off it returns the honest empty panel and the routes that mount it do not exist.
 export async function aiActivityPanel(scope, { limit = 20 } = {}) {
-  const { worklogEnabled, listEntries, roleRollup, verifyChain } = await import('../harness/worklog.js');
+  const { worklogEnabled, listEntries, roleRollup, verifyChainStatus } = await import('../harness/worklog.js');
   const { monthStartUtc } = await import('../plans.js');
   if (!worklogEnabled()) return { entries: [], role_rollup: [], chain_ok: null, enabled: false };
   const entries = await listEntries(scope.workspaceId, { projectId: scope.projectId, limit });
   const role_rollup = await roleRollup(scope.workspaceId, monthStartUtc());
-  const chain = await verifyChain(scope.workspaceId).catch(() => ({ ok: false }));
+  // Checkpoint-anchored status, not the full verifyChain recompute: this panel
+  // renders on the Today + Harness pages, where the full recompute over every
+  // work-log row took 21–23 s and got the web process killed (2026-12-27 503).
+  const chain = await verifyChainStatus(scope.workspaceId).catch(() => ({ ok: false }));
   return {
     enabled: true, chain_ok: chain.ok,
     entries: entries.map((e) => ({ created_at: e.created_at, tool: e.tool, state: e.state, summary: e.summary, role_id: e.role_id, role_label: e.role_id || 'no role', cost_usd: e.cost_usd })),

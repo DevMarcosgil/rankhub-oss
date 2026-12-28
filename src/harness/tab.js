@@ -3,7 +3,7 @@
 // pages in src/ros/harness-tab-plugin.js).
 //
 // One source of truth per section: every section below is assembled from the
-// SAME functions the wave surfaces themselves use (assembleBrief, verifyChain,
+// SAME functions the wave surfaces themselves use (assembleBrief, verifyChainStatus,
 // listApprovals, getPolicy/roleBudgetStates, aiActivityPanel, listKeys,
 // listSops, brainStatus/listSources/searchBrain, getOrgRollup/getRoleRollup) —
 // the tab re-implements no math and invents no numbers. A section whose wave
@@ -79,8 +79,13 @@ export async function assembleTab({ workspaceId, projectId, auth = {}, brainQuer
   if (flags.worklog) {
     try {
       const W = await import('./worklog.js');
-      const chain = await W.verifyChain(ws);
-      status.chain = { ok: !!chain.ok, entries: chain.entries ?? null, at_sequence_no: chain.at_sequence_no ?? null, reason: chain.reason ?? null };
+      // Status header uses the checkpoint-anchored verifyChainStatus: the full
+      // verifyChain recompute over every work-log row took 21–23 s per render
+      // at 359k rows and got the web process killed mid-render (the /harness
+      // 503 of 2026-12-27). Full-chain proof stays in the verify/export tools.
+      const chain = await W.verifyChainStatus(ws);
+      status.chain = { ok: !!chain.ok, entries: chain.entries ?? null, at_sequence_no: chain.at_sequence_no ?? null, reason: chain.reason ?? null,
+        verified_from: chain.verified_from ?? null, verified_entries: chain.verified_entries ?? null };
       if (chain.external) status.chain.external = chain.external;
       const cp = await W.latestCheckpoint(ws);
       if (cp) {

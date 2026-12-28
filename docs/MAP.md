@@ -115,7 +115,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/apps/factory-import.js |  | factory_ideas, factory_items, factory_specs | test/apps-factory-db.db.test.js |
 | src/apps/factory-store.js |  |  | test/apps-factory.pure.test.js, test/factory-gtm-merge.db.test.js |
 | src/assets.js |  |  | test/pm-photos.routes.test.js, test/static.cachebust.test.js |
-| src/auth.js |  | api_keys, field_workspace_kv, users, workspace_members, workspaces | test/account.export.test.js, test/address-autocomplete.test.js, test/admin-consoles-p1.db.test.js +940 more (943 tests) |
+| src/auth.js |  | api_keys, field_workspace_kv, users, workspace_members, workspaces | test/account.export.test.js, test/address-autocomplete.test.js, test/admin-consoles-p1.db.test.js +941 more (944 tests) |
 | src/backlinks/audit-explorer.js |  | crawl_blocked, crawl_resources, crawl_saved_filters |  |
 | src/backlinks/bing-wmt.js |  |  | test/r13-links.bing.test.js, test/r13-links.spend-on-get.test.js |
 | src/backlinks/categories.js |  | backlink_refdomain_categories, backlinks | test/api.catalog.test.js, test/backlinks.repository-pure.test.js, test/backlinks.repository.test.js |
@@ -543,7 +543,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/data/location-list.js |  | dfs_locations | test/s2.rank-ownership.test.js, test/s2.settings-locations-cluster.test.js |
 | src/data/locations.js |  |  | test/r12-seo.domain-depth.test.js, test/s2.settings-locations-cluster.test.js |
 | src/data/semrush-export.js |  | link_imports, link_rows | test/semrush-export.parse.test.js, test/semrush-export.test.js |
-| src/db.js |  |  | test/account.export.test.js, test/address-autocomplete.test.js, test/admin-consoles-p1.db.test.js +1221 more (1224 tests) |
+| src/db.js |  |  | test/account.export.test.js, test/address-autocomplete.test.js, test/admin-consoles-p1.db.test.js +1222 more (1225 tests) |
 | src/demo-seed.js |  | crm_contacts, field_jobs, projects, users, workspace_members, workspaces | test/ios.demo-seed.test.js |
 | src/devices.js |  | login_tokens, push_devices, users | test/android.push-devices.test.js, test/ios.delete-account.test.js, test/ios.devices.test.js +6 more (9 tests) |
 | src/directories/store.js |  | directory_tracker | test/seo.citations.db.test.js, test/seo.directory-tracker.db.test.js |
@@ -615,7 +615,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/engines/url-inspection.js |  | seo_gsc_quota, seo_url_inspections | test/seo-indexing.db.test.js, test/seo-indexing.pure.test.js |
 | src/engines/view-doc.js |  |  | test/s4.doc-pdf.test.js, test/s5.report-cadence-charts.test.js |
 | src/engines/view-share.js |  | view_share_links | test/s4.doc-pdf.test.js, test/s4.sharing-export.test.js |
-| src/entitlements.js |  | billing_subscriptions, platform_app_overrides, workspace_apps, workspaces | test/address-autocomplete.test.js, test/api.button.test.js, test/api.field-measures.test.js +307 more (310 tests) |
+| src/entitlements.js |  | billing_subscriptions, platform_app_overrides, workspace_apps, workspaces | test/address-autocomplete.test.js, test/api.button.test.js, test/api.field-measures.test.js +308 more (311 tests) |
 | src/facility/beattyville-estimates-and-forms.js |  |  | test/big-deploy-bundle.pure.test.js, test/facility.beattyville-public.pure.test.js |
 | src/facility/beattyville-pilot-pack.js |  |  | test/facility.beattyville-pilot.pure.test.js, test/facility.beattyville-public.pure.test.js, test/facility.project-photos.db.test.js, test/pm.facility-links.pure.test.js |
 | src/facility/facility-generalized.js |  |  | test/pack-g.pure.test.js |
@@ -984,7 +984,7 @@ Duplicate migration numbers: 002, 041, 251
 | src/harness/takeover.js |  | harness_delegated_items, harness_delegated_runs | test/harness.takeover.test.js |
 | src/harness/verify.js |  | field_jobs, harness_approvals, harness_work_log | test/harness.stage2-truth.test.js |
 | src/harness/worklog-proof.js |  |  | test/harness.archive.test.js |
-| src/harness/worklog.js |  | harness_checkpoints, harness_work_log | test/harness.agent-detail.db.test.js, test/harness.approval-execution.test.js, test/harness.archive-db.test.js +29 more (32 tests) |
+| src/harness/worklog.js |  | harness_checkpoints, harness_work_log | test/harness.agent-detail.db.test.js, test/harness.approval-execution.test.js, test/harness.archive-db.test.js +30 more (33 tests) |
 | src/harvest/assets.js |  | asset_checks, assets | test/harvest.app.test.js, test/laneb.ai-traffic-health.test.js, test/live-fix.local-social-reports.test.js, test/r11-seo.runs.test.js |
 | src/harvest/checklist.js |  |  | test/harvest.checklist.test.js |
 | src/harvest/fetcher.js |  |  | test/harvest.portfolio.test.js |

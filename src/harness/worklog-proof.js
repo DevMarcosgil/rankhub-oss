@@ -65,7 +65,7 @@ export const repairedFields = (row) => ({
   result_state_json: unstringBigInts(parseJson(row.result_state_json)), verified_json: unstringBigInts(parseJson(row.verified_json)),
 });
 
-function anchorAttestations(rows) {
+export function anchorAttestations(rows) {
   const map = new Map();
   for (const r of rows) {
     if (r.tool !== 'harness/chain-anchor') continue;
@@ -78,10 +78,17 @@ function anchorAttestations(rows) {
   return map;
 }
 
-export function verifyWorkRows(rows) {
-  const anchors = anchorAttestations(rows);
-  let prev = ''; const legacy = [];
-  let expectedSequence = 1;
+// Verify rows as one chain segment. With no opts this is the full-chain check
+// (segment starts at sequence 1 with an empty prev_hash). A caller verifying a
+// tail segment — the rows after a signed checkpoint — passes the segment's
+// starting prev_hash / sequence and, when it fetched the segment in chunks, a
+// precomputed anchors map (anchor rows for tail entries can only live in the
+// tail themselves: an anchor attests earlier entries, so the light anchor scan
+// over the segment is complete for the segment).
+export function verifyWorkRows(rows, { prev: startPrev = '', startSequence = 1, anchors: givenAnchors = null } = {}) {
+  const anchors = givenAnchors || anchorAttestations(rows);
+  let prev = startPrev; const legacy = [];
+  let expectedSequence = startSequence;
   for (const r of rows) {
     if (Number(r.sequence_no) !== expectedSequence++) return {ok:false,at_sequence_no:Number(r.sequence_no),reason:'sequence_gap'};
     if ((r.prev_hash || '') !== prev) return { ok: false, at_sequence_no: Number(r.sequence_no), reason: 'prev_hash_mismatch' };

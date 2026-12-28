@@ -134,7 +134,7 @@ function renderStatus(tab) {
   const external=process.env.HARNESS_ANCHOR==='1'
     ? `<div><b class="${archive?.state==='verified'?'ht-ok':'ht-warn'}">${esc(archive?.state||'Not checked')}</b><span>External archive ${esc(archive?.checkpoint_date)}${archive?.head_sequence_no?' · through entry '+esc(archive.head_sequence_no):''}</span></div>`:'';
   const chain = s.chain
-    ? (s.chain.ok ? `<div><b class="ht-ok">Verified</b><span>Work-log chain · ${s.chain.entries ?? '—'} entries</span></div>`
+    ? (s.chain.ok ? `<div><b class="ht-ok">Verified</b><span>Work-log chain · ${s.chain.entries ?? '—'} entries${s.chain.verified_from ? ` · verified since checkpoint #${s.chain.verified_from} + ${s.chain.verified_entries ?? 0} new entries` : ''}</span></div>`
       : `<div><b class="ht-bad">FAILED</b><span>Work-log chain${s.chain.at_sequence_no ? ` at entry ${s.chain.at_sequence_no}` : ''}${s.chain.reason ? ` · ${esc(s.chain.reason)}` : ''}</span></div>`)
     : `<div><b>Not checked</b><span>Work-log chain</span></div>`;
   const cp = s.checkpoint
