@@ -121,6 +121,7 @@ export function isPublicPath(path) {
     // ---- r13-crm ----
     || /^\/k\/[a-f0-9]{32}\/\d{1,3}$/.test(path) // BQ-19 click redirect: only to a URL stored on that message (src/routes/r13-crm.js)
     || /^\/pros\/[^/]+\/?$/.test(path) // public business profile pages (src/routes/pros-public.js): an enabled profile only; the route itself 404s the rest
+    || (config.seo?.field2029 === true && /^\/pros\/[^/]+\/(?:llms\.txt|agent\.json|proof\.json|evidence\.jsonld)$/.test(path)) // 2029 agentic discovery (SEO_FIELD_2029): opt-in per project; route 404s the rest
     || isSitePublic(path) // lane 11: native sites, src/routes/sites-public.js
     || (config.crm?.qrCardPage === true && /^\/card\/[a-f0-9]{32}(\/contact\.vcf)?$/.test(path)) // lane L D-A4-088: public business card page and its vCard (src/routes/card-page.js)
     || (mediaOn() && /^\/m\/[a-f0-9]{32}(\/(file\/\d{1,15}|upload))?$/.test(path)) // W5.6 D-A1-056: public share link, files and client upload (src/routes/media-library.js)

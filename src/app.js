@@ -94,6 +94,7 @@ import { registerStrategyResourceRoutes } from './ros/strategy-resources-plugin.
 import { registerEmailWizardRoutes } from './ros/email-wizard-plugin.js';
 import { registerHarnessPackagingRoutes } from './ros/harness-packaging-plugin.js';
 import { registerReferralRosRoutes } from './ros/referral-plugin.js';
+import { registerFieldSeo2029RosRoutes } from './ros/field-seo-2029-plugin.js';
 import { registerProsProfileRoutes } from './ros/pros-profiles-plugin.js';
 import { registerApiMcpSettingsRoutes } from './ros/api-mcp-settings-plugin.js';
 import { listWorkspaceProfiles, saveProjectProfile } from './profiles.js';
@@ -1907,6 +1908,7 @@ export async function buildApp({ logger = true } = {}) {
         registerEmailWizardRoutes(rosApp, store);
         registerHarnessPackagingRoutes(rosApp, store); // Harness packaging (HARNESS_PACKAGING, default off): /ros/settings/plan
         registerReferralRosRoutes(rosApp, store); // Referral pilot (REFERRALS, default off): /ros/settings/referrals
+        registerFieldSeo2029RosRoutes(rosApp, store); // 2029 Field-to-Search & Agentic Hub (SEO_FIELD_2029, default off): /ros/grow/field-2029
         registerProsProfileRoutes(rosApp, store); // Public business profile editor: /ros/settings/profile (owner only; page itself gated by the per-project public toggle)
         registerApiMcpSettingsRoutes(rosApp, store); // Settings > API & MCP: /ros/settings/api-mcp (the Classic /settings/api-keys twin; master key owner-only)
         registerHarnessSettingsRoutes(rosApp, store); // Harness Wave 1 (HARNESS_BRIEF, default off): /ros/settings/harness, the owner's constitution editor

@@ -1,0 +1,259 @@
+<%- include('../partials/page-head.ejs') %>
+<%
+  const ex = vm.extra || {};
+  const tab = ex.tab || 'readiness';
+  const audit = ex.audit;
+  const snapshots = ex.snapshots || [];
+  const cityProofs = ex.cityProofs || [];
+  const driftBySnapshot = ex.driftBySnapshot || {};
+  const calc = ex.calcResult;
+  const attr = ex.attribution;
+  const baseHref = `/seo/field-2029?project=${encodeURIComponent(project ? project.id : '')}`;
+  const usd = (cents) => cents == null ? '—' : '$' + (Number(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const bp = (v) => v == null ? '—' : (Number(v) / 100).toFixed(2) + '%';
+%>
+<% if (vm.flash) { %><p class="flash" role="status"><%= vm.flash %></p><% } %>
+<% if (vm.error) { %><p class="error" role="alert"><%= vm.error %></p><% } %>
+
+<nav class="tabs" aria-label="<%= tr('Field-to-Search & Agentic Hub') %>">
+  <a href="<%= baseHref %>&tab=readiness" class="<%= tab === 'readiness' ? 'active' : '' %>"><%= tr('Readiness') %></a>
+  <a href="<%= baseHref %>&tab=evidence" class="<%= tab === 'evidence' ? 'active' : '' %>"><%= tr('Price evidence') %></a>
+  <a href="<%= baseHref %>&tab=attribution" class="<%= tab === 'attribution' ? 'active' : '' %>"><%= tr('Attribution') %></a>
+  <a href="<%= baseHref %>&tab=discovery" class="<%= tab === 'discovery' ? 'active' : '' %>"><%= tr('Agent discovery') %></a>
+</nav>
+
+<%- include('../partials/kpis.ejs') %>
+
+<% if (tab === 'readiness' && audit) { %>
+  <section class="panel">
+    <h2><%= tr('2029 Agentic Quote Readiness') %> — <%= audit.readiness.score %>/<%= audit.readiness.maxScore %></h2>
+    <table>
+      <thead><tr><th><%= tr('Dimension') %></th><th><%= tr('Score') %></th></tr></thead>
+      <tbody>
+        <% Object.values(audit.readiness.dimensions).forEach((d) => { %>
+          <tr><td><%= tr(d.label) %></td><td><%= d.points %>/<%= d.max %></td></tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <% if (audit.gateSummary) { %>
+      <p class="muted"><%= tr('Estimator accuracy gate') %>: <%= audit.gateSummary.passed_count %>/<%= audit.gateSummary.required %> (<%= audit.gateSummary.gate_pass ? tr('passed') : tr('pending') %>)</p>
+    <% } %>
+    <% if (audit.readiness.gaps.length) { %>
+      <h3><%= tr('Next fixes') %></h3>
+      <ul>
+        <% audit.readiness.gaps.forEach((g) => { %><li><%= g %></li><% }) %>
+      </ul>
+    <% } else { %>
+      <p class="muted"><%= tr('All readiness checks pass.') %></p>
+    <% } %>
+  </section>
+<% } %>
+
+<% if (tab === 'evidence') { %>
+  <section class="panel">
+    <h2><%= tr('Mine k-anonymous price band') %></h2>
+    <p class="muted"><%= tr('Aggregates locked field estimates (minimum 5 samples) with PII scrubbing and SHA-256 provenance hashing. Saved as draft until an owner approves.') %></p>
+    <form method="post" action="<%= baseHref %>&tab=evidence" class="stack">
+      <input type="hidden" name="action" value="mine-evidence">
+      <input type="hidden" name="tab" value="evidence">
+      <label><%= tr('Service label') %> <input name="service_label" required maxlength="120"></label>
+      <label><%= tr('City') %> <input name="city" maxlength="100"></label>
+      <label><%= tr('State') %> <input name="state" maxlength="100"></label>
+      <label><%= tr('Unit') %>
+        <select name="unit_code">
+          <% (ex.units || []).forEach((u) => { %><option value="<%= u %>"><%= u %></option><% }) %>
+        </select>
+      </label>
+      <label><%= tr('Work type') %> <input name="work_type" maxlength="80"></label>
+      <button class="btn" type="submit"><%= tr('Mine evidence draft') %></button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2><%= tr('Evidence snapshots') %></h2>
+    <% if (!snapshots.length) { %>
+      <p class="muted"><%= tr('No evidence snapshots mined yet.') %></p>
+    <% } else { %>
+      <table>
+        <thead>
+          <tr>
+            <th><%= tr('Service') %></th>
+            <th><%= tr('Area') %></th>
+            <th><%= tr('Samples') %></th>
+            <th><%= tr('Q1–Q3 band') %></th>
+            <th><%= tr('Median') %></th>
+            <th><%= tr('Freshness') %></th>
+            <th><%= tr('Status') %></th>
+            <th><%= tr('Actions') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% snapshots.forEach((s) => { const dr = driftBySnapshot[s.id]; %>
+            <tr>
+              <td><%= s.service_label %></td>
+              <td><%= [s.city, s.state].filter(Boolean).join(', ') || '—' %></td>
+              <td>n=<%= s.sample_count %></td>
+              <td><%= usd(s.q1_unit_cents) %>–<%= usd(s.q3_unit_cents) %> / <%= s.unit_code %></td>
+              <td><%= usd(s.median_unit_cents) %></td>
+              <td><% if (dr && dr.needsRefresh) { %><%= tr('Needs refresh') %> (<%= dr.ageDays %>d)<% } else if (dr) { %><%= tr('Fresh') %> (<%= dr.ageDays %>d)<% } else { %>—<% } %></td>
+              <td><%= s.status %><% if (s.wp_draft_post_id) { %> · WP #<%= s.wp_draft_post_id %><% } %></td>
+              <td>
+                <% if (ex.isAdmin && s.status !== 'approved') { %>
+                  <form method="post" action="<%= baseHref %>&tab=evidence" style="display:inline">
+                    <input type="hidden" name="action" value="approve-snapshot">
+                    <input type="hidden" name="snapshot_id" value="<%= s.id %>">
+                    <button class="btn" type="submit"><%= tr('Approve') %></button>
+                  </form>
+                <% } %>
+                <% if (ex.isAdmin && s.status === 'approved' && s.wp_draft_state !== 'applied_verified') { %>
+                  <form method="post" action="<%= baseHref %>&tab=evidence" style="display:inline">
+                    <input type="hidden" name="action" value="push-wp-draft">
+                    <input type="hidden" name="snapshot_id" value="<%= s.id %>">
+                    <button class="btn-ghost" type="submit"><%= tr('Send WP draft') %></button>
+                  </form>
+                <% } %>
+                <% if (s.status !== 'archived') { %>
+                  <form method="post" action="<%= baseHref %>&tab=evidence" style="display:inline">
+                    <input type="hidden" name="action" value="archive-snapshot">
+                    <input type="hidden" name="snapshot_id" value="<%= s.id %>">
+                    <button class="btn-ghost" type="submit"><%= tr('Archive') %></button>
+                  </form>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+      <% if (ex.moneyVisible) { %>
+        <form method="get" action="/seo/field-2029" class="stack" style="margin-top:12px">
+          <input type="hidden" name="project" value="<%= project ? project.id : '' %>">
+          <input type="hidden" name="tab" value="evidence">
+          <label><%= tr('Scale snapshot') %>
+            <select name="snapshot_id">
+              <% snapshots.forEach((s) => { %><option value="<%= s.id %>"><%= s.service_label %> (<%= s.unit_code %>)</option><% }) %>
+            </select>
+          </label>
+          <label><%= tr('Quantity') %> <input name="quantity" type="number" step="0.01" min="0.01" value="<%= calc ? calc.quantity : '20' %>"></label>
+          <button class="btn-ghost" type="submit"><%= tr('Calculate range') %></button>
+        </form>
+        <% if (calc) { %>
+          <p role="status"><strong><%= tr('Scaled band') %></strong>: <%= usd(calc.low_cents) %>–<%= usd(calc.high_cents) %> (<%= tr('Median') %> <%= usd(calc.median_cents) %>) · <%= calc.quantity %> <%= calc.unit_code %></p>
+        <% } %>
+      <% } %>
+    <% } %>
+  </section>
+
+  <section class="panel">
+    <h2><%= tr('City work proof packs') %></h2>
+    <p class="muted"><%= tr('Aggregates completed jobs (minimum 3), hashed site photos, before/after pairs, and final vendor measurements. Zero customer data published.') %></p>
+    <form method="post" action="<%= baseHref %>&tab=evidence" class="stack">
+      <input type="hidden" name="action" value="mine-city-proof">
+      <input type="hidden" name="tab" value="evidence">
+      <label><%= tr('Service label') %> <input name="service_label" required maxlength="120"></label>
+      <label><%= tr('City') %> <input name="city" required maxlength="100"></label>
+      <label><%= tr('State') %> <input name="state" maxlength="100"></label>
+      <button class="btn" type="submit"><%= tr('Mine city proof draft') %></button>
+    </form>
+    <% if (cityProofs.length) { %>
+      <table style="margin-top:12px">
+        <thead>
+          <tr><th><%= tr('Service') %></th><th><%= tr('Area') %></th><th><%= tr('Jobs') %></th><th><%= tr('Photos') %></th><th><%= tr('Measures') %></th><th><%= tr('Status') %></th><th><%= tr('Actions') %></th></tr>
+        </thead>
+        <tbody>
+          <% cityProofs.forEach((c) => { %>
+            <tr>
+              <td><%= c.service_label %></td>
+              <td><%= [c.city, c.state].filter(Boolean).join(', ') %></td>
+              <td><%= c.job_count %></td>
+              <td><%= c.photo_count %> (<%= c.before_after_count %> B/A)</td>
+              <td><%= c.verified_measure_count %></td>
+              <td><%= c.status %></td>
+              <td>
+                <% if (ex.isAdmin && c.status !== 'approved') { %>
+                  <form method="post" action="<%= baseHref %>&tab=evidence" style="display:inline">
+                    <input type="hidden" name="action" value="approve-city-proof">
+                    <input type="hidden" name="proof_id" value="<%= c.id %>">
+                    <button class="btn" type="submit"><%= tr('Approve') %></button>
+                  </form>
+                <% } %>
+                <% if (c.status !== 'archived') { %>
+                  <form method="post" action="<%= baseHref %>&tab=evidence" style="display:inline">
+                    <input type="hidden" name="action" value="archive-city-proof">
+                    <input type="hidden" name="proof_id" value="<%= c.id %>">
+                    <button class="btn-ghost" type="submit"><%= tr('Archive') %></button>
+                  </form>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+<% } %>
+
+<% if (tab === 'attribution' && attr) { %>
+  <section class="panel">
+    <h2><%= tr('Closed-loop Search & AI Attribution') %></h2>
+    <p class="muted"><%= tr('Period') %>: <%= attr.from %> – <%= attr.to %> · <%= tr('Basis') %>: <%= attr.basis %></p>
+    <% if (!attr.surfaces.length) { %>
+      <p class="muted"><%= tr('No attributed jobs or marketing spend in this period.') %></p>
+    <% } else { %>
+      <table>
+        <thead>
+          <tr>
+            <th><%= tr('Surface') %></th>
+            <th><%= tr('Leads') %></th>
+            <th><%= tr('Won') %></th>
+            <th><%= tr('Est. RCV') %></th>
+            <th><%= tr('Signed proposals') %></th>
+            <th><%= tr('Books revenue') %></th>
+            <th><%= tr('Spend') %></th>
+            <th><%= tr('Close rate') %></th>
+            <th><%= tr('Net ROI') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% attr.surfaces.forEach((r) => { %>
+            <tr>
+              <td><%= r.label %></td>
+              <td><%= r.leads %></td>
+              <td><%= r.won %></td>
+              <td><%= usd(r.estimated_rcv_cents) %></td>
+              <td><%= usd(r.signed_proposal_cents) %></td>
+              <td><%= usd(r.posted_revenue_cents) %></td>
+              <td><%= usd(r.spend_cents) %></td>
+              <td><%= bp(r.close_rate_bp) %></td>
+              <td><%= bp(r.net_roi_bp) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+<% } %>
+
+<% if (tab === 'discovery' && audit) { %>
+  <section class="panel">
+    <h2><%= tr('Opt-in agent discovery endpoints') %></h2>
+    <p class="muted"><%= tr('Owner-only toggle controlling public /pros/<domain>/llms.txt, agent.json, proof.json, and evidence.jsonld.') %></p>
+    <form method="post" action="<%= baseHref %>&tab=discovery" class="stack">
+      <input type="hidden" name="action" value="save-agentic-settings">
+      <input type="hidden" name="tab" value="discovery">
+      <label><input type="checkbox" name="agent_discovery_enabled" value="1" <%= audit.settings.agent_discovery_enabled ? 'checked' : '' %>> <%= tr('Enable public buyer-agent discovery') %></label>
+      <label><input type="checkbox" name="expose_ai_booking" value="1" <%= audit.settings.expose_ai_booking ? 'checked' : '' %>> <%= tr('Expose AI Booking feed when AI_BOOKING is enabled') %></label>
+      <label><%= tr('Public estimator URL') %> <input name="public_estimator_url" maxlength="500" value="<%= audit.settings.public_estimator_url %>"></label>
+      <label><%= tr('Booking URL') %> <input name="booking_url" maxlength="500" value="<%= audit.settings.booking_url %>"></label>
+      <label><%= tr('robots.txt snapshot') %><br><textarea name="robots_txt_snapshot" rows="6" maxlength="16000"><%= audit.settings.robots_txt_snapshot %></textarea></label>
+      <% if (ex.isAdmin) { %><button class="btn" type="submit"><%= tr('Save discovery settings') %></button><% } %>
+    </form>
+  </section>
+  <section class="panel">
+    <h3><%= tr('Preview llms.txt') %></h3>
+    <pre style="white-space:pre-wrap"><%= audit.llmsTxt %></pre>
+    <h3><%= tr('Preview agent.json') %></h3>
+    <pre style="white-space:pre-wrap"><%= JSON.stringify(audit.agentCard, null, 2) %></pre>
+  </section>
+<% } %>
+
+<%- include('../partials/tool-foot.ejs') %>

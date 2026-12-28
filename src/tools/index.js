@@ -108,6 +108,7 @@ if (fs.existsSync(path.join(here, 'r13-seo.js'))) await import('./r13-seo.js');
 // ---- open-seo gap audit (2026-11-12): Search Opportunities (SEO_OPPORTUNITIES) and GA4 measurement health (SEO_GA4_HEALTH); both off by default ----
 if (config.seo.opportunities) await import('./seo-opportunities.js');
 if (config.seo.ga4Health) await import('./traffic-ga4-health.js');
+if (config.seo.field2029) await import('./seo-field-2029.js'); // 2029 Field-to-Search & Agentic Hub (SEO_FIELD_2029)
 // ---- end open-seo gap audit ----
 // ---- r13-sales ----
 // Roofr sales and estimating (round 13 track 5): wraps field/catalog, field/order, field/measure, field/proposal and

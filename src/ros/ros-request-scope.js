@@ -82,6 +82,8 @@ allow('GET', '/ros/grow/fence', 'grow', 'field', 'jobs.view money.view admin');
 allow('POST', '/ros/grow/fence', 'grow', 'field', 'jobs.view money.view admin');
 allow('GET', '/ros/grow/website-health', 'grow', 'seo', 'admin');
 allow('POST', '/ros/grow/website-health', 'grow', 'seo', 'admin');
+allow('GET', '/ros/grow/field-2029', 'grow', 'seo field', 'admin jobs.view money.view');
+allow('POST', '/ros/grow/field-2029', 'grow', 'seo field', 'admin jobs.view money.view');
 allow('GET', '/ros/grow/hiring', 'grow', 'field crm', 'jobs.view money.view admin');
 allow('POST', '/ros/grow/hiring', 'grow', 'field crm', 'jobs.view money.view admin');
 allow('GET', '/ros/concierge/referrals /ros/concierge/referrals/new /ros/concierge/referrals/detail', 'grow', 'concierge', 'jobs.view');

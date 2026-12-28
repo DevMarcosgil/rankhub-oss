@@ -30,6 +30,7 @@ const LOAD_ORDER = [
   'field-job-files', 'field-roofr-h', 'field-estimator-embed',
   'crm-dashboards', // W7.1
   'citations', 'concierge-referrals', 'books-qbo', 'books-qbo2',
+  'apps-factory', 'shelf', 'brand-kit', 'office', 'grow-hub', 'grow-launch', 'grow-journey', 'grow-ops', 'grow-territory', 'grow-stock', 'grow-board', 'crm-email-w23', 'crm-lane-h', 'g14-stubs', 'aeo-pack',
 ];
 
 const uniq = (a) => [...new Set(a.filter(Boolean))];
