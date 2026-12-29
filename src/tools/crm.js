@@ -109,6 +109,7 @@ const DONE = {
   'hubspot-connect': 'HubSpot connected. Use Pull now on the Imports tab to bring contacts and deals in.', 'hubspot-disconnect': 'HubSpot disconnected.', 'hubspot-pull': 'HubSpot pull finished. The counts are in the import history.',
   'create-pipeline': 'Pipeline created.', 'create-stage': 'Stage added.', 'update-stage': 'Stage saved.', 'delete-stage': 'Stage deleted.',
   'create-deal': 'Opportunity created.', 'create-contact': 'Person added.', 'move': 'Opportunity moved.', 'step': 'Done.', 'update-deal': 'Opportunity saved.', 'complete': 'Task updated.',
+  'add-contact': 'Person added.', 'create_opportunity': 'Opportunity created.', 'new_opportunity': 'Opportunity created.', 'add-deal': 'Opportunity created.', // executor aliases for names queued approvals may be filed under
   'activate': 'Form updated.', 'add-rule': 'Skip rule added.', 'remove-rule': 'Skip rule removed.', 'add-bucket': 'Result range added.', 'remove-bucket': 'Result range removed.', 'save-fields': 'Fields saved.', 'set-company': 'Company saved.', 'bulk': 'Bulk action done.',
   'save-list': 'Smart list saved.', 'delete-list': 'Smart list deleted.', 'merge': 'Contacts merged.', 'set-status': 'Status saved.',
   'bulk-deals': 'Bulk action done.', 'create-field': 'Field added.', 'update-field': 'Field saved.', 'save-custom-value': 'Custom value saved.', 'save-value-text': 'Language text saved.',
@@ -285,6 +286,7 @@ registerTool('crm/contacts', async (ctx) => {
   if (!ctx.project) return noProject;
   const done = await perform(ctx, {
     'create': (b, s) => cx.createContactFull(s, b), // 105: + address, phones, description, status, lead source
+    'add-contact': (b, s) => cx.createContactFull(s, b), // alias: queued approvals may be filed under this name — same handler as 'create'
     'update': (b, s) => cx.updateContactFull(s, b),
     'archive': (b, s) => crm.archiveContact(s, b),
     // 105
@@ -661,6 +663,9 @@ registerTool('crm/opportunities', async (ctx) => {
     'update-stage': async (b, s) => { if (b.color_off === '1') b = { ...b, color: '' }; const r = await crm.updateStage(s, b); if (b.color !== undefined || b.win_probability !== undefined) await pw.saveStageLook(s, b); return r; }, // W1.3
     'delete-stage': (b, s) => crm.deleteStage(s, b),
     'create-deal': (b, s) => crm.createOpportunityTx(s, dealValue(b)),
+    'create_opportunity': (b, s) => crm.createOpportunityTx(s, dealValue(b)), // alias of 'create-deal'
+    'new_opportunity': (b, s) => crm.createOpportunityTx(s, dealValue(b)), // alias of 'create-deal'
+    'add-deal': (b, s) => crm.createOpportunityTx(s, dealValue(b)), // alias of 'create-deal'
     'create-contact': (b, s) => crm.createContactTx(s, b), // pipelines rebuild: add a person without leaving the board
     'move': (b, s) => crm.moveOpportunity(s, b),
     'step': (b, s) => stepDeal(s, b), // journey: next-step and Lost buttons

@@ -203,6 +203,50 @@ test('FM4: an execution failure stores the handler\u2019s real message and the q
 
 // ---------------- FM5: idempotent decide ----------------
 
+// ---------------- FM6: queued alias action names execute ----------------
+// The classifier queues an unrecognized action name verbatim as Tier 3, and the
+// executor used to do a literal table lookup with no name translation, so
+// owner-approved items filed as 'add-contact', 'create_opportunity',
+// 'new_opportunity' and 'add-deal' executed to "Unknown action" and wrote
+// nothing. The aliases are registered next to their canonical actions in
+// src/tools/crm.js; these cases pin that an owner approval filed under each
+// alias actually writes the record, and that classification is unchanged
+// (each alias still queues for the owner first).
+
+async function seedPipelineStage(t) {
+  const pipe = await q('INSERT INTO crm_pipelines (workspace_id, project_id, name) VALUES (?,?,?)', [t.workspaceId, t.projectId, 'Sales']);
+  const stage = await q("INSERT INTO crm_stages (workspace_id, pipeline_id, name, position, kind) VALUES (?,?,'New',0,'open')", [t.workspaceId, Number(pipe.insertId)]);
+  return { pipelineId: Number(pipe.insertId), stageId: Number(stage.insertId) };
+}
+
+test('FM6: an approval filed as crm/contacts add-contact creates the contact when the owner approves', async () => {
+  const t = await tenant();
+  const { auth } = await keyAuth(t);
+  const out = await P.evaluateCall({ workspaceId: t.workspaceId, projectId: t.projectId, tool: 'crm/contacts', action: 'add-contact', run: true, args: { project: t.projectId, run: true, action: 'add-contact', params: { name: 'Alias Add', email: 'alias-add@acme-roofing.com' } }, auth });
+  assert.equal(out.decision, 'queue', 'the alias still queues for the owner (classification unchanged)');
+  const done = await decide(t, out.approval);
+  assert.equal(done.approval.status, 'executed');
+  const row = await one('SELECT * FROM crm_contacts WHERE workspace_id=? AND project_id=? AND email=?', [t.workspaceId, t.projectId, 'alias-add@acme-roofing.com']);
+  assert.ok(row, 'the contact was written by the approved add-contact call');
+  assert.equal(row.name, 'Alias Add');
+});
+
+for (const action of ['create_opportunity', 'new_opportunity', 'add-deal']) {
+  test(`FM6: an approval filed as crm/opportunities ${action} creates the opportunity when the owner approves`, async () => {
+    const t = await tenant();
+    const { auth } = await keyAuth(t);
+    const { stageId } = await seedPipelineStage(t);
+    const c = await q('INSERT INTO crm_contacts (workspace_id, project_id, name, email) VALUES (?,?,?,?)', [t.workspaceId, t.projectId, 'Deal Person', `deal-${action}@example.com`]);
+    const out = await P.evaluateCall({ workspaceId: t.workspaceId, projectId: t.projectId, tool: 'crm/opportunities', action, run: true, args: { project: t.projectId, run: true, action, params: { title: `Alias deal ${action}`, contact_id: Number(c.insertId), stage_id: stageId, amount_cents: 4999 } }, auth });
+    assert.equal(out.decision, 'queue', 'the alias still queues for the owner (classification unchanged)');
+    const done = await decide(t, out.approval);
+    assert.equal(done.approval.status, 'executed');
+    const row = await one('SELECT * FROM crm_opportunities WHERE workspace_id=? AND project_id=? AND title=?', [t.workspaceId, t.projectId, `Alias deal ${action}`]);
+    assert.ok(row, 'the opportunity was written by the approved call');
+    assert.equal(Number(row.amount_cents), 4999);
+  });
+}
+
 test('FM5: a second approve reports the decided state instead of a generic error, and never re-executes', async () => {
   const t = await tenant();
   const { auth } = await keyAuth(t);
